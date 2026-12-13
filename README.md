@@ -126,8 +126,8 @@ Hacklet needs Android 8.0 (API 26) or later. Pick the APK from the [Hacklet rele
 
 | You want to | Install | Package |
 | --- | --- | --- |
-| Use applets, or test released applets as users get them | `hacklet-0.5.0.apk` | `hacklet.nirvana.computer` |
-| Build applets and install your own builds over `adb` | `hacklet-0.5.0-developer.apk` (Hacklet Dev) | `hacklet.nirvana.computer.dev` |
+| Use applets, or test released applets as users get them | `hacklet-0.6.0.apk` | `hacklet.nirvana.computer` |
+| Build applets and install your own builds over `adb` | `hacklet-0.6.0-developer.apk` (Hacklet Dev) | `hacklet.nirvana.computer.dev` |
 
 The two install side by side, each with its own applets and data. Install with `adb -s <serial> install <file>`, or open the APK on the phone and allow installs from that source.
 

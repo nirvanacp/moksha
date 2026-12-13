@@ -183,6 +183,7 @@ impl Host {
             store::Sent::Full => {
                 if let Some(sub) = self.session_mut(applet_id).and_then(|s| s.subscriptions.get_mut(&(context.into(), stream.into()))) {
                     sub.cursor.invalidate();
+                    sub.delivery = Default::default();
                     sub.epoch += 1;
                 }
                 if !self.store_dirty.insert(stream_key) && kind != EmitKind::Snapshot {

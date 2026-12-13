@@ -504,11 +504,24 @@ impl Host {
                 self.page_call(applet_id, document_id, request_id, context, generation, op, args, timeout_ms, now)
             }
             Call::PageCancel { context, call_id } => self.page_cancel(applet_id, document_id, context, call_id),
-            Call::WatchAck { context, id, incarnation, generation, seq } => {
-                if let Some(sub) = self.session_mut(applet_id).and_then(|s| s.subscriptions.get_mut(&(context.clone(), id.clone())))
-                    && sub.serial == incarnation && sub.delivery.acknowledge(generation, seq, now)
-                {
-                    self.store_resync(applet_id, &context, &id, now);
+            Call::WatchAck { context, id, incarnation, generation, turn, seq } => {
+                use crate::projection::Ack;
+                let ack = self.session_mut(applet_id).and_then(|session| {
+                    let view = session.contexts.get(&context)?.last_view.as_ref()?;
+                    if view["generation"] != generation || view["n"] != turn { return None; }
+                    let sub = session.subscriptions.get_mut(&(context.clone(), id.clone()))?;
+                    (sub.serial == incarnation).then(|| sub.delivery.acknowledge(generation, turn, seq, now))
+                });
+                match ack {
+                    Some(Ack::Forward(kind, payload)) => {
+                        if let Some(foreground) = self.foreground_view(applet_id)
+                            && self.context_view(applet_id, &context).and_then(|v| self.documents.current(&v)).is_some_and(|d| d.generation == generation)
+                        {
+                            self.post_emit(&foreground, &context, &id, kind, payload);
+                        }
+                    }
+                    Some(Ack::Refresh) => self.store_resync(applet_id, &context, &id, now),
+                    _ => {}
                 }
                 ok()
             }

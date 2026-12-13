@@ -1471,7 +1471,7 @@ pub enum Call {
     },
     /// Ends the subscription to watch `id` in `context`; the host closes the page's watch.
     #[serde(rename = "watch.ack")]
-    WatchAck { context: String, id: String, incarnation: u64, generation: u64, seq: u64 },
+    WatchAck { context: String, id: String, incarnation: u64, generation: u64, turn: u64, seq: u64 },
     #[serde(rename = "watch.unsubscribe")]
     WatchUnsubscribe { context: String, id: String },
     /// Forgets the watch values the host kept for the applet, in memory and on the phone: those of

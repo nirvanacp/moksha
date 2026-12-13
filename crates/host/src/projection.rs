@@ -36,42 +36,58 @@ impl Cursor {
     }
 }
 
-/// Only the newest snapshot is useful after a gap. Keep no second payload
-/// while the foreground is busy. Deadlines run on the normal host tick.
+/// One in flight and at most one small successor per subscription. Two
+/// dependent changes need a fresh snapshot. A snapshot supersedes either.
 #[derive(Default)]
 pub struct Delivery {
-    pending: Option<(u64, u64)>,
+    pending: Option<(u64, u64, u64)>,
+    next: Option<(u64, EmitKind, String)>,
     changed: bool,
     deadline: Option<u64>,
     retries: usize,
 }
+
+pub enum Ack { Idle, Forward(EmitKind, String), Refresh }
 
 pub enum Recovery { Refresh, Stale }
 
 impl Delivery {
     const DELAYS: [u64; 4] = [500, 1000, 2000, 2000];
 
-    pub fn send(&mut self, generation: u64, seq: u64, now: u64) -> bool {
-        if self.pending.is_some() {
-            self.changed = true;
-            return false;
+    pub fn send(&mut self, generation: u64, turn: u64, seq: u64, kind: EmitKind, payload: String, now: u64) -> Option<String> {
+        if let Some((doc, view, _)) = self.pending {
+            if (doc, view) == (generation, turn) {
+                let independent = kind == EmitKind::Snapshot || !self.changed;
+                self.next = (independent && payload.len() <= 32 * 1024).then_some((seq, kind, payload));
+                self.changed = true;
+                return None;
+            }
+            *self = Self::default();
         }
-        self.pending = Some((generation, seq));
+        self.pending = Some((generation, turn, seq));
         self.deadline = Some(now + Self::DELAYS[self.retries]);
-        true
+        Some(payload)
     }
 
-    pub fn acknowledge(&mut self, generation: u64, seq: u64, now: u64) -> bool {
-        if self.pending != Some((generation, seq)) { return false; }
-        let changed = self.changed;
-        *self = Self::default();
-        if changed { self.deadline = Some(now + Self::DELAYS[0]); }
-        changed
+    pub fn acknowledge(&mut self, generation: u64, turn: u64, seq: u64, now: u64) -> Ack {
+        if self.pending != Some((generation, turn, seq)) { return Ack::Idle; }
+        let old = std::mem::take(self);
+        if let Some((next, kind, payload)) = old.next {
+            self.pending = Some((generation, turn, next));
+            self.deadline = Some(now + Self::DELAYS[0]);
+            return Ack::Forward(kind, payload);
+        }
+        if old.changed {
+            self.deadline = Some(now + Self::DELAYS[0]);
+            return Ack::Refresh;
+        }
+        Ack::Idle
     }
 
     pub fn expire(&mut self, now: u64) -> Option<Recovery> {
         if now < self.deadline? { return None; }
         self.pending = None;
+        self.next = None;
         self.changed = false;
         self.retries += 1;
         if let Some(delay) = Self::DELAYS.get(self.retries) {

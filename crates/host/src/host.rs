@@ -185,15 +185,15 @@ impl Host {
                 if valid && let Some(foreground) = self.foreground_view(&applet_id)
                     && self.context_view(&applet_id, &context).and_then(|v| self.documents.current(&v)).is_some_and(|d| d.generation == generation)
                 {
-                    let send = self.session_mut(&applet_id).is_some_and(|session| {
-                        let Some(sub) = session.subscriptions.get_mut(&key) else { return false };
+                    let send = self.session_mut(&applet_id).and_then(|session| {
+                        let sub = session.subscriptions.get_mut(&key)?;
                         if session.suspended_at_ms.is_some() {
                             sub.delivery = Default::default();
-                            return true;
+                            return Some(payload);
                         }
-                        sub.delivery.send(generation, seq, now)
+                        sub.delivery.send(generation, turn, seq, kind, payload, now)
                     });
-                    if send { self.post_emit(&foreground, &context, &stream, kind, payload); }
+                    if let Some(payload) = send { self.post_emit(&foreground, &context, &stream, kind, payload); }
                 }
             }
             ShellEvent::StoreResync { applet_id, context, stream } => self.store_resync(&applet_id, &context, &stream, now),
