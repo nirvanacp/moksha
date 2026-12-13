@@ -61,15 +61,16 @@ impl Host {
                 session.next_subscription += 1;
                 let serial = session.next_subscription;
                 let fingerprint = store::fingerprint(&spec);
-                session.subscriptions.insert(key, Subscription { delivery: Default::default(), cursor: Default::default(), ordered, epoch: 0, spec, when, serial, open_in: None, fingerprint, live: false, persist });
+                session.subscriptions.insert(key.clone(), Subscription { delivery: Default::default(), cursor: Default::default(), ordered, epoch: 0, spec, when, serial, open_in: None, fingerprint, live: false, persist });
             }
         }
         if debug_log::on(applet_id) {
             debug_log::host(applet_id, "watch.subscribe", json!({ "context": context, "watch": id }));
         }
+        let reply = if ordered { json!({ "incarnation": session.subscriptions[&key].serial }) } else { json!({}) };
         self.open_watch(applet_id, &context, &id, now);
         self.ask_store(applet_id, &context, &id);
-        Ok(json!({}))
+        Ok(reply)
     }
 
     /// Asks the store for the value it keeps at the context's URL, unless the page already sent one.
@@ -123,11 +124,16 @@ impl Host {
             let age_ms = crate::host::now_ms().saturating_sub(at);
             debug_log::host(applet_id, "store.cached", json!({ "context": context, "watch": stream, "bytes": bytes, "ageMs": age_ms }));
         }
-        let message = json!({
+        let mut message = json!({
             "context": context, "generation": generation, "stream": stream, "kind": EmitKind::Snapshot,
             "seq": 0, "view": { "generation": generation, "n": 0, "url": current_url }, "url": current_url,
             "data": snapshot, "cached": true, "at": at,
         });
+        if let Some(sub) = self.session(applet_id).and_then(|s| s.subscriptions.get(&(context.into(), stream.into())))
+            && sub.ordered
+        {
+            message["incarnation"] = json!(sub.serial);
+        }
         self.foreground_event(applet_id, "page.emit", message);
     }
 
@@ -432,6 +438,11 @@ impl Host {
         });
         if let (Value::Object(message), Value::Object(extra)) = (&mut message, extra) {
             message.extend(extra);
+        }
+        if let Some(sub) = self.session(applet_id).and_then(|s| s.subscriptions.get(&(context.into(), stream.into())))
+            && sub.ordered
+        {
+            message["incarnation"] = json!(sub.serial);
         }
         self.foreground_event(applet_id, "page.emit", message);
     }
