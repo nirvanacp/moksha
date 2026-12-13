@@ -12,11 +12,12 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json, value::RawValue};
 use std::collections::BTreeMap;
 
-const FOREGROUND_METHODS: [&str; 30] = [
+const FOREGROUND_METHODS: [&str; 31] = [
     "ui.ready",
     "storage.get",
     "storage.list",
     "storage.commit",
+    "action.record",
     "services.request",
     "notifications.post",
     "context.navigate",
@@ -260,7 +261,7 @@ impl Host {
         let document = self.documents.bind(&view, &url, context_id.is_some(), started);
         let document_generation = document.generation;
         let bound = HostMessage::Bound {
-            features: HostFeatures { ordered_watches: crate::store::initialized() && !self.store_off },
+            features: HostFeatures { action_journal: crate::storage_worker::initialized(), ordered_watches: crate::store::initialized() && !self.store_off },
             protocol: compat::PROTOCOL,
             compat: HostCompat::default(),
             document_id: document.id.clone(),
@@ -341,7 +342,7 @@ impl Host {
                 }
                 ok()
             }
-            Call::StorageGet { .. } | Call::StorageList { .. } | Call::StorageCommit(_) => {
+            Call::ActionRecord(_) | Call::StorageGet { .. } | Call::StorageList { .. } | Call::StorageCommit(_) => {
                 if manifest.capabilities.storage != Some(true) {
                     return error(ErrorCode::ConfigurationRequired, "Storage is not declared in applet.json");
                 }
@@ -349,6 +350,7 @@ impl Host {
                     return error(ErrorCode::QuotaExceeded, "Too many pending requests");
                 }
                 let operation = match call {
+                    Call::ActionRecord(record) => StorageOperation::Action { lease: document_id.to_owned(), record },
                     Call::StorageGet { collection, key } => StorageOperation::Get(StorageKey { collection, key }),
                     Call::StorageList { collection, after_key, limit } => StorageOperation::List(StorageList {
                         collection,

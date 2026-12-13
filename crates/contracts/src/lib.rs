@@ -1385,6 +1385,8 @@ pub enum Call {
     },
     #[serde(rename = "storage.commit")]
     StorageCommit(StorageBatch),
+    #[serde(rename = "action.record")]
+    ActionRecord(ActionRecord),
     #[serde(rename = "services.request")]
     ServicesRequest {
         service_id: String,
@@ -1590,6 +1592,7 @@ pub enum DocumentRole {
 #[serde(rename_all = "camelCase", default)]
 pub struct HostFeatures {
     pub ordered_watches: bool,
+    pub action_journal: bool,
 }
 
 /// Host to document. Every message names the document it is for; a document ignores others.
@@ -1670,9 +1673,26 @@ pub struct StorageList {
     pub limit: usize,
 }
 
+/// A user decision. Never accepts page credentials, message bodies or executable steps.
+#[derive(Clone, Debug, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ActionRecord {
+    pub scope: String,
+    pub key: String,
+    pub submission: String,
+    pub sequence: u64,
+    pub desired: bool,
+    pub transition: ActionTransition,
+}
+
+#[derive(Clone, Copy, Debug, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum ActionTransition { Begin, Confirm, Reject, Unknown, Consume, Lookup }
+
 #[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(tag = "op", content = "args", rename_all = "camelCase")]
 pub enum StorageOperation {
+    Action { lease: String, record: ActionRecord },
     Get(StorageKey),
     List(StorageList),
     Commit(StorageBatch),
