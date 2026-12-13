@@ -199,7 +199,7 @@ impl Host {
             return;
         }
         let outcome = match self.active_manifest(&view.applet_id) {
-            Some(_) => self.page_emit(view, request.params),
+            Some(_) => self.page_emit(view, request.params, request.request_id, &current),
             None => error(ErrorCode::Retired, "The applet is not active"),
         };
         if let Outcome::Now(result) = outcome {
@@ -365,6 +365,23 @@ impl Host {
                     _ => unreachable!(),
                 };
                 let op_id = begin(self);
+                if let StorageOperation::Action { record, .. } = &operation
+                    && let Some(session) = self.contexts.sessions.get_mut(applet_id)
+                {
+                    use hacklet_contracts::ActionTransition::*;
+                    session.pending_grants.retain(|id, _| self.documents.has_op(*id));
+                    session.grants.retain(|_, lease| lease == document_id);
+                    match record.transition {
+                        Begin if session.grants.len() + session.pending_grants.len() < 64 => {
+                            session.pending_grants.insert(op_id, record.submission.clone());
+                        }
+                        Begin | Lookup => {}
+                        _ => {
+                            session.grants.remove(&record.submission);
+                            session.pending_grants.retain(|_, id| id != &record.submission);
+                        }
+                    }
+                }
                 self.submit_storage(op_id, &manifest.id, operation);
                 Outcome::Later
             }
@@ -506,12 +523,24 @@ impl Host {
             Call::PageCancel { context, call_id } => self.page_cancel(applet_id, document_id, context, call_id),
             Call::WatchAck { context, id, incarnation, generation, turn, seq } => {
                 use crate::projection::Ack;
+                let mut credit = None;
                 let ack = self.session_mut(applet_id).and_then(|session| {
                     let view = session.contexts.get(&context)?.last_view.as_ref()?;
                     if view["generation"] != generation || view["n"] != turn { return None; }
                     let sub = session.subscriptions.get_mut(&(context.clone(), id.clone()))?;
-                    (sub.serial == incarnation).then(|| sub.delivery.acknowledge(generation, turn, seq, now))
+                    if sub.serial != incarnation { return None; }
+                    if let Some((doc, page, number, op)) = sub.credit
+                        && (doc, page, number) == (generation, turn, seq)
+                        && sub.delivery.pending(generation, turn, seq)
+                    {
+                        sub.credit = None;
+                        credit = Some(op);
+                    }
+                    Some(sub.delivery.acknowledge(generation, turn, seq, now))
                 });
+                if let Some(op) = credit {
+                    self.finish_op(op, Some(applet_id), Ok(json!({"applied":true})));
+                }
                 match ack {
                     Some(Ack::Forward(kind, payload)) => {
                         if let Some(foreground) = self.foreground_view(applet_id)
@@ -534,7 +563,7 @@ impl Host {
             Call::PageProgress { call_id, state, completed_steps } => self.page_progress(applet_id, document_id, call_id, state, completed_steps),
             // Only when the raw read in `document_message` failed, for an error that names the field.
             Call::PageEmit { incarnation, stream, kind, seq, view: page_view, url, data } => match serde_json::value::to_raw_value(&data) {
-                Ok(data) => self.page_emit(view, EmitParams { incarnation, stream, kind, seq, view: page_view, url, data: &data }),
+                Ok(data) => self.page_emit(view, EmitParams { incarnation, stream, kind, seq, view: page_view, url, data: &data }, request_id, document_id),
                 Err(e) => error(ErrorCode::InvalidArgument, format!("Invalid {method} parameters: {e}")),
             },
             Call::PageInput { call_id, events } => self.page_input(view, document_id, request_id, call_id, events),
@@ -701,6 +730,7 @@ impl Host {
         }
         let budget_ms = timeout_ms.unwrap_or(self.limits.rpc_deadline_ms).min(self.limits.action_timeout_ms);
         let handle = CallHandle {
+            receipt: args.pointer("/args/receipt").and_then(Value::as_str).map(str::to_owned),
             foreground_document: document_id.into(),
             request_id,
             context_id: context,
@@ -763,12 +793,22 @@ impl Host {
 
     /// Records how far a call got and tells the foreground document that asked.
     fn page_progress(&mut self, applet_id: &str, document_id: &str, call_id: String, state: CallState, completed_steps: Option<u64>) -> Outcome {
+        let foreground = self.foreground_view(applet_id);
         let Some(session) = self.contexts.sessions.get_mut(applet_id) else {
             return error(ErrorCode::Retired, "The applet is not active");
         };
         let Some(handle) = session.calls.get_mut(&call_id).filter(|c| c.context_document == document_id) else {
-            return ok();
+            return error(ErrorCode::Retired, "The call has ended");
         };
+        if let Some(id) = &handle.receipt {
+            if foreground.as_ref().is_none_or(|v| !self.documents.is_current(v, &handle.foreground_document))
+                || session.suspended_at_ms.is_some() || handle.deadline_ms <= crate::host::mono_ms()
+                || (!handle.dispatched && session.grants.get(id) != Some(&handle.foreground_document))
+            {
+                return error(ErrorCode::Retired, "The action is no longer current");
+            }
+            session.grants.remove(id);
+        }
         handle.dispatched = true;
         if state == CallState::Navigating {
             handle.navigating = true;
@@ -845,7 +885,7 @@ impl Host {
 
     /// Forwards one watch message to the foreground, after the size rule for its kind. `data`
     /// goes out as the page wrote it; only a snapshot or a patch is read, for its checks.
-    fn page_emit(&mut self, view: &ViewRef, params: EmitParams) -> Outcome {
+    fn page_emit(&mut self, view: &ViewRef, params: EmitParams, request_id: u64, document_id: &str) -> Outcome {
         let Role::Context(id) = &view.role else { unreachable!() };
         let EmitParams { incarnation, stream, kind, seq, view: page_view, url, data } = params;
         // The same bytes measure the message here and carry it to the store.
@@ -911,13 +951,13 @@ impl Host {
         let target = self.foreground_view(&view.applet_id).and_then(|foreground| {
             self.documents.current(&foreground).map(|doc| (foreground, doc.id.clone()))
         });
-        let Some((foreground, document_id)) = target else {
+        let Some((foreground, recipient)) = target else {
             self.watch_emitted(&view.applet_id, id, &stream, kind, seq, &page_view, &url, nothing, turn, data.get().as_bytes(), None);
             return ok();
         };
         let event = EmitEvent {
             kind: "event",
-            document_id: &document_id,
+            document_id: &recipient,
             name: "page.emit",
             data: EmitEventData { incarnation, context: id, data, generation, kind, seq, stream: &stream, url: &url, view: &page_view },
         };
@@ -927,6 +967,24 @@ impl Host {
                 self.post_emit(&foreground, id, &stream, kind, payload.clone());
             }
             self.watch_emitted(&view.applet_id, id, &stream, kind, seq, &page_view, &url, nothing, turn, data.get().as_bytes(), ordered.then_some(payload));
+            // An ordered page producer sends one part, then waits for this exact
+            // foreground commit. Retiring the document also retires its pending op.
+            if ordered && self.session(&view.applet_id).is_some_and(|s| s.suspended_at_ms.is_none()) {
+                let now = crate::host::mono_ms();
+                let op = self.documents.begin_op(PendingOp {
+                    view: view.clone(), document_id: document_id.into(), request_id,
+                    deadline_ms: now + 6000, started_ms: now,
+                });
+                let sub = self.session_mut(&view.applet_id).and_then(|s| s.subscriptions.get_mut(&key));
+                if let Some(sub) = sub {
+                    let old = sub.credit.replace((generation, page_view["n"].as_u64().unwrap_or(0), seq, op));
+                    if let Some((_, _, _, previous)) = old {
+                        self.finish_op(previous, Some(&view.applet_id), Err(ErrorBody::new(ErrorCode::ContextReplaced, "Watch advanced")));
+                    }
+                    return Outcome::Later;
+                }
+                self.documents.finish_op(op, Some(&view.applet_id));
+            }
         }
         ok()
     }

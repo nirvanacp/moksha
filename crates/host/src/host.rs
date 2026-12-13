@@ -407,6 +407,8 @@ impl Host {
         }
         let Some(session) = self.session_mut(applet_id) else { return };
         session.suspended_at_ms = Some(now_ms());
+        session.pending_grants.clear();
+        session.grants.clear();
         session.kept_logged = false;
         session.trim_retire = false;
         let limit = Self::retire_limit(session);
@@ -1019,6 +1021,7 @@ impl Host {
                         if context == id {
                             watch.epoch += 1;
                             watch.cursor.invalidate();
+                            watch.delivery = Default::default();
                         }
                     }
                     self.discard_context(app, id);
@@ -1109,6 +1112,15 @@ impl Host {
         if let Some(deletion) = self.deletions.remove(&completion.job_id) {
             self.deletion_completed(deletion, outcome.map(|_| ()).map_err(|e| e.message));
             return Ok(());
+        }
+        if let Some(session) = self.contexts.sessions.get_mut(&completion.applet_id)
+            && let Some(id) = session.pending_grants.remove(&completion.job_id)
+            && outcome.as_ref().is_ok_and(|result| result["execute"] == true)
+            && let Some(op) = self.documents.op(completion.job_id)
+            && op.view.applet_id == completion.applet_id
+            && self.documents.is_current(&op.view, &op.document_id)
+        {
+            session.grants.insert(id, op.document_id.clone());
         }
         let namespace_revision = outcome.as_ref().ok().and_then(|r| r.get("namespaceRevision").cloned());
         self.finish_op(completion.job_id, Some(&completion.applet_id), outcome);

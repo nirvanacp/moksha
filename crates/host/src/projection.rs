@@ -69,6 +69,10 @@ impl Delivery {
         Some(payload)
     }
 
+    pub fn pending(&self, generation: u64, turn: u64, seq: u64) -> bool {
+        self.pending == Some((generation, turn, seq))
+    }
+
     pub fn acknowledge(&mut self, generation: u64, turn: u64, seq: u64, now: u64) -> Ack {
         if self.pending != Some((generation, turn, seq)) { return Ack::Idle; }
         let old = std::mem::take(self);

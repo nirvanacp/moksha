@@ -61,7 +61,7 @@ impl Host {
                 session.next_subscription += 1;
                 let serial = session.next_subscription;
                 let fingerprint = store::fingerprint(&spec);
-                session.subscriptions.insert(key.clone(), Subscription { delivery: Default::default(), cursor: Default::default(), ordered, epoch: 0, spec, when, serial, open_in: None, fingerprint, live: false, persist });
+                session.subscriptions.insert(key.clone(), Subscription { credit: None, delivery: Default::default(), cursor: Default::default(), ordered, epoch: 0, spec, when, serial, open_in: None, fingerprint, live: false, persist });
             }
         }
         if debug_log::on(applet_id) {
@@ -375,6 +375,7 @@ impl Host {
         self.start_context(applet_id, context, now);
         let budget_ms = self.limits.rpc_deadline_ms.min(self.limits.action_timeout_ms);
         let handle = CallHandle {
+            receipt: None,
             foreground_document: String::new(),
             request_id: 0,
             context_id: context.into(),

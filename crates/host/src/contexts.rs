@@ -101,6 +101,7 @@ impl ContextView {
 /// A page operation the foreground asked a context document to run (`page.call`). The foreground's
 /// request stays open until the context answers with `page.result` or the host fails the call.
 pub struct CallHandle {
+    pub receipt: Option<String>,
     pub foreground_document: String,
     pub request_id: u64,
     pub context_id: String,
@@ -135,6 +136,8 @@ pub struct Subscription {
     /// The foreground acknowledges the committed generation and sequence. Any
     /// further events collapse to one request for a fresh snapshot.
     pub delivery: crate::projection::Delivery,
+    /// Generation, view, sequence and operation awaiting foreground credit.
+    pub credit: Option<(u64, u64, u64, u64)>,
     pub ordered: bool,
     pub epoch: u64,
     pub spec: Value,
@@ -176,6 +179,9 @@ pub struct Session {
     pub back_history: Option<String>,
     pub contexts: BTreeMap<String, ContextView>,
     /// Open page calls by call id.
+    // A committed grant follows the foreground document until its first effect.
+    pub pending_grants: HashMap<u64, String>,
+    pub grants: HashMap<String, String>,
     pub calls: HashMap<String, CallHandle>,
     /// Each hidden context's open JavaScript dialog, by context id. Its page calls' deadlines wait.
     pub dialogs: BTreeMap<String, OpenDialog>,
@@ -333,6 +339,8 @@ impl Session {
             back: None,
             back_history: None,
             contexts: BTreeMap::new(),
+            pending_grants: HashMap::new(),
+            grants: HashMap::new(),
             calls: HashMap::new(),
             dialogs: BTreeMap::new(),
             files: FileHandles::default(),

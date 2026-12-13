@@ -114,7 +114,9 @@ pub fn transition(tx: &Transaction<'_>, app: &str, lease: &str, r: &ActionRecord
         let (total,active,unread): (i64,i64,i64) = tx.query_row(
             "SELECT count(*),count(*) FILTER(WHERE state='dispatching'),count(*) FILTER(WHERE consumed=0)
             FROM action_receipts WHERE app=?1", [app], |row| Ok((row.get(0)?,row.get(1)?,row.get(2)?)))?;
-        if total >= 1024 || active >= 64 || unread >= 256 {
+        // Keep the same-lease replay fence intact until retirement. Only
+        // unresolved work competes for the live-action budget.
+        if total >= 16384 || active >= 64 || unread >= 256 {
             return Err(quota("Action journal full"));
         }
         let (last, blocked): (i64, bool) = tx.query_row(
