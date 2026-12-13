@@ -1135,7 +1135,9 @@ impl Host {
         let Some(Some(installed)) = self.applets.source(applet_id) else { return true };
         match installed {
             Source::Bundled { bundle_sha256, .. } => bundle_sha256 != candidate.bundle_sha256(),
-            Source::Dev { .. } => true,
+            // Preserve an explicit developer install across APK upgrades. A release
+            // build must still replace development code if it inherits that data.
+            Source::Dev { .. } => !self.debuggable,
             Source::Github { version, .. } if source::same_source(installed, candidate) => {
                 candidate.version().is_some_and(|v| newer(v, version))
             }
