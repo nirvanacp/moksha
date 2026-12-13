@@ -61,7 +61,7 @@ impl Host {
                 session.next_subscription += 1;
                 let serial = session.next_subscription;
                 let fingerprint = store::fingerprint(&spec);
-                session.subscriptions.insert(key, Subscription { cursor: Default::default(), ordered, epoch: 0, spec, when, serial, open_in: None, fingerprint, live: false, persist });
+                session.subscriptions.insert(key, Subscription { awaiting: None, refresh_due: false, cursor: Default::default(), ordered, epoch: 0, spec, when, serial, open_in: None, fingerprint, live: false, persist });
             }
         }
         if debug_log::on(applet_id) {
@@ -80,7 +80,7 @@ impl Host {
         let Some(session) = self.session(applet_id) else { return };
         let Some(subscription) = session.subscriptions.get(&(context.to_string(), id.to_string())) else { return };
         let Some(view) = session.contexts.get(context) else { return };
-        if !subscription.live {
+        if !subscription.live && (!subscription.ordered || subscription.persist) {
             store::get(store::Key::new(applet_id, context, id, &view.url, &subscription.spec), subscription.fingerprint, subscription.serial);
         }
     }
@@ -113,7 +113,7 @@ impl Host {
         let Some(session) = self.session(applet_id) else { return };
         let Some(subscription) = session.subscriptions.get(&(context.to_string(), stream.to_string())) else { return };
         let Some(view) = session.contexts.get(context) else { return };
-        if subscription.serial != serial || subscription.live || store::without_fragment(&view.url) != url {
+        if (subscription.ordered && !subscription.persist) || subscription.serial != serial || subscription.live || store::without_fragment(&view.url) != url {
             return;
         }
         let current_url = view.url.clone();
@@ -231,6 +231,8 @@ impl Host {
         for ((c, _), subscription) in session.subscriptions.iter_mut() {
             if context.is_none_or(|context| context == c) {
                 subscription.cursor.invalidate();
+                subscription.awaiting = None;
+                subscription.refresh_due = false;
                 subscription.epoch += 1;
                 subscription.live = true;
             }
@@ -349,8 +351,11 @@ impl Host {
         if subscription.open_in.as_ref() == Some(&document) {
             return;
         }
+        subscription.awaiting = None;
+        subscription.refresh_due = false;
         subscription.open_in = Some(document.clone());
         let mut args = json!({ "id": id, "spec": subscription.spec });
+        if subscription.ordered { args["incarnation"] = json!(subscription.serial); }
         if let Some(when) = &subscription.when {
             args["when"] = when.clone();
         }

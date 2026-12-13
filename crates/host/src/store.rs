@@ -153,7 +153,7 @@ pub fn start(root: PathBuf, empty_hold_ms: u64, sink: Arc<dyn EventSink>) -> Res
                         QUEUED_BYTES.fetch_sub(cost, Ordering::SeqCst);
                         let ready = delivery.map(|(serial, epoch, payload)| ShellEvent::ProjectionReady {
                             applet_id: emit.key.applet_id.clone(), context: emit.key.context.clone(), stream: emit.key.stream.clone(),
-                            serial, epoch, generation: emit.generation, turn: emit.n, kind: emit.kind, payload,
+                            serial, epoch, seq: emit.seq, generation: emit.generation, turn: emit.n, kind: emit.kind, payload,
                         });
                         store.apply(emit).or(ready)
                     }
@@ -303,7 +303,7 @@ impl Entry {
     /// has data, or else the one with data it replaced.
     fn cached(&self) -> Option<(Value, u64)> {
         match &self.snapshot {
-            Some(snapshot) if !empty(snapshot) => Some((snapshot.clone(), self.at)),
+            Some(snapshot) if !temporary_empty(snapshot) => Some((snapshot.clone(), self.at)),
             _ => self.before.clone(),
         }
     }

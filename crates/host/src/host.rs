@@ -175,7 +175,7 @@ impl Host {
             ShellEvent::StoreCached { applet_id, context, stream, serial, url, at, snapshot } => {
                 self.store_cached(&applet_id, &context, &stream, serial, &url, at, snapshot)
             }
-            ShellEvent::ProjectionReady { applet_id, context, stream, serial, generation, turn, epoch, kind, payload } => {
+            ShellEvent::ProjectionReady { applet_id, context, stream, serial, generation, turn, epoch, seq, kind, payload } => {
                 let key = (context.clone(), stream.clone());
                 let valid = self.session(&applet_id).is_some_and(|s| {
                     s.subscriptions.get(&key).is_some_and(|sub| sub.ordered && sub.serial == serial && sub.epoch == epoch)
@@ -185,7 +185,24 @@ impl Host {
                 if valid && let Some(foreground) = self.foreground_view(&applet_id)
                     && self.context_view(&applet_id, &context).and_then(|v| self.documents.current(&v)).is_some_and(|d| d.generation == generation)
                 {
-                    self.post_emit(&foreground, &context, &stream, kind, payload);
+                    let mut wake = false;
+                    let send = self.session_mut(&applet_id).is_some_and(|session| {
+                        let Some(sub) = session.subscriptions.get_mut(&key) else { return false };
+                        if session.suspended_at_ms.is_some() {
+                            sub.awaiting = None;
+                            sub.refresh_due = false;
+                            return true;
+                        }
+                        if sub.awaiting.is_some_and(|(doc, _, sent)| doc == generation && now.saturating_sub(sent) < 1000) {
+                            wake = !sub.refresh_due;
+                            sub.refresh_due = true;
+                            return false;
+                        }
+                        sub.awaiting = Some((generation, seq, now));
+                        true
+                    });
+                    if wake { self.out.push(ShellCommand::Wake { delay_ms: 1000 }); }
+                    if send { self.post_emit(&foreground, &context, &stream, kind, payload); }
                 }
             }
             ShellEvent::StoreResync { applet_id, context, stream } => self.store_resync(&applet_id, &context, &stream, now),
@@ -1127,6 +1144,18 @@ impl Host {
     /// One live applet's deadlines: its page calls, its Back slot, its
     /// unbound documents and its suspension. A call whose context has a dialog open waits.
     fn tick_session(&mut self, applet_id: &str, now: u64) {
+        let Some(session) = self.session_mut(applet_id) else { return };
+        let overdue: Vec<_> = session.subscriptions.iter_mut().filter_map(|(key, sub)| {
+            if sub.refresh_due && sub.awaiting.is_some_and(|(_, _, sent)| now.saturating_sub(sent) >= 1000) {
+                sub.awaiting = None;
+                sub.refresh_due = false;
+                return Some(key.clone());
+            }
+            None
+        }).collect();
+        for (context, stream) in overdue {
+            self.store_resync(applet_id, &context, &stream, now);
+        }
         let Some(session) = self.session_mut(applet_id) else { return };
         let waiting: Vec<String> = session.dialogs.keys().cloned().collect();
         let expired = session.take_calls(|c| c.deadline_ms <= now && !waiting.contains(&c.context_id));

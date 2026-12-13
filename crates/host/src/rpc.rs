@@ -12,7 +12,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json, value::RawValue};
 use std::collections::BTreeMap;
 
-const FOREGROUND_METHODS: [&str; 31] = [
+const FOREGROUND_METHODS: [&str; 32] = [
     "ui.ready",
     "storage.get",
     "storage.list",
@@ -31,6 +31,7 @@ const FOREGROUND_METHODS: [&str; 31] = [
     "back.leave",
     "page.call",
     "page.cancel",
+    "watch.ack",
     "watch.subscribe",
     "watch.unsubscribe",
     "store.forget",
@@ -86,6 +87,7 @@ struct EmitRequest<'a> {
 /// The parameters of `Call::PageEmit`, with `data` raw.
 #[derive(Deserialize)]
 struct EmitParams<'a> {
+    incarnation: Option<u64>,
     stream: String,
     kind: EmitKind,
     seq: u64,
@@ -108,6 +110,8 @@ struct EmitEvent<'a> {
 
 #[derive(Serialize)]
 struct EmitEventData<'a> {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    incarnation: Option<u64>,
     context: &'a str,
     data: &'a RawValue,
     generation: u64,
@@ -500,6 +504,17 @@ impl Host {
                 self.page_call(applet_id, document_id, request_id, context, generation, op, args, timeout_ms, now)
             }
             Call::PageCancel { context, call_id } => self.page_cancel(applet_id, document_id, context, call_id),
+            Call::WatchAck { context, id, incarnation, generation, seq } => {
+                if let Some(sub) = self.session_mut(applet_id).and_then(|s| s.subscriptions.get_mut(&(context.clone(), id.clone())))
+                    && sub.serial == incarnation && sub.awaiting.is_some_and(|(g, n, _)| (g, n) == (generation, seq))
+                {
+                    sub.awaiting = None;
+                    if std::mem::take(&mut sub.refresh_due) {
+                        self.store_resync(applet_id, &context, &id, now);
+                    }
+                }
+                ok()
+            }
             Call::WatchSubscribe { context, id, spec, when, persist, ordered } => {
                 Outcome::Now(self.watch_subscribe(applet_id, context, id, spec, when, crate::watches::WatchOptions { persist, ordered }, now))
             }
@@ -508,8 +523,8 @@ impl Host {
             Call::PageResult { call_id, ok, value, error } => self.page_result(applet_id, document_id, call_id, ok, value, error),
             Call::PageProgress { call_id, state, completed_steps } => self.page_progress(applet_id, document_id, call_id, state, completed_steps),
             // Only when the raw read in `document_message` failed, for an error that names the field.
-            Call::PageEmit { stream, kind, seq, view: page_view, url, data } => match serde_json::value::to_raw_value(&data) {
-                Ok(data) => self.page_emit(view, EmitParams { stream, kind, seq, view: page_view, url, data: &data }),
+            Call::PageEmit { incarnation, stream, kind, seq, view: page_view, url, data } => match serde_json::value::to_raw_value(&data) {
+                Ok(data) => self.page_emit(view, EmitParams { incarnation, stream, kind, seq, view: page_view, url, data: &data }),
                 Err(e) => error(ErrorCode::InvalidArgument, format!("Invalid {method} parameters: {e}")),
             },
             Call::PageInput { call_id, events } => self.page_input(view, document_id, request_id, call_id, events),
@@ -822,7 +837,7 @@ impl Host {
     /// goes out as the page wrote it; only a snapshot or a patch is read, for its checks.
     fn page_emit(&mut self, view: &ViewRef, params: EmitParams) -> Outcome {
         let Role::Context(id) = &view.role else { unreachable!() };
-        let EmitParams { stream, kind, seq, view: page_view, url, data } = params;
+        let EmitParams { incarnation, stream, kind, seq, view: page_view, url, data } = params;
         // The same bytes measure the message here and carry it to the store.
         let size = data.get().len();
         let (mut nothing, mut turn) = (false, TurnValue::Nothing);
@@ -852,6 +867,7 @@ impl Host {
         let generation = self.documents.current(view).map_or(0, |d| d.generation);
         let key = (id.clone(), stream.clone());
         let ordered = self.session(&view.applet_id).and_then(|s| s.subscriptions.get(&key)).is_some_and(|s| s.ordered);
+        if incarnation.is_some() && !ordered { return ok(); }
         if ordered {
             use crate::projection::Admission;
             let Some(n) = page_view["n"].as_u64() else { return ok() };
@@ -864,6 +880,7 @@ impl Host {
                 return ok();
             }
             let Some(subscription) = session.subscriptions.get_mut(&key) else { return ok() };
+            if incarnation != Some(subscription.serial) { return ok(); }
             match subscription.cursor.admit(generation, n, seq, kind) {
                 Admission::Ignore => return ok(),
                 Admission::Resync => {
@@ -892,7 +909,7 @@ impl Host {
             kind: "event",
             document_id: &document_id,
             name: "page.emit",
-            data: EmitEventData { context: id, data, generation, kind, seq, stream: &stream, url: &url, view: &page_view },
+            data: EmitEventData { incarnation, context: id, data, generation, kind, seq, stream: &stream, url: &url, view: &page_view },
         };
         if let Ok(payload) = serde_json::to_string(&event) {
             let ordered = ordered && !self.store_off && crate::store::initialized();

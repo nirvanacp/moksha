@@ -238,7 +238,7 @@ pub enum ShellEvent {
     /// A watch update passed the worker. Recheck its binding before delivery.
     ProjectionReady {
         applet_id: String, context: String, stream: String, serial: u64,
-        generation: u64, turn: u64, epoch: u64, kind: EmitKind, payload: String,
+        generation: u64, turn: u64, epoch: u64, seq: u64, kind: EmitKind, payload: String,
     },
     /// The store thread missed a message of the stream and dropped the value it kept, relayed by
     /// the shell to the UI thread. The host asks the page for a fresh snapshot.
@@ -1470,6 +1470,8 @@ pub enum Call {
         persist: bool,
     },
     /// Ends the subscription to watch `id` in `context`; the host closes the page's watch.
+    #[serde(rename = "watch.ack")]
+    WatchAck { context: String, id: String, incarnation: u64, generation: u64, seq: u64 },
     #[serde(rename = "watch.unsubscribe")]
     WatchUnsubscribe { context: String, id: String },
     /// Forgets the watch values the host kept for the applet, in memory and on the phone: those of
@@ -1506,7 +1508,7 @@ pub enum Call {
     },
     /// One message of a watch stream, forwarded to the foreground. The host checks only its size.
     #[serde(rename = "page.emit")]
-    PageEmit { stream: String, kind: EmitKind, seq: u64, view: Value, url: String, data: Value },
+    PageEmit { #[serde(default)] incarnation: Option<u64>, stream: String, kind: EmitKind, seq: u64, view: Value, url: String, data: Value },
     /// Real input for an open call of the asking context document: the host has the shell dispatch
     /// `events` to that document's view and answers once the shell has.
     #[serde(rename = "page.input")]
