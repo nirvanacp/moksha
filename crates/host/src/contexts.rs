@@ -134,8 +134,7 @@ pub struct Subscription {
     pub cursor: crate::projection::Cursor,
     /// The foreground acknowledges the committed generation and sequence. Any
     /// further events collapse to one request for a fresh snapshot.
-    pub awaiting: Option<(u64, u64, u64)>,
-    pub refresh_due: bool,
+    pub delivery: crate::projection::Delivery,
     pub ordered: bool,
     pub epoch: u64,
     pub spec: Value,

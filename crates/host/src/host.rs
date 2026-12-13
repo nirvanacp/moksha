@@ -185,23 +185,14 @@ impl Host {
                 if valid && let Some(foreground) = self.foreground_view(&applet_id)
                     && self.context_view(&applet_id, &context).and_then(|v| self.documents.current(&v)).is_some_and(|d| d.generation == generation)
                 {
-                    let mut wake = false;
                     let send = self.session_mut(&applet_id).is_some_and(|session| {
                         let Some(sub) = session.subscriptions.get_mut(&key) else { return false };
                         if session.suspended_at_ms.is_some() {
-                            sub.awaiting = None;
-                            sub.refresh_due = false;
+                            sub.delivery = Default::default();
                             return true;
                         }
-                        if sub.awaiting.is_some_and(|(doc, _, sent)| doc == generation && now.saturating_sub(sent) < 1000) {
-                            wake = !sub.refresh_due;
-                            sub.refresh_due = true;
-                            return false;
-                        }
-                        sub.awaiting = Some((generation, seq, now));
-                        true
+                        sub.delivery.send(generation, seq, now)
                     });
-                    if wake { self.out.push(ShellCommand::Wake { delay_ms: 1000 }); }
                     if send { self.post_emit(&foreground, &context, &stream, kind, payload); }
                 }
             }
@@ -1145,16 +1136,23 @@ impl Host {
     /// unbound documents and its suspension. A call whose context has a dialog open waits.
     fn tick_session(&mut self, applet_id: &str, now: u64) {
         let Some(session) = self.session_mut(applet_id) else { return };
-        let overdue: Vec<_> = session.subscriptions.iter_mut().filter_map(|(key, sub)| {
-            if sub.refresh_due && sub.awaiting.is_some_and(|(_, _, sent)| now.saturating_sub(sent) >= 1000) {
-                sub.awaiting = None;
-                sub.refresh_due = false;
-                return Some(key.clone());
+        if session.suspended_at_ms.is_none() {
+            let overdue: Vec<_> = session.subscriptions.iter_mut().filter_map(|(key, sub)| {
+                let recovery = sub.delivery.expire(now)?;
+                sub.cursor.invalidate();
+                sub.epoch += 1;
+                Some((key.clone(), recovery))
+            }).collect();
+            for ((context, stream), recovery) in overdue {
+                match recovery {
+                    crate::projection::Recovery::Refresh => self.store_resync(applet_id, &context, &stream, now),
+                    crate::projection::Recovery::Stale => {
+                        let error = ErrorBody::new(ErrorCode::Deadline, "Updates stopped. Refresh to try again.");
+                        self.host_emit(applet_id, &context, &stream, EmitKind::Status,
+                            json!({ "status": "error", "error": error }), json!({ "deliveryFailed": true }));
+                    }
+                }
             }
-            None
-        }).collect();
-        for (context, stream) in overdue {
-            self.store_resync(applet_id, &context, &stream, now);
         }
         let Some(session) = self.session_mut(applet_id) else { return };
         let waiting: Vec<String> = session.dialogs.keys().cloned().collect();

@@ -506,12 +506,9 @@ impl Host {
             Call::PageCancel { context, call_id } => self.page_cancel(applet_id, document_id, context, call_id),
             Call::WatchAck { context, id, incarnation, generation, seq } => {
                 if let Some(sub) = self.session_mut(applet_id).and_then(|s| s.subscriptions.get_mut(&(context.clone(), id.clone())))
-                    && sub.serial == incarnation && sub.awaiting.is_some_and(|(g, n, _)| (g, n) == (generation, seq))
+                    && sub.serial == incarnation && sub.delivery.acknowledge(generation, seq, now)
                 {
-                    sub.awaiting = None;
-                    if std::mem::take(&mut sub.refresh_due) {
-                        self.store_resync(applet_id, &context, &id, now);
-                    }
+                    self.store_resync(applet_id, &context, &id, now);
                 }
                 ok()
             }

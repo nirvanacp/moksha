@@ -61,7 +61,7 @@ impl Host {
                 session.next_subscription += 1;
                 let serial = session.next_subscription;
                 let fingerprint = store::fingerprint(&spec);
-                session.subscriptions.insert(key, Subscription { awaiting: None, refresh_due: false, cursor: Default::default(), ordered, epoch: 0, spec, when, serial, open_in: None, fingerprint, live: false, persist });
+                session.subscriptions.insert(key, Subscription { delivery: Default::default(), cursor: Default::default(), ordered, epoch: 0, spec, when, serial, open_in: None, fingerprint, live: false, persist });
             }
         }
         if debug_log::on(applet_id) {
@@ -231,8 +231,7 @@ impl Host {
         for ((c, _), subscription) in session.subscriptions.iter_mut() {
             if context.is_none_or(|context| context == c) {
                 subscription.cursor.invalidate();
-                subscription.awaiting = None;
-                subscription.refresh_due = false;
+                subscription.delivery = Default::default();
                 subscription.epoch += 1;
                 subscription.live = true;
             }
@@ -351,8 +350,7 @@ impl Host {
         if subscription.open_in.as_ref() == Some(&document) {
             return;
         }
-        subscription.awaiting = None;
-        subscription.refresh_due = false;
+        subscription.delivery = Default::default();
         subscription.open_in = Some(document.clone());
         let mut args = json!({ "id": id, "spec": subscription.spec });
         if subscription.ordered { args["incarnation"] = json!(subscription.serial); }
