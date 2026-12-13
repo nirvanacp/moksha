@@ -235,6 +235,11 @@ pub enum ShellEvent {
     /// relayed by the shell to the UI thread. `url` is the page it was read from, without its
     /// fragment, and `at` the epoch milliseconds of its last change.
     StoreCached { applet_id: String, context: String, stream: String, serial: u64, url: String, at: u64, snapshot: Value },
+    /// A watch update passed the worker. Recheck its binding before delivery.
+    ProjectionReady {
+        applet_id: String, context: String, stream: String, serial: u64,
+        generation: u64, turn: u64, epoch: u64, kind: EmitKind, payload: String,
+    },
     /// The store thread missed a message of the stream and dropped the value it kept, relayed by
     /// the shell to the UI thread. The host asks the page for a fresh snapshot.
     StoreResync { applet_id: String, context: String, stream: String },
@@ -1451,6 +1456,8 @@ pub enum Call {
     /// with `watch.unsubscribe`, a new foreground document or the applet's retirement.
     #[serde(rename = "watch.subscribe")]
     WatchSubscribe {
+        #[serde(default)]
+        ordered: bool,
         context: String,
         id: String,
         spec: Value,
@@ -1579,11 +1586,19 @@ pub enum DocumentRole {
     Context,
 }
 
+#[derive(Clone, Debug, Default, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct HostFeatures {
+    pub ordered_watches: bool,
+}
+
 /// Host to document. Every message names the document it is for; a document ignores others.
 #[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(tag = "type", rename_all = "camelCase", rename_all_fields = "camelCase")]
 pub enum HostMessage {
     Bound {
+        #[serde(default)]
+        features: HostFeatures,
         protocol: u32,
         compat: HostCompat,
         document_id: String,

@@ -173,6 +173,7 @@ final class WebViewPage implements WebsitePage {
     /** Counts documents started, so a `route` step can see that the site answered with a load of its own. */
     private int documents;
     private boolean destroyed;
+    private boolean rendererLost;
     /** Actions waiting for the page `restore` opened from saved state to commit; null when none waits. */
     private java.util.List<Runnable> restoring;
     /** The level last applied; a new page is awake. */
@@ -265,6 +266,7 @@ final class WebViewPage implements WebsitePage {
     }
 
     @Override public Object saveState() {
+        if (rendererLost) return null;
         Bundle state = new Bundle();
         return web.saveState(state) == null ? null : state;
     }
@@ -500,10 +502,12 @@ final class WebViewPage implements WebsitePage {
     @Override public void destroy() {
         destroyed = true;
         restoring = null;
-        if (script != null) script.remove();
         reply = null;
-        web.stopLoading();
-        web.setWebChromeClient(null);
+        if (!rendererLost) {
+            if (script != null) script.remove();
+            web.stopLoading();
+            web.setWebChromeClient(null);
+        }
         if (web.getParent() instanceof android.view.ViewGroup) ((android.view.ViewGroup) web.getParent()).removeView(web);
         web.destroy();
     }
@@ -630,6 +634,7 @@ final class WebViewPage implements WebsitePage {
         }
 
         @Override public boolean onRenderProcessGone(WebView view, RenderProcessGoneDetail detail) {
+            rendererLost = true;
             listener.rendererGone(page);
             return true;
         }

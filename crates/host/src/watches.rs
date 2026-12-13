@@ -22,10 +22,22 @@ const WATCH_ID_MAX: usize = 128;
 /// Status messages one watch holds for a suspended applet after its snapshot.
 const HELD_STATUSES_MAX: usize = 8;
 
+pub(crate) struct WatchOptions {
+    pub persist: bool,
+    pub ordered: bool,
+}
+
+impl From<bool> for WatchOptions {
+    fn from(persist: bool) -> Self {
+        Self { persist, ordered: false }
+    }
+}
+
 impl Host {
     /// Adds the subscription, or keeps an equal one, and opens it in the context's bound document.
     #[allow(clippy::too_many_arguments)]
-    pub fn watch_subscribe(&mut self, applet_id: &str, context: String, id: String, spec: Value, when: Option<Value>, persist: bool, now: u64) -> Result<Value, ErrorBody> {
+    pub(crate) fn watch_subscribe(&mut self, applet_id: &str, context: String, id: String, spec: Value, when: Option<Value>, options: impl Into<WatchOptions>, now: u64) -> Result<Value, ErrorBody> {
+        let WatchOptions { persist, ordered } = options.into();
         if self.context_view(applet_id, &context).is_none() {
             return Err(ErrorBody::new(ErrorCode::NotFound, format!("No context {context}")));
         }
@@ -38,7 +50,7 @@ impl Host {
         };
         let key = (context.clone(), id.clone());
         match session.subscriptions.get_mut(&key) {
-            Some(existing) if existing.spec != spec || existing.when != when => {
+            Some(existing) if existing.spec != spec || existing.when != when || existing.ordered != ordered => {
                 return Err(ErrorBody::new(ErrorCode::Conflict, format!("The watch {id} is subscribed with another specification")));
             }
             Some(existing) => existing.persist = persist,
@@ -49,7 +61,7 @@ impl Host {
                 session.next_subscription += 1;
                 let serial = session.next_subscription;
                 let fingerprint = store::fingerprint(&spec);
-                session.subscriptions.insert(key, Subscription { spec, when, serial, open_in: None, fingerprint, live: false, persist });
+                session.subscriptions.insert(key, Subscription { cursor: Default::default(), ordered, epoch: 0, spec, when, serial, open_in: None, fingerprint, live: false, persist });
             }
         }
         if debug_log::on(applet_id) {
@@ -129,12 +141,13 @@ impl Host {
     /// (`watch_turn`), and the document's first data, a patch or rows or a value, ends the awake time
     /// of its load (`first_data`).
     #[allow(clippy::too_many_arguments)]
-    pub fn watch_emitted(&mut self, applet_id: &str, context: &str, stream: &str, kind: EmitKind, seq: u64, view: &Value, url: &str, read_nothing: bool, turn: TurnValue, data: &[u8]) {
+    pub fn watch_emitted(&mut self, applet_id: &str, context: &str, stream: &str, kind: EmitKind, seq: u64, view: &Value, url: &str, read_nothing: bool, turn: TurnValue, data: &[u8], payload: Option<String>) {
         let Some(session) = self.contexts.sessions.get_mut(applet_id) else { return };
         let Some(subscription) = session.subscriptions.get_mut(&(context.to_string(), stream.to_string())) else { return };
         let live = kind == EmitKind::Patch || (kind == EmitKind::Snapshot && !read_nothing);
         subscription.live |= live;
         let (spec, persist) = (subscription.fingerprint, subscription.persist);
+        let delivery = payload.map(|payload| (subscription.serial, subscription.epoch, payload));
         let key = store::Key::new(applet_id, context, stream, url, &subscription.spec);
         let now = crate::host::mono_ms();
         self.watch_turn(applet_id, context, turn, now);
@@ -145,7 +158,8 @@ impl Host {
         if self.store_off {
             return;
         }
-        let sent = store::emit(|| store::Emit {
+        let cost = data.len() + delivery.as_ref().map_or(0, |(_, _, p)| p.len());
+        let sent = store::emit(cost, delivery, || store::Emit {
             key,
             spec,
             kind,
@@ -160,7 +174,14 @@ impl Host {
             store::Sent::Queued if kind == EmitKind::Snapshot => {
                 self.store_dirty.remove(&stream_key);
             }
-            store::Sent::Full if self.store_dirty.insert(stream_key) => {
+            store::Sent::Full => {
+                if let Some(sub) = self.session_mut(applet_id).and_then(|s| s.subscriptions.get_mut(&(context.into(), stream.into()))) {
+                    sub.cursor.invalidate();
+                    sub.epoch += 1;
+                }
+                if !self.store_dirty.insert(stream_key) && kind != EmitKind::Snapshot {
+                    return;
+                }
                 store::drop_stream(applet_id, context, stream);
                 if debug_log::on(applet_id) {
                     debug_log::host(applet_id, "store.dirty", json!({ "context": context, "watch": stream }));
@@ -206,8 +227,11 @@ impl Host {
     /// Makes the subscriptions of `context`, or of every context, take no kept value already on its way.
     fn refuse_cached(&mut self, applet_id: &str, context: Option<&str>) {
         let Some(session) = self.contexts.sessions.get_mut(applet_id) else { return };
+        session.held.retain(|(c, _), _| context.is_some_and(|id| id != c));
         for ((c, _), subscription) in session.subscriptions.iter_mut() {
             if context.is_none_or(|context| context == c) {
+                subscription.cursor.invalidate();
+                subscription.epoch += 1;
                 subscription.live = true;
             }
         }

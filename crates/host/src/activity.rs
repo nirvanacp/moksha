@@ -376,7 +376,7 @@ impl Host {
 
     /// Destroys the context's view and keeps the context: its URL, history, subscriptions and the
     /// store's kept values. The next call that starts the context restores the view.
-    fn discard_context(&mut self, applet_id: &str, id: &str) {
+    pub(crate) fn discard_context(&mut self, applet_id: &str, id: &str) {
         let view = ViewRef { applet_id: applet_id.into(), role: Role::Context(id.into()) };
         self.retire_document(&view);
         let Some(context) = self.context_mut(applet_id, id) else { return };

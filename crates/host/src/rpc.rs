@@ -260,6 +260,7 @@ impl Host {
         let document = self.documents.bind(&view, &url, context_id.is_some(), started);
         let document_generation = document.generation;
         let bound = HostMessage::Bound {
+            features: HostFeatures { ordered_watches: crate::store::initialized() && !self.store_off },
             protocol: compat::PROTOCOL,
             compat: HostCompat::default(),
             document_id: document.id.clone(),
@@ -497,8 +498,8 @@ impl Host {
                 self.page_call(applet_id, document_id, request_id, context, generation, op, args, timeout_ms, now)
             }
             Call::PageCancel { context, call_id } => self.page_cancel(applet_id, document_id, context, call_id),
-            Call::WatchSubscribe { context, id, spec, when, persist } => {
-                Outcome::Now(self.watch_subscribe(applet_id, context, id, spec, when, persist, now))
+            Call::WatchSubscribe { context, id, spec, when, persist, ordered } => {
+                Outcome::Now(self.watch_subscribe(applet_id, context, id, spec, when, crate::watches::WatchOptions { persist, ordered }, now))
             }
             Call::StoreForget { context } => Outcome::Now(self.store_forget(applet_id, context)),
             Call::WatchUnsubscribe { context, id } => Outcome::Now(self.watch_unsubscribe(applet_id, context, id, now)),
@@ -847,17 +848,44 @@ impl Host {
             EmitKind::Status => {}
         }
         let generation = self.documents.current(view).map_or(0, |d| d.generation);
+        let key = (id.clone(), stream.clone());
+        let ordered = self.session(&view.applet_id).and_then(|s| s.subscriptions.get(&key)).is_some_and(|s| s.ordered);
+        if ordered {
+            use crate::projection::Admission;
+            let Some(n) = page_view["n"].as_u64() else { return ok() };
+            if page_view["generation"] != generation || page_view["url"] != url {
+                return ok();
+            }
+            let Some(session) = self.session_mut(&view.applet_id) else { return ok() };
+            if session.contexts.get(id).and_then(|c| c.last_view.as_ref()).is_some_and(|v|
+                v["generation"] == generation && v["n"].as_u64().is_some_and(|turn| turn > n)) {
+                return ok();
+            }
+            let Some(subscription) = session.subscriptions.get_mut(&key) else { return ok() };
+            match subscription.cursor.admit(generation, n, seq, kind) {
+                Admission::Ignore => return ok(),
+                Admission::Resync => {
+                    self.store_resync(&view.applet_id, id, &stream, crate::host::mono_ms());
+                    return ok();
+                }
+                Admission::Accept => {}
+            }
+        }
         if let Some(context) = self.context_mut(&view.applet_id, id)
             && context.last_view.as_ref() != Some(&page_view)
         {
             context.last_view = Some(page_view.clone());
         }
-        self.watch_emitted(&view.applet_id, id, &stream, kind, seq, &page_view, &url, nothing, turn, data.get().as_bytes());
         if debug_log::on(&view.applet_id) {
             debug_log::host(&view.applet_id, "page.emit", json!({ "context": id, "kind": kind, "bytes": size }));
         }
-        let Some(foreground) = self.foreground_view(&view.applet_id) else { return ok() };
-        let Some(document_id) = self.documents.current(&foreground).map(|d| d.id.clone()) else { return ok() };
+        let target = self.foreground_view(&view.applet_id).and_then(|foreground| {
+            self.documents.current(&foreground).map(|doc| (foreground, doc.id.clone()))
+        });
+        let Some((foreground, document_id)) = target else {
+            self.watch_emitted(&view.applet_id, id, &stream, kind, seq, &page_view, &url, nothing, turn, data.get().as_bytes(), None);
+            return ok();
+        };
         let event = EmitEvent {
             kind: "event",
             document_id: &document_id,
@@ -865,7 +893,11 @@ impl Host {
             data: EmitEventData { context: id, data, generation, kind, seq, stream: &stream, url: &url, view: &page_view },
         };
         if let Ok(payload) = serde_json::to_string(&event) {
-            self.post_emit(&foreground, id, &stream, kind, payload);
+            let ordered = ordered && !self.store_off && crate::store::initialized();
+            if !ordered {
+                self.post_emit(&foreground, id, &stream, kind, payload.clone());
+            }
+            self.watch_emitted(&view.applet_id, id, &stream, kind, seq, &page_view, &url, nothing, turn, data.get().as_bytes(), ordered.then_some(payload));
         }
         ok()
     }

@@ -103,7 +103,7 @@ pub struct Emit {
 }
 
 enum Message {
-    Emit(Emit),
+    Emit(usize, Emit, Option<(u64, u64, String)>),
     /// Answers `StoreCached` when a value of `spec` is kept for the key.
     Get { key: Key, spec: u64, serial: u64 },
     /// Drops the values of one stream, at every URL: a message of it was not queued.
@@ -127,6 +127,7 @@ pub enum Sent {
 // Process lifetime, like the servelet worker. Control messages are never refused, so the
 // channel is unbounded and `QUEUED` bounds the watch messages alone.
 static MESSAGES: OnceLock<Sender<Message>> = OnceLock::new();
+static QUEUED_BYTES: AtomicUsize = AtomicUsize::new(0);
 static QUEUED: AtomicUsize = AtomicUsize::new(0);
 
 pub fn initialized() -> bool {
@@ -147,9 +148,14 @@ pub fn start(root: PathBuf, empty_hold_ms: u64, sink: Arc<dyn EventSink>) -> Res
             while let Some(message) = next(&receiver, store.next_write()) {
                 let event = catch_unwind(AssertUnwindSafe(|| match message {
                     None => None,
-                    Some(Message::Emit(emit)) => {
+                    Some(Message::Emit(cost, emit, delivery)) => {
                         QUEUED.fetch_sub(1, Ordering::SeqCst);
-                        store.apply(emit)
+                        QUEUED_BYTES.fetch_sub(cost, Ordering::SeqCst);
+                        let ready = delivery.map(|(serial, epoch, payload)| ShellEvent::ProjectionReady {
+                            applet_id: emit.key.applet_id.clone(), context: emit.key.context.clone(), stream: emit.key.stream.clone(),
+                            serial, epoch, generation: emit.generation, turn: emit.n, kind: emit.kind, payload,
+                        });
+                        store.apply(emit).or(ready)
                     }
                     Some(Message::Get { key, spec, serial }) => store.get(key, spec, serial),
                     Some(Message::Drop { applet_id, context, stream }) => {
@@ -197,13 +203,19 @@ fn next(receiver: &Receiver<Message>, write_in: Option<Duration>) -> Option<Opti
 }
 
 /// Queues a watch message. `emit` builds it only when the queue has room for it.
-pub fn emit(emit: impl FnOnce() -> Emit) -> Sent {
+pub fn emit(cost: usize, delivery: Option<(u64, u64, String)>, emit: impl FnOnce() -> Emit) -> Sent {
     let Some(messages) = MESSAGES.get() else { return Sent::Off };
     if QUEUED.fetch_add(1, Ordering::SeqCst) >= QUEUED_MAX {
         QUEUED.fetch_sub(1, Ordering::SeqCst);
         return Sent::Full;
     }
-    if messages.send(Message::Emit(emit())).is_err() {
+    if QUEUED_BYTES.fetch_add(cost, Ordering::SeqCst) + cost > KEPT_MAX_BYTES {
+        QUEUED_BYTES.fetch_sub(cost, Ordering::SeqCst);
+        QUEUED.fetch_sub(1, Ordering::SeqCst);
+        return Sent::Full;
+    }
+    if messages.send(Message::Emit(cost, emit(), delivery)).is_err() {
+        QUEUED_BYTES.fetch_sub(cost, Ordering::SeqCst);
         QUEUED.fetch_sub(1, Ordering::SeqCst);
         return Sent::Off;
     }
@@ -368,7 +380,7 @@ impl Store {
             let old = self.values.remove(&key);
             let (written_ms, saved_bytes) = old.as_ref().map_or((None, 0), |e| (e.written_ms, e.saved_bytes));
             let at = crate::host::now_ms();
-            let empty_since = snapshot.as_ref().is_some_and(empty).then(|| self.now());
+            let empty_since = snapshot.as_ref().is_some_and(temporary_empty).then(|| self.now());
             // An empty read keeps the value it replaced until the page had its time to render.
             let before = empty_since.and(old).filter(|e| e.spec == spec).and_then(Entry::with_data);
             // A value too large to keep leaves no file either: the file would be older than the page.
@@ -416,7 +428,7 @@ impl Store {
             }
         }
         entry.empty_since = match &entry.snapshot {
-            Some(snapshot) if empty(snapshot) => entry.empty_since.or(Some(now)),
+            Some(snapshot) if temporary_empty(snapshot) => entry.empty_since.or(Some(now)),
             _ => None,
         };
         if entry.empty_since.is_none() {
@@ -657,6 +669,10 @@ fn patch(snapshot: &mut Value, change: &Value) {
 /// The patch leaves its list without items.
 fn empties(change: &Value) -> bool {
     change.get("order").and_then(Value::as_array).is_some_and(Vec::is_empty)
+}
+
+fn temporary_empty(snapshot: &Value) -> bool {
+    empty(snapshot) && (snapshot["complete"] != true || snapshot["truncated"] == true)
 }
 
 /// The snapshot read nothing: a list without items, or a null value.

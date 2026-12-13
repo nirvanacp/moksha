@@ -131,6 +131,9 @@ pub struct WatchCall {
 
 /// The foreground's subscription to one watch of a context.
 pub struct Subscription {
+    pub cursor: crate::projection::Cursor,
+    pub ordered: bool,
+    pub epoch: u64,
     pub spec: Value,
     pub when: Option<Value>,
     /// Tells this subscription from an earlier one with the same id.
@@ -158,6 +161,7 @@ impl CallHandle {
 }
 
 pub struct Session {
+    pub renderer_losses: Vec<u64>,
     pub applet_id: String,
     pub revision: u64,
     /// The foreground view is visible; set by `ui.ready`.
@@ -340,6 +344,7 @@ impl Session {
             eager: None,
             page_script: String::new(),
             subscriptions: BTreeMap::new(),
+            renderer_losses: Vec::new(),
             next_subscription: 0,
             held: BTreeMap::new(),
             active: None,

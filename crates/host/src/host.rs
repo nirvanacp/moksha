@@ -154,7 +154,7 @@ impl Host {
                 if debug_log::on(&view.applet_id) {
                     debug_log::host(&view.applet_id, "renderer.gone", json!({ "view": view.role }));
                 }
-                self.renderer_gone(&view)
+                self.renderer_gone(&view, now)
             }
             ShellEvent::HistoryUnmoved { view } => self.history_unmoved(&view),
             ShellEvent::InputDone { view, token, ok, message } => self.input_done(&view, token, ok, message),
@@ -174,6 +174,19 @@ impl Host {
             ShellEvent::StorageCompleted { payload } => self.storage_completed(&payload)?,
             ShellEvent::StoreCached { applet_id, context, stream, serial, url, at, snapshot } => {
                 self.store_cached(&applet_id, &context, &stream, serial, &url, at, snapshot)
+            }
+            ShellEvent::ProjectionReady { applet_id, context, stream, serial, generation, turn, epoch, kind, payload } => {
+                let key = (context.clone(), stream.clone());
+                let valid = self.session(&applet_id).is_some_and(|s| {
+                    s.subscriptions.get(&key).is_some_and(|sub| sub.ordered && sub.serial == serial && sub.epoch == epoch)
+                    && s.contexts.get(&context).and_then(|c| c.last_view.as_ref()).is_some_and(|view|
+                        view["generation"] == generation && view["n"] == turn)
+                });
+                if valid && let Some(foreground) = self.foreground_view(&applet_id)
+                    && self.context_view(&applet_id, &context).and_then(|v| self.documents.current(&v)).is_some_and(|d| d.generation == generation)
+                {
+                    self.post_emit(&foreground, &context, &stream, kind, payload);
+                }
             }
             ShellEvent::StoreResync { applet_id, context, stream } => self.store_resync(&applet_id, &context, &stream, now),
             ShellEvent::WebsiteDataRemoved { applet_id } => self.website_data_removed(applet_id.as_deref()),
@@ -977,12 +990,42 @@ impl Host {
         );
     }
 
-    /// An applet's screens and websites need each other, so losing any renderer under them is total
-    /// for it, whether it ran the screens (shared by every applet) or the websites: retire the applet once,
-    /// keep what Reload needs, and explain. A view whose renderer may be dead is never revealed.
-    fn renderer_gone(&mut self, view: &ViewRef) {
+    /// The shell already removed a dead page. Recover a covered site independently
+    /// when the foreground supports discard and the last URL remains allowed.
+    fn renderer_gone(&mut self, view: &ViewRef, now: u64) {
         if !self.is_live(&view.applet_id) {
-            return; // Another view of the same burst, after the applet was retired.
+            return;
+        }
+        if let Role::Context(id) = &view.role {
+            let app = &view.applet_id;
+            let origin = self.session(app).and_then(|s| s.contexts.get(id)).and_then(|c| applets::origin_of(&c.url));
+            let allowed = origin.is_some_and(|origin| self.applets.current(app).is_some_and(|(_, m)|
+                m.origins.iter().any(|url| applets::origin_of(url).as_ref() == Some(&origin))));
+            if allowed && let Some(s) = self.session_mut(app) && s.discard && s.revealed.as_ref() != Some(id) {
+                s.renderer_losses.retain(|at| now.saturating_sub(*at) < 60_000);
+                s.renderer_losses.push(now);
+                if s.renderer_losses.len() < 3 {
+                    let needed = s.active.as_ref() == Some(id) || s.subscriptions.keys().any(|(c, _)| c == id);
+                    s.held.retain(|(c, _), _| c != id);
+                    for ((context, _), watch) in &mut s.subscriptions {
+                        if context == id {
+                            watch.epoch += 1;
+                            watch.cursor.invalidate();
+                        }
+                    }
+                    self.discard_context(app, id);
+                    if let Some(c) = self.context_mut(app, id) {
+                        c.last_view = None;
+                        c.navigating_since = None;
+                        c.can_go_back = false;
+                        c.can_go_forward = false;
+                        c.index = 0;
+                        c.size = 1;
+                    }
+                    if needed { self.start_context(app, id, now); }
+                    return;
+                }
+            }
         }
         let entry = self.applets.entry(&view.applet_id);
         self.retire_for_resume(&view.applet_id);
