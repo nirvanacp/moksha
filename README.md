@@ -126,8 +126,8 @@ Hacklet needs Android 8.0 (API 26) or later. Pick the APK from the [Hacklet rele
 
 | You want to | Install | Package |
 | --- | --- | --- |
-| Use applets, or test released applets as users get them | `hacklet-0.5.0.apk` | `hacklet.nirvana.computer` |
-| Build applets and install your own builds over `adb` | `hacklet-0.5.0-developer.apk` (Hacklet Dev) | `hacklet.nirvana.computer.dev` |
+| Use applets, or test released applets as users get them | `hacklet-0.6.0.apk` | `hacklet.nirvana.computer` |
+| Build applets and install your own builds over `adb` | `hacklet-0.6.0-developer.apk` (Hacklet Dev) | `hacklet.nirvana.computer.dev` |
 
 The two install side by side, each with its own applets and data. Install with `adb -s <serial> install <file>`, or open the APK on the phone and allow installs from that source.
 
@@ -200,7 +200,7 @@ A servelet whose `servelet.json` is not valid, whose interface version differs, 
 Applets are built with [Hacklet](https://github.com/nirvanacp/hacklet), in any directory; its [quick start](https://github.com/nirvanacp/hacklet#quick-start) takes you from nothing to an applet on a device. You need Node 24.15.0 or later, a device or emulator with the Hacklet developer build ([download](#download)) reachable over `adb`, and Go 1.24 or later if your app needs a servelet. You don't need this repository.
 
 ```sh
-npx hacklet@0.0.1 applet create my-applet --origin https://example.com --name "Example"
+npx hacklet@0.0.3 applet create my-applet --origin https://example.com --name "Example"
 cd my-applet
 npm install
 npm run check                              # manifest, compatibility, TypeScript and page module
@@ -328,7 +328,7 @@ Other device runtimes are meant to sit beside `android/`, sharing `crates/`.
 
 What works today, on Android emulators and a physical Samsung phone:
 
-- the runtime: manifest schema 6, bundle format 3, document protocol 3, page control API 1, with the `hacklet` package at `0.0.1`;
+- the runtime: manifest schema 6, bundle format 3, document protocol 3, page control API 1, with the `hacklet` package at `0.0.3`;
 - one or more website contexts per applet, on WebView or GeckoView;
 - applet storage, HTTPS services with pinned certificates, and servelets on the phone;
 - installing applets from GitHub releases or bundle files, with review and updates;

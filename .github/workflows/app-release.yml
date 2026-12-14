@@ -193,6 +193,7 @@ jobs:
           for apk in android/app/build/outputs/apk/release/app-release.apk android/app/build/outputs/apk/developer/app-developer.apk; do
             "$apksigner" verify --print-certs "$apk"
             libs="$RUNNER_TEMP/libs/$(basename "$apk" .apk)"
+            mkdir -p "$libs"
             unzip -q -o "$apk" 'lib/*/libhacklet_host.so' -d "$libs"
             for lib in "$libs"/lib/*/libhacklet_host.so; do
               misaligned="$("$readelf" -lW "$lib" | awk '$1 == "LOAD" && $NF != "0x4000"')"

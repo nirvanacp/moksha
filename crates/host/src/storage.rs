@@ -41,13 +41,13 @@ impl From<rusqlite::Error> for StorageError {
     }
 }
 type Result<T> = std::result::Result<T, StorageError>;
-fn invalid(message: &str) -> StorageError {
+pub(crate) fn invalid(message: &str) -> StorageError {
     StorageError {
         code: ErrorCode::InvalidArgument,
         message: message.into(),
     }
 }
-fn quota(message: &str) -> StorageError {
+pub(crate) fn quota(message: &str) -> StorageError {
     StorageError {
         code: ErrorCode::QuotaExceeded,
         message: message.into(),
@@ -80,6 +80,7 @@ pub fn validate(operation: &StorageOperation) -> Result<()> {
     }
     match operation {
         StorageOperation::Get(k) => key(&k.collection, &k.key)?,
+        StorageOperation::Action { record, .. } => crate::journal::validate(record)?,
         StorageOperation::DeleteApplet => {}
         StorageOperation::List(list) => {
             key(&list.collection, "validation")?;
@@ -164,6 +165,7 @@ impl Database {
                   FOREIGN KEY(profile_id,applet_id) REFERENCES namespaces(profile_id,applet_id));
                 PRAGMA user_version=1; COMMIT;")?;
         }
+        crate::journal::open(&connection)?;
         Ok(Self { connection })
     }
     pub fn execute(
@@ -194,6 +196,7 @@ impl Database {
         }
         let mut changed = Vec::new();
         let result = match operation {
+            StorageOperation::Action { lease, record } => crate::journal::transition(&transaction, applet, lease, record)?,
             // Handled above, before the namespace is created.
             StorageOperation::DeleteApplet => return Err(invalid("Delete runs on its own")),
             StorageOperation::Get(k) => {
@@ -304,6 +307,7 @@ impl Database {
     /// of documents deleted.
     pub fn delete_applet(&mut self, profile_id: &str, applet_id: &str) -> Result<usize> {
         let transaction = self.connection.transaction_with_behavior(TransactionBehavior::Immediate)?;
+        transaction.execute("DELETE FROM action_receipts WHERE profile=?1 AND app=?2", params![profile_id, applet_id])?;
         let deleted = transaction.execute("DELETE FROM documents WHERE profile_id=?1 AND applet_id=?2", params![profile_id, applet_id])?;
         transaction.execute("DELETE FROM namespaces WHERE profile_id=?1 AND applet_id=?2", params![profile_id, applet_id])?;
         transaction.commit()?;

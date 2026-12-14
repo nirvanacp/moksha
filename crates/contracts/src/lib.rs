@@ -235,6 +235,11 @@ pub enum ShellEvent {
     /// relayed by the shell to the UI thread. `url` is the page it was read from, without its
     /// fragment, and `at` the epoch milliseconds of its last change.
     StoreCached { applet_id: String, context: String, stream: String, serial: u64, url: String, at: u64, snapshot: Value },
+    /// A watch update passed the worker. Recheck its binding before delivery.
+    ProjectionReady {
+        applet_id: String, context: String, stream: String, serial: u64,
+        generation: u64, turn: u64, epoch: u64, seq: u64, kind: EmitKind, payload: String,
+    },
     /// The store thread missed a message of the stream and dropped the value it kept, relayed by
     /// the shell to the UI thread. The host asks the page for a fresh snapshot.
     StoreResync { applet_id: String, context: String, stream: String },
@@ -1380,6 +1385,8 @@ pub enum Call {
     },
     #[serde(rename = "storage.commit")]
     StorageCommit(StorageBatch),
+    #[serde(rename = "action.record")]
+    ActionRecord(ActionRecord),
     #[serde(rename = "services.request")]
     ServicesRequest {
         service_id: String,
@@ -1451,6 +1458,10 @@ pub enum Call {
     /// with `watch.unsubscribe`, a new foreground document or the applet's retirement.
     #[serde(rename = "watch.subscribe")]
     WatchSubscribe {
+        #[serde(default)]
+        windowed: bool,
+        #[serde(default)]
+        ordered: bool,
         context: String,
         id: String,
         spec: Value,
@@ -1460,7 +1471,11 @@ pub enum Call {
         #[serde(default)]
         persist: bool,
     },
-    /// Ends the subscription to watch `id` in `context`; the host closes the page's watch.
+    /// Reads the interval [start, end) at an exact applied watch position.
+    #[serde(rename = "watch.range")]
+    WatchRange { context: String, id: String, incarnation: u64, generation: u64, turn: u64, seq: u64, start: usize, end: usize, #[serde(default)] offset: usize },
+    #[serde(rename = "watch.ack")]
+    WatchAck { context: String, id: String, incarnation: u64, generation: u64, turn: u64, seq: u64 },
     #[serde(rename = "watch.unsubscribe")]
     WatchUnsubscribe { context: String, id: String },
     /// Forgets the watch values the host kept for the applet, in memory and on the phone: those of
@@ -1497,7 +1512,7 @@ pub enum Call {
     },
     /// One message of a watch stream, forwarded to the foreground. The host checks only its size.
     #[serde(rename = "page.emit")]
-    PageEmit { stream: String, kind: EmitKind, seq: u64, view: Value, url: String, data: Value },
+    PageEmit { #[serde(default)] incarnation: Option<u64>, stream: String, kind: EmitKind, seq: u64, view: Value, url: String, data: Value },
     /// Real input for an open call of the asking context document: the host has the shell dispatch
     /// `events` to that document's view and answers once the shell has.
     #[serde(rename = "page.input")]
@@ -1541,8 +1556,10 @@ pub enum Call {
     /// `{granted: true, expiresInMs}`; a revealed context needs no grant and gets `0`.
     #[serde(rename = "context.grant")]
     ContextGrant { id: String, grant: GrantKind },
-    /// Keeps covered context `id` running without drawing (`running`) or at full speed for a
-    /// while (`awake`); `null` lets it rest again. A hold is advice: calls wake the page themselves.
+    /// Allow a covered reader to rest when its load and interaction tails end.
+    #[serde(rename = "context.idle")]
+    ContextIdle { id: String, enabled: bool },
+    /// Keeps the context running or awake until released.
     #[serde(rename = "context.hold")]
     ContextHold { id: String, level: Option<ActivityLevel> },
     /// The context the applet shows now, or None. The host never discards it, and restores it when
@@ -1579,11 +1596,22 @@ pub enum DocumentRole {
     Context,
 }
 
+#[derive(Clone, Debug, Default, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct HostFeatures {
+    pub ordered_watches: bool,
+    pub watch_ranges: bool,
+    pub idle_rest: bool,
+    pub action_journal: bool,
+}
+
 /// Host to document. Every message names the document it is for; a document ignores others.
 #[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(tag = "type", rename_all = "camelCase", rename_all_fields = "camelCase")]
 pub enum HostMessage {
     Bound {
+        #[serde(default)]
+        features: HostFeatures,
         protocol: u32,
         compat: HostCompat,
         document_id: String,
@@ -1655,9 +1683,26 @@ pub struct StorageList {
     pub limit: usize,
 }
 
+/// A user decision. Never accepts page credentials, message bodies or executable steps.
+#[derive(Clone, Debug, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ActionRecord {
+    pub scope: String,
+    pub key: String,
+    pub submission: String,
+    pub sequence: u64,
+    pub desired: bool,
+    pub transition: ActionTransition,
+}
+
+#[derive(Clone, Copy, Debug, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum ActionTransition { Begin, Confirm, Reject, Unknown, Consume, Lookup }
+
 #[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(tag = "op", content = "args", rename_all = "camelCase")]
 pub enum StorageOperation {
+    Action { lease: String, record: ActionRecord },
     Get(StorageKey),
     List(StorageList),
     Commit(StorageBatch),

@@ -17,6 +17,8 @@ use serde_json::json;
 
 /// A context stays awake this long after its document bound, for the page's own first work.
 pub const LOAD_TAIL_MS: u64 = 3_000;
+/// Opt-in covered readers may pause once a live read and all interaction tails settle.
+pub const IDLE_GRACE_MS: u64 = 12_000;
 /// A context stays awake this long after a call settled, a dialog closed or it was covered, so
 /// the website finishes what the applet started and a burst of calls does not flap the level.
 pub const CALL_TAIL_MS: u64 = 2_500;
@@ -141,7 +143,13 @@ impl Host {
                         }
                     }
                 }
-                let wanted = wanted_level(context, suspended, busy.is_some(), watched, now);
+                if let Some(after) = &mut context.rest_after_ms
+                    && (busy.is_some() || context.hold.is_some() || now < context.awake_until_ms)
+                {
+                    *after = now + IDLE_GRACE_MS;
+                }
+                let idle = context.rest_after_ms.is_some_and(|at| now >= at) && !in_call;
+                let wanted = wanted_level(context, suspended, busy.is_some(), watched && !idle, now);
                 let moving = context.navigating_since.is_some() || now < context.loading_until_ms;
                 if wanted != current {
                     context.level = Some(wanted);
@@ -167,7 +175,7 @@ impl Host {
                 if !suspended {
                     let hold_end = context.hold.filter(|(level, _)| *level == ActivityLevel::Awake).map(|(_, until)| until);
                     let resync = Some(context.resync_at_ms).filter(|at| *at > 0);
-                    let ends = [Some(context.awake_until_ms), Some(context.loading_until_ms), hold_end, resync];
+                    let ends = [Some(context.awake_until_ms), Some(context.loading_until_ms), hold_end, resync, context.rest_after_ms];
                     let soonest = ends.into_iter().flatten().filter(|at| *at > now).min();
                     next_drop = [next_drop, soonest].into_iter().flatten().min();
                 }
@@ -376,7 +384,7 @@ impl Host {
 
     /// Destroys the context's view and keeps the context: its URL, history, subscriptions and the
     /// store's kept values. The next call that starts the context restores the view.
-    fn discard_context(&mut self, applet_id: &str, id: &str) {
+    pub(crate) fn discard_context(&mut self, applet_id: &str, id: &str) {
         let view = ViewRef { applet_id: applet_id.into(), role: Role::Context(id.into()) };
         self.retire_document(&view);
         let Some(context) = self.context_mut(applet_id, id) else { return };
@@ -402,6 +410,7 @@ impl Host {
             return;
         }
         context.has_data = true;
+        if context.rest_after_ms.is_some() { context.rest_after_ms = Some(now + IDLE_GRACE_MS); }
         context.loading_until_ms = 0;
         context.busy_tail_ms = 0;
         // Only the tails end; a longer awake time, such as a grant's, stays.
@@ -495,6 +504,7 @@ impl Host {
         let Some(session) = self.session_mut(applet_id) else { return };
         for context in session.contexts.values_mut() {
             context.hold = None;
+            context.rest_after_ms = None;
         }
     }
 }

@@ -13,8 +13,8 @@
 // CPU is the utime and stime of every thread (/proc/<pid>/task/*/stat) over the window, in ms
 // of CPU per second. PSS is TOTAL PSS from `dumpsys meminfo <pid>` at the end. Renderers are the
 // app's own child processes (`<package>:*`, such as WebView's sandboxed_process or GeckoView's
-// tab) and WebView's sandboxed processes (`com.google.android.webview:sandboxed_process*`).
-// Close other apps that use WebView first, or their renderers count too. The script clears the
+// tab) and separately reported unverified WebView processes (`com.google.android.webview:sandboxed_process*`).
+// Only package-qualified children count towards cost. The script reads the
 // device log at start and reports the HackletPerf lines written during the window.
 import { execFileSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
@@ -72,11 +72,13 @@ function processes() {
   const rows = shell('ps -A -o PID,NAME').trim().split('\n').slice(1).map(line => line.trim().split(/\s+/));
   let app = null;
   const renderers = [];
+  const unattributed = [];
   for (const [pid, name] of rows) {
     if (name === options.package) app = Number(pid);
-    else if (name?.startsWith(`${options.package}:`) || /webview.*:sandboxed_process/.test(name ?? '')) renderers.push({ pid: Number(pid), name });
+    else if (name?.startsWith(`${options.package}:`)) renderers.push({ pid: Number(pid), name });
+    else if (/webview.*:sandboxed_process/.test(name ?? "")) unattributed.push(Number(pid));
   }
-  return { app, renderers };
+  return { app, renderers, unattributed };
 }
 
 /** CPU ticks per pid, and the device uptime in seconds, from one shell call. */
@@ -123,21 +125,20 @@ function launchApplet() {
 
 async function main() {
   const tick = Number(shell('getconf CLK_TCK').trim()) || 100;
-  shell('logcat -c');
+  const previous = traceLines().at(-1)?.t ?? 0;
   let coldMs = null;
   let start;
   let found;
   if (options.scenario === 'cold') {
     if (shell('getprop debug.hacklet.perf.trace').trim() !== '1') throw new Error('cold needs: adb -s <serial> shell setprop debug.hacklet.perf.trace 1');
     shell(`am force-stop ${options.package}`);
-    shell('logcat -c');
     launchApplet();
     const deadline = Date.now() + options.seconds * 1000;
     let launch = null;
     while (Date.now() < deadline) {
       await sleep(250);
-      const lines = traceLines();
-      launch ??= lines.find(line => line.tag === 'HackletBench')?.t ?? null;
+      const lines = traceLines().filter(line => line.t > previous);
+      launch ??= lines.find(line => line.tag === 'HackletBench' && line.message === 'launch')?.t ?? null;
       const emit = lines.find(line => FIRST_EMIT.exec(line.message)?.[1] === options.applet);
       if (launch !== null && emit) { coldMs = emit.t - launch; break; }
     }
@@ -160,8 +161,9 @@ async function main() {
   const end = sample([found.app, ...found.renderers.map(r => r.pid)]);
   const window = Math.max(start.window ?? end.uptime - start.uptime, 0.001);
   const cpu = pid => Math.round(((end.ticks.get(pid) ?? 0) - (start.ticks.get(pid) ?? 0)) * 1000 / tick / window * 10) / 10;
-  const trace = traceLines().filter(line => line.tag === 'HackletPerf');
+  const trace = traceLines().filter(line => line.t > previous && line.tag === 'HackletPerf');
   const result = {
+    unattributedWebViewPids: found.unattributed,
     label: options.label,
     applet: options.applet,
     scenario: options.scenario,
