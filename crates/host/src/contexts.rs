@@ -25,6 +25,7 @@ pub struct ContextView {
     pub level: Option<ActivityLevel>,
     /// The context stays awake until this time: the tail after a load, a call or a cover.
     pub awake_until_ms: u64,
+    pub rest_after_ms: Option<u64>,
     /// A load the host asked for may still commit until this time; 0 when none is under way.
     pub loading_until_ms: u64,
     /// The tail the context gets once what keeps it busy now ends; 0 while nothing does.
@@ -83,6 +84,7 @@ impl ContextView {
             navigating_since: None,
             level: None,
             awake_until_ms: 0,
+            rest_after_ms: None,
             loading_until_ms: 0,
             busy_tail_ms: 0,
             hold: None,
@@ -132,6 +134,7 @@ pub struct WatchCall {
 
 /// The foreground's subscription to one watch of a context.
 pub struct Subscription {
+    pub window: Option<crate::projection::Window>,
     pub cursor: crate::projection::Cursor,
     /// The foreground acknowledges the committed generation and sequence. Any
     /// further events collapse to one request for a fresh snapshot.

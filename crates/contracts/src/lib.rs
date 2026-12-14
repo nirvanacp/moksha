@@ -1459,6 +1459,8 @@ pub enum Call {
     #[serde(rename = "watch.subscribe")]
     WatchSubscribe {
         #[serde(default)]
+        windowed: bool,
+        #[serde(default)]
         ordered: bool,
         context: String,
         id: String,
@@ -1469,7 +1471,9 @@ pub enum Call {
         #[serde(default)]
         persist: bool,
     },
-    /// Ends the subscription to watch `id` in `context`; the host closes the page's watch.
+    /// Reads the interval [start, end) at an exact applied watch position.
+    #[serde(rename = "watch.range")]
+    WatchRange { context: String, id: String, incarnation: u64, generation: u64, turn: u64, seq: u64, start: usize, end: usize },
     #[serde(rename = "watch.ack")]
     WatchAck { context: String, id: String, incarnation: u64, generation: u64, turn: u64, seq: u64 },
     #[serde(rename = "watch.unsubscribe")]
@@ -1552,8 +1556,10 @@ pub enum Call {
     /// `{granted: true, expiresInMs}`; a revealed context needs no grant and gets `0`.
     #[serde(rename = "context.grant")]
     ContextGrant { id: String, grant: GrantKind },
-    /// Keeps covered context `id` running without drawing (`running`) or at full speed for a
-    /// while (`awake`); `null` lets it rest again. A hold is advice: calls wake the page themselves.
+    /// Allow a covered reader to rest when its load and interaction tails end.
+    #[serde(rename = "context.idle")]
+    ContextIdle { id: String, enabled: bool },
+    /// Keeps the context running or awake until released.
     #[serde(rename = "context.hold")]
     ContextHold { id: String, level: Option<ActivityLevel> },
     /// The context the applet shows now, or None. The host never discards it, and restores it when
@@ -1594,6 +1600,8 @@ pub enum DocumentRole {
 #[serde(rename_all = "camelCase", default)]
 pub struct HostFeatures {
     pub ordered_watches: bool,
+    pub watch_ranges: bool,
+    pub idle_rest: bool,
     pub action_journal: bool,
 }
 

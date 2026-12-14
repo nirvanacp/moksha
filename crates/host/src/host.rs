@@ -1024,6 +1024,7 @@ impl Host {
                     for ((context, _), watch) in &mut s.subscriptions {
                         if context == id {
                             watch.epoch += 1;
+                            watch.window = watch.window.as_ref().map(|_| Default::default());
                             watch.cursor.invalidate();
                             watch.delivery = Default::default();
                         }
@@ -1157,6 +1158,7 @@ impl Host {
                 let recovery = sub.delivery.expire(now)?;
                 sub.cursor.invalidate();
                 sub.epoch += 1;
+                sub.window = sub.window.as_ref().map(|_| Default::default());
                 Some((key.clone(), recovery))
             }).collect();
             for ((context, stream), recovery) in overdue {

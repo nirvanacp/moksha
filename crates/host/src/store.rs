@@ -102,8 +102,10 @@ pub struct Emit {
     pub persist: bool,
 }
 
+type Delivery = (u64, u64, String, Option<crate::projection::Window>);
+
 enum Message {
-    Emit(usize, Emit, Option<(u64, u64, String)>),
+    Emit(usize, Emit, Option<Delivery>),
     /// Answers `StoreCached` when a value of `spec` is kept for the key.
     Get { key: Key, spec: u64, serial: u64 },
     /// Drops the values of one stream, at every URL: a message of it was not queued.
@@ -151,11 +153,16 @@ pub fn start(root: PathBuf, empty_hold_ms: u64, sink: Arc<dyn EventSink>) -> Res
                     Some(Message::Emit(cost, emit, delivery)) => {
                         QUEUED.fetch_sub(1, Ordering::SeqCst);
                         QUEUED_BYTES.fetch_sub(cost, Ordering::SeqCst);
-                        let mut ready = delivery.map(|(serial, epoch, payload)| ShellEvent::ProjectionReady {
+                        let window = delivery.as_ref().and_then(|d| d.3.clone());
+                        let mut ready = delivery.map(|(serial, epoch, payload, _)| ShellEvent::ProjectionReady {
                             applet_id: emit.key.applet_id.clone(), context: emit.key.context.clone(), stream: emit.key.stream.clone(),
                             serial, epoch, seq: emit.seq, generation: emit.generation, turn: emit.n, kind: emit.kind, payload,
                         });
-                        store.apply_projected(emit, &mut ready).or(ready)
+                        let resync = store.apply_projected(emit, &mut ready);
+                        if resync.is_none() && let (Some(window), Some(event)) = (window, &mut ready) {
+                            window.project(event);
+                        }
+                        resync.or(ready)
                     }
                     Some(Message::Get { key, spec, serial }) => store.get(key, spec, serial),
                     Some(Message::Drop { applet_id, context, stream }) => {
@@ -203,7 +210,7 @@ fn next(receiver: &Receiver<Message>, write_in: Option<Duration>) -> Option<Opti
 }
 
 /// Queues a watch message. `emit` builds it only when the queue has room for it.
-pub fn emit(cost: usize, delivery: Option<(u64, u64, String)>, emit: impl FnOnce() -> Emit) -> Sent {
+pub fn emit(cost: usize, delivery: Option<Delivery>, emit: impl FnOnce() -> Emit) -> Sent {
     let Some(messages) = MESSAGES.get() else { return Sent::Off };
     if QUEUED.fetch_add(1, Ordering::SeqCst) >= QUEUED_MAX {
         QUEUED.fetch_sub(1, Ordering::SeqCst);

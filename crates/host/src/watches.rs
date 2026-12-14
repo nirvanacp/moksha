@@ -25,11 +25,12 @@ const HELD_STATUSES_MAX: usize = 8;
 pub(crate) struct WatchOptions {
     pub persist: bool,
     pub ordered: bool,
+    pub windowed: bool,
 }
 
 impl From<bool> for WatchOptions {
     fn from(persist: bool) -> Self {
-        Self { persist, ordered: false }
+        Self { persist, ordered: false, windowed: false }
     }
 }
 
@@ -37,7 +38,10 @@ impl Host {
     /// Adds the subscription, or keeps an equal one, and opens it in the context's bound document.
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn watch_subscribe(&mut self, applet_id: &str, context: String, id: String, spec: Value, when: Option<Value>, options: impl Into<WatchOptions>, now: u64) -> Result<Value, ErrorBody> {
-        let WatchOptions { persist, ordered } = options.into();
+        let WatchOptions { persist, ordered, windowed } = options.into();
+        if windowed && (!ordered || persist || self.store_off || !store::initialized()) {
+            return Err(ErrorBody::new(ErrorCode::InvalidArgument, "Ranges require an ordered memory-only watch"));
+        }
         if self.context_view(applet_id, &context).is_none() {
             return Err(ErrorBody::new(ErrorCode::NotFound, format!("No context {context}")));
         }
@@ -50,7 +54,7 @@ impl Host {
         };
         let key = (context.clone(), id.clone());
         match session.subscriptions.get_mut(&key) {
-            Some(existing) if existing.spec != spec || existing.when != when || existing.ordered != ordered => {
+            Some(existing) if existing.spec != spec || existing.when != when || existing.ordered != ordered || existing.window.is_some() != windowed => {
                 return Err(ErrorBody::new(ErrorCode::Conflict, format!("The watch {id} is subscribed with another specification")));
             }
             Some(existing) => existing.persist = persist,
@@ -61,7 +65,7 @@ impl Host {
                 session.next_subscription += 1;
                 let serial = session.next_subscription;
                 let fingerprint = store::fingerprint(&spec);
-                session.subscriptions.insert(key.clone(), Subscription { credit: None, delivery: Default::default(), cursor: Default::default(), ordered, epoch: 0, spec, when, serial, open_in: None, fingerprint, live: false, persist });
+                session.subscriptions.insert(key.clone(), Subscription { window: windowed.then(Default::default), credit: None, delivery: Default::default(), cursor: Default::default(), ordered, epoch: 0, spec, when, serial, open_in: None, fingerprint, live: false, persist });
             }
         }
         if debug_log::on(applet_id) {
@@ -153,7 +157,7 @@ impl Host {
         let live = kind == EmitKind::Patch || (kind == EmitKind::Snapshot && !read_nothing);
         subscription.live |= live;
         let (spec, persist) = (subscription.fingerprint, subscription.persist);
-        let delivery = payload.map(|payload| (subscription.serial, subscription.epoch, payload));
+        let delivery = payload.map(|payload| (subscription.serial, subscription.epoch, payload, subscription.window.clone()));
         let key = store::Key::new(applet_id, context, stream, url, &subscription.spec);
         let now = crate::host::mono_ms();
         self.watch_turn(applet_id, context, turn, now);
@@ -164,7 +168,7 @@ impl Host {
         if self.store_off {
             return;
         }
-        let cost = data.len() + delivery.as_ref().map_or(0, |(_, _, p)| p.len());
+        let cost = data.len() + delivery.as_ref().map_or(0, |(_, _, p, _)| p.len());
         let sent = store::emit(cost, delivery, || store::Emit {
             key,
             spec,
@@ -185,6 +189,7 @@ impl Host {
                     sub.cursor.invalidate();
                     sub.delivery = Default::default();
                     sub.epoch += 1;
+                    sub.window = sub.window.as_ref().map(|_| Default::default());
                 }
                 if !self.store_dirty.insert(stream_key) && kind != EmitKind::Snapshot {
                     return;
@@ -240,6 +245,7 @@ impl Host {
                 subscription.cursor.invalidate();
                 subscription.delivery = Default::default();
                 subscription.epoch += 1;
+                subscription.window = subscription.window.as_ref().map(|_| Default::default());
                 subscription.live = true;
             }
         }

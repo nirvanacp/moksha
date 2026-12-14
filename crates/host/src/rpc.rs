@@ -12,7 +12,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json, value::RawValue};
 use std::collections::BTreeMap;
 
-const FOREGROUND_METHODS: [&str; 32] = [
+const FOREGROUND_METHODS: [&str; 34] = [
     "ui.ready",
     "storage.get",
     "storage.list",
@@ -31,11 +31,13 @@ const FOREGROUND_METHODS: [&str; 32] = [
     "back.leave",
     "page.call",
     "page.cancel",
+    "watch.range",
     "watch.ack",
     "watch.subscribe",
     "watch.unsubscribe",
     "store.forget",
     "context.grant",
+    "context.idle",
     "context.hold",
     "context.active",
     "files.pick",
@@ -265,7 +267,7 @@ impl Host {
         let document = self.documents.bind(&view, &url, context_id.is_some(), started);
         let document_generation = document.generation;
         let bound = HostMessage::Bound {
-            features: HostFeatures { action_journal: crate::storage_worker::initialized(), ordered_watches: crate::store::initialized() && !self.store_off },
+            features: HostFeatures { idle_rest: self.limits.activity, watch_ranges: crate::store::initialized() && !self.store_off, action_journal: crate::storage_worker::initialized(), ordered_watches: crate::store::initialized() && !self.store_off },
             protocol: compat::PROTOCOL,
             compat: HostCompat::default(),
             document_id: document.id.clone(),
@@ -521,6 +523,16 @@ impl Host {
                 self.page_call(applet_id, document_id, request_id, context, generation, op, args, timeout_ms, now)
             }
             Call::PageCancel { context, call_id } => self.page_cancel(applet_id, document_id, context, call_id),
+            Call::WatchRange { context, id, incarnation, generation, turn, seq, start, end } => {
+                let range = self.session(applet_id).and_then(|session| {
+                    let view = session.contexts.get(&context)?.last_view.as_ref()?;
+                    if session.suspended_at_ms.is_some() || view["generation"] != generation || view["n"] != turn { return None; }
+                    let sub = session.subscriptions.get(&(context, id))?;
+                    if sub.serial != incarnation { return None; }
+                    sub.window.as_ref()?.read((generation, turn, seq), start, end)
+                });
+                Outcome::Now(Ok(range.unwrap_or(Value::Null)))
+            }
             Call::WatchAck { context, id, incarnation, generation, turn, seq } => {
                 use crate::projection::Ack;
                 let mut credit = None;
@@ -554,8 +566,8 @@ impl Host {
                 }
                 ok()
             }
-            Call::WatchSubscribe { context, id, spec, when, persist, ordered } => {
-                Outcome::Now(self.watch_subscribe(applet_id, context, id, spec, when, crate::watches::WatchOptions { persist, ordered }, now))
+            Call::WatchSubscribe { context, id, spec, when, persist, ordered, windowed } => {
+                Outcome::Now(self.watch_subscribe(applet_id, context, id, spec, when, crate::watches::WatchOptions { persist, ordered, windowed }, now))
             }
             Call::StoreForget { context } => Outcome::Now(self.store_forget(applet_id, context)),
             Call::WatchUnsubscribe { context, id } => Outcome::Now(self.watch_unsubscribe(applet_id, context, id, now)),
@@ -600,6 +612,11 @@ impl Host {
                 // The page is awake for as long as the grant can be used.
                 self.extend_awake(applet_id, &id, now + GRANT_MS);
                 self.user_action(view, document_id, request_id, Some(target), UserAction::Grant { grant }, now)
+            }
+            Call::ContextIdle { id, enabled } => {
+                let Some(context) = self.context_mut(applet_id, &id) else { return unknown_context(&id) };
+                context.rest_after_ms = enabled.then_some(now + crate::activity::IDLE_GRACE_MS);
+                ok()
             }
             Call::ContextHold { id, level } => {
                 if self.context_view(applet_id, &id).is_none() {

@@ -103,3 +103,89 @@ impl Delivery {
         }
     }
 }
+
+// A subscription owns a single, volatile entity table. Queued worker jobs hold
+// their own Arc so revocation cannot populate a replacement subscription.
+use hacklet_contracts::ShellEvent;
+use serde_json::{Value, Map};
+use std::sync::{Arc, Mutex};
+
+#[derive(Clone, Default)]
+pub struct Window(Arc<Mutex<Rows>>);
+
+#[derive(Default)]
+struct Rows {
+    at: Option<(u64, u64, u64)>,
+    order: Vec<String>,
+    entities: Map<String, Value>,
+    sizes: std::collections::HashMap<String, usize>,
+    bytes: usize,
+    visible: std::collections::HashSet<String>,
+}
+
+impl Window {
+    pub fn read(&self, at: (u64, u64, u64), start: usize, end: usize) -> Option<Value> {
+        // Never wait behind a page normalization job on the shell thread.
+        let mut rows = self.0.try_lock().ok()?;
+        if rows.at != Some(at) || start >= end || end - start > 80 || end > rows.order.len() { return None; }
+        let mut records = Map::new();
+        let mut bytes = 0;
+        for key in &rows.order[start..end] {
+            bytes += rows.sizes.get(key)?;
+            if bytes > 256 * 1024 { break; }
+            records.insert(key.clone(), rows.entities.get(key)?.clone());
+        }
+        rows.visible = records.keys().cloned().collect();
+        Some(Value::Object(records))
+    }
+
+    pub fn project(&self, event: &mut ShellEvent) {
+        let ShellEvent::ProjectionReady { generation, turn, seq, kind, payload, .. } = event else { return };
+        let Ok(mut envelope) = serde_json::from_str::<Value>(payload) else { return };
+        let Some(body) = envelope.pointer_mut("/data/data").and_then(Value::as_object_mut) else { return };
+        let mut rows = self.0.lock().unwrap_or_else(|e| e.into_inner());
+        let at = (*generation, *turn, *seq);
+        if *kind == EmitKind::Snapshot {
+            *rows = Rows::default();
+            if !body.get("order").is_some_and(Value::is_array) { return; }
+        } else if rows.at != Some((*generation, *turn, seq.saturating_sub(1))) {
+            return;
+        }
+        rows.at = Some(at);
+        if let Some(order) = body.get("order").and_then(Value::as_array) {
+            rows.order = order.iter().filter_map(|v| v.as_str().map(String::from)).collect();
+        }
+        if let Some(remove) = body.get("remove").and_then(Value::as_array) {
+            for key in remove.iter().filter_map(Value::as_str) {
+                rows.entities.remove(key);
+                rows.visible.remove(key);
+                let old = rows.sizes.remove(key).unwrap_or(0);
+                rows.bytes -= old;
+            }
+        }
+        let field = if *kind == EmitKind::Snapshot { "records" } else { "upsert" };
+        if let Some(changes) = body.get_mut(field).and_then(Value::as_object_mut) {
+            let mut outgoing = Map::new();
+            if *kind == EmitKind::Snapshot {
+                rows.visible = rows.order.iter().take(24).cloned().collect();
+            }
+            for (key, value) in std::mem::take(changes) {
+                let size = key.len() + serde_json::to_vec(&value).map_or(usize::MAX, |v| v.len());
+                let old = rows.sizes.insert(key.clone(), size).unwrap_or(0);
+                rows.bytes = (rows.bytes - old).saturating_add(size);
+                if rows.visible.contains(&key) { outgoing.insert(key.clone(), value.clone()); }
+                rows.entities.insert(key, value);
+            }
+            *changes = outgoing;
+        }
+        if rows.bytes > 2 * 1024 * 1024 || rows.order.len() > 4096 || rows.entities.len() > 4096 {
+            *rows = Rows::default();
+            *kind = EmitKind::Status;
+            envelope["data"]["kind"] = Value::from("status");
+            envelope["data"]["data"] = serde_json::json!({"status":"error","error":{"code":"PAGE_TOO_LARGE","message":"List exceeded the range budget"}});
+        } else {
+            envelope["data"]["windowed"] = Value::Bool(true);
+        }
+        *payload = envelope.to_string();
+    }
+}
