@@ -52,7 +52,8 @@ pub enum Ack { Idle, Forward(EmitKind, String), Refresh }
 pub enum Recovery { Refresh, Stale }
 
 impl Delivery {
-    const DELAYS: [u64; 4] = [500, 1000, 2000, 2000];
+    const ACK_MS: u64 = 2000;
+    const MAX_REFRESHES: usize = 3;
 
     pub fn send(&mut self, generation: u64, turn: u64, seq: u64, kind: EmitKind, payload: String, now: u64) -> Option<String> {
         if let Some((doc, view, _)) = self.pending {
@@ -65,7 +66,7 @@ impl Delivery {
             *self = Self::default();
         }
         self.pending = Some((generation, turn, seq));
-        self.deadline = Some(now + Self::DELAYS[self.retries]);
+        self.deadline = Some(now + Self::ACK_MS);
         Some(payload)
     }
 
@@ -78,13 +79,10 @@ impl Delivery {
         let old = std::mem::take(self);
         if let Some((next, kind, payload)) = old.next {
             self.pending = Some((generation, turn, next));
-            self.deadline = Some(now + Self::DELAYS[0]);
+            self.deadline = Some(now + Self::ACK_MS);
             return Ack::Forward(kind, payload);
         }
-        if old.changed {
-            self.deadline = Some(now + Self::DELAYS[0]);
-            return Ack::Refresh;
-        }
+        if old.changed { return Ack::Refresh; }
         Ack::Idle
     }
 
@@ -94,8 +92,9 @@ impl Delivery {
         self.next = None;
         self.changed = false;
         self.retries += 1;
-        if let Some(delay) = Self::DELAYS.get(self.retries) {
-            self.deadline = Some(now + delay);
+        // Only an actual dispatch starts an acknowledgement clock.
+        self.deadline = None;
+        if self.retries <= Self::MAX_REFRESHES {
             Some(Recovery::Refresh)
         } else {
             *self = Self::default();
@@ -124,18 +123,20 @@ struct Rows {
 }
 
 impl Window {
-    pub fn read(&self, at: (u64, u64, u64), start: usize, end: usize) -> Option<Value> {
+    pub fn read(&self, at: (u64, u64, u64), start: usize, end: usize, offset: usize) -> Option<Value> {
         // Never wait behind a page normalization job on the shell thread.
         let mut rows = self.0.try_lock().ok()?;
-        if rows.at != Some(at) || start >= end || end - start > 80 || end > rows.order.len() { return None; }
+        if rows.at != Some(at) || start >= end || end - start > 80 || offset >= end - start || end > rows.order.len() { return None; }
         let mut records = Map::new();
         let mut bytes = 0;
-        for key in &rows.order[start..end] {
+        for key in &rows.order[start + offset..end] {
             bytes += rows.sizes.get(key)?;
             if bytes > 256 * 1024 { break; }
             records.insert(key.clone(), rows.entities.get(key)?.clone());
         }
-        rows.visible = records.keys().cloned().collect();
+        // Each chunk belongs to the same desired interval. A patch between
+        // chunks advances the revision and invalidates the entire read.
+        rows.visible = rows.order[start..end].iter().cloned().collect();
         Some(Value::Object(records))
     }
 

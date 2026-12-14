@@ -240,14 +240,23 @@ impl Host {
     fn refuse_cached(&mut self, applet_id: &str, context: Option<&str>) {
         let Some(session) = self.contexts.sessions.get_mut(applet_id) else { return };
         session.held.retain(|(c, _), _| context.is_some_and(|id| id != c));
-        for ((c, _), subscription) in session.subscriptions.iter_mut() {
+        let mut refresh = Vec::new();
+        for ((c, stream), subscription) in session.subscriptions.iter_mut() {
             if context.is_none_or(|context| context == c) {
                 subscription.cursor.invalidate();
+                if subscription.ordered {
+                    refresh.push((c.clone(), stream.clone()));
+                }
                 subscription.delivery = Default::default();
                 subscription.epoch += 1;
                 subscription.window = subscription.window.as_ref().map(|_| Default::default());
                 subscription.live = true;
             }
+        }
+        // A cleared cursor rejects patches until the current document rebases.
+        let now = crate::host::mono_ms();
+        for (id, stream) in refresh {
+            self.resync_watch(applet_id, &id, &stream, now);
         }
     }
 

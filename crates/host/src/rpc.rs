@@ -523,13 +523,13 @@ impl Host {
                 self.page_call(applet_id, document_id, request_id, context, generation, op, args, timeout_ms, now)
             }
             Call::PageCancel { context, call_id } => self.page_cancel(applet_id, document_id, context, call_id),
-            Call::WatchRange { context, id, incarnation, generation, turn, seq, start, end } => {
+            Call::WatchRange { context, id, incarnation, generation, turn, seq, start, end, offset } => {
                 let range = self.session(applet_id).and_then(|session| {
                     let view = session.contexts.get(&context)?.last_view.as_ref()?;
                     if session.suspended_at_ms.is_some() || view["generation"] != generation || view["n"] != turn { return None; }
                     let sub = session.subscriptions.get(&(context, id))?;
                     if sub.serial != incarnation { return None; }
-                    sub.window.as_ref()?.read((generation, turn, seq), start, end)
+                    sub.window.as_ref()?.read((generation, turn, seq), start, end, offset)
                 });
                 Outcome::Now(Ok(range.unwrap_or(Value::Null)))
             }

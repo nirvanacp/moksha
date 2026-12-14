@@ -1473,7 +1473,7 @@ pub enum Call {
     },
     /// Reads the interval [start, end) at an exact applied watch position.
     #[serde(rename = "watch.range")]
-    WatchRange { context: String, id: String, incarnation: u64, generation: u64, turn: u64, seq: u64, start: usize, end: usize },
+    WatchRange { context: String, id: String, incarnation: u64, generation: u64, turn: u64, seq: u64, start: usize, end: usize, #[serde(default)] offset: usize },
     #[serde(rename = "watch.ack")]
     WatchAck { context: String, id: String, incarnation: u64, generation: u64, turn: u64, seq: u64 },
     #[serde(rename = "watch.unsubscribe")]
