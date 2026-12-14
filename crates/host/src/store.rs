@@ -102,8 +102,10 @@ pub struct Emit {
     pub persist: bool,
 }
 
+type Delivery = (u64, u64, String, Option<crate::projection::Window>);
+
 enum Message {
-    Emit(Emit),
+    Emit(usize, Emit, Option<Delivery>),
     /// Answers `StoreCached` when a value of `spec` is kept for the key.
     Get { key: Key, spec: u64, serial: u64 },
     /// Drops the values of one stream, at every URL: a message of it was not queued.
@@ -127,6 +129,7 @@ pub enum Sent {
 // Process lifetime, like the servelet worker. Control messages are never refused, so the
 // channel is unbounded and `QUEUED` bounds the watch messages alone.
 static MESSAGES: OnceLock<Sender<Message>> = OnceLock::new();
+static QUEUED_BYTES: AtomicUsize = AtomicUsize::new(0);
 static QUEUED: AtomicUsize = AtomicUsize::new(0);
 
 pub fn initialized() -> bool {
@@ -147,9 +150,19 @@ pub fn start(root: PathBuf, empty_hold_ms: u64, sink: Arc<dyn EventSink>) -> Res
             while let Some(message) = next(&receiver, store.next_write()) {
                 let event = catch_unwind(AssertUnwindSafe(|| match message {
                     None => None,
-                    Some(Message::Emit(emit)) => {
+                    Some(Message::Emit(cost, emit, delivery)) => {
                         QUEUED.fetch_sub(1, Ordering::SeqCst);
-                        store.apply(emit)
+                        QUEUED_BYTES.fetch_sub(cost, Ordering::SeqCst);
+                        let window = delivery.as_ref().and_then(|d| d.3.clone());
+                        let mut ready = delivery.map(|(serial, epoch, payload, _)| ShellEvent::ProjectionReady {
+                            applet_id: emit.key.applet_id.clone(), context: emit.key.context.clone(), stream: emit.key.stream.clone(),
+                            serial, epoch, seq: emit.seq, generation: emit.generation, turn: emit.n, kind: emit.kind, payload,
+                        });
+                        let resync = store.apply_projected(emit, &mut ready);
+                        if resync.is_none() && let (Some(window), Some(event)) = (window, &mut ready) {
+                            window.project(event);
+                        }
+                        resync.or(ready)
                     }
                     Some(Message::Get { key, spec, serial }) => store.get(key, spec, serial),
                     Some(Message::Drop { applet_id, context, stream }) => {
@@ -197,13 +210,19 @@ fn next(receiver: &Receiver<Message>, write_in: Option<Duration>) -> Option<Opti
 }
 
 /// Queues a watch message. `emit` builds it only when the queue has room for it.
-pub fn emit(emit: impl FnOnce() -> Emit) -> Sent {
+pub fn emit(cost: usize, delivery: Option<Delivery>, emit: impl FnOnce() -> Emit) -> Sent {
     let Some(messages) = MESSAGES.get() else { return Sent::Off };
     if QUEUED.fetch_add(1, Ordering::SeqCst) >= QUEUED_MAX {
         QUEUED.fetch_sub(1, Ordering::SeqCst);
         return Sent::Full;
     }
-    if messages.send(Message::Emit(emit())).is_err() {
+    if QUEUED_BYTES.fetch_add(cost, Ordering::SeqCst) + cost > KEPT_MAX_BYTES {
+        QUEUED_BYTES.fetch_sub(cost, Ordering::SeqCst);
+        QUEUED.fetch_sub(1, Ordering::SeqCst);
+        return Sent::Full;
+    }
+    if messages.send(Message::Emit(cost, emit(), delivery)).is_err() {
+        QUEUED_BYTES.fetch_sub(cost, Ordering::SeqCst);
         QUEUED.fetch_sub(1, Ordering::SeqCst);
         return Sent::Off;
     }
@@ -291,7 +310,7 @@ impl Entry {
     /// has data, or else the one with data it replaced.
     fn cached(&self) -> Option<(Value, u64)> {
         match &self.snapshot {
-            Some(snapshot) if !empty(snapshot) => Some((snapshot.clone(), self.at)),
+            Some(snapshot) if !temporary_empty(snapshot) => Some((snapshot.clone(), self.at)),
             _ => self.before.clone(),
         }
     }
@@ -345,7 +364,12 @@ struct Store {
 }
 
 impl Store {
+    #[cfg(test)]
     fn apply(&mut self, emit: Emit) -> Option<ShellEvent> {
+        self.apply_projected(emit, &mut None)
+    }
+
+    fn apply_projected(&mut self, emit: Emit, ready: &mut Option<ShellEvent>) -> Option<ShellEvent> {
         let Emit { key, spec, kind, generation, n, seq, data: bytes, persist } = emit;
         self.load(&key.applet_id);
         self.clock += 1;
@@ -368,7 +392,7 @@ impl Store {
             let old = self.values.remove(&key);
             let (written_ms, saved_bytes) = old.as_ref().map_or((None, 0), |e| (e.written_ms, e.saved_bytes));
             let at = crate::host::now_ms();
-            let empty_since = snapshot.as_ref().is_some_and(empty).then(|| self.now());
+            let empty_since = snapshot.as_ref().is_some_and(temporary_empty).then(|| self.now());
             // An empty read keeps the value it replaced until the page had its time to render.
             let before = empty_since.and(old).filter(|e| e.spec == spec).and_then(Entry::with_data);
             // A value too large to keep leaves no file either: the file would be older than the page.
@@ -406,6 +430,9 @@ impl Store {
             if !empty(snapshot) && empties(&data) {
                 replaced = Some((snapshot.clone(), entry.at));
             }
+            if let Some(ShellEvent::ProjectionReady { payload, .. }) = ready {
+                compact_patch(snapshot, &data, payload);
+            }
             patch(snapshot, &data);
             entry.size_estimate += bytes.len();
             if entry.size_estimate > VALUE_MAX_BYTES {
@@ -416,7 +443,7 @@ impl Store {
             }
         }
         entry.empty_since = match &entry.snapshot {
-            Some(snapshot) if empty(snapshot) => entry.empty_since.or(Some(now)),
+            Some(snapshot) if temporary_empty(snapshot) => entry.empty_since.or(Some(now)),
             _ => None,
         };
         if entry.empty_since.is_none() {
@@ -631,6 +658,29 @@ impl Store {
     }
 }
 
+// Only called for a contiguous patch on a retained snapshot. Keep the sequence
+// even when every field agrees, so the foreground still returns its credit.
+fn compact_patch(snapshot: &Value, change: &Value, payload: &mut String) {
+    let same_order = change.get("order").is_some_and(|order| Some(order) == snapshot.get("order"));
+    let redundant = |key: &str, row: &Value| {
+        snapshot.get("records").and_then(|records| records.get(key)) == Some(row)
+    };
+    // A remove followed by an upsert restores the row, even if its value matches.
+    let prune = change.get("remove").is_none_or(|v| v.as_array().is_some_and(Vec::is_empty))
+        && change.get("upsert").and_then(Value::as_object).is_some_and(|rows| rows.iter().any(|(k, v)| redundant(k, v)));
+    if !same_order && !prune { return; }
+    let Ok(mut event) = serde_json::from_str::<Value>(payload) else { return };
+    let Some(body) = event.pointer_mut("/data/data").and_then(Value::as_object_mut) else { return };
+    if same_order { body.remove("order"); }
+    if prune && let Some(rows) = body.get_mut("upsert").and_then(Value::as_object_mut) {
+        rows.retain(|key, row| !redundant(key, row));
+        if rows.is_empty() { body.remove("upsert"); }
+    }
+    if let Ok(smaller) = serde_json::to_string(&event) && smaller.len() < payload.len() {
+        *payload = smaller;
+    }
+}
+
 /// Applies a list patch: `upsert` records by key, `remove` keys, a new `order`, `complete`.
 fn patch(snapshot: &mut Value, change: &Value) {
     let Value::Object(snapshot) = snapshot else { return };
@@ -657,6 +707,10 @@ fn patch(snapshot: &mut Value, change: &Value) {
 /// The patch leaves its list without items.
 fn empties(change: &Value) -> bool {
     change.get("order").and_then(Value::as_array).is_some_and(Vec::is_empty)
+}
+
+fn temporary_empty(snapshot: &Value) -> bool {
+    empty(snapshot) && (snapshot["complete"] != true || snapshot["truncated"] == true)
 }
 
 /// The snapshot read nothing: a list without items, or a null value.

@@ -11,6 +11,8 @@ mod flows;
 mod github;
 mod host;
 mod imports;
+mod journal;
+mod projection;
 mod rpc;
 mod semver;
 mod servelets;
