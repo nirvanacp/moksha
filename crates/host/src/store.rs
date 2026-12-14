@@ -151,11 +151,11 @@ pub fn start(root: PathBuf, empty_hold_ms: u64, sink: Arc<dyn EventSink>) -> Res
                     Some(Message::Emit(cost, emit, delivery)) => {
                         QUEUED.fetch_sub(1, Ordering::SeqCst);
                         QUEUED_BYTES.fetch_sub(cost, Ordering::SeqCst);
-                        let ready = delivery.map(|(serial, epoch, payload)| ShellEvent::ProjectionReady {
+                        let mut ready = delivery.map(|(serial, epoch, payload)| ShellEvent::ProjectionReady {
                             applet_id: emit.key.applet_id.clone(), context: emit.key.context.clone(), stream: emit.key.stream.clone(),
                             serial, epoch, seq: emit.seq, generation: emit.generation, turn: emit.n, kind: emit.kind, payload,
                         });
-                        store.apply(emit).or(ready)
+                        store.apply_projected(emit, &mut ready).or(ready)
                     }
                     Some(Message::Get { key, spec, serial }) => store.get(key, spec, serial),
                     Some(Message::Drop { applet_id, context, stream }) => {
@@ -357,7 +357,12 @@ struct Store {
 }
 
 impl Store {
+    #[cfg(test)]
     fn apply(&mut self, emit: Emit) -> Option<ShellEvent> {
+        self.apply_projected(emit, &mut None)
+    }
+
+    fn apply_projected(&mut self, emit: Emit, ready: &mut Option<ShellEvent>) -> Option<ShellEvent> {
         let Emit { key, spec, kind, generation, n, seq, data: bytes, persist } = emit;
         self.load(&key.applet_id);
         self.clock += 1;
@@ -417,6 +422,9 @@ impl Store {
             // A patch that empties a list keeps the list it replaced, as an empty snapshot does.
             if !empty(snapshot) && empties(&data) {
                 replaced = Some((snapshot.clone(), entry.at));
+            }
+            if let Some(ShellEvent::ProjectionReady { payload, .. }) = ready {
+                compact_patch(snapshot, &data, payload);
             }
             patch(snapshot, &data);
             entry.size_estimate += bytes.len();
@@ -640,6 +648,29 @@ impl Store {
         if debug_log::on(applet_id) {
             debug_log::host(applet_id, "store.load", json!({ "values": values, "bytes": bytes, "deleted": deleted }));
         }
+    }
+}
+
+// Only called for a contiguous patch on a retained snapshot. Keep the sequence
+// even when every field agrees, so the foreground still returns its credit.
+fn compact_patch(snapshot: &Value, change: &Value, payload: &mut String) {
+    let same_order = change.get("order").is_some_and(|order| Some(order) == snapshot.get("order"));
+    let redundant = |key: &str, row: &Value| {
+        snapshot.get("records").and_then(|records| records.get(key)) == Some(row)
+    };
+    // A remove followed by an upsert restores the row, even if its value matches.
+    let prune = change.get("remove").is_none_or(|v| v.as_array().is_some_and(Vec::is_empty))
+        && change.get("upsert").and_then(Value::as_object).is_some_and(|rows| rows.iter().any(|(k, v)| redundant(k, v)));
+    if !same_order && !prune { return; }
+    let Ok(mut event) = serde_json::from_str::<Value>(payload) else { return };
+    let Some(body) = event.pointer_mut("/data/data").and_then(Value::as_object_mut) else { return };
+    if same_order { body.remove("order"); }
+    if prune && let Some(rows) = body.get_mut("upsert").and_then(Value::as_object_mut) {
+        rows.retain(|key, row| !redundant(key, row));
+        if rows.is_empty() { body.remove("upsert"); }
+    }
+    if let Ok(smaller) = serde_json::to_string(&event) && smaller.len() < payload.len() {
+        *payload = smaller;
     }
 }
 

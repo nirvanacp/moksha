@@ -763,8 +763,15 @@ impl Host {
         let mine = |id: &String, c: &CallHandle| {
             c.foreground_document == document_id && c.context_id == context && call_id.as_ref().is_none_or(|wanted| wanted == id)
         };
-        let open = session.calls.iter().any(|(id, c)| mine(id, c) && !c.dispatched);
+        let open = session.calls.iter().any(|(id, c)| mine(id, c) && (!c.dispatched || c.receipt.is_some()));
         if open {
+            let session = self.session_mut(applet_id).expect("active session");
+            let ids: Vec<_> = session.calls.iter().filter(|(id, c)| mine(id, c) && c.receipt.is_some()).map(|(id, _)| id.clone()).collect();
+            let cancelled: Vec<_> = ids.iter().filter_map(|id| session.calls.remove(id)).collect();
+            for handle in cancelled {
+                if let Some(token) = &handle.receipt { self.session_mut(applet_id).expect("active session").grants.remove(token); }
+                self.fail_call(applet_id, &handle, ErrorBody::new(ErrorCode::ContextReplaced, "Action cancelled"));
+            }
             let data = match call_id {
                 Some(id) => json!({ "callId": id }),
                 None => json!({}),
@@ -802,6 +809,8 @@ impl Host {
         };
         if let Some(id) = &handle.receipt {
             if foreground.as_ref().is_none_or(|v| !self.documents.is_current(v, &handle.foreground_document))
+                || session.contexts.get(&handle.context_id).is_none_or(|ctx| ctx.navigating_since.is_some())
+                || session.revealed.as_ref() == Some(&handle.context_id)
                 || session.suspended_at_ms.is_some() || handle.deadline_ms <= crate::host::mono_ms()
                 || (!handle.dispatched && session.grants.get(id) != Some(&handle.foreground_document))
             {
@@ -855,6 +864,9 @@ impl Host {
         let Some(handle) = session.calls.get_mut(&call_id).filter(|c| c.context_document == document_id) else {
             return error(ErrorCode::NotFound, "page.input needs an open call of this page");
         };
+        if handle.receipt.is_some() && (!handle.dispatched || session.suspended_at_ms.is_some() || handle.deadline_ms <= crate::host::mono_ms()) {
+            return error(ErrorCode::Retired, "The action expired before input");
+        }
         if revealed {
             return error(ErrorCode::InputUnavailable, "Trusted input goes only to a hidden page");
         }

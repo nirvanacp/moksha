@@ -407,12 +407,16 @@ impl Host {
         }
         let Some(session) = self.session_mut(applet_id) else { return };
         session.suspended_at_ms = Some(now_ms());
+        let interrupted = session.take_calls(|call| call.receipt.is_some());
         session.pending_grants.clear();
         session.grants.clear();
         session.kept_logged = false;
         session.trim_retire = false;
         let limit = Self::retire_limit(session);
         let resume = Self::resume_of(session);
+        for (_, handle) in interrupted {
+            self.fail_call(applet_id, &handle, ErrorBody::new(ErrorCode::ContextReplaced, "Action interrupted by suspension"));
+        }
         self.save_resume(applet_id, &resume);
         self.broadcast(applet_id, "suspended", json!({}));
         // The shell's clock stops while no window is in front; this wake retires the applet on time.
