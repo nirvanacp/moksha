@@ -11,7 +11,7 @@ import hacklet.nirvana.computer.R;
 import com.google.android.material.bottomsheet.BottomSheetDialog;
 
 /**
- * The Hacklet menu over an applet (S18, S18b): a dark header naming the applet and the page it
+ * The Moksha menu over an applet (S18, S18b): a dark header naming the applet and the page it
  * is on, then Home, Reload, View website (or, while a website is revealed, Open in browser and
  * Copy link), Service connections when the applet declares any, and Applet info.
  */
@@ -58,7 +58,7 @@ public final class HackletMenu {
         header.addView(t.text("HACKLET", Tokens.Type.SECTION, t.onChromeVariant));
         column.addView(header);
 
-        column.addView(row(ui, dialog, listener, R.drawable.ic_home, "Open Hacklet", null, Action.HOME));
+        column.addView(row(ui, dialog, listener, R.drawable.ic_home, "Open Moksha", null, Action.HOME));
         column.addView(row(ui, dialog, listener, R.drawable.ic_reload, "Reload " + name, null, Action.RELOAD));
         if (websiteRevealed) {
             column.addView(row(ui, dialog, listener, R.drawable.ic_open_in_browser, "Open in browser", null, Action.OPEN_IN_BROWSER));
@@ -94,7 +94,7 @@ public final class HackletMenu {
         });
     }
 
-    /** The floating Hacklet button: a dark circle with the white Hacklet mark in a 48 dp target. */
+    /** The floating Moksha button: a dark circle with the white Moksha mark in a 48 dp target. */
     public static View button(Tokens t, Runnable click) {
         android.widget.ImageView mark = new android.widget.ImageView(t.context());
         mark.setImageResource(R.drawable.ic_hacklet_mark);
@@ -110,7 +110,7 @@ public final class HackletMenu {
         android.widget.FrameLayout target = new android.widget.FrameLayout(t.context());
         target.addView(mark, new android.widget.FrameLayout.LayoutParams(t.dp(36), t.dp(36), Gravity.CENTER));
         mark.setBackground(circle);
-        target.setContentDescription("Hacklet menu");
+        target.setContentDescription("Moksha menu");
         target.setClickable(true);
         target.setFocusable(true);
         target.setBackground(t.pressable(Color.TRANSPARENT, 24, 24));

@@ -1,12 +1,12 @@
 # Third-party notices
 
-The Hacklet Android app (APK) includes the third-party software listed below. Each component is distributed under its own licence, named here by its SPDX identifier and linked to its source. This file lists what the release APK contains as of Hacklet 0.3.1. Hacklet itself is under the MIT licence, see [LICENSE](LICENSE).
+The Moksha Android app (APK) includes the third-party software listed below. Each component is distributed under its own licence, named here by its SPDX identifier and linked to its source. This file lists what the release APK contains as of Moksha 0.3.1. Moksha itself is under the MIT licence, see [LICENSE](LICENSE).
 
 ## GeckoView (Mozilla)
 
 - Component: `org.mozilla.geckoview:geckoview` 160.0.20261104181552, the optional website engine (`libxul.so`, `liblgpllibs.so` and the GeckoView Java classes).
 - Licence: [MPL-2.0](https://www.mozilla.org/MPL/2.0/). GeckoView also contains third-party code under other licences, among them LGPL-2.1 code in `liblgpllibs.so`. The complete list ships inside the engine and can be shown at `about:license` in a GeckoView page.
-- Source: the Firefox 160.0 source, at <https://archive.mozilla.org/pub/firefox/releases/160.0/source/> and <https://github.com/mozilla-firefox/firefox>. Binaries come from <https://maven.mozilla.org/maven2/org/mozilla/geckoview/geckoview/>. Hacklet does not modify GeckoView.
+- Source: the Firefox 160.0 source, at <https://archive.mozilla.org/pub/firefox/releases/160.0/source/> and <https://github.com/mozilla-firefox/firefox>. Binaries come from <https://maven.mozilla.org/maven2/org/mozilla/geckoview/geckoview/>. Moksha does not modify GeckoView.
 - GeckoView depends on the Google Play services client libraries listed under **Java and Kotlin libraries**, which are not open source.
 
 ## Rust crates
@@ -211,7 +211,7 @@ The Gradle BOM entries (`kotlin-bom`, `kotlinx-coroutines-bom`, `kotlinx-seriali
 
 ## Fonts
 
-The manager window (Hacklet) ships two typefaces as variable TrueType files in `res/font`, taken unmodified from <https://github.com/google/fonts>.
+The manager window (Moksha) ships two typefaces as variable TrueType files in `res/font`, taken unmodified from <https://github.com/google/fonts>.
 
 | Font | Files | Licence | Source |
 | --- | --- | --- | --- |

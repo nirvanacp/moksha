@@ -78,8 +78,8 @@ final class Router {
     }
 
     /**
-     * A Hacklet message (one with no applet) arrived for the flow `flowStarted` named. Before the flow shows any page, a message is
-     * the host refusing it (nothing installed from GitHub, a file outside Hacklet's folder) or the
+     * A Moksha message (one with no applet) arrived for the flow `flowStarted` named. Before the flow shows any page, a message is
+     * the host refusing it (nothing installed from GitHub, a file outside Moksha's folder) or the
      * shell failing to hand it over, so no flow runs and the next one picks its own window.
      */
     void flowRefused() { if (!flowShown) flowWindow = null; }
@@ -91,7 +91,7 @@ final class Router {
     }
 
     /**
-     * The add, review and install pages are Hacklet pages: when the flow's window is an
+     * The add, review and install pages are Moksha pages: when the flow's window is an
      * applet's, the manager window takes the flow over and comes to the front.
      */
     private Shell settingsPage() {
@@ -196,7 +196,7 @@ final class Router {
                 break;
             }
             // A flow's messages belong to the window the user started it from: a notice's update
-            // check in an applet window, or Hacklet in the manager.
+            // check in an applet window, or Moksha in the manager.
             case "showProgress": {
                 String message = command.isNull("message") ? null : command.optString("message", null);
                 Shell shell = message == null ? flowWindow() : flowPage();
@@ -275,7 +275,7 @@ final class Router {
         else Log.w(TAG, "No window for: " + message);
     }
 
-    /** The named applet's window, else the manager for Hacklet's own messages, else the window last in front. */
+    /** The named applet's window, else the manager for Moksha's own messages, else the window last in front. */
     private Shell messageWindow(String appletId) {
         if (appletId != null && applets.containsKey(appletId)) return applets.get(appletId);
         if (appletId == null && manager != null && (recent == null || recent == manager)) return manager;
@@ -391,7 +391,7 @@ final class Router {
         }
         Uri uri = androidx.core.content.FileProvider.getUriForFile(runtime.app, runtime.app.getPackageName() + ".logs", new java.io.File(path));
         Intent send = new Intent(Intent.ACTION_SEND).setType("application/x-ndjson").putExtra(Intent.EXTRA_STREAM, uri)
-            .putExtra(Intent.EXTRA_SUBJECT, "Hacklet debug log: " + appletId)
+            .putExtra(Intent.EXTRA_SUBJECT, "Moksha debug log: " + appletId)
             .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
         send.setClipData(android.content.ClipData.newRawUri(null, uri));
         start(Intent.createChooser(send, "Share debug log").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));

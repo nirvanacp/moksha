@@ -115,7 +115,7 @@ android {
 
 val hackletBuild = tasks.register("hackletBuild") {
     group = "build"
-    description = "Build Hacklet assets and native libraries for all application variants."
+    description = "Build Moksha assets and native libraries for all application variants."
 }
 androidComponents {
     onVariants(selector().all()) { variant ->

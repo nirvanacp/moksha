@@ -16,7 +16,7 @@ import hacklet.nirvana.computer.ui.Ui;
 import org.json.JSONObject;
 
 /**
- * Hacklet, the manager window's content. {@code Shell} creates one, adds {@link #root}
+ * Moksha, the manager window's content. {@code Shell} creates one, adds {@link #root}
  * to its frame, calls {@link #render()} when the host shows the launcher, {@link #refresh()}
  * when the host sends new launcher entries, {@link #back()} on Android Back, and
  * {@link #configurationChanged()} when the font scale may have changed.

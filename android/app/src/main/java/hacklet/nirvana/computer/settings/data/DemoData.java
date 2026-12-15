@@ -34,7 +34,7 @@ import java.util.List;
 import java.util.Locale;
 
 /**
- * The sample content of the mockups, for every value Hacklet doesn't report yet. Every value it
+ * The sample content of the mockups, for every value Moksha doesn't report yet. Every value it
  * returns is marked preview. Each call returns fresh objects, so callers may change them.
  *
  * <p>Installed applets get their preview extras from the sample applet with the same id (or the
@@ -222,7 +222,7 @@ public final class DemoData {
         }
         storage.buckets.sort((a, b) -> Long.compare(b.bytes, a.bytes));
         storage.shared.add(new Bucket("Servelet databases", "bookmarks, notes", mb(2.8)));
-        storage.shared.add(new Bucket("Hacklet runtime", "Engines and shared code", mb(22)));
+        storage.shared.add(new Bucket("Moksha runtime", "Engines and shared code", mb(22)));
         total += mb(2.8) + mb(22);
         storage.kinds.add(new Bucket("Website data", "Cookies and site storage", mb(121)));
         storage.kinds.add(new Bucket("Saved feeds cache", "Rebuilt when you open an applet", mb(38)));
@@ -375,7 +375,7 @@ public final class DemoData {
         return calendar.getTimeInMillis();
     }
 
-    /** The Diagnostics checks Hacklet can't run yet. */
+    /** The Diagnostics checks Moksha can't run yet. */
     public static List<DiagnosticCheck> diagnostics() {
         List<DiagnosticCheck> checks = new ArrayList<>();
         checks.add(new DiagnosticCheck("servelets", "Servelet health", "bookmarks answered in 12 ms · notes stopped", "OK", CheckState.OK, true));
@@ -533,7 +533,7 @@ public final class DemoData {
             + "**Steps**\n1. Open any story\n2. Tap the upvote arrow\n\n"
             + "**Expected**\nThe story is upvoted.\n\n**Actual**\nNothing happens. Hacker News · NOT_FOUND at 14:02.";
         upvote.environment.add(new String[] {"Applet", "hn-bookmarks 0.4.0"});
-        upvote.environment.add(new String[] {"Hacklet", "0.4.0"});
+        upvote.environment.add(new String[] {"Moksha", "0.4.0"});
         upvote.environment.add(new String[] {"WebView", "156"});
         upvote.environment.add(new String[] {"Device", "Pixel 8"});
         upvote.environment.add(new String[] {"Android", "15"});

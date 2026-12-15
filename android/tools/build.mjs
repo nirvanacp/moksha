@@ -247,8 +247,8 @@ try {
   await check();
   if (stage === "assets" || stage === "all") await assets();
   if (stage === "native" || stage === "all") await native();
-  console.log(`Hacklet ${variant} ${stage} build passed. Build output is ready for device qualification.`);
+  console.log(`Moksha ${variant} ${stage} build passed. Build output is ready for device qualification.`);
 } catch (error) {
-  console.error(`Hacklet build failed: ${error.message}`);
+  console.error(`Moksha build failed: ${error.message}`);
   process.exitCode = 1;
 }

@@ -89,11 +89,11 @@ public final class AppletsScreens {
         return Kit.avatar(ctx.context, initials, 32, "You", () -> ctx.open(Nav.Tab.YOU, Route.of(Route.Name.You)));
     }
 
-    /** "Runtime healthy · Hacklet 0.4.0", or amber "Needs attention" when an applet can't run or the host reported a problem. */
+    /** "Runtime healthy · Moksha 0.4.0", or amber "Needs attention" when an applet can't run or the host reported a problem. */
     private static View runtimeChip(Screen ctx) {
         RuntimeInfo info = ctx.data.runtimeInfo();
         boolean healthy = ctx.data.healthy();
-        String text = (healthy ? "Runtime healthy" : "Needs attention") + " · Hacklet " + info.versionName;
+        String text = (healthy ? "Runtime healthy" : "Needs attention") + " · Moksha " + info.versionName;
         LinearLayout wrap = Kit.horizontal(ctx.context);
         wrap.addView(Status.statusChip(ctx.context, text, healthy ? Brand.DOT_GREEN : Brand.DOT_AMBER,
             () -> ctx.open(Nav.Tab.YOU, Route.of(Route.Name.Runtime))));
@@ -256,7 +256,7 @@ public final class AppletsScreens {
         }
     }
 
-    /** Can't run, erasing, withdrawn, an update that needs a newer Hacklet, or (preview) needs sign-in. */
+    /** Can't run, erasing, withdrawn, an update that needs a newer version of Moksha, or (preview) needs sign-in. */
     static boolean needsAttention(Screen ctx, Applet applet) {
         if (applet.incompatible || applet.erasing) return true;
         if (applet.update != null && (applet.update.withdrawn || applet.update.incompatible != null)) return true;

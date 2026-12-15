@@ -237,7 +237,7 @@ public final class FactoryScreens {
         View banner = Visuals.emberBanner(ctx.context, R.drawable.ns_branch, "Sign in to Factory",
             "Manage your applet code: see your repositories, review pull requests, file issues and ship releases.", buttons, null);
         page.inset(banner, 16);
-        page.add(Kit.footer(ctx.context, "Optional, but recommended. Hacklet asks only for the access it needs; you can sign out in Account."));
+        page.add(Kit.footer(ctx.context, "Optional, but recommended. Moksha asks only for the access it needs; you can sign out in Account."));
 
         boolean previews = ctx.previews.on();
         page.add(Kit.section(ctx.context, "Public — no sign-in needed"));
@@ -318,7 +318,7 @@ public final class FactoryScreens {
 
         if (!previews || repo.defaultBranch == null) {
             page.inset(Kit.empty(ctx.context, R.drawable.ns_branch, "Repository details come in a later update",
-                "Pull requests, issues, branches, releases and checks show here once Hacklet can read them. GitHub has them now.",
+                "Pull requests, issues, branches, releases and checks show here once Moksha can read them. GitHub has them now.",
                 "Open on GitHub", () -> openGitHub(ctx, shown.url())), 16);
             return page.root;
         }
@@ -443,7 +443,7 @@ public final class FactoryScreens {
         page.inset(Brand.text(ctx.context, title, Brand.Style.LARGE_TITLE, Brand.INK), 0);
         if (repo != null) page.inset(Brand.text(ctx.context, repo, Brand.Style.MONO, Brand.MUTED), 4);
         if (!ctx.previews.on()) {
-            page.inset(Kit.empty(ctx.context, R.drawable.ns_clock, Copy.COMING_LATER, title + " show here once Hacklet can read them. GitHub has them now.",
+            page.inset(Kit.empty(ctx.context, R.drawable.ns_clock, Copy.COMING_LATER, title + " show here once Moksha can read them. GitHub has them now.",
                 "Open on GitHub", () -> openGitHub(ctx, url)), 24);
         }
         return page;
@@ -534,7 +534,7 @@ public final class FactoryScreens {
     /** A detail page that has no sample to show: the number, Open on GitHub and why. */
     private static View missing(Screen ctx, String what, String url, int number) {
         Kit.Page page = new Kit.Page(ctx.context, Kit.bar(ctx.context, ctx.backLabel(), ctx::back, "#" + number, githubButton(ctx, url)));
-        page.inset(Kit.empty(ctx.context, R.drawable.ns_clock, Copy.COMING_LATER, what + " show here once Hacklet can read them. GitHub has this one now.",
+        page.inset(Kit.empty(ctx.context, R.drawable.ns_clock, Copy.COMING_LATER, what + " show here once Moksha can read them. GitHub has this one now.",
             "Open on GitHub", () -> openGitHub(ctx, url)), 24);
         return page.root;
     }
@@ -622,7 +622,7 @@ public final class FactoryScreens {
         scroll.setHorizontalScrollBarEnabled(false);
         scroll.addView(pills);
         page.inset(scroll, 8);
-        page.inset(Brand.text(ctx.context, "Opened by " + issue.author + (issue.fromAssistant ? " via Hacklet Assistant" : "")
+        page.inset(Brand.text(ctx.context, "Opened by " + issue.author + (issue.fromAssistant ? " via Moksha Assistant" : "")
             + (issue.ago != null ? " · " + issue.ago : ""), Brand.Style.SUBTITLE, Brand.MUTED), 6);
 
         if (issue.body != null) {

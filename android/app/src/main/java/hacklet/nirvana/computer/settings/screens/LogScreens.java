@@ -442,7 +442,7 @@ public final class LogScreens {
         }
 
         if (ctx.previews.on()) {
-            String later = "Hacklet can't do this yet";
+            String later = "Moksha can't do this yet";
             page.add(Kit.sectionPreview(ctx.context, "Time range"));
             View range = Controls.segmented(ctx.context, new String[] {"1 h", "24 h", "7 days"}, 1, index -> {});
             setEnabled(range, false);
@@ -450,7 +450,7 @@ public final class LogScreens {
             page.inset(range, 0);
             page.add(Kit.sectionPreview(ctx.context, "Include"));
             Kit.Card include = page.card();
-            String[][] parts = {{"Hacklet host & shell logs", null, "1"}, {"Page agent inputs & snapshots", null, "1"}, {"Servelet logs", null, "1"},
+            String[][] parts = {{"Moksha host & shell logs", null, "1"}, {"Page agent inputs & snapshots", null, "1"}, {"Servelet logs", null, "1"},
                 {"Console messages", null, "1"}, {"Snapshot contents", "The records read from pages", "0"}};
             for (String[] part : parts) include.add(disabledSwitch(ctx, part[0], part[1], "1".equals(part[2]), later));
             page.add(Kit.sectionPreview(ctx.context, "Privacy"));
@@ -520,8 +520,8 @@ public final class LogScreens {
             Kit.Card wired = new Kit.Card(ctx.context);
             Kit.Card sample = new Kit.Card(ctx.context);
             int count = 0, attention = 0;
-            StringBuilder summary = new StringBuilder("Hacklet diagnostics · " + new SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.US).format(new Date()) + "\n");
-            summary.append("Hacklet ").append(info.versionName).append(" (").append(info.buildType).append(") · Android ")
+            StringBuilder summary = new StringBuilder("Moksha diagnostics · " + new SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.US).format(new Date()) + "\n");
+            summary.append("Moksha ").append(info.versionName).append(" (").append(info.buildType).append(") · Android ")
                 .append(android.os.Build.VERSION.RELEASE).append(" · ").append(android.os.Build.MODEL).append("\n");
             for (DiagnosticCheck check : results) {
                 if (check.preview) {
@@ -552,10 +552,10 @@ public final class LogScreens {
                 buttons.addView(Kit.sectionPreview(ctx.context, "Report"));
                 Kit.Card report = new Kit.Card(ctx.context);
                 report.add(new Kit.Row(ctx.context).tile(R.drawable.ns_file, Brand.TILE_ASSISTANT).title("Generate bug report")
-                    .subtitle(Copy.COMING_LATER).enabled(false, "Hacklet can't do this yet").build());
+                    .subtitle(Copy.COMING_LATER).enabled(false, "Moksha can't do this yet").build());
                 buttons.addView(report, Kit.margins(ctx.context, Brand.CARD_MARGIN, 0, 0));
             }
-            String footer = "Hacklet " + info.versionName + (ctx.previews.on() ? " · Hacklet SDK " + info.sdkVersion + " · manifest schema " + info.manifestSchema : "");
+            String footer = "Moksha " + info.versionName + (ctx.previews.on() ? " · Hacklet SDK " + info.sdkVersion + " · manifest schema " + info.manifestSchema : "");
             buttons.addView(Kit.footer(ctx.context, footer));
         });
         return page.root;

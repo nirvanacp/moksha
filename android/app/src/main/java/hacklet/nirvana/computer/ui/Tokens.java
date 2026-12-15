@@ -29,7 +29,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * The management UI's design tokens and shared pieces: the fixed Hacklet palette in light and
+ * The management UI's design tokens and shared pieces: the fixed Moksha palette in light and
  * dark, the type scale, and the tiles, chips, buttons, headers and rows every screen uses.
  */
 public final class Tokens {
@@ -50,7 +50,7 @@ public final class Tokens {
     public final boolean dark;
     public final int surface, surfaceContainerLow, surfaceContainer, surfaceContainerHigh, onSurface, onSurfaceVariant,
         primary, onPrimary, secondaryContainer, onSecondaryContainer, errorContainer, onErrorContainer, outlineVariant, outline;
-    /** The dark Hacklet chrome: review header, menu header, website bar and notice headers. */
+    /** The dark Moksha chrome: review header, menu header, website bar and notice headers. */
     public final int chrome, onChrome, onChromeVariant, chromeButton;
     public final int tile, onTile, danger, onDanger, successContainer, onSuccessContainer, warningContainer, onWarningContainer, scrim;
     private final Context context;
@@ -263,7 +263,7 @@ public final class Tokens {
     }
 
     /**
-     * The Hacklet mark: the website's dharma wheel in white on a rounded Cardinal tile, the same
+     * The Moksha mark: the website's dharma wheel in white on a rounded Cardinal tile, the same
      * mark as the launcher icon. It reads on the dark chrome and on light surfaces alike.
      */
     public ImageView logo(int sizeDp) {
@@ -364,7 +364,7 @@ public final class Tokens {
         return column;
     }
 
-    /** The dark Hacklet bar: the mark, a title, and an optional trailing label or Close. */
+    /** The dark Moksha bar: the mark, a title, and an optional trailing label or Close. */
     public LinearLayout chromeHeader(String title, String trailing, Runnable close) {
         LinearLayout row = new LinearLayout(context);
         row.setGravity(Gravity.CENTER_VERTICAL);

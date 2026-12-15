@@ -46,7 +46,7 @@ abstract class WindowActivity extends Activity implements Shell.Owner {
 
     /**
      * Starts the runtime and builds this window's shell. Returns false when the window cannot
-     * run Hacklet; it then shows why and reports nothing.
+     * run Moksha; it then shows why and reports nothing.
      */
     boolean createWindow() {
         WebFeatures.startUp(this);

@@ -9,7 +9,7 @@ import org.json.JSONException;
 import org.json.JSONObject;
 
 /**
- * What every Hacklet window shares for the life of the process: the host and its storage
+ * What every Moksha window shares for the life of the process: the host and its storage
  * results, the service client, the fetcher, shortcuts, notifications and drawer entries, the periodic tick and the import scan. Windows report
  * their lifecycle here; the router executes the host's commands on them.
  */

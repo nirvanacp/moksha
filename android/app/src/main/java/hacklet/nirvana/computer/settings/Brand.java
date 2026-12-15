@@ -19,7 +19,7 @@ import androidx.core.content.res.ResourcesCompat;
 import hacklet.nirvana.computer.R;
 
 /**
- * The Hacklet theme: the website palette mapped to Settings tokens (plan section 5), the
+ * The Moksha theme: the website palette mapped to Settings tokens (plan section 5), the
  * Manrope and JetBrains Mono typefaces, the type scale, and the dp/sp and shape helpers every
  * component uses. The manager window is always light, so there is one palette.
  *

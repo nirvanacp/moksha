@@ -84,7 +84,7 @@ public final class YouScreens {
         page.add(Kit.section(ctx.context, "System"));
         Kit.Card system = page.card();
         system.add(Kit.nav(ctx.context, R.drawable.ns_cpu, Brand.TILE_RUNTIME, "Runtime",
-            info.versionName == null ? "Hacklet" : "Hacklet " + info.versionName, () -> ctx.push(Route.Name.Runtime)));
+            info.versionName == null ? "Moksha" : "Moksha " + info.versionName, () -> ctx.push(Route.Name.Runtime)));
         system.add(Kit.nav(ctx.context, R.drawable.ns_shield, Brand.TILE_SITES, "Sites & permissions",
             Copy.count(ctx.data.sites().size(), "site", "sites"), () -> ctx.push(Route.Name.Permissions)));
         system.add(Kit.nav(ctx.context, R.drawable.ns_home_screen, Brand.TILE_APPLETS, "Home screen & drawer", null,
@@ -110,16 +110,16 @@ public final class YouScreens {
 
         page.add(Kit.section(ctx.context, "About"));
         Kit.Card about = page.card();
-        about.add(Kit.nav(ctx.context, R.drawable.ns_info, Brand.TILE_ABOUT, "About Hacklet", null, () -> ctx.push(Route.Name.About)));
+        about.add(Kit.nav(ctx.context, R.drawable.ns_info, Brand.TILE_ABOUT, "About Moksha", null, () -> ctx.push(Route.Name.About)));
         about.add(Kit.nav(ctx.context, R.drawable.ns_chat, Brand.TILE_ASSISTANT, "Send feedback", null, () -> sendFeedback(ctx)));
 
-        page.add(Kit.footerMeta(ctx.context, info.versionName == null ? "Hacklet" : "Hacklet " + info.versionName));
+        page.add(Kit.footerMeta(ctx.context, info.versionName == null ? "Moksha" : "Moksha " + info.versionName));
         page.add(Kit.footerMeta(ctx.context, Kit.mono(ctx.context, info.packageName)));
         page.column.addView(Kit.space(ctx.context, 24));
         return page.root;
     }
 
-    /** Feedback about Hacklet itself: an Assistant request for the runtime's repository. */
+    /** Feedback about Moksha itself: an Assistant request for the runtime's repository. */
     private static void sendFeedback(Screen ctx) {
         ctx.open(Nav.Tab.ASSISTANT, Route.of(Route.Name.AssistantFeature));
     }
@@ -225,7 +225,7 @@ public final class YouScreens {
         page.inset(Controls.text(ctx.context, "Self-managed GitLab? Use your own server",
             () -> Toast.makeText(ctx.context, Copy.COMING_LATER, Toast.LENGTH_SHORT).show()), 4);
 
-        page.add(Kit.section(ctx.context, "What Hacklet can access"));
+        page.add(Kit.section(ctx.context, "What Moksha can access"));
         Kit.Card card = page.card();
         card.add(new Kit.Row(ctx.context).tile(R.drawable.ns_branch, Brand.TILE_UPDATES).title("Read the public and private repositories you choose").build());
         card.add(new Kit.Row(ctx.context).tile(R.drawable.ns_pull_request, Brand.TILE_ASSISTANT).title("Open issues and pull requests as you").build());
@@ -246,7 +246,7 @@ public final class YouScreens {
             "The code below is a sample. Approving it on " + provider + " signs nothing in."), 8);
         page.add(Kit.hero(ctx.context, Visuals.sectionTile(ctx.context, gitlab ? R.drawable.ns_merge : R.drawable.ns_code,
             gitlab ? Brand.TILE_LOGS : Brand.TILE_FACTORY, 56), 56, "Enter this code on " + provider,
-            "Approve on any device. Hacklet never sees your " + provider + " password.", null));
+            "Approve on any device. Moksha never sees your " + provider + " password.", null));
 
         String code = ctx.data.deviceCode();
         LinearLayout codeBox = Kit.vertical(ctx.context);
@@ -260,7 +260,7 @@ public final class YouScreens {
 
         page.column.addView(Kit.space(ctx.context, 12));
         page.card().padded(Visuals.numberedSteps(ctx.context, Arrays.<CharSequence>asList(
-            android.text.TextUtils.concat("Open ", Kit.mono(ctx.context, url.replace("https://", ""))), "Paste the code", "Approve Hacklet")));
+            android.text.TextUtils.concat("Open ", Kit.mono(ctx.context, url.replace("https://", ""))), "Paste the code", "Approve Moksha")));
 
         long expires = System.currentTimeMillis() + 15 * 60_000L;
         LinearLayout waiting = Kit.spinnerLine(ctx.context, countdown(expires));
@@ -311,7 +311,7 @@ public final class YouScreens {
             "The engine that runs your applets."));
         boolean healthy = ctx.data.healthy();
         page.card().add(new Kit.Row(ctx.context).tile(R.drawable.ns_wheel, Brand.ACCENT)
-            .title("Hacklet " + (info.versionName == null ? "" : info.versionName)).subtitle(info.packageName).subtitleMono()
+            .title("Moksha " + (info.versionName == null ? "" : info.versionName)).subtitle(info.packageName).subtitleMono()
             .pill(healthy ? "Healthy" : "Needs attention", healthy ? Status.Tone.GREEN : Status.Tone.AMBER).build());
 
         page.add(Kit.section(ctx.context, "Build"));
@@ -350,9 +350,9 @@ public final class YouScreens {
         Kit.Card updates = page.card();
         updates.add(new Kit.Row(ctx.context).icon(R.drawable.ns_refresh, Brand.ACCENT).title("Check applets for updates").titleColor(Brand.ACCENT)
             .subtitle(Copy.lastChecked(ctx.data.updatesCheckedAt())).click(() -> ctx.actions.checkUpdates(null, true)).build());
-        updates.add(new Kit.Row(ctx.context).icon(R.drawable.ns_external, Brand.ACCENT).title("Hacklet releases").titleColor(Brand.ACCENT)
+        updates.add(new Kit.Row(ctx.context).icon(R.drawable.ns_external, Brand.ACCENT).title("Moksha releases").titleColor(Brand.ACCENT)
             .subtitle("nirvanacp/runtime on GitHub").click(() -> FactoryScreens.openGitHub(ctx, RUNTIME_REPO + "/releases")).build());
-        page.add(Kit.footer(ctx.context, "Applets update from their own repositories. Hacklet updates from where you installed it."));
+        page.add(Kit.footer(ctx.context, "Applets update from their own repositories. Moksha updates from where you installed it."));
 
         if (ctx.previews.on()) {
             page.add(Kit.sectionPreview(ctx.context, "Running now"));
@@ -577,7 +577,7 @@ public final class YouScreens {
         String title = origins.size() == 1 ? "Sign out of " + Copy.host(origins.get(0)) + "?" : "Sign out of " + origins.size() + " sites?";
         LinearLayout content = Kit.vertical(ctx.context);
         content.setPadding(Brand.dp(ctx.context, 20), 0, Brand.dp(ctx.context, 20), Brand.dp(ctx.context, 8));
-        content.addView(Brand.text(ctx.context, "Hacklet deletes the cookies and site data these websites stored on this phone. "
+        content.addView(Brand.text(ctx.context, "Moksha deletes the cookies and site data these websites stored on this phone. "
             + Copy.and(users) + " will ask you to sign in again. Your applet data stays.", Brand.Style.BODY, Brand.MUTED));
         BottomSheetDialog[] dialog = new BottomSheetDialog[1];
         Runnable dismiss = () -> { if (dialog[0] != null) dialog[0].dismiss(); };
@@ -621,7 +621,7 @@ public final class YouScreens {
         ctx.title("Home screen & drawer");
         Kit.Page page = new Kit.Page(ctx.context, null);
         page.add(Kit.backTitle(ctx.context, ctx.backLabel(), ctx::back, "Home screen & drawer",
-            "Hacklet lists your applets. Home-screen shortcuts are Android launcher icons that open one applet directly."));
+            "Moksha lists your applets. Home-screen shortcuts are Android launcher icons that open one applet directly."));
         List<Applet> applets = ctx.data.applets();
         page.add(Kit.section(ctx.context, "Applets"));
         Kit.Card card = page.card();
@@ -636,7 +636,7 @@ public final class YouScreens {
             if (drawer) row.pill("Drawer", Status.Tone.GREEN);
             card.add(row.build());
         }
-        page.add(Kit.footer(ctx.context, "Only applets bundled with Hacklet get their own app drawer icon."));
+        page.add(Kit.footer(ctx.context, "Only applets bundled with Moksha get their own app drawer icon."));
 
         page.add(Kit.section(ctx.context, "Pinned to home screen"));
         Kit.Card pinned = page.card();
@@ -680,7 +680,7 @@ public final class YouScreens {
 
         page.add(Kit.section(ctx.context, "Feature previews"));
         page.card().add(Controls.switchRow(ctx.context, R.drawable.ns_sparkle, Brand.TILE_ASSISTANT, "Show feature previews",
-            "Sample screens for what Hacklet doesn't do yet, marked Preview", ctx.previews.on(), null, on -> {
+            "Sample screens for what Moksha doesn't do yet, marked Preview", ctx.previews.on(), null, on -> {
                 ctx.previews.set(on);
                 ctx.refresh();
             }));
@@ -701,7 +701,7 @@ public final class YouScreens {
         }
         if (count == 0) dev.add(new Kit.Row(ctx.context).tile(R.drawable.ns_code, Brand.TILE_DEVELOPER).title("No dev builds installed")
             .subtitle("Install one from your computer with hacklet applet").build());
-        page.add(Kit.footer(ctx.context, "Only Hacklet Dev (hacklet.nirvana.computer.dev) accepts development installs."));
+        page.add(Kit.footer(ctx.context, "Only Moksha Dev (hacklet.nirvana.computer.dev) accepts development installs."));
 
         page.add(Kit.section(ctx.context, "Connection"));
         LinearLayout connection = Kit.vertical(ctx.context);
@@ -751,9 +751,9 @@ public final class YouScreens {
         ctx.title("About");
         RuntimeInfo info = ctx.data.runtimeInfo();
         String version = info.versionName == null ? "" : info.versionName;
-        page.add(Kit.hero(ctx.context, Visuals.sectionTile(ctx.context, R.drawable.ns_wheel, Brand.ACCENT, 72), 72, "Hacklet",
+        page.add(Kit.hero(ctx.context, Visuals.sectionTile(ctx.context, R.drawable.ns_wheel, Brand.ACCENT, 72), 72, "Moksha",
             "Version " + version + " · " + buildType(info), null));
-        TextView intro = Brand.text(ctx.context, "Hacklet runs applets: native-feeling screens over the websites you already use, in your own sessions.", Brand.Style.BODY, Brand.MUTED);
+        TextView intro = Brand.text(ctx.context, "Moksha runs applets: native-feeling screens over the websites you already use, in your own sessions.", Brand.Style.BODY, Brand.MUTED);
         intro.setGravity(Gravity.CENTER);
         page.inset(intro, 4);
 
@@ -773,10 +773,10 @@ public final class YouScreens {
         Kit.Card legal = page.card();
         legal.add(Kit.nav(ctx.context, R.drawable.ns_lock, Brand.TILE_SITES, "Privacy", null, () -> textSheet(ctx, "Privacy",
             "Nothing leaves your phone unless you share it.\n\n"
-                + "Applets show websites in your own sessions. Your sign-ins, cookies and applet data stay on this phone, and Hacklet has no account or server of its own.\n\n"
-                + "Hacklet talks to GitHub to check for and download applet updates. Reports from the Assistant open on GitHub for you to review and submit; nothing is sent by itself.")));
+                + "Applets show websites in your own sessions. Your sign-ins, cookies and applet data stay on this phone, and Moksha has no account or server of its own.\n\n"
+                + "Moksha talks to GitHub to check for and download applet updates. Reports from the Assistant open on GitHub for you to review and submit; nothing is sent by itself.")));
         legal.add(Kit.nav(ctx.context, R.drawable.ns_file, Brand.TILE_ABOUT, "Open-source licences", null, () -> textSheet(ctx, "Open-source licences",
-            "Hacklet uses AndroidX, Material Components for Android and Android System WebView (Apache License 2.0), GeckoView (Mozilla Public License 2.0), "
+            "Moksha uses AndroidX, Material Components for Android and Android System WebView (Apache License 2.0), GeckoView (Mozilla Public License 2.0), "
                 + "and Rust crates under the MIT and Apache 2.0 licences.")));
 
         List<Applet> bundled = new ArrayList<>();
@@ -786,7 +786,7 @@ public final class YouScreens {
             Kit.Card card = page.card();
             for (Applet applet : bundled) {
                 card.add(new Kit.Row(ctx.context).applet(applet.name, applet.accent, applet.icon, 32).title(applet.name)
-                    .subtitle("Comes with Hacklet" + (applet.version == null ? "" : " · " + applet.version)).chevron()
+                    .subtitle("Comes with Moksha" + (applet.version == null ? "" : " · " + applet.version)).chevron()
                     .click(() -> ctx.open(Nav.Tab.APPLETS, Route.of(Route.Name.AppletDetail).applet(applet.id))).build());
             }
         }

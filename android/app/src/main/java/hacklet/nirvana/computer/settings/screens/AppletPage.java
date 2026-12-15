@@ -31,7 +31,7 @@ import org.json.JSONObject;
 /**
  * The applet page (AppletDetail) and its sub-pages: Runtime, Websites &amp; sign-in, Storage,
  * Version &amp; channel and the Uninstall modal, plan 7.1. The settings and actions port the old
- * applet info page ({@code ui/Manage}) one to one; what Hacklet doesn't report yet is preview.
+ * applet info page ({@code ui/Manage}) one to one; what Moksha doesn't report yet is preview.
  */
 public final class AppletPage {
     private AppletPage() {}
@@ -57,9 +57,9 @@ public final class AppletPage {
 
         if (applet.erasing) {
             page.inset(Status.note(ctx.context, Status.Note.GRAY, R.drawable.ns_clock, Copy.ERASING,
-                "Hacklet is erasing " + applet.name + "'s data. It opens again when that's done."), 8);
+                "Moksha is erasing " + applet.name + "'s data. It opens again when that's done."), 8);
         } else if (applet.incompatible) {
-            String why = applet.mismatches.isEmpty() ? "This Hacklet can't run this version." : String.join(" ", applet.mismatches);
+            String why = applet.mismatches.isEmpty() ? "Update Moksha or choose a compatible applet version." : String.join(" ", applet.mismatches);
             page.inset(Status.note(ctx.context, Status.Note.ERROR, "Can't run.", why), 8);
         } else if (applet.update != null && applet.update.withdrawn) {
             page.inset(Status.note(ctx.context, Status.Note.ERROR, "Withdrawn.",
@@ -257,7 +257,7 @@ public final class AppletPage {
     private static View gone(Screen ctx) {
         Kit.Page page = new Kit.Page(ctx.context, Kit.bar(ctx.context, ctx.backLabel(), ctx::back, ""));
         page.inset(Kit.empty(ctx.context, R.drawable.ns_grid, "This applet isn't installed",
-            "It was uninstalled, or Hacklet is still erasing it.", "Back to Applets", () -> ctx.nav.popTo(Route.Name.Main)), 24);
+            "It was uninstalled, or Moksha is still erasing it.", "Back to Applets", () -> ctx.nav.popTo(Route.Name.Main)), 24);
         return page.root;
     }
 
@@ -340,7 +340,7 @@ public final class AppletPage {
     private static void runtimeControls(Screen ctx, Kit.Page page) {
         page.add(Kit.section(ctx.context, "Controls"));
         Kit.Card controls = page.card();
-        String reason = "Hacklet can't do this yet";
+        String reason = "Moksha can't do this yet";
         controls.add(new Kit.Row(ctx.context).icon(R.drawable.ns_refresh, Brand.MUTED).title("Reload").subtitle(reason).enabled(false, reason).build());
         controls.add(new Kit.Row(ctx.context).icon(R.drawable.ns_play, Brand.MUTED).title("Restart").subtitle(reason).enabled(false, reason).build());
         controls.add(new Kit.Row(ctx.context).icon(R.drawable.ns_stop, Brand.MUTED).title("Stop").subtitle(reason).enabled(false, reason).build());
@@ -353,7 +353,7 @@ public final class AppletPage {
     public static View sites(Screen ctx, Route route) {
         Applet applet = ctx.data.applet(route.appletId);
         if (applet == null) return gone(ctx);
-        Kit.Page page = subPage(ctx, applet, "Websites & sign-in", applet.name + " shows these websites. You sign in to them inside Hacklet.");
+        Kit.Page page = subPage(ctx, applet, "Websites & sign-in", applet.name + " shows these websites. You sign in to them inside Moksha.");
         boolean separate = ctx.actions.separateSignIn(applet.id);
         String engine = GECKO.equals(ctx.actions.engine(applet.id)) ? GECKO : WEBVIEW;
         SiteData site = ctx.actions.sitesFor(applet.id);
@@ -406,7 +406,7 @@ public final class AppletPage {
         Kit.Card engines = page.card();
         engines.add(Controls.radioRow(ctx.context, engineName(WEBVIEW), "Built into Android", WEBVIEW.equals(engine), true,
             () -> { if (!WEBVIEW.equals(engine)) confirmEngine(ctx, applet, WEBVIEW, ctx::refresh); }));
-        engines.add(Controls.radioRow(ctx.context, engineName(GECKO), "Firefox's engine, included in Hacklet", GECKO.equals(engine), true,
+        engines.add(Controls.radioRow(ctx.context, engineName(GECKO), "Firefox's engine, included in Moksha", GECKO.equals(engine), true,
             () -> { if (!GECKO.equals(engine)) confirmEngine(ctx, applet, GECKO, ctx::refresh); }));
         page.add(Kit.footer(ctx.context, "Where " + applet.name + "'s websites run. Its own screens stay in Android WebView."));
 
@@ -455,7 +455,7 @@ public final class AppletPage {
         if (!ctx.actions.separateSignIn(applet.id)) for (String other : sharingWith(ctx, applet)) if (!users.contains(other)) users.add(other);
         String title = applet.origins.size() == 1 ? "Sign out of " + Copy.host(applet.origins.get(0)) + "?"
             : "Sign out of " + applet.origins.size() + " sites?";
-        Sheets.confirm(ctx.context, title, "Hacklet deletes the cookies and site data these websites stored on this phone. "
+        Sheets.confirm(ctx.context, title, "Moksha deletes the cookies and site data these websites stored on this phone. "
             + Copy.and(users) + " will ask you to sign in again. Your applet data stays.", "Sign out", true,
             () -> site.signOut(new ArrayList<>(applet.origins), ctx.actions.visitedUrls(), () -> {
                 ctx.actions.websiteDataRemoved();
@@ -503,7 +503,7 @@ public final class AppletPage {
 
         page.add(Kit.section(ctx.context, "Actions"));
         Kit.Card actions = page.card();
-        String later = "Hacklet can't do this yet";
+        String later = "Moksha can't do this yet";
         actions.add(new Kit.Row(ctx.context).icon(R.drawable.ns_refresh, Brand.MUTED).title("Clear saved screens").subtitle(Copy.COMING_LATER)
             .enabled(false, later).build());
         if (ctx.actions.debugLogExists(applet.id)) {
@@ -542,7 +542,7 @@ public final class AppletPage {
                     ctx.refresh();
                 }), 8);
             } else if (applet.update.incompatible != null) {
-                page.inset(Status.note(ctx.context, Status.Note.WARN, "Needs a newer Hacklet.",
+                page.inset(Status.note(ctx.context, Status.Note.WARN, "Needs a newer version of Moksha.",
                     applet.update.version + " is out, but " + applet.update.incompatible), 16);
             }
         }
@@ -569,7 +569,7 @@ public final class AppletPage {
             channel.add(Controls.radioRow(ctx.context, "Releases", "Stable versions the publisher released", !pre, false, null));
             channel.add(Controls.radioRow(ctx.context, "Pre-releases", "Newer versions to try before release", pre, false, null));
             channel.add(Controls.radioRow(ctx.context, "A branch or pull request", "Builds from Factory", false, false, null));
-            page.add(Kit.footer(ctx.context, "Hacklet can't switch an applet's channel yet. Sample data."));
+            page.add(Kit.footer(ctx.context, "Moksha can't switch an applet's channel yet. Sample data."));
         }
 
         page.add(Kit.section(ctx.context, "Provenance"));

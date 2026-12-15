@@ -1102,7 +1102,7 @@ final class GeckoPage implements WebsitePage {
     }
 
     /**
-     * A hidden context's dialog shows as Hacklet's own dialog over the applet UI, and the website
+     * A hidden context's dialog shows as Moksha's own dialog over the applet UI, and the website
      * stays hidden, as in WebView. Returns null for any other page, which shows its own.
      */
     private GeckoResult<GeckoSession.PromptDelegate.PromptResponse> hiddenDialog(GeckoSession.PromptDelegate.BasePrompt prompt,
@@ -1230,8 +1230,8 @@ final class GeckoPage implements WebsitePage {
 
         /**
          * GeckoView asks for Android's permission before the website's own question. A hidden page is
-         * refused first, even for a permission Hacklet already holds, unless its location grant
-         * covers the request. One Hacklet holds is then granted; otherwise the shown website asks
+         * refused first, even for a permission Moksha already holds, unless its location grant
+         * covers the request. One Moksha holds is then granted; otherwise the shown website asks
          * through `SiteGrants`, whose question includes Android's request.
          */
         @Override public void onAndroidPermissionsRequest(GeckoSession s, String[] permissions, Callback callback) {

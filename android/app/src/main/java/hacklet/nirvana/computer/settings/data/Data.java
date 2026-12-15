@@ -20,7 +20,7 @@ import java.util.function.Consumer;
 import java.util.function.LongConsumer;
 
 /**
- * The one data source screens read. {@link HostData} implements it from what Hacklet has, and
+ * The one data source screens read. {@link HostData} implements it from what Moksha has, and
  * asks {@link DemoData} for the rest, marking those values {@code preview}. Every method returns
  * on the main thread; methods that take a callback do their work off it and call back on the main
  * thread. Lists are fresh copies the caller may keep.
@@ -39,7 +39,7 @@ public interface Data {
     long updatesCheckedAt();
     /** Healthy: no incompatible applets and no host error shown since launch. */
     boolean healthy();
-    /** Hacklet reported a problem since launch (sets the runtime chip to "Needs attention"). */
+    /** Moksha reported a problem since launch (sets the runtime chip to "Needs attention"). */
     void hostProblem(String message);
     /**
      * The user started removing the applet or clearing its data. It shows "Erasing data…" until
@@ -54,7 +54,7 @@ public interface Data {
     List<String> liveApplets();
 
     // Storage
-    /** Total bytes Hacklet stores, computed off the main thread (wired). */
+    /** Total bytes Moksha stores, computed off the main thread (wired). */
     void storageTotal(LongConsumer result);
     /** The phone-wide breakdown. Preview until SYS-4. */
     StorageBreakdown storage();

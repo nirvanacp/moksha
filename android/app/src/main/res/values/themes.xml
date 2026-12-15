@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Material 3, following the system appearance, in the fixed Hacklet scheme. -->
+    <!-- Material 3, following the system appearance, in the fixed Moksha scheme. -->
     <style name="Theme.Hacklet" parent="Theme.Material3.DayNight.NoActionBar">
         <item name="colorPrimary">@color/hacklet_primary</item>
         <item name="colorOnPrimary">@color/hacklet_on_primary</item>
@@ -36,6 +36,6 @@
         <item name="android:navigationBarColor">@color/hacklet_surface</item>
     </style>
 
-    <!-- Applet windows. Hacklet's own splash shows the applet's icon, name and color. -->
+    <!-- Applet windows. Moksha's own splash shows the applet's icon, name and color. -->
     <style name="Theme.Hacklet.Applet" parent="Theme.Hacklet" />
 </resources>

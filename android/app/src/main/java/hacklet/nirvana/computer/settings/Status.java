@@ -168,7 +168,7 @@ public final class Status {
         return dot;
     }
 
-    /** A status chip with a dot, "● Runtime healthy · Hacklet 0.3.1", on white with a hairline border. */
+    /** A status chip with a dot, "● Runtime healthy · Moksha 0.3.1", on white with a hairline border. */
     public static LinearLayout statusChip(Context context, String text, int dotColor, Runnable click) {
         LinearLayout chip = new LinearLayout(context);
         chip.setOrientation(LinearLayout.HORIZONTAL);

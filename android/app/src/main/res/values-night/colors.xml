@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- The Hacklet dark scheme: neutral surfaces with a blue primary. Hacklet keeps it on every Android version. -->
+<!-- The Moksha dark scheme: neutral surfaces with a blue primary. Moksha keeps it on every Android version. -->
 <resources>
     <color name="hacklet_primary">#9db2ff</color>
     <color name="hacklet_on_primary">#0b1f66</color>

@@ -38,7 +38,7 @@ public final class WelcomeScreens {
         title.setPadding(0, Brand.dp(ctx.context, 24), 0, 0);
         head.addView(title, new LinearLayout.LayoutParams(-1, -2));
         TextView body = Brand.text(ctx.context,
-            "Hacklet runs and manages applets: phone screens built on the sites you already use.",
+            "Moksha runs and manages applets: phone screens built on the sites you already use.",
             Brand.Style.BODY, Brand.MUTED);
         body.setGravity(Gravity.CENTER);
         body.setPadding(0, Brand.dp(ctx.context, 10), 0, 0);

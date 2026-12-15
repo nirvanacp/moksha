@@ -73,7 +73,7 @@ public final class Fetcher {
         String version;
         try { version = context.getPackageManager().getPackageInfo(context.getPackageName(), 0).versionName; }
         catch (PackageManager.NameNotFoundException error) { version = "unknown"; }
-        userAgent = "Hacklet/" + version;
+        userAgent = "Moksha/" + version;
     }
 
     /** The folder for downloads and for files the user picks, which the host reads from. */
@@ -92,7 +92,7 @@ public final class Fetcher {
         File target = toFile == null ? null : new File(toFile);
         boolean inside = target == null || directory.equals(target.getParentFile());
         worker.execute(() -> {
-            Result result = inside ? run(url, maxBytes, etag, target, hosts) : refused("Hacklet writes downloads only to its own folder");
+            Result result = inside ? run(url, maxBytes, etag, target, hosts) : refused("Moksha writes downloads only to its own folder");
             if (debuggable) Log.d(TAG, requestId + " " + result.status + (result.error == null ? "" : " " + result.error));
             main.post(() -> deliver(requestId, result));
         });
@@ -125,7 +125,7 @@ public final class Fetcher {
             for (int hop = 0; ; hop++) {
                 URI uri = new URI(current);
                 if (!"https".equals(uri.getScheme()) || uri.getHost() == null || !hosts.contains(uri.getHost())) {
-                    return refused("Hacklet does not fetch from " + (uri.getHost() == null ? current : uri.getHost()));
+                    return refused("Moksha does not fetch from " + (uri.getHost() == null ? current : uri.getHost()));
                 }
                 HttpURLConnection connection = (HttpURLConnection) uri.toURL().openConnection();
                 try {
@@ -155,7 +155,7 @@ public final class Fetcher {
                     result.rateReset = header(connection, "X-RateLimit-Reset");
                     if (result.rateRemaining != null) { lastRateRemaining = result.rateRemaining; lastRateReset = result.rateReset; }
                     long length = connection.getContentLengthLong();
-                    if (length > maxBytes) return refused("The file is larger than Hacklet accepts");
+                    if (length > maxBytes) return refused("The file is larger than Moksha accepts");
                     InputStream input = status >= 400 ? connection.getErrorStream() : connection.getInputStream();
                     if (input == null || status == 304) return result;
                     try (InputStream body = input) {
@@ -210,7 +210,7 @@ public final class Fetcher {
         long total = 0;
         for (int count; (count = input.read(buffer)) != -1; ) {
             total += count;
-            if (total > maxBytes) throw new IOException("The file is larger than Hacklet accepts");
+            if (total > maxBytes) throw new IOException("The file is larger than Moksha accepts");
             output.write(buffer, 0, count);
         }
     }

@@ -8,7 +8,7 @@ import org.json.JSONObject;
  * The plain values screens read through {@link Data}. Fields are public and mutable so
  * {@link HostData} and {@link DemoData} can fill them; screens only read them.
  *
- * <p>{@code preview} marks a value that comes from {@link DemoData} rather than from Hacklet.
+ * <p>{@code preview} marks a value that comes from {@link DemoData} rather than from Moksha.
  * On a class it marks the whole value; a class that mixes wired and preview fields says which
  * fields are preview in its Javadoc. A screen shows a preview value only when
  * {@link Previews#show(boolean)} allows it.

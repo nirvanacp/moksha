@@ -25,7 +25,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Layout components for Hacklet screens: the page scaffold and its top bars (large
+ * Layout components for Moksha screens: the page scaffold and its top bars (large
  * title, back + large title, centered title, full-screen flow), section headers and footers, the
  * grouped card, every row variant through {@link Row}, the hero, quick-action tiles, the extended
  * FAB, comments, and the empty, loading, error, offline and rate-limited states.
@@ -324,7 +324,7 @@ public final class Kit {
 
     /** The footer under a preview section. */
     public static TextView previewFooter(Context context) {
-        return footer(context, "Sample data. Hacklet doesn't report this yet.");
+        return footer(context, "Sample data. Moksha doesn't report this yet.");
     }
 
     /** Centered footer meta, such as the version and ids under a page; use {@link #mono} for ids. */
@@ -654,9 +654,9 @@ public final class Kit {
             return this;
         }
 
-        /** The incompatible state: greyed, "Can't run on this Hacklet · needs an update". */
+        /** The incompatible state: greyed, "Can't run on this version of Moksha · needs an update". */
         public Row incompatible() {
-            subtitleText = "Can't run on this Hacklet · needs an update";
+            subtitleText = "Can't run on this version of Moksha · needs an update";
             if (row.leading != null) row.leading.setAlpha(0.45f);
             titleColor = Brand.MUTED;
             return this;

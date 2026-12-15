@@ -9,7 +9,7 @@ import java.util.Locale;
 
 /**
  * Turns a tapped website link into an Intent another app may handle. An `intent:` link can only
- * reach an app's browsable activities: Hacklet drops its component, selector, extras and URI grants,
+ * reach an app's browsable activities: Moksha drops its component, selector, extras and URI grants,
  * and refuses one whose data is a local file or content address.
  */
 final class Handoff {
@@ -20,7 +20,7 @@ final class Handoff {
 
     private Handoff() {}
 
-    /** A safe Intent for the link, or null for schemes Hacklet never hands off (file:, content:, javascript:, data:). */
+    /** A safe Intent for the link, or null for schemes Moksha never hands off (file:, content:, javascript:, data:). */
     static Intent intent(String url) {
         String scheme = Uri.parse(url).getScheme();
         if (scheme == null) return null;

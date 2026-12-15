@@ -18,7 +18,7 @@ import org.json.JSONArray;
 import org.json.JSONObject;
 
 /**
- * What the shell's screens share, Hacklet and the in-applet pages alike: the tokens, the
+ * What the shell's screens share, Moksha and the in-applet pages alike: the tokens, the
  * page stack, the user's actions the shell forwards to the host, and the host's latest list of
  * installed applets.
  */
@@ -39,9 +39,9 @@ public final class Ui {
         void removeApplet(String appletId);
         void clearData(String appletId);
         void keepVersion(String appletId);
-        /** A Hacklet menu action the host handles: home (open Hacklet), reload or viewWebsite. */
+        /** A Moksha menu action the host handles: home (open Moksha), reload or viewWebsite. */
         void menu(String action);
-        /** "Go to Home" on a notice: an applet window opens the Hacklet list. */
+        /** "Go to Home" on a notice: an applet window opens the Moksha list. */
         void goHome();
         void openExternal(String url);
         Connections.Store connections();
@@ -57,7 +57,7 @@ public final class Ui {
         void setSeparateSignIn(String appletId, boolean on);
         /** Gives a newly installed applet its own sign-in before it first opens. */
         void startSeparateSignIn(String appletId);
-        /** Websites' cookies and storage were removed, so Hacklet forgets the page values it kept. */
+        /** Websites' cookies and storage were removed, so Moksha forgets the page values it kept. */
         void websiteDataRemoved();
         /** The engine the applet's websites run in: "webview" (the default) or "gecko". */
         String engine(String appletId);
@@ -84,7 +84,7 @@ public final class Ui {
         void addToHomeScreen(String appletId);
         /** Every URL the open applet's pages have visited, for signing out of cookies on deeper paths. */
         List<String> visitedUrls();
-        /** Total bytes Hacklet stores for applets on this phone, computed off the UI thread. */
+        /** Total bytes Moksha stores for applets on this phone, computed off the UI thread. */
         void storageSize(java.util.function.LongConsumer result);
         /** Whether the applet is bundled with an app drawer entry of its own. */
         boolean inAppDrawer(String appletId);
@@ -203,7 +203,7 @@ public final class Ui {
         return value == null || value.isEmpty() ? null : value;
     }
 
-    /** The entry offers an update, or its version was withdrawn or can't run on this Hacklet. */
+    /** The entry offers an update, or its version was withdrawn or can't run on this version of Moksha. */
     public static boolean hasUpdate(JSONObject entry) {
         JSONObject update = entry.optJSONObject("update");
         return update != null && (str(update, "version") != null || update.optBoolean("withdrawn") || str(update, "incompatible") != null);

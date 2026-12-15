@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <!-- Android 12+ shows a system splash on every cold window start. An applet window hides its
-         icon, so the system splash is the plain background and Hacklet's own splash shows the applet. -->
+         icon, so the system splash is the plain background and Moksha's own splash shows the applet. -->
     <style name="Theme.Hacklet.Applet" parent="Theme.Hacklet">
         <item name="android:windowSplashScreenAnimatedIcon">@android:color/transparent</item>
         <item name="android:windowSplashScreenBackground">@color/hacklet_surface</item>

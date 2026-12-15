@@ -167,7 +167,7 @@ final class ServiceClient implements Connections.Store {
             if (!token.isEmpty() && (token.length() > 4096 || !token.matches("[\\x21-\\x7e]+"))) return "A token has only printable ASCII characters.";
             String sealed = token.isEmpty() ? settings.getString(id + "/token", "") : encrypt(token);
             if (!settings.edit().putString(id + "/url", origin).putString(id + "/token", sealed).remove(id + "/certificate").commit()) {
-                return "Hacklet couldn't save the connection.";
+                return "Moksha couldn't save the connection.";
             }
             failures.remove(id);
             return null;
@@ -189,7 +189,7 @@ final class ServiceClient implements Connections.Store {
             case "AUTHENTICATION_FAILED": return "Token rejected. Ask the developer for a new token.";
             case "DEADLINE": return "Timed out. The server didn't answer in time.";
             case "CERTIFICATE_FAILED": return "Certificate not accepted.";
-            case "SERVICE_FAILURE": return "Unusable answer. The server replied with something Hacklet can't use.";
+            case "SERVICE_FAILURE": return "Unusable answer. The server replied with something Moksha can't use.";
             case "SERVICE_UNREACHABLE": return "Unreachable. Check the address and that the server is running.";
             default: return null;
         }
@@ -217,7 +217,7 @@ final class ServiceClient implements Connections.Store {
     /** Runs on a background thread. */
     private static Outcome execute(boolean debuggable, String origin, String sealed, String certificate, String path, String method, Object body) {
         if (origin.isEmpty() || sealed.isEmpty()) {
-            return Outcome.failed("CONFIGURATION_REQUIRED", "This service is not connected. Set it up in Service connections from the Hacklet menu.");
+            return Outcome.failed("CONFIGURATION_REQUIRED", "This service is not connected. Set it up in Service connections from the Moksha menu.");
         }
         HttpURLConnection connection = null;
         try {
@@ -262,7 +262,7 @@ final class ServiceClient implements Connections.Store {
         } catch (javax.net.ssl.SSLException error) {
             return Outcome.failed("CERTIFICATE_FAILED", "The service certificate was not accepted.");
         } catch (org.json.JSONException | IllegalArgumentException error) {
-            return Outcome.failed("SERVICE_FAILURE", "The service answered with something Hacklet cannot use.");
+            return Outcome.failed("SERVICE_FAILURE", "The service answered with something Moksha cannot use.");
         } catch (Exception error) {
             return Outcome.failed("SERVICE_UNREACHABLE", "The service could not be reached. A write may have completed; reread before retrying.");
         } finally {

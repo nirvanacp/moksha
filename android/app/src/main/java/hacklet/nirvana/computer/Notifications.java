@@ -186,7 +186,7 @@ final class Notifications {
     }
 
     /**
-     * Why Hacklet cannot show this notification, or null. The id is 1 to 64 letters, digits,
+     * Why Moksha cannot show this notification, or null. The id is 1 to 64 letters, digits,
      * dots, dashes or underscores; the title 1 to 120 characters; the body at most 500; a link
      * is https on one of the applet's websites.
      */

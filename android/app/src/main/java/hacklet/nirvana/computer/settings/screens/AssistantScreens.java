@@ -43,7 +43,7 @@ import org.json.JSONObject;
  * issue composer for a problem (AssistantDraft) or a feature request (AssistantFeature).
  *
  * <p>Wired: drafts (pref {@code settings:drafts}), the included context (the applet's entry,
- * Hacklet and the device, warning and error lines of the detailed log), the Markdown preview and
+ * Moksha and the device, warning and error lines of the detailed log), the Markdown preview and
  * the signed-out submit, which opens GitHub's new-issue page with the title and body filled in.
  * Preview: AI drafting, the duplicate check, the coding agent, page reader records and
  * screenshots. Nothing here sends anything itself: GitHub opens in the browser for the user to file.
@@ -223,7 +223,7 @@ public final class AssistantScreens {
         Kit.Card where = page.card();
         Kit.Row appletRow = new Kit.Row(ctx.context).title("Applet").chevron().click(() -> chooseApplet(ctx, state));
         if (applet != null) appletRow.applet(applet.name, applet.accent, applet.icon, Brand.TILE_ROW).value(applet.name);
-        else appletRow.tile(R.drawable.ns_wheel, Brand.TILE_RUNTIME).value("Hacklet itself");
+        else appletRow.tile(R.drawable.ns_wheel, Brand.TILE_RUNTIME).value("Moksha itself");
         where.add(appletRow.build());
         LinearLayout fields = Kit.vertical(ctx.context);
         TextInputLayout repo = Controls.field(ctx.context, "Repository", draft.repo, "owner/name on GitHub",
@@ -325,7 +325,7 @@ public final class AssistantScreens {
 
     private static void chooseApplet(Screen ctx, State state) {
         List<Sheets.Item> items = new ArrayList<>();
-        items.add(new Sheets.Item(R.drawable.ns_wheel, "Hacklet itself", false, () -> setApplet(ctx, state, null)));
+        items.add(new Sheets.Item(R.drawable.ns_wheel, "Moksha itself", false, () -> setApplet(ctx, state, null)));
         for (Applet applet : ctx.data.applets()) {
             if (applet.preview) continue;
             items.add(new Sheets.Item(0, applet.name, false, () -> setApplet(ctx, state, applet)));
@@ -343,7 +343,7 @@ public final class AssistantScreens {
         ctx.refresh();
     }
 
-    /** The applet's own repository, or the runtime's for Hacklet itself. */
+    /** The applet's own repository, or the runtime's for Moksha itself. */
     private static String defaultRepo(Applet applet) {
         if (applet == null) return "nirvanacp/runtime";
         return applet.repository;
@@ -385,13 +385,13 @@ public final class AssistantScreens {
 
     private static String deviceLine(Screen ctx) {
         RuntimeInfo info = ctx.data.runtimeInfo();
-        return Build.MODEL + " · Android " + Build.VERSION.RELEASE + " · Hacklet " + info.versionName;
+        return Build.MODEL + " · Android " + Build.VERSION.RELEASE + " · Moksha " + info.versionName;
     }
 
     private static String deviceContext(Screen ctx, Applet applet) {
         RuntimeInfo info = ctx.data.runtimeInfo();
         StringBuilder text = new StringBuilder();
-        text.append("- Hacklet: ").append(info.versionName).append(" (").append(info.buildType).append(")");
+        text.append("- Moksha: ").append(info.versionName).append(" (").append(info.buildType).append(")");
         if (applet != null) text.append(" · engine: ").append(engineName(ctx, applet.id, info));
         text.append("\n- Android: ").append(Build.VERSION.RELEASE).append(" (API ").append(Build.VERSION.SDK_INT).append(")");
         text.append("\n- Device: ").append(Build.MANUFACTURER).append(' ').append(Build.MODEL).append('\n');
@@ -452,7 +452,7 @@ public final class AssistantScreens {
             body.append("<details><summary>Warnings and errors, last 5 minutes (").append(state.logs.size()).append(")</summary>\n\n```\n")
                 .append(logContext(state.logs)).append("```\n</details>\n\n");
         }
-        body.append("_Drafted with the Assistant in Hacklet._");
+        body.append("_Drafted with the Assistant in Moksha._");
         return body.toString();
     }
 
@@ -553,11 +553,11 @@ public final class AssistantScreens {
         LinearLayout column = Kit.vertical(ctx.context);
         column.setPadding(Brand.dp(ctx.context, 20), 0, Brand.dp(ctx.context, 20), 0);
         column.addView(Status.note(ctx.context, Status.Note.INFO, R.drawable.ns_sparkle, "Preview.", "AI drafting needs a model provider. Coming later."));
-        String[] sample = DemoData.aiDraft(applet == null ? "Hacklet" : applet.name, feature);
+        String[] sample = DemoData.aiDraft(applet == null ? "Moksha" : applet.name, feature);
         column.addView(Kit.space(ctx.context, 12));
         column.addView(Visuals.bubble(ctx.context, sample[0], true));
         column.addView(Visuals.bubble(ctx.context, sample[1], false));
-        TextView note = Brand.text(ctx.context, "Sample data. Hacklet doesn't report this yet.", Brand.Style.FOOTER, Brand.MUTED);
+        TextView note = Brand.text(ctx.context, "Sample data. Moksha doesn't report this yet.", Brand.Style.FOOTER, Brand.MUTED);
         note.setPadding(0, Brand.dp(ctx.context, 10), 0, 0);
         column.addView(note);
         Sheets.show(ctx.context, "Draft with AI", column);

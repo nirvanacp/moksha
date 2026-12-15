@@ -157,7 +157,7 @@ public final class AddScreens {
         flow.repository = command;
         JSONArray applets = command.optJSONArray("applets");
         if (applets == null || applets.length() == 0) {
-            flow.error = Ui.str(command, "note") != null ? command.optString("note") : "This repository has no Hacklet applets.";
+            flow.error = Ui.str(command, "note") != null ? command.optString("note") : "This repository has no applets built with Hacklet.";
             step(ctx, add());
             return;
         }
@@ -456,7 +456,7 @@ public final class AddScreens {
             Controls.stateDescription(row, selected ? "Selected" : "Not selected");
             card.add(row);
         }
-        if (count == 0) card.padded(Brand.text(context, "Hacklet installs the build published on this branch.", Brand.Style.BODY, Brand.MUTED));
+        if (count == 0) card.padded(Brand.text(context, "Moksha installs the build published on this branch.", Brand.Style.BODY, Brand.MUTED));
 
         String label;
         String selected = flow.selected;
@@ -502,7 +502,7 @@ public final class AddScreens {
         ctx.title("Checking");
         Kit.Page page = new Kit.Page(context, Kit.bar(context, ctx.backLabel(), () -> cancel(ctx), "Checking"));
         page.add(Kit.hero(context, Visuals.appletTile(context, name, null, null, 72, false, false), 72, "Checking " + title,
-            "Hacklet downloads the build and checks it before you see what it can reach.", null));
+            "Moksha downloads the build and checks it before you see what it can reach.", null));
         List<Visuals.Step> steps = new ArrayList<>();
         steps.add(new Visuals.Step("Downloading the build", null, Visuals.StepState.ACTIVE));
         steps.add(new Visuals.Step("Checking the files match the release", null, Visuals.StepState.PENDING));
@@ -740,7 +740,7 @@ public final class AddScreens {
         Context context = ctx.context;
         page.add(Kit.section(context, "The developer says"));
         page.card().padded(Brand.text(context, notes, Brand.Style.BODY, Brand.INK));
-        page.add(Kit.footer(context, "Written by the developer. Hacklet hasn't checked it."));
+        page.add(Kit.footer(context, "Written by the developer. Moksha hasn't checked it."));
     }
 
     static void identityAndSource(Screen ctx, Kit.Page page, JSONObject review) {
@@ -763,7 +763,7 @@ public final class AddScreens {
         JSONObject previous = review.optJSONObject("previous");
         page.inset(Status.note(context, Status.Note.ERROR, "Different source and publisher.",
             name(review) + " is already installed from " + Ui.sourceText(outcome.optString("fromSource"))
-                + ". This build comes from somewhere else, so Hacklet treats it as a different applet."), 8);
+                + ". This build comes from somewhere else, so Moksha treats it as a different applet."), 8);
 
         page.add(Kit.section(context, "What's different"));
         Kit.Card table = page.card();
@@ -797,8 +797,8 @@ public final class AddScreens {
     private static View blocked(Screen ctx, Kit.Page page, JSONObject review, JSONObject outcome) {
         Context context = ctx.context;
         FrameLayoutTile tile = new FrameLayoutTile(context);
-        page.add(Kit.hero(context, tile.view, 72, "Hacklet blocked " + title(review),
-            "This build breaks a rule every applet must follow, so Hacklet won't install it.", Status.pill(context, "Cause: Applet", Status.Tone.RED)));
+        page.add(Kit.hero(context, tile.view, 72, "Moksha blocked " + title(review),
+            "This build breaks a rule every applet must follow, so Moksha won't install it.", Status.pill(context, "Cause: Applet", Status.Tone.RED)));
         page.add(Kit.section(context, "Finding"));
         page.inset(Status.note(context, Status.Note.ERROR, null, outcome == null ? "" : outcome.optString("reason")), 0);
         page.add(Kit.section(context, "What happens now"));
@@ -868,7 +868,7 @@ public final class AddScreens {
             Status.iconPill(context, done, Status.Tone.GREEN, R.drawable.ns_check)));
 
         page.inset(Status.note(context, Status.Note.INFO, R.drawable.ns_info, null, "While " + name
-            + " is open, the Hacklet button at the top takes you Home, shows the real website, or opens Applet info."), 16);
+            + " is open, the Moksha button at the top takes you Home, shows the real website, or opens Applet info."), 16);
 
         if (flow.installedSeparate && !origins.isEmpty()) {
             page.add(Kit.section(context, "Sign in"));

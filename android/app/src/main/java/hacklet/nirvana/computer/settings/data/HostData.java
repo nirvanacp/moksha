@@ -50,9 +50,9 @@ import org.json.JSONException;
 import org.json.JSONObject;
 
 /**
- * {@link Data} from what Hacklet has: the host's launcher entries ({@code Ui.applets}), the
+ * {@link Data} from what Moksha has: the host's launcher entries ({@code Ui.applets}), the
  * shell's actions ({@link Ui.Actions}), the detailed-log files and Settings' own preferences.
- * Everything Hacklet doesn't report yet comes from {@link DemoData} and is marked preview.
+ * Everything Moksha doesn't report yet comes from {@link DemoData} and is marked preview.
  *
  * <p>Applets are parsed once per {@link #invalidate()}, which {@code SettingsApp.refresh()} calls
  * when the host sends new entries.
@@ -355,15 +355,15 @@ public final class HostData implements Data {
             checks.add(new DiagnosticCheck("webview", "Android System WebView",
                 info.webViewVersion == null ? "Not found on this phone" : webViewOk ? info.webViewPackage : "Too old to run applets · update it from Google Play",
                 info.webViewVersion == null ? "—" : major(info.webViewVersion), webViewOk ? CheckState.OK : CheckState.FAILED, false));
-            checks.add(new DiagnosticCheck("gecko", "GeckoView", "Built into Hacklet", major(info.geckoVersion),
+            checks.add(new DiagnosticCheck("gecko", "GeckoView", "Built into Moksha", major(info.geckoVersion),
                 info.geckoVersion == null ? CheckState.FAILED : CheckState.OK, false));
             int compatible = 0;
             for (Applet applet : installed) if (!applet.incompatible) compatible++;
-            checks.add(new DiagnosticCheck("bundles", "Applet bundles", compatible == installed.size() ? "Every applet can run on this Hacklet" : "Some applets need an update",
+            checks.add(new DiagnosticCheck("bundles", "Applet bundles", compatible == installed.size() ? "Every applet can run on this version of Moksha" : "Some applets need an update",
                 compatible + " / " + installed.size(), compatible == installed.size() ? CheckState.OK : CheckState.WARNING, false));
             for (Applet applet : installed) {
                 if (!applet.incompatible) continue;
-                String why = applet.mismatches.isEmpty() ? "Can't run on this Hacklet" : String.join(" ", applet.mismatches);
+                String why = applet.mismatches.isEmpty() ? "Can't run on this version of Moksha" : String.join(" ", applet.mismatches);
                 checks.add(new DiagnosticCheck("applet:" + applet.id, applet.name, why, "Needs update", CheckState.WARNING, false));
             }
             StatFs stat = new StatFs(context.getFilesDir().getPath());
@@ -373,7 +373,7 @@ public final class HostData implements Data {
             long[] date = new long[1];
             checks.add(network(date));
             checks.add(clock(date[0]));
-            checks.add(new DiagnosticCheck("updates", "Update check", checkedAt <= 0 ? "Not checked since Hacklet started" : "Last checked " + Copy.ago(checkedAt),
+            checks.add(new DiagnosticCheck("updates", "Update check", checkedAt <= 0 ? "Not checked since Moksha started" : "Last checked " + Copy.ago(checkedAt),
                 checkedAt <= 0 ? "—" : "OK", checkedAt <= 0 ? CheckState.INFO : CheckState.OK, false));
             checks.add(rateLimit());
             checks.addAll(DemoData.diagnostics());
@@ -412,11 +412,11 @@ public final class HostData implements Data {
             off ? minutes + " min" : "OK", off ? CheckState.WARNING : CheckState.OK, false);
     }
 
-    /** The last GitHub rate limit Hacklet saw on a fetch. */
+    /** The last GitHub rate limit Moksha saw on a fetch. */
     private static DiagnosticCheck rateLimit() {
         Integer remaining = hacklet.nirvana.computer.Fetcher.lastRateRemaining;
         Long reset = hacklet.nirvana.computer.Fetcher.lastRateReset;
-        if (remaining == null) return new DiagnosticCheck("rate", "GitHub rate limit", "No GitHub request since Hacklet started", "—", CheckState.INFO, false);
+        if (remaining == null) return new DiagnosticCheck("rate", "GitHub rate limit", "No GitHub request since Moksha started", "—", CheckState.INFO, false);
         String resets = reset == null ? "" : " · resets " + android.text.format.DateFormat.format("HH:mm", reset * 1000);
         return new DiagnosticCheck("rate", "GitHub rate limit", remaining + " requests left" + resets,
             String.valueOf(remaining), remaining == 0 ? CheckState.WARNING : CheckState.OK, false);

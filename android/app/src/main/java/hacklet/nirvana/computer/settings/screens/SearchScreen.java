@@ -18,7 +18,7 @@ import hacklet.nirvana.computer.settings.data.Models.Servelet;
 import java.util.Locale;
 
 /**
- * Search across Hacklet: installed applets, settings pages (by name and synonyms),
+ * Search across Moksha: installed applets, settings pages (by name and synonyms),
  * servelets and Factory repositories. Results are grouped, each with the path that leads to it.
  */
 public final class SearchScreen {

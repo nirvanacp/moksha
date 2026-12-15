@@ -3,7 +3,7 @@ package hacklet.nirvana.computer;
 import android.app.Application;
 import android.content.Context;
 
-/** The process: it holds the one runtime every Hacklet window shares. */
+/** The process: it holds the one runtime every Moksha window shares. */
 public final class HackletApp extends Application {
     private HackletRuntime runtime;
 

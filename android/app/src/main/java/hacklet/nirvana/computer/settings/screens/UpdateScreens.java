@@ -43,7 +43,7 @@ public final class UpdateScreens {
 
         if (review.isEmpty() && plain.isEmpty() && newer.isEmpty() && withdrawn.isEmpty()) {
             page.inset(Kit.empty(context, R.drawable.ns_check_circle, "Everything is up to date",
-                "Hacklet checks your applets from GitHub for new releases. Applets from a file or a development build update when you add them again.",
+                "Moksha checks your applets from GitHub for new releases. Applets from a file or a development build update when you add them again.",
                 null, null), 24);
         }
         if (!review.isEmpty()) {
@@ -69,10 +69,10 @@ public final class UpdateScreens {
             }
         }
         if (!newer.isEmpty()) {
-            page.add(Kit.section(context, "Needs a newer Hacklet"));
+            page.add(Kit.section(context, "Needs a newer version of Moksha"));
             Kit.Card card = page.card();
             for (Applet applet : newer) {
-                card.add(item(ctx, applet, applet.update.incompatible + " is out, but it needs a newer Hacklet than this one. Your version keeps working.", null));
+                card.add(item(ctx, applet, applet.update.incompatible + " is out, but it needs a newer version of Moksha than this one. Your version keeps working.", null));
             }
         }
         if (!withdrawn.isEmpty()) {

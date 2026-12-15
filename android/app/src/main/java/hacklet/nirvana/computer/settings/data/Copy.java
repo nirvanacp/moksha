@@ -12,8 +12,8 @@ public final class Copy {
     private Copy() {}
 
     public static final String ERASING = "Erasing data…";
-    public static final String INCOMPATIBLE = "Can't run on this Hacklet · needs an update";
-    public static final String PREVIEW_FOOTER = "Sample data. Hacklet doesn't report this yet.";
+    public static final String INCOMPATIBLE = "Can't run on this version of Moksha · needs an update";
+    public static final String PREVIEW_FOOTER = "Sample data. Moksha doesn't report this yet.";
     public static final String COMING_LATER = "Coming in a later update";
     public static final String AFTER_SIGN_IN = "Available after sign-in ships";
 
@@ -47,7 +47,7 @@ public final class Copy {
         switch (entry.optString("sourceKind")) {
             case "github": from = "from github.com/" + entry.optString("repository", Ui.sourceText(Ui.str(entry, "source"))); break;
             case "file": from = "from a file"; break;
-            case "bundled": from = "bundled with Hacklet"; break;
+            case "bundled": from = "bundled with Moksha"; break;
             case "dev": from = "development build"; break;
             default: from = Ui.str(entry, "source") == null ? "" : "from " + Ui.sourceText(Ui.str(entry, "source"));
         }

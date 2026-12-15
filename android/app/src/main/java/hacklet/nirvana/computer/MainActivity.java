@@ -15,8 +15,8 @@ import org.json.JSONException;
 import org.json.JSONObject;
 
 /**
- * The manager window: the Hacklet list, the add, review and update flows, and settings. It also
- * takes bundles and links other apps share with Hacklet. Applets run in their own windows.
+ * The manager window: the Moksha list, the add, review and update flows, and settings. It also
+ * takes bundles and links other apps share with Moksha. Applets run in their own windows.
  */
 public final class MainActivity extends WindowActivity {
     private static final long BUNDLE_MAX_BYTES = 64L * 1024 * 1024;
@@ -25,7 +25,7 @@ public final class MainActivity extends WindowActivity {
     /** The applet a shortcut or drawer entry asked for while offline; the manager opens it as Home does. */
     static final String EXTRA_OFFLINE = "offlineApplet";
     /**
-     * A Hacklet page to show for an applet, from its window: {@link #SETTINGS_INFO},
+     * A Moksha page to show for an applet, from its window: {@link #SETTINGS_INFO},
      * {@link #SETTINGS_REPORT}, {@link #SETTINGS_UPDATES} or {@link #SETTINGS_VERSION}.
      */
     static final String EXTRA_SETTINGS = "settingsPage", EXTRA_SETTINGS_APPLET = "settingsApplet";
@@ -54,7 +54,7 @@ public final class MainActivity extends WindowActivity {
         catch (android.content.ActivityNotFoundException error) { shell.showError("No app can pick files on this phone."); }
     }
 
-    /** A bundle another app opened or shared with Hacklet. The intent is consumed so it runs once. */
+    /** A bundle another app opened or shared with Moksha. The intent is consumed so it runs once. */
     private void openedFile(Intent intent) {
         if (intent == null || runtime == null || !runtime.attached()) return;
         String offline = intent.getStringExtra(EXTRA_OFFLINE);
@@ -89,17 +89,17 @@ public final class MainActivity extends WindowActivity {
         reviewFiles(uris);
     }
 
-    /** Text shared with Hacklet: its first website link opens in the applet that uses that site. */
+    /** Text shared with Moksha: its first website link opens in the applet that uses that site. */
     private void sharedText(CharSequence text, String appletId) {
         java.util.regex.Matcher link = java.util.regex.Pattern.compile("https?://\\S+", java.util.regex.Pattern.CASE_INSENSITIVE)
             .matcher(text == null ? "" : text);
         if (link.find()) shell.openUrl(trimLink(link.group()), appletId, true);
-        else shell.showInfo("Hacklet", "This doesn't contain a website link");
+        else shell.showInfo("Moksha", "This doesn't contain a website link");
     }
 
     /**
      * A link quoted in a sentence ends at its closing punctuation, which is not part of the URL. A
-     * closing bracket stays when the link opens one to match it, as in `.../Hacklet_(app)`.
+     * closing bracket stays when the link opens one to match it, as in `.../Moksha_(app)`.
      */
     static String trimLink(String link) {
         int end = link.length();
@@ -139,7 +139,7 @@ public final class MainActivity extends WindowActivity {
             String release = null, error = null;
             try {
                 for (Uri uri : uris) {
-                    if (!"content".equals(uri.getScheme())) throw new java.io.IOException("Hacklet opens only files shared by another app");
+                    if (!"content".equals(uri.getScheme())) throw new java.io.IOException("Moksha opens only files shared by another app");
                     String name = displayName(resolver, uri);
                     if (name != null && name.endsWith(".release.json")) {
                         if (release != null) throw new java.io.IOException("Pick one release record");
@@ -175,7 +175,7 @@ public final class MainActivity extends WindowActivity {
                 if (path == null) {
                     runtime.router.flowRefused();
                     // The window may have closed during the copy; the message then goes to the one in front.
-                    String text = "Hacklet could not read the file: " + message;
+                    String text = "Moksha could not read the file: " + message;
                     if (isDestroyed()) runtime.router.showError(null, text);
                     else shell.showError(text);
                     return;

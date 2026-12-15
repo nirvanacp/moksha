@@ -62,7 +62,7 @@ public final class Connections {
         List<String> services = Ui.strings(entry.optJSONArray("services"));
         LinearLayout content = ui.column();
         content.setPadding(0, t.dp(8), 0, t.dp(32));
-        content.addView(ui.paragraph(name + " sends some data to servers its developer runs. Each one needs its address and a token from the developer. Hacklet keeps the token sealed on this phone.",
+        content.addView(ui.paragraph(name + " sends some data to servers its developer runs. Each one needs its address and a token from the developer. Moksha keeps the token sealed on this phone.",
             Tokens.Type.BODY_LARGE, t.onSurfaceVariant));
         if (services.isEmpty()) content.addView(ui.paragraph(name + " uses no outside services.", Tokens.Type.BODY_MEDIUM, t.onSurfaceVariant));
         Store store = ui.actions.connections();

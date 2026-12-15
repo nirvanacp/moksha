@@ -9,7 +9,7 @@ import java.util.Map;
 
 /**
  * What the user let each website of one profile use. Android's own permission is asked
- * separately; this records the user's answer to Hacklet's question, so a site asks only once.
+ * separately; this records the user's answer to Moksha's question, so a site asks only once.
  */
 public final class SiteGrants {
     public static final String CAMERA = "camera";

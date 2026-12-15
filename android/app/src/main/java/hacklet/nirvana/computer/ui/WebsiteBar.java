@@ -14,10 +14,10 @@ import com.google.android.material.button.MaterialButton;
 /**
  * The dark bar over a revealed website (S19, S22): the page title with a lock and its host, and
  * Done, which returns to the applet. Below it a banner says why the website is showing. The end
- * padding leaves room for the Hacklet button floating above it.
+ * padding leaves room for the Moksha button floating above it.
  */
 public final class WebsiteBar extends LinearLayout {
-    /** Width kept free at the end for the floating Hacklet button (48 dp target, 6 dp margin, 6 dp gap). */
+    /** Width kept free at the end for the floating Moksha button (48 dp target, 6 dp margin, 6 dp gap). */
     private static final int MENU_ROOM_DP = 60;
 
     private final Runnable done;
