@@ -1,6 +1,6 @@
 //! Installed applets: `files/applets/index.json` and one directory per current revision.
 //!
-//! An applet built for another Hacklet stays in the index with its status and mismatches, so
+//! An applet built for another version of Moksha stays in the index with its status and mismatches, so
 //! the launcher lists it and refuses to start it. Every load classifies the installed
 //! `bundle.json` again, so an upgrade turns old revisions incompatible without touching them.
 use crate::{
@@ -60,7 +60,7 @@ pub enum Installed {
         manifest: Box<Manifest>,
         servelets: LocalServelets,
     },
-    /// `revision` names files an older Hacklet installed; an import of an incompatible bundle writes none.
+    /// `revision` names files an older version of Moksha installed; an import of an incompatible bundle writes none.
     Incompatible {
         revision: Option<u64>,
         name: String,
@@ -365,7 +365,7 @@ impl Applets {
 
     fn write_index(&self) -> Result<(), String> {
         if self.index_kept {
-            return Err("The list of installed applets cannot be read. Restart Hacklet.".into());
+            return Err("The list of installed applets cannot be read. Restart Moksha.".into());
         }
         let entries: Vec<IndexEntry> = self
             .installed
@@ -389,7 +389,7 @@ impl Applets {
     }
 }
 
-/// Reads `index.json` entry by entry, so one entry this Hacklet cannot read loses only itself.
+/// Reads `index.json` entry by entry, so one entry this version of Moksha cannot read loses only itself.
 /// An entry whose source does not parse is kept without one, as an entry from before sources.
 /// A file that is not a JSON array is moved to `index.json.bad`, so the next write cannot replace
 /// the only copy, and the index starts empty. A missing file is an empty index. The flag is set
@@ -422,7 +422,7 @@ fn read_index(path: &Path) -> (Vec<IndexEntry>, bool) {
             let id = value.get("appletId").and_then(|id| id.as_str()).unwrap_or("?").to_string();
             match serde_json::from_value::<IndexEntry>(value) {
                 Ok(entry) => {
-                    eprintln!("hacklet-host: index entry {id} has a source this Hacklet cannot read; kept without it");
+                    eprintln!("hacklet-host: index entry {id} has a source this version of Moksha cannot read; kept without it");
                     Some(entry)
                 }
                 Err(error) => {
@@ -558,7 +558,7 @@ fn local_servelets(directory: &Path, bundle: &Bundle) -> LocalServelets {
         .collect()
 }
 
-/// Reads one `servelet.json` and checks that this Hacklet can run its module.
+/// Reads one `servelet.json` and checks that this version of Moksha can run its module.
 fn local_servelet(directory: &Path, service_id: &str, hashes: &BTreeMap<&str, &str>) -> Result<LocalServelet, String> {
     let base = format!("servelets/{service_id}");
     let bytes = fs::read(directory.join(&base).join("servelet.json")).map_err(|e| format!("cannot read servelet.json: {e}"))?;
@@ -566,10 +566,10 @@ fn local_servelet(directory: &Path, service_id: &str, hashes: &BTreeMap<&str, &s
     let text = |field: &str| declaration.get(field).and_then(|v| v.as_str());
     let abi = declaration.get("abi").and_then(|v| v.as_u64());
     if abi != Some(u64::from(hacklet_servelet_runtime::ABI)) {
-        return Err(format!("it needs servelet ABI {}, and this Hacklet runs ABI {}", abi.unwrap_or(0), hacklet_servelet_runtime::ABI));
+        return Err(format!("it needs servelet ABI {}, and this version of Moksha runs ABI {}", abi.unwrap_or(0), hacklet_servelet_runtime::ABI));
     }
     if text("engine") != Some("wasm") {
-        return Err(format!("this Hacklet cannot run the {} engine", text("engine").unwrap_or("unnamed")));
+        return Err(format!("this version of Moksha cannot run the {} engine", text("engine").unwrap_or("unnamed")));
     }
     if text("runtime") != Some("local") {
         return Err("servelet.json does not say runtime \"local\"".into());

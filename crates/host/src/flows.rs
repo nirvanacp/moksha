@@ -189,12 +189,12 @@ fn parse_json(text: &str) -> Result<Value, String> {
 fn compatibility(record: &ReleaseRecord) -> (bool, Option<String>) {
     match compat::evaluate_release(&record.compat) {
         Compatibility::Current => (true, None),
-        Compatibility::Incompatible { direction: Direction::Newer, .. } => (false, Some("Needs a newer Hacklet".into())),
-        Compatibility::Incompatible { .. } => (false, Some("Built for an older Hacklet".into())),
+        Compatibility::Incompatible { direction: Direction::Newer, .. } => (false, Some("Needs a newer version of Moksha".into())),
+        Compatibility::Incompatible { .. } => (false, Some("Built for an older version of Moksha".into())),
     }
 }
 
-/// A release record that needs a newer Hacklet, so updating Hacklet would let it install.
+/// A release record that needs a newer version of Moksha, so updating Moksha would let it install.
 fn needs_newer_hacklet(record: &ReleaseRecord) -> bool {
     matches!(compat::evaluate_release(&record.compat), Compatibility::Incompatible { direction: Direction::Newer, .. })
 }
@@ -272,11 +272,11 @@ fn branch_candidate(repository: (u64, &str), branch: &str, commit: &str, applet_
     Candidate { source, bundle_url, compatible, note, record, release: ReleaseNotes::default() }
 }
 
-/// A bundle that runs on this Hacklet; any other is refused before review.
+/// A bundle that runs on this version of Moksha; any other is refused before review.
 fn current_bundle(payload: &str) -> Result<(Box<Bundle>, VerifiedFiles), String> {
     match imports::verify(payload).map_err(|e| e.message)? {
         Verified::Current { bundle, files } => Ok((bundle, files)),
-        Verified::Incompatible(bundle) => Err(format!("{} was built for another Hacklet and cannot be installed", bundle.name)),
+        Verified::Incompatible(bundle) => Err(format!("{} was built for another version of Moksha and cannot be installed", bundle.name)),
     }
 }
 
@@ -397,7 +397,7 @@ impl Host {
         let request_id = format!("fetch-{}-{}", now_ms(), self.next_request);
         let etag = fetch::is_api(&url).then(|| self.cache().and_then(|c| c.get(&url)).and_then(|c| c.etag)).flatten();
         let file = match to_file {
-            true => Some(self.files_path(FETCH_DIRECTORY).ok_or("Hacklet is not attached")?.join(format!("{request_id}.bundle.json"))),
+            true => Some(self.files_path(FETCH_DIRECTORY).ok_or("Moksha is not attached")?.join(format!("{request_id}.bundle.json"))),
             false => None,
         };
         let command = fetch::command(&request_id, &url, max_bytes, etag, file.as_ref().map(|f| f.to_string_lossy().into_owned()))?;
@@ -674,7 +674,7 @@ impl Host {
             };
             let candidate = candidate.cloned().ok_or_else(|| format!("{applet_id} has no such version"))?;
             if !candidate.compatible {
-                return Err(candidate.note.unwrap_or_else(|| "This version does not run on this Hacklet".into()));
+                return Err(candidate.note.unwrap_or_else(|| "This version does not run on this version of Moksha".into()));
             }
             self.download(candidate, version.is_some())
         })();
@@ -694,7 +694,7 @@ impl Host {
     // -----------------------------------------------------------------------------------------
     // Reviewing and installing
 
-    /// Verifies the bundle file and asks the user. The bundle must run on this Hacklet.
+    /// Verifies the bundle file and asks the user. The bundle must run on this version of Moksha.
     fn review_bundle(
         &mut self,
         file: PathBuf,
@@ -979,7 +979,7 @@ impl Host {
         let plain = file.components().all(|c| matches!(c, std::path::Component::RootDir | std::path::Component::Normal(_)));
         let inside = plain && self.files_path(FETCH_DIRECTORY).is_some_and(|d| file.starts_with(d));
         if !inside {
-            return self.out.push(ShellCommand::ShowError { applet_id: None, message: "Hacklet reads files only from its own folder".into() });
+            return self.out.push(ShellCommand::ShowError { applet_id: None, message: "Moksha reads files only from its own folder".into() });
         }
         if let Err(message) = self.begin(Kind::File, Stage::Reviewing) {
             let _ = fs::remove_file(&file);
@@ -1000,7 +1000,7 @@ impl Host {
                     if record.source.as_ref().is_some_and(|s| s.repository.id == repository_id && s.path == path) =>
                 {
                     let origin = record.source.as_ref().expect("matched above");
-                    warnings.push(format!("Hacklet cannot confirm that this file came from {full_name}; it matches that repository's release record."));
+                    warnings.push(format!("Moksha cannot confirm that this file came from {full_name}; it matches that repository's release record."));
                     Source::Github {
                         repository_id,
                         full_name,
@@ -1029,7 +1029,7 @@ impl Host {
         let outcome = self.import_dev_outcome(payload);
         let receipt = match &outcome {
             Ok(Some((_, _, receipt))) => receipt.clone(),
-            Ok(None) => json!({ "ok": false, "error": "Hacklet asks on the device before replacing this applet. Answer there, then run dev status." }),
+            Ok(None) => json!({ "ok": false, "error": "Moksha asks on the device before replacing this applet. Answer there, then run dev status." }),
             Err(error) => json!({ "ok": false, "code": error.code, "error": error.message }),
         };
         let receipt_path = path.strip_suffix(".json").unwrap_or(path).to_owned() + ".receipt.json";
@@ -1081,7 +1081,7 @@ impl Host {
         let started = (|| {
             self.next_request += 1;
             let name = format!("dev-{}-{}.bundle.json", now_ms(), self.next_request);
-            let file = self.files_path(FETCH_DIRECTORY).ok_or("Hacklet is not attached")?.join(name);
+            let file = self.files_path(FETCH_DIRECTORY).ok_or("Moksha is not attached")?.join(name);
             self.flow_mut()?.files.push(file.clone());
             crate::applets::write_atomic(&file, payload.as_bytes())?;
             self.review_bundle(file, source, None, ReleaseNotes::default(), true, Vec::new())
@@ -1226,7 +1226,7 @@ impl Host {
         if targets.is_empty() {
             if manual {
                 let message = match applet_id {
-                    Some(_) => "This applet was not installed from GitHub, so Hacklet cannot check it for updates.",
+                    Some(_) => "This applet was not installed from GitHub, so Moksha cannot check it for updates.",
                     None => "No applets are installed from GitHub.",
                 };
                 self.out.push(ShellCommand::ShowInfo { applet_id: None, title: "Updates".into(), message: message.into() });
@@ -1311,9 +1311,9 @@ impl Host {
         }
     }
 
-    /// A newer release that does not run on this Hacklet gives way to the next older one, and the
-    /// newest one that needs a newer Hacklet is remembered for "Needs a newer Hacklet". One built
-    /// for an older Hacklet is only skipped: updating Hacklet would not help.
+    /// A newer release that does not run on this version of Moksha gives way to the next older one, and the
+    /// newest one that needs a newer version of Moksha is remembered for "Needs a newer version of Moksha". One built
+    /// for an older version of Moksha is only skipped: updating Moksha would not help.
     fn check_record(
         &mut self,
         applet_id: String,
@@ -1376,7 +1376,7 @@ impl Host {
     }
 
     /// Records an update, or for a badge tap downloads it for review. Without a candidate, a
-    /// withdrawn release or a newer one that needs a newer Hacklet is still recorded.
+    /// withdrawn release or a newer one that needs a newer version of Moksha is still recorded.
     fn offer(&mut self, applet_id: String, candidate: Option<Candidate>, withdrawn: bool, incompatible: Option<String>) -> Result<(), String> {
         let Some(candidate) = candidate else {
             let update = AppletUpdate { withdrawn, incompatible, ..AppletUpdate::default() };
@@ -1419,7 +1419,7 @@ impl Host {
             let withdrawn = found.values().any(|u| u.as_ref().is_some_and(|u| u.withdrawn));
             let failed = flow_failed;
             let mut message = match (only.as_deref(), count) {
-                (Some(_), _) if !failed.is_empty() => format!("Hacklet could not check this applet: {}", failed.values().next().map_or("", String::as_str)),
+                (Some(_), _) if !failed.is_empty() => format!("Moksha could not check this applet: {}", failed.values().next().map_or("", String::as_str)),
                 (Some(_), _) => "This applet is up to date.".to_string(),
                 (None, 0) if !failed.is_empty() => "No updates were found.".to_string(),
                 (None, 0) => "All applets are up to date.".to_string(),
@@ -1430,7 +1430,7 @@ impl Host {
                 message.push_str(" The publisher withdrew an installed release.");
             }
             if found.values().any(|u| u.as_ref().is_some_and(|u| u.version.is_none() && u.incompatible.is_some())) {
-                message.push_str(" A newer version needs a newer Hacklet.");
+                message.push_str(" A newer version needs a newer version of Moksha.");
             }
             match (only.is_none(), failed.len()) {
                 (false, _) | (_, 0) => {}

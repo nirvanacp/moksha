@@ -13,7 +13,7 @@ pub fn is_api(url: &str) -> bool {
 
 pub fn command(request_id: &str, url: &str, max_bytes: u64, etag: Option<String>, to_file: Option<String>) -> Result<ShellCommand, String> {
     if !allowed(url) {
-        return Err(format!("Hacklet does not fetch {url}"));
+        return Err(format!("Moksha does not fetch {url}"));
     }
     Ok(ShellCommand::Fetch {
         request_id: request_id.into(),

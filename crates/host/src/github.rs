@@ -58,7 +58,7 @@ pub fn repository_by_id_url(id: u64) -> String {
 
 /// GitHub's largest page.
 pub const RELEASES_PER_PAGE: usize = 100;
-/// Hacklet reads at most the newest 1000 releases of a repository.
+/// Moksha reads at most the newest 1000 releases of a repository.
 pub const MAX_RELEASE_PAGES: u32 = 10;
 
 /// One page of releases, newest first; `page` starts at 1.
@@ -104,7 +104,7 @@ pub struct Repository {
 pub fn parse_repository(body: &Value) -> Result<Repository, String> {
     let text = |key: &str| body.get(key).and_then(Value::as_str).map(String::from);
     if body.get("private").and_then(Value::as_bool) != Some(false) {
-        return Err("Hacklet adds applets only from public repositories.".into());
+        return Err("Moksha adds applets only from public repositories.".into());
     }
     Ok(Repository {
         id: body.get("id").and_then(Value::as_u64).ok_or("GitHub sent no repository id")?,

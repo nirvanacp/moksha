@@ -82,7 +82,7 @@ impl Source {
                 }
             }
             Source::File { .. } => "File".into(),
-            Source::Bundled { .. } => "Bundled with Hacklet".into(),
+            Source::Bundled { .. } => "Bundled with Moksha".into(),
             Source::Dev { .. } => "Development build".into(),
         }
     }
