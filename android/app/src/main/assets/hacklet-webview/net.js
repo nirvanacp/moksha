@@ -63,6 +63,7 @@
   const toUpperCase = String.prototype.toUpperCase;
   const NativeURL = URL;
   const NativeRequest = window.Request;
+  const reject = Promise.reject.bind(Promise);
   const NativeProxy = Proxy;
   const NativeWeakMap = WeakMap;
   const mapGet = WeakMap.prototype.get;
@@ -133,35 +134,55 @@
   };
   const query = Document.prototype.querySelector;
   const protectedFields = 'input[type=password i],[autocomplete~="current-password" i],[autocomplete~="new-password" i],[autocomplete~="one-time-code" i],[autocomplete*="cc-" i]';
-  const safeDocument = () => !Reflect.apply(query, document, [protectedFields]);
+  const safeDocument = () => !call(query, document, protectedFields);
+  const pathname = Object.getOwnPropertyDescriptor(NativeURL.prototype, "pathname").get;
+  const unescapePath = decodeURIComponent;
+  const exec = RegExp.prototype.exec;
+  const sensitive = /sign[-_]?in|sign[-_]?up|log[-_]?in|log[-_]?on|logout|onboarding|account|pass(word|code|key)|verif|auth|session|credential|recovery|challenge|security|token|otp|2fa|mfa|payment|billing|checkout|wallet|credit[-_]?card|card[-_]?details|subscription/i;
+  const safePath = url => {
+    const path = unescapePath(call(pathname, new NativeURL(url)));
+    return !call(exec, sensitive, path) && !call(exec, /%[a-f0-9]{2}/i, path);
+  };
   const encoder = new TextEncoder();
+  const encode = TextEncoder.prototype.encode;
   const requestLimit = 65536;
+  const requestClone = Request.prototype.clone;
+  const requestGet = name => Object.getOwnPropertyDescriptor(Request.prototype, name).get;
+  const bodyOf = requestGet("body");
+  const headersOf = requestGet("headers");
+  const urlOf = requestGet("url");
+  const methodOf = requestGet("method");
+  const wantsBody = url => {
+    for (let i = 0; i < taps.length; i++) if (taps[i].requestBody && matches(url, taps[i].patterns)) return true;
+    return false;
+  };
   // Check at send and again at delivery. Never carry a body across a redirect.
   function capture(url, body, input) {
     try {
-      if (!Array.from(taps).some(t => t.requestBody && matches(url, t.patterns)) || !safeDocument()) return;
+      if (!wantsBody(url) || !safePath(url) || !safeDocument()) return;
       if (typeof body === "string") {
-        if (body.length <= requestLimit && encoder.encode(body).length <= requestLimit) return { url, body };
-      } else if (body === undefined && input && input.body &&
-        /^(text\/|application\/(json|x-www-form-urlencoded)\b)/i.test(input.headers.get("content-type") || "")) {
-        const copy = input.clone();
-        const slot = { url };
-        const reader = copy.body.getReader();
-        void (async () => {
-          try {
-            const decoder = new TextDecoder("utf-8", { fatal: true });
-            let bytes = 0, text = "";
-            while (true) {
-              const chunk = await reader.read();
-              if (chunk.done) { slot.body = text + decoder.decode(); break; }
-              bytes += chunk.value.byteLength;
-              if (bytes > requestLimit) { reader.cancel().catch(() => {}); break; }
-              text += decoder.decode(chunk.value, { stream: true });
-            }
-          } catch { /* An unreadable request gives no evidence. */ }
-        })();
-        return slot;
+        if (body.length <= requestLimit && call(encode, encoder, body).length <= requestLimit) return { url, body };
+        return;
       }
+      if (!input || !call(bodyOf, input)) return;
+      const type = call(headersGet, call(headersOf, input), "content-type") || "";
+      if (!call(exec, /^(text\/|application\/(json|x-www-form-urlencoded)\b)/i, type)) return;
+      const reader = call(getReader, call(bodyOf, call(requestClone, input)));
+      const slot = { url, body: undefined };
+      void (async () => {
+        try {
+          const decoder = new NativeDecoder("utf-8", { fatal: true });
+          let bytes = 0, text = "";
+          while (true) {
+            const chunk = await call(readChunk, reader);
+            if (chunk.done) { slot.body = text + call(decode, decoder); break; }
+            bytes += chunk.value.byteLength;
+            if (bytes > requestLimit) { call(then, call(cancelReader, reader), undefined, () => {}); break; }
+            text += call(decode, decoder, chunk.value, { stream: true });
+          }
+        } catch { /* An unreadable request gives no evidence. */ }
+      })();
+      return slot;
     } catch { /* Never interfere with the original request. */ }
   }
   const wanted = url => typeof url === "string" && url !== "" && (earlyActive() || tapped(url));
@@ -170,7 +191,7 @@
       if (!matches(response.url, tap.patterns)) continue;
       try {
         const { capture: request, ...copy } = response;
-        if (tap.requestBody && request?.url === response.url && typeof request.body === "string" && safeDocument()) {
+        if (tap.requestBody && request?.url === response.url && typeof request.body === "string" && safePath(response.url) && safeDocument()) {
           copy.requestBody = request.body;
         }
         const result = tap.handler(copy);
@@ -262,21 +283,14 @@
   // reading stops (cancelling only that branch) once it passes BODY_MAX.
   try {
     window.fetch = wrap(window.fetch, (target, self, args) => {
-      let requestBody;
+      let request;
+      try { request = new NativeRequest(...args); }
+      catch (error) { return reject(error); }
+      const url = call(urlOf, request);
+      const method = call(methodOf, request);
+      const requestBody = capture(url, undefined, request);
+      const result = apply(target, self, [request]);
       try {
-        const input = args[0];
-        const request = NativeRequest && input instanceof NativeRequest ? input : null;
-        requestBody = capture(request ? request.url : absolute(input), args[1]?.body, request);
-      } catch { /* No request evidence. */ }
-      const result = apply(target, self, args);
-      try {
-        const input = args[0];
-        const init = args[1];
-        const request = NativeRequest && input instanceof NativeRequest;
-        const url = request ? input.url : absolute(input);
-        let method = request ? input.method : "GET";
-        if (init && init.method) method = init.method;
-        method = call(toUpperCase, String(method));
         if (wanted(url)) call(then, result, response => copyFetch(response, url, method, requestBody), () => { /* The page sees the same failure. */ });
       } catch (error) { fail("a fetch copy failed", error); }
       return result;
