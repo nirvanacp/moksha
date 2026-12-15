@@ -310,7 +310,7 @@ public final class YouScreens {
         page.add(Kit.backTitle(ctx.context, ctx.backLabel(), ctx::back, "Runtime",
             "The engine that runs your applets."));
         boolean healthy = ctx.data.healthy();
-        page.card().add(new Kit.Row(ctx.context).tile(R.drawable.ns_wheel, Brand.ACCENT)
+        page.card().add(new Kit.Row(ctx.context).icon(R.drawable.ns_wheel, Brand.ACCENT)
             .title("Moksha " + (info.versionName == null ? "" : info.versionName)).subtitle(info.packageName).subtitleMono()
             .pill(healthy ? "Healthy" : "Needs attention", healthy ? Status.Tone.GREEN : Status.Tone.AMBER).build());
 
@@ -751,7 +751,7 @@ public final class YouScreens {
         ctx.title("About");
         RuntimeInfo info = ctx.data.runtimeInfo();
         String version = info.versionName == null ? "" : info.versionName;
-        page.add(Kit.hero(ctx.context, Visuals.sectionTile(ctx.context, R.drawable.ns_wheel, Brand.ACCENT, 72), 72, "Moksha",
+        page.add(Kit.hero(ctx.context, Brand.icon(ctx.context, R.drawable.ns_wheel, Brand.ACCENT), 72, "Moksha",
             "Version " + version + " · " + buildType(info), null));
         TextView intro = Brand.text(ctx.context, "Moksha runs applets: native-feeling screens over the websites you already use, in your own sessions.", Brand.Style.BODY, Brand.MUTED);
         intro.setGravity(Gravity.CENTER);

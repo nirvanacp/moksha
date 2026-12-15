@@ -262,10 +262,7 @@ public final class Tokens {
         return chip;
     }
 
-    /**
-     * The Moksha mark: the website's dharma wheel in white on a rounded Cardinal tile, the same
-     * mark as the launcher icon. It reads on the dark chrome and on light surfaces alike.
-     */
+    /** Reverse the wheel on dark chrome so it stays legible. */
     public ImageView logo(int sizeDp) {
         ImageView view = new ImageView(context);
         view.setImageResource(R.drawable.ic_hacklet_mark);
@@ -273,7 +270,6 @@ public final class Tokens {
         view.setScaleType(ImageView.ScaleType.FIT_CENTER);
         int inset = Math.round(dp(sizeDp) * 0.14f);
         view.setPadding(inset, inset, inset, inset);
-        view.setBackground(rounded(Color.parseColor("#5e1a14"), sizeDp * 0.26f));
         view.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
         return view;
     }

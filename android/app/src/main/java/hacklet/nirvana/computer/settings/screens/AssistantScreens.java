@@ -223,7 +223,7 @@ public final class AssistantScreens {
         Kit.Card where = page.card();
         Kit.Row appletRow = new Kit.Row(ctx.context).title("Applet").chevron().click(() -> chooseApplet(ctx, state));
         if (applet != null) appletRow.applet(applet.name, applet.accent, applet.icon, Brand.TILE_ROW).value(applet.name);
-        else appletRow.tile(R.drawable.ns_wheel, Brand.TILE_RUNTIME).value("Moksha itself");
+        else appletRow.icon(R.drawable.ns_wheel, Brand.ACCENT).value("Moksha itself");
         where.add(appletRow.build());
         LinearLayout fields = Kit.vertical(ctx.context);
         TextInputLayout repo = Controls.field(ctx.context, "Repository", draft.repo, "owner/name on GitHub",
