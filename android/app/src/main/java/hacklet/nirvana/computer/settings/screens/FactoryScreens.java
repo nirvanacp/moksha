@@ -231,6 +231,11 @@ public final class FactoryScreens {
         boolean previews = ctx.previews.on();
         page.add(Kit.largeTitle(ctx.context, "Factory"));
         page.add(Kit.intro(ctx.context, "Browse public GitHub repositories, branches and tags without signing in."));
+        List<View> buttons = new ArrayList<>();
+        buttons.add(Controls.onGradient(ctx.context, "GitHub", true, () -> ctx.push(Route.Name.SignIn)));
+        buttons.add(Controls.onGradient(ctx.context, "GitLab", false, () -> ctx.push(Route.Name.SignIn)));
+        page.inset(Visuals.emberBanner(ctx.context, R.drawable.ns_branch, "Sign in to Factory",
+            "See your repositories, review pull requests, file issues and ship releases.", buttons, null), 16);
         page.add(Kit.section(ctx.context, "Public repositories"));
         Kit.Card card = page.card();
         List<Repo> repos = ctx.data.repos();
@@ -249,11 +254,6 @@ public final class FactoryScreens {
         card.add(Kit.addRow(ctx.context, "Add repository", () -> addRepository(ctx)));
         page.add(Kit.footer(ctx.context, "Moksha adds repositories here when you install applets from GitHub."
             + (previews ? " Issue and pull request counts are examples." : "")));
-        if (previews) {
-            page.add(Kit.sectionPreview(ctx.context, "Git accounts"));
-            page.card().add(Kit.nav(ctx.context, R.drawable.ns_person, Brand.TILE_FACTORY, "Try a sample account",
-                "Explore issues and pull requests", () -> ctx.push(Route.Name.SignIn)));
-        }
         return page.root;
     }
 
