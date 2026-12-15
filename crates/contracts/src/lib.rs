@@ -123,6 +123,7 @@ pub struct DeviceInfo {
 #[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(tag = "type", rename_all = "camelCase", rename_all_fields = "camelCase")]
 pub enum ShellEvent {
+    MediaResult { save_id: u64, received: Option<u64>, total: Option<u64>, reason: Option<String> },
     OutboundResult { request_id: u64, data: Option<String>, status: Option<u16>, reason: Option<String> },
     /// Sent once per process, before any window's events. `files_dir` is the app's private
     /// files directory; `debuggable` is true on a debug build, the only build that accepts
@@ -368,6 +369,7 @@ pub struct LogEntry {
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(tag = "kind", rename_all = "camelCase", rename_all_fields = "camelCase")]
 pub enum UserAction {
+    SaveMedia { url: String, media_kind: String, name: String },
     DeliverFile { path: String, mime: String, share: bool, remaining_ms: u64 },
     BrowserOpen { url: String },
     SetSecret { applet: String, label: String, account: String, outbound: String, origin: String, name: Option<String> },
@@ -501,6 +503,7 @@ pub enum ActivityLevel {
 #[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(tag = "type", rename_all = "camelCase", rename_all_fields = "camelCase")]
 pub enum ShellCommand {
+    CancelMedia { save_id: u64 },
     SendOutbound { applet_id: String, request_id: u64, request: Box<OutboundRequest>, provider: Box<Provider>, sites: Vec<String> },
     CancelOutbound { request_id: u64 },
     SecretInfo { applet_id: String, token: u64, account: String, outbound: String, name: String, origin: Option<String>, delete: bool },
@@ -964,6 +967,8 @@ impl Context {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Capabilities {
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub media_save: Option<MediaOrigins>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub storage: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub services: Option<Vec<ServiceDeclaration>>,
@@ -973,6 +978,12 @@ pub struct Capabilities {
     pub secrets: Option<SecretNames>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub outbound: Option<Vec<Provider>>,
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct MediaOrigins {
+    pub origins: Vec<String>,
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
@@ -1450,6 +1461,10 @@ pub struct OutboundRequest {
 #[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(tag = "method", content = "params", rename_all_fields = "camelCase")]
 pub enum Call {
+    #[serde(rename = "media.save")]
+    MediaSave { url: String, kind: String, name: String },
+    #[serde(rename = "media.cancel")]
+    MediaCancel { save_id: u64 },
     #[serde(rename = "files.begin")]
     FilesBegin { name: String, mime: String, size: usize },
     #[serde(rename = "files.chunk")]

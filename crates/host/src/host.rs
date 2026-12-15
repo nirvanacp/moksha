@@ -41,6 +41,7 @@ const TRIM_COMPLETE_RETIRE_MS: u64 = 60_000;
 
 #[derive(Default)]
 pub struct Host {
+    pub media: HashMap<u64, String>,
     pub transfers: HashMap<String, crate::transfers::Transfer>,
     pub outbound: HashMap<u64, crate::outbound::Flight>,
     pub files_dir: Option<PathBuf>,
@@ -102,6 +103,24 @@ impl Host {
     pub fn dispatch(&mut self, event: ShellEvent) -> Result<Vec<ShellCommand>, String> {
         let now = mono_ms();
         match event {
+            ShellEvent::MediaResult { save_id, received, total, reason } => {
+                if let Some(owner) = self.media.get(&save_id).cloned() {
+                    let mut data = json!({ "saveId": save_id });
+                    if let Some(received) = received {
+                        data["received"] = json!(received);
+                        if let Some(total) = total { data["total"] = json!(total); }
+                        self.foreground_event(&owner, "media.progress", data);
+                    } else {
+                        self.media.remove(&save_id);
+                        if let Some(reason) = reason {
+                            data["reason"] = json!(reason);
+                            self.foreground_event(&owner, "media.failed", data);
+                        } else {
+                            self.foreground_event(&owner, "media.saved", data);
+                        }
+                    }
+                }
+            }
             ShellEvent::OutboundResult { request_id, data, status, reason } => self.outbound_result(request_id, data, status, reason),
             ShellEvent::Attach { files_dir, cache_dir, debuggable, activity_off, light_off, store_off, device } => {
                 self.end_flow();
@@ -655,9 +674,18 @@ impl Host {
         }
     }
 
+    fn stop_media(&mut self, applet: &str) {
+        self.media.retain(|&id, owner| {
+            if owner != applet { return true; }
+            self.out.push(ShellCommand::CancelMedia { save_id: id });
+            false
+        });
+    }
+
     /// Destroys the applet's views. Documents receive `retired` first. Its queued servelet
     /// requests are skipped, and a servelet no other open applet uses stops.
     pub fn retire_session(&mut self, applet_id: &str) {
+        self.stop_media(applet_id);
         self.transfers.remove(applet_id);
         self.cancel_outbound(applet_id, None);
         let Some(session) = self.contexts.sessions.remove(applet_id) else { return };
@@ -1065,6 +1093,7 @@ impl Host {
     /// are dropped. Each open call of a retired context document fails with `CONTEXT_REPLACED` and
     /// how far it got. Calls a retired foreground document asked for are only forgotten.
     pub fn retire_document(&mut self, view: &ViewRef) {
+        if view.role == Role::Foreground { self.stop_media(&view.applet_id); }
         if view.role == Role::Foreground { self.transfers.remove(&view.applet_id); }
         if view.role == Role::Foreground { self.cancel_outbound(&view.applet_id, None); }
         let Some(document_id) = self.documents.retire(view) else { return };

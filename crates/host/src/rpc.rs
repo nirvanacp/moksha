@@ -12,7 +12,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json, value::RawValue};
 use std::collections::BTreeMap;
 
-const FOREGROUND_METHODS: [&str; 46] = [
+const FOREGROUND_METHODS: [&str; 48] = [
     "ui.ready",
     "storage.get",
     "storage.list",
@@ -52,6 +52,8 @@ const FOREGROUND_METHODS: [&str; 46] = [
     "files.cancel",
     "files.save",
     "files.share",
+    "media.save",
+    "media.cancel",
     "files.pick",
     "files.release",
     "downloads.save",
@@ -421,6 +423,23 @@ impl Host {
                 let action = UserAction::DeliverFile { path: file.path.to_string_lossy().into_owned(), mime: file.mime.clone(),
                     share: method == "files.share", remaining_ms: file.expires - now };
                 self.user_action(view, document_id, request_id, None, action, now)
+            }
+            Call::MediaSave { url, kind, name } => {
+                let Ok(target) = url::Url::parse(&url) else { return error(ErrorCode::InvalidArgument, "Invalid media URL") };
+                if !matches!(kind.as_str(), "image" | "video") || !target.username().is_empty() || target.password().is_some()
+                    || target.scheme() != "https" || target.fragment().is_some() || name.len() > 512 {
+                    return error(ErrorCode::InvalidArgument, "Invalid media parameters");
+                }
+                if !manifest.capabilities.media_save.as_ref().is_some_and(|m| m.origins.contains(&target.origin().ascii_serialization())) {
+                    return error(ErrorCode::OriginNotDeclared, "Media origin not declared");
+                }
+                self.user_action(view, document_id, request_id, None, UserAction::SaveMedia { url: target.into(), media_kind: kind, name }, now)
+            }
+            Call::MediaCancel { save_id } => {
+                if self.media.get(&save_id).is_some_and(|owner| owner == applet_id) {
+                    self.out.push(ShellCommand::CancelMedia { save_id });
+                }
+                ok()
             }
             Call::UiReady {} => {
                 if let Some(session) = self.session_mut(applet_id).filter(|s| !s.foreground_shown) {

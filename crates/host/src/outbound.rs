@@ -28,6 +28,12 @@ fn path(s: &str) -> bool {
 }
 
 pub fn validate(m: &Manifest) -> Result<(), &'static str> {
+    if let Some(media) = &m.capabilities.media_save {
+        let mut seen = HashSet::new();
+        if !(1..=8).contains(&media.origins.len()) || media.origins.iter().any(|s| !destination(s, &[]) || !seen.insert(s)) {
+            return Err("Invalid media origins");
+        }
+    }
     let mut names = HashSet::new();
     if let Some(declaration) = &m.capabilities.secrets
         && (declaration.names.len() > 16 || declaration.names.iter().any(|n| !key(n) || !names.insert(n.as_str())))

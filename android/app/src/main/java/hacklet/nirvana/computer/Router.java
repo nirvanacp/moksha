@@ -165,6 +165,7 @@ final class Router {
             case "input": { Shell shell = view(command, type); if (shell != null) shell.input(command.getJSONObject("view"), command.getLong("token"), command.getJSONArray("events")); break; }
             case "sendOutbound": Outbound.start(runtime, command); break;
             case "cancelOutbound": Outbound.cancel(command.getLong("requestId")); break;
+            case "cancelMedia": Gallery.cancel(command.getLong("saveId")); break;
             case "secretInfo":
                 UserActions.IO.execute(() -> {
                     JSONObject result = Secrets.info(runtime.app, command);

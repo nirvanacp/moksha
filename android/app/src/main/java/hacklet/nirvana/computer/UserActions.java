@@ -120,6 +120,16 @@ final class UserActions {
         switch (kind) {
             case "setSecret": if (prompt != null && prompt.isShowing()) prompt.cancel(); prompt = Secrets.prompt(activity, appletId, action, token, this::answer); break;
             case "deliverFile": generated.deliver(action, token); break;
+            case "saveMedia":
+                if (Build.VERSION.SDK_INT < 29) {
+                    JSONObject unavailable = object("ok", false);
+                    try { unavailable.put("reason", "unavailable"); } catch (JSONException ignored) { }
+                    answer(done(token, null, null, unavailable));
+                } else {
+                    answer(done(token, null, null, object("saveId", token)));
+                    Gallery.start(activity.getContentResolver(), token, action, this::answer);
+                }
+                break;
             case "pickFiles": pick(token, strings(action.optJSONArray("accept")), action.optBoolean("multiple")); break;
             case "save": save(token, view, action.optString("url"), action.isNull("filename") ? null : action.optString("filename", null)); break;
             case "share": share(token, text(action, "title"), text(action, "text"), text(action, "url")); break;

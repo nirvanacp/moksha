@@ -97,7 +97,7 @@ pub fn action_problem(action: &UserAction) -> Result<(), ErrorBody> {
                 return Err(invalid("links.openExternal takes a mailto, tel, sms, smsto, geo, intent or https URL"));
             }
         }
-        UserAction::DeliverFile { .. } | UserAction::SetSecret { .. } | UserAction::Grant { .. } | UserAction::EnableNotifications => {}
+        UserAction::SaveMedia { .. } | UserAction::DeliverFile { .. } | UserAction::SetSecret { .. } | UserAction::Grant { .. } | UserAction::EnableNotifications => {}
     }
     Ok(())
 }
@@ -120,6 +120,7 @@ impl Host {
         {
             session.files.picks.push(token);
         }
+        if matches!(action, UserAction::SaveMedia { .. }) { self.media.insert(token, view.applet_id.clone()); }
         if matches!(action, UserAction::DeliverFile { .. })
             && let Some(file) = self.transfers.get_mut(&view.applet_id)
         {
@@ -133,6 +134,7 @@ impl Host {
     pub fn user_action_done(&mut self, token: u64, succeeded: bool, code: Option<ErrorCode>, message: Option<String>, result: Option<Value>) {
         let mut result = result.unwrap_or_else(|| json!({}));
         let waiting = self.documents.has_op(token);
+        if !succeeded || !waiting || result.get("ok") == Some(&Value::Bool(false)) { self.media.remove(&token); }
         self.transfers.retain(|_, file| file.token != Some(token));
         let picker = self.contexts.sessions.values_mut().find(|s| s.files.picks.contains(&token));
         let applet_id = picker.as_ref().map(|s| s.applet_id.clone());
