@@ -728,7 +728,6 @@ public final class YouScreens {
         page.bottom(Controls.actionBar(ctx.context, open));
 
         Handler handler = new Handler(Looper.getMainLooper());
-        DeviceFlow.Session[] session = {null};
         DeviceFlow.Listener listener = new DeviceFlow.Listener() {
             @Override public void code(DeviceFlow.Code given) {
                 code[0] = given.userCode;
@@ -764,21 +763,78 @@ public final class YouScreens {
                 body.addView(Kit.error(ctx.context, message, () -> {
                     body.removeAllViews();
                     body.addView(Kit.spinnerLine(ctx.context, "Getting a code from " + provider + "…"));
-                    session[0] = DeviceFlow.begin(git, this);
+                    RunningSignIn.show(git, this);
                 }), Kit.margins(ctx.context, Brand.CARD_MARGIN, 0, 0));
             }
         };
         body.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener() {
-            @Override public void onViewAttachedToWindow(View view) {
-                if (session[0] == null) session[0] = DeviceFlow.begin(git, listener);
-            }
+            @Override public void onViewAttachedToWindow(View view) { RunningSignIn.show(git, listener); }
             @Override public void onViewDetachedFromWindow(View view) {
-                if (session[0] != null) session[0].cancel();
-                session[0] = null;
+                RunningSignIn.hide(git, listener);
                 handler.removeCallbacksAndMessages(null);
             }
         });
         return page.root;
+    }
+
+    /**
+     * The device sign-in running for each provider, kept apart from its page. Moksha rebuilds the
+     * visible screen whenever the host sends new data, as it does when Moksha comes back from the
+     * browser where the user approved the code; the rebuilt page takes the running sign-in over
+     * instead of starting another one with a new code. The sign-in stops when no page shows it.
+     */
+    private static final class RunningSignIn implements DeviceFlow.Listener {
+        private static final Map<GitProvider, RunningSignIn> RUNNING = new java.util.EnumMap<>(GitProvider.class);
+        /** How long a sign-in waits for a rebuilt page before it stops. */
+        private static final long REBUILD_GRACE_MS = 1000;
+
+        private final GitProvider provider;
+        private DeviceFlow.Session session;
+        private DeviceFlow.Code code;
+        private DeviceFlow.Listener page;
+
+        private RunningSignIn(GitProvider provider) { this.provider = provider; }
+
+        /** Shows the provider's running sign-in on {@code page}, or starts one when none runs. */
+        static void show(GitProvider provider, DeviceFlow.Listener page) {
+            RunningSignIn running = RUNNING.get(provider);
+            if (running == null || running.session.cancelled()) {
+                running = new RunningSignIn(provider);
+                RUNNING.put(provider, running);
+                running.page = page;
+                running.session = DeviceFlow.begin(provider, running);
+                return;
+            }
+            running.page = page;
+            if (running.code != null) page.code(running.code);
+        }
+
+        /** {@code page} went away: stop the sign-in unless a rebuilt page shows it again soon. */
+        static void hide(GitProvider provider, DeviceFlow.Listener page) {
+            RunningSignIn running = RUNNING.get(provider);
+            if (running == null || running.page != page) return;
+            running.page = null;
+            new Handler(Looper.getMainLooper()).postDelayed(() -> {
+                if (running.page != null) return;
+                running.session.cancel();
+                running.finish();
+            }, REBUILD_GRACE_MS);
+        }
+
+        private void finish() { if (RUNNING.get(provider) == this) RUNNING.remove(provider); }
+
+        @Override public void code(DeviceFlow.Code given) {
+            code = given;
+            if (page != null) page.code(given);
+        }
+        @Override public void done(Accounts.SignInResult result) {
+            finish();
+            if (page != null) page.done(result);
+        }
+        @Override public void failed(String message) {
+            finish();
+            if (page != null) page.failed(message);
+        }
     }
 
     /** The three steps of a device sign-in: copy the code, open the page, approve. */
