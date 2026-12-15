@@ -40,7 +40,7 @@ final class Outbound implements Runnable {
     static void start(HackletRuntime runtime, JSONObject command) throws org.json.JSONException {
         Outbound job = new Outbound(runtime, command);
         active.put(job.token, job);
-        job.deadline = timer.schedule(() -> job.finish("timeout", 0), 120, TimeUnit.SECONDS);
+        job.deadline = timer.schedule(() -> job.finish("timeout", 0), 10, TimeUnit.MINUTES);
         pool.execute(job);
     }
 

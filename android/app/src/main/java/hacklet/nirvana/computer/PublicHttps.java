@@ -11,7 +11,9 @@ import java.net.InetSocketAddress;
 import java.net.Proxy;
 import java.net.Socket;
 import java.net.URI;
+import java.net.UnknownHostException;
 import java.nio.charset.StandardCharsets;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.Locale;
 import java.util.Map;
@@ -23,16 +25,40 @@ import javax.net.ssl.SSLSocketFactory;
 final class PublicHttps {
     static final class Refused extends IOException {}
     static final class TooLarge extends IOException {}
-    private final Socket connection = new Socket(Proxy.NO_PROXY);
+    private Socket connection;
+    private boolean closed;
     int status;
     String type;
     long length = -1;
 
-    void close() {
+    synchronized void close() {
+        closed = true;
+        if (connection == null) return;
         try { connection.close(); } catch (IOException ignored) { }
     }
 
-    private static boolean isPublic(InetAddress address) {
+    // Cancellation or the caller's deadline must also prevent a later address attempt.
+    private synchronized Socket nextSocket() throws IOException {
+        if (closed) throw new IOException();
+        connection = new Socket(Proxy.NO_PROXY);
+        return connection;
+    }
+
+    private Socket connect(InetAddress[] addresses, int port) throws IOException {
+        for (int i = 0; i < addresses.length; i++) {
+            Socket socket = nextSocket();
+            try {
+                socket.connect(new InetSocketAddress(addresses[i], port), 30_000);
+                return socket;
+            } catch (IOException failure) {
+                socket.close();
+                if (i == addresses.length - 1) throw failure;
+            }
+        }
+        throw new Refused();
+    }
+
+    private static boolean isPublic(InetAddress address) throws UnknownHostException {
         if (address.isAnyLocalAddress() || address.isLoopbackAddress() || address.isLinkLocalAddress()
                 || address.isSiteLocalAddress() || address.isMulticastAddress()) return false;
         byte[] ip = address.getAddress();
@@ -42,6 +68,11 @@ final class PublicHttps {
                 && !(a == 192 && ((b == 0 && (c == 0 || c == 2)) || (b == 88 && c == 99)))
                 && !(a == 198 && (b == 18 || b == 19 || (b == 51 && c == 100)))
                 && !(a == 203 && b == 0 && c == 113);
+        }
+        // DNS64 well-known prefix 64:ff9b::/96. Apply every IPv4 check to its target.
+        if (a == 0 && b == 0x64 && c == 0xff && ip[3] == (byte) 0x9b) {
+            for (int i = 4; i < 12; i++) if (ip[i] != 0) return false;
+            return isPublic(InetAddress.getByAddress(Arrays.copyOfRange(ip, 12, 16)));
         }
         // Global unicast only. Exclude special-use, documentation and 6to4 transition space.
         return (a & 0xe0) == 0x20 && !(a == 0x20 && (b == 2 || (b == 1 && (c < 2 || (c == 13 && ip[3] == (byte) 184)))))
@@ -53,12 +84,12 @@ final class PublicHttps {
         if (!"https".equals(origin.getScheme()) || host == null || origin.getUserInfo() != null
                 || host.contains("%") || host.endsWith(".") || !path.startsWith("/") || path.contains("\r") || path.contains("\n")) throw new Refused();
         InetAddress[] addresses = InetAddress.getAllByName(host);
-        if (addresses.length == 0) throw new Refused();
         for (InetAddress ip : addresses) if (!isPublic(ip)) throw new Refused();
         int port = origin.getPort() < 0 ? 443 : origin.getPort();
-        connection.connect(new InetSocketAddress(addresses[0], port), 30000);
+        Socket socket = connect(addresses, port);
         SSLSocketFactory factory = (SSLSocketFactory) SSLSocketFactory.getDefault();
-        SSLSocket tls = (SSLSocket) factory.createSocket(connection, host, port, true);
+        SSLSocket tls = (SSLSocket) factory.createSocket(socket, host, port, true);
+        tls.setSoTimeout(60_000);
         SSLParameters params = tls.getSSLParameters();
         params.setEndpointIdentificationAlgorithm("HTTPS");
         tls.setSSLParameters(params);

@@ -130,6 +130,7 @@ final class Gallery implements Runnable {
                 reason = null;
             }
         } catch (PublicHttps.TooLarge ignored) { reason = "too-large"; }
+        catch (java.net.SocketTimeoutException ignored) { reason = "timeout"; }
         catch (Exception ignored) { /* Keep only the operation's fixed reason. */ }
         finally {
             connection.close();
