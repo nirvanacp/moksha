@@ -413,7 +413,10 @@ public final class YouScreens {
     // -----------------------------------------------------------------------------------------
     // SignIn and DeviceCode
 
-    private static final String FINE_GRAINED_URL = "https://github.com/settings/personal-access-tokens/new";
+    /** GitHub fills these in from the query; the repositories still need choosing on the page. */
+    private static final String FINE_GRAINED_URL = "https://github.com/settings/personal-access-tokens/new"
+        + "?name=Moksha&description=Moksha%20on%20this%20phone"
+        + "&contents=read&issues=read&pull_requests=read&statuses=read&metadata=read";
 
     /**
      * Sign in with a personal access token: make one on the provider, paste it, and Moksha checks
@@ -478,8 +481,8 @@ public final class YouScreens {
         LinearLayout createActions = Kit.vertical(ctx.context);
         createActions.addView(linkButtons);
         if (provider == GitProvider.GITHUB) {
-            TextView fine = Brand.text(ctx.context, "Prefer a fine-grained token? Give it read access to Contents, Metadata, Pull requests, "
-                + "Issues and Checks for the repositories you choose.", Brand.Style.FOOTER, Brand.MUTED);
+            TextView fine = Brand.text(ctx.context, "Prefer a fine-grained token? Moksha fills in read access to Contents, Pull requests, "
+                + "Issues and Commit statuses. Under Repository access, choose All repositories or the ones you want.", Brand.Style.FOOTER, Brand.MUTED);
             fine.setPadding(0, Brand.dp(ctx.context, 10), 0, 0);
             createActions.addView(fine);
             View fineLink = Controls.text(ctx.context, "Make a fine-grained token", () -> FactoryScreens.openGitHub(ctx, FINE_GRAINED_URL));

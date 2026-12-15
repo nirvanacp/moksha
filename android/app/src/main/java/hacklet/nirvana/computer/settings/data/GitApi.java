@@ -280,24 +280,60 @@ final class GitApi {
         if (git.provider == GitProvider.GITLAB) return labPullDetail(git, repo, number);
         Pull pull = hubPull(object(GitHttp.get(git.api() + "/repos/" + repo + "/pulls/" + number, git)), repo);
         if (pull.headSha != null) {
-            JSONObject runs = object(GitHttp.get(git.api() + "/repos/" + repo + "/commits/" + pull.headSha + "/check-runs?per_page=50",
-                git));
-            JSONArray list = runs.optJSONArray("check_runs");
-            if (list != null) for (int i = 0; i < list.length(); i++) {
-                JSONObject run = list.optJSONObject(i);
-                if (run == null) continue;
-                CheckStatus status = !"completed".equals(str(run, "status")) ? CheckStatus.RUNNING
-                    : conclusion(str(run, "conclusion"));
-                String conclusion = str(run, "conclusion");
-                CheckRun check = new CheckRun(str(run, "name"), status == CheckStatus.RUNNING ? "Running"
-                    : conclusion == null ? "Done" : capital(conclusion.replace('_', ' ')), status);
-                check.duration = duration(time(str(run, "started_at")), time(str(run, "completed_at")));
-                pull.checkRuns.add(check);
+            String commit = git.api() + "/repos/" + repo + "/commits/" + pull.headSha;
+            try {
+                hubCheckRuns(git, commit, pull.checkRuns);
+                pull.checks = rollup(pull.checkRuns);
+            } catch (GitHttp.GitException refused) {
+                // Fine-grained tokens can't read check runs: GitHub answers 403 on private repositories.
+                // Show the commit statuses instead, or no checks, rather than failing the whole page.
+                if (!refusedOrMissing(refused)) throw refused;
+                try {
+                    hubStatuses(git, commit, pull.checkRuns);
+                    pull.checks = rollup(pull.checkRuns);
+                } catch (GitHttp.GitException alsoRefused) {
+                    if (!refusedOrMissing(alsoRefused)) throw alsoRefused;
+                    pull.checkRuns.clear();
+                    pull.checks = CheckStatus.UNKNOWN;
+                }
             }
-            pull.checks = rollup(pull.checkRuns);
         }
         pull.commentList.addAll(hubComments(git, repo, number, pull.comments));
         return pull;
+    }
+
+    private static boolean refusedOrMissing(GitHttp.GitException error) {
+        return error.kind == GitHttp.GitException.Kind.NOT_FOUND
+            || (error.kind == GitHttp.GitException.Kind.HTTP && error.status == 403);
+    }
+
+    private static void hubCheckRuns(Credential git, String commit, List<CheckRun> into) throws IOException {
+        JSONArray list = object(GitHttp.get(commit + "/check-runs?per_page=50", git)).optJSONArray("check_runs");
+        if (list != null) for (int i = 0; i < list.length(); i++) {
+            JSONObject run = list.optJSONObject(i);
+            if (run == null) continue;
+            CheckStatus status = !"completed".equals(str(run, "status")) ? CheckStatus.RUNNING
+                : conclusion(str(run, "conclusion"));
+            String conclusion = str(run, "conclusion");
+            CheckRun check = new CheckRun(str(run, "name"), status == CheckStatus.RUNNING ? "Running"
+                : conclusion == null ? "Done" : capital(conclusion.replace('_', ' ')), status);
+            check.duration = duration(time(str(run, "started_at")), time(str(run, "completed_at")));
+            into.add(check);
+        }
+    }
+
+    /** Commit statuses, which fine-grained tokens can read with the Commit statuses permission. */
+    private static void hubStatuses(Credential git, String commit, List<CheckRun> into) throws IOException {
+        JSONArray list = object(GitHttp.get(commit + "/status?per_page=50", git)).optJSONArray("statuses");
+        if (list != null) for (int i = 0; i < list.length(); i++) {
+            JSONObject item = list.optJSONObject(i);
+            if (item == null) continue;
+            String state = str(item, "state");
+            CheckStatus status = rollupStatus(state == null ? null : state.toUpperCase(java.util.Locale.ROOT));
+            String description = str(item, "description");
+            into.add(new CheckRun(str(item, "context"), description != null ? description
+                : state == null ? "Done" : capital(state), status));
+        }
     }
 
     /** One issue with its latest comments. */
