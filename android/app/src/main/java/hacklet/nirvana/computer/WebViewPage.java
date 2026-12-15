@@ -191,7 +191,13 @@ final class WebViewPage implements WebsitePage {
         this.page = page;
         this.assets = assets;
         website = !page.isForeground();
-        web = new WebView(activity);
+        // Accessibility services that include unimportant views can still walk
+        // Chromium's virtual children. Expose them only for a revealed context.
+        web = new WebView(activity) {
+            @Override public android.view.accessibility.AccessibilityNodeProvider getAccessibilityNodeProvider() {
+                return page.isContext() && !shown ? null : super.getAccessibilityNodeProvider();
+            }
+        };
         // A WebView page always runs in a WebView profile.
         WebsiteSettings.apply(web, website, (WebViewSites) page.site);
     }
