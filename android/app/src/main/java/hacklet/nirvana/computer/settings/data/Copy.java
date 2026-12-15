@@ -12,10 +12,10 @@ public final class Copy {
     private Copy() {}
 
     public static final String ERASING = "Erasing data…";
-    public static final String INCOMPATIBLE = "Can't run on this version of Moksha · needs an update";
-    public static final String PREVIEW_FOOTER = "Sample data. Moksha doesn't report this yet.";
-    public static final String COMING_LATER = "Coming in a later update";
-    public static final String AFTER_SIGN_IN = "Available after sign-in ships";
+    public static final String INCOMPATIBLE = "Incompatible with this version of Moksha";
+    public static final String PREVIEW_FOOTER = "This preview uses sample data.";
+    public static final String COMING_LATER = "Not available yet";
+    public static final String AFTER_SIGN_IN = "Requires Git sign-in, which isn't available yet";
 
     /** What an error code means, in the PRD section 2 user copy, or null for an unknown code. */
     public static String error(String code) {
@@ -32,7 +32,7 @@ public final class Copy {
     }
 
     /** SERVICE_FAILURE caused by a newer servelet schema. */
-    public static String serviceNeedsUpdate() { return "This feature is temporarily unavailable and needs an update"; }
+    public static String serviceNeedsUpdate() { return "Update required to use this feature"; }
 
     /** A translated error with its code: "The website changed … (NOT_FOUND)". */
     public static String errorWithCode(String code) {

@@ -324,7 +324,7 @@ public final class Kit {
 
     /** The footer under a preview section. */
     public static TextView previewFooter(Context context) {
-        return footer(context, "Sample data. Moksha doesn't report this yet.");
+        return footer(context, "This preview uses sample data.");
     }
 
     /** Centered footer meta, such as the version and ids under a page; use {@link #mono} for ids. */

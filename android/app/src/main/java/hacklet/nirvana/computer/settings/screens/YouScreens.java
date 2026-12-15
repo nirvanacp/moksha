@@ -56,7 +56,7 @@ public final class YouScreens {
             Kit.iconButton(ctx.context, R.drawable.ns_search, "Search", 0, () -> ctx.push(Route.Name.Search))));
         RuntimeInfo info = ctx.data.runtimeInfo();
 
-        page.add(Kit.footer(ctx.context, "Moksha works without an account. These settings stay on this device."));
+        page.add(Kit.footer(ctx.context, "No account needed. Moksha saves your settings on this phone."));
 
         page.add(Kit.section(ctx.context, "System"));
         Kit.Card system = page.card();
@@ -73,7 +73,7 @@ public final class YouScreens {
 
         page.add(Kit.section(ctx.context, "Factory"));
         page.card().add(Kit.nav(ctx.context, R.drawable.ns_branch, Brand.TILE_FACTORY, "Git accounts",
-            ctx.data.signedIn() ? "Connected · Preview" : "Optional · GitHub or GitLab",
+            ctx.data.signedIn() ? "Connected · Preview" : (ctx.previews.on() ? "Preview sign-in" : "Sign-in unavailable"),
             () -> ctx.push(ctx.data.signedIn() ? Route.Name.Account : Route.Name.SignIn)));
 
         if (ctx.previews.developerOptions()) {
@@ -83,8 +83,8 @@ public final class YouScreens {
                 .click(() -> ctx.push(Route.Name.DeveloperOptions));
             if (ctx.previews.on()) options.pill("Previews on", Status.Tone.PURPLE);
             developer.add(options.build());
-            developer.add(new Kit.Row(ctx.context).tile(R.drawable.ns_refresh, Brand.TILE_SERVELETS).title("Replay welcome")
-                .subtitle("Show the first-run screen again").chevron().click(() -> {
+            developer.add(new Kit.Row(ctx.context).tile(R.drawable.ns_refresh, Brand.TILE_SERVELETS).title("Welcome screen")
+                .subtitle("See the introduction again").chevron().click(() -> {
                     ctx.previews.setWelcomed(false);
                     ctx.push(Route.Name.Welcome);
                 }).build());
@@ -112,11 +112,11 @@ public final class YouScreens {
     public static View account(Screen ctx, Route route) {
         Kit.Page page = new Kit.Page(ctx.context, Kit.bar(ctx.context, ctx.backLabel(), ctx::back, "Git accounts"));
         ctx.title("Git accounts");
-        if (!ctx.previews.on()) return comingLater(ctx, page, "Accounts arrive with sign-in.");
+        if (!ctx.previews.on()) return comingLater(ctx, page, "GitHub and GitLab sign-in is not available yet.");
         List<Account> accounts = ctx.data.accounts();
         if (!ctx.data.signedIn() || accounts.isEmpty()) {
             page.inset(Kit.empty(ctx.context, R.drawable.ns_person, "Not signed in",
-                "Sign in to report issues, review pull requests and install from private repositories.", "Sign in",
+                "Try a sample account to explore issues and pull requests.", "Sign in",
                 () -> ctx.push(Route.Name.SignIn)), 24);
             return page.root;
         }
@@ -150,16 +150,16 @@ public final class YouScreens {
         notify.add(Controls.switchRow(ctx.context, R.drawable.ns_x_circle, Brand.DANGER, "Failing checks",
             "hacklet-check or CI fails on your pull requests", true, Copy.AFTER_SIGN_IN, null));
         notify.add(Controls.switchRow(ctx.context, R.drawable.ns_tag, Brand.TILE_ASSISTANT, "New releases of installed applets",
-            "Release channel only; prereleases follow Developer options", false, Copy.AFTER_SIGN_IN, null));
+            "For prereleases, see Developer options", false, Copy.AFTER_SIGN_IN, null));
 
         page.inset(Status.note(ctx.context, Status.Note.INFO, R.drawable.ns_lock, "Privacy.",
-            "Website sign-ins are never shared with Factory. Your GitHub and GitLab tokens will be kept in Android Keystore on this phone."), 16);
+            "Factory uses sample accounts. It cannot access your website sign-ins."), 16);
 
         page.add(Kit.section(ctx.context, "Sign out"));
         Kit.Card out = page.card();
         out.add(Kit.action(ctx.context, "Sign out of " + primary.provider, true, null, () -> signOutPreview(ctx, primary.provider)));
-        out.add(Kit.action(ctx.context, "Sign out of everything", true, null, () -> signOutPreview(ctx, null)));
-        page.add(Kit.footer(ctx.context, "Signing out keeps installed applets and their data. In this preview it only ends the sample account."));
+        out.add(Kit.action(ctx.context, "Sign out of Factory", true, null, () -> signOutPreview(ctx, null)));
+        page.add(Kit.footer(ctx.context, "This only signs out the sample account. You keep your applets and data."));
         page.add(Kit.previewFooter(ctx.context));
         page.column.addView(Kit.space(ctx.context, 24));
         return page.root;
@@ -167,8 +167,8 @@ public final class YouScreens {
 
     /** Ends the preview account: only the pref changes. */
     private static void signOutPreview(Screen ctx, String provider) {
-        Sheets.confirm(ctx.context, provider == null ? "Sign out of everything?" : "Sign out of " + provider + "?",
-            "This ends the sample account. Installed applets and their data stay.", "Sign out", true, () -> {
+        Sheets.confirm(ctx.context, provider == null ? "Sign out of Factory?" : "Sign out of " + provider + "?",
+            "You keep your applets and their data.", "Sign out", true, () -> {
                 ctx.previews.setPreviewSignedIn(false);
                 ctx.nav.restore(Nav.Tab.YOU);
                 ctx.refresh();
@@ -191,14 +191,14 @@ public final class YouScreens {
         if (!ctx.previews.on()) return comingLater(ctx, page, "Signing in to GitHub or GitLab isn't available yet. Public applets work without an account.");
         LinearLayout head = Kit.vertical(ctx.context);
         head.setPadding(Brand.dp(ctx.context, 20), Brand.dp(ctx.context, 8), Brand.dp(ctx.context, 20), 0);
-        head.addView(Brand.heading(ctx.context, "Sign in to Factory", Brand.Style.HEADLINE));
-        TextView body = Brand.text(ctx.context, "Optional. Public applets work without an account. Sign in to report issues, review pull requests and install from private repositories.",
+        head.addView(Brand.heading(ctx.context, "Preview Git sign-in", Brand.Style.HEADLINE));
+        TextView body = Brand.text(ctx.context, "You can install public applets without signing in. Try a sample account to see how Factory works.",
             Brand.Style.BODY, Brand.MUTED);
         body.setPadding(0, Brand.dp(ctx.context, 8), 0, 0);
         head.addView(body);
         page.add(head);
-        page.inset(Status.note(ctx.context, Status.Note.WARN, "Sign-in isn't connected yet.",
-            "This is a preview of the flow. No account is created and nothing is sent."), 12);
+        page.inset(Status.note(ctx.context, Status.Note.WARN, "Preview only.",
+            "This demo does not connect to your GitHub or GitLab account."), 12);
 
         page.inset(Controls.primary(ctx.context, "Continue with GitHub", R.drawable.ns_code,
             () -> ctx.push(Route.of(Route.Name.DeviceCode).filter("GitHub"))), 16);
@@ -207,11 +207,11 @@ public final class YouScreens {
         page.inset(Controls.text(ctx.context, "Self-managed GitLab? Use your own server",
             () -> Toast.makeText(ctx.context, Copy.COMING_LATER, Toast.LENGTH_SHORT).show()), 4);
 
-        page.add(Kit.section(ctx.context, "What Moksha can access"));
+        page.add(Kit.section(ctx.context, "What sign-in would allow"));
         Kit.Card card = page.card();
         card.add(new Kit.Row(ctx.context).tile(R.drawable.ns_branch, Brand.TILE_UPDATES).title("Read the public and private repositories you choose").build());
         card.add(new Kit.Row(ctx.context).tile(R.drawable.ns_pull_request, Brand.TILE_ASSISTANT).title("Open issues and pull requests as you").build());
-        card.add(new Kit.Row(ctx.context).tile(R.drawable.ns_lock, Brand.TILE_NOTIFICATIONS).title("Never your website sign-ins or applet data").build());
+        card.add(new Kit.Row(ctx.context).tile(R.drawable.ns_lock, Brand.TILE_NOTIFICATIONS).title("Website sign-ins and applet data stay separate").build());
         page.inset(Controls.text(ctx.context, "Not now", ctx::back), 12);
         page.column.addView(Kit.space(ctx.context, 24));
         return page.root;
@@ -224,11 +224,11 @@ public final class YouScreens {
         Kit.Page page = new Kit.Page(ctx.context, Kit.bar(ctx.context, ctx.backLabel(), ctx::back, provider));
         ctx.title(provider);
         if (!ctx.previews.on()) return comingLater(ctx, page, "Signing in isn't available yet.");
-        page.inset(Status.note(ctx.context, Status.Note.WARN, "Sign-in isn't connected yet.",
-            "The code below is a sample. Approving it on " + provider + " signs nothing in."), 8);
+        page.inset(Status.note(ctx.context, Status.Note.WARN, "Preview only.",
+            "This sample code does not work on " + provider + "."), 8);
         page.add(Kit.hero(ctx.context, Visuals.sectionTile(ctx.context, gitlab ? R.drawable.ns_merge : R.drawable.ns_code,
-            gitlab ? Brand.TILE_LOGS : Brand.TILE_FACTORY, 56), 56, "Enter this code on " + provider,
-            "Approve on any device. Moksha never sees your " + provider + " password.", null));
+            gitlab ? Brand.TILE_LOGS : Brand.TILE_FACTORY, 56), 56, "Sample code for " + provider,
+            "Choose Try sample account below to see the signed-in screens.", null));
 
         String code = ctx.data.deviceCode();
         LinearLayout codeBox = Kit.vertical(ctx.context);
@@ -263,8 +263,8 @@ public final class YouScreens {
         });
 
         page.add(Kit.sectionPreview(ctx.context, "Preview"));
-        page.card().add(new Kit.Row(ctx.context).tile(R.drawable.ns_check_circle, Brand.DOT_GREEN).title("Simulate success")
-            .subtitle("Signs in the sample account on this phone, to try the signed-in screens").chevron().click(() -> {
+        page.card().add(new Kit.Row(ctx.context).tile(R.drawable.ns_check_circle, Brand.DOT_GREEN).title("Try sample account")
+            .subtitle("Use sample repositories and issues on this phone").chevron().click(() -> {
                 ctx.previews.setPreviewSignedIn(true);
                 ctx.nav.restore(Nav.Tab.YOU);
                 ctx.refresh();
@@ -279,7 +279,7 @@ public final class YouScreens {
     private static String countdown(long expires) {
         long left = Math.max(0, expires - System.currentTimeMillis()) / 1000;
         if (left == 0) return "The code expired. Go back and start again.";
-        return String.format(Locale.US, "Waiting for approval… expires in %d:%02d", left / 60, left % 60);
+        return String.format(Locale.US, "Sample code expires in %d:%02d", left / 60, left % 60);
     }
 
     // -----------------------------------------------------------------------------------------
@@ -290,7 +290,7 @@ public final class YouScreens {
         RuntimeInfo info = ctx.data.runtimeInfo();
         Kit.Page page = new Kit.Page(ctx.context, null);
         page.add(Kit.backTitle(ctx.context, ctx.backLabel(), ctx::back, "Runtime",
-            "The engine that runs your applets."));
+            "Check which software runs your applets and websites."));
         boolean healthy = ctx.data.healthy();
         page.card().add(new Kit.Row(ctx.context).icon(R.drawable.ns_wheel, Brand.ACCENT)
             .title("Moksha " + (info.versionName == null ? "" : info.versionName)).subtitle(info.packageName).subtitleMono()
@@ -312,7 +312,7 @@ public final class YouScreens {
         for (Applet applet : ctx.data.applets()) if (GECKO.equals(ctx.actions.engine(applet.id))) gecko.add(applet.name);
         Kit.Row geckoRow = new Kit.Row(ctx.context).tile(R.drawable.ns_compass, Brand.TILE_LOGS)
             .title("GeckoView " + major(info.geckoVersion))
-            .subtitle(gecko.isEmpty() ? "Included · no applet uses it now" : "Included · used by " + Copy.and(gecko)).subtitleLines(2);
+            .subtitle(gecko.isEmpty() ? "Included · not in use" : "Included · used by " + Copy.and(gecko)).subtitleLines(2);
         if (!gecko.isEmpty()) geckoRow.pill(Copy.count(gecko.size(), "applet", "applets"), Status.Tone.GRAY);
         engines.add(geckoRow.build());
 
@@ -334,7 +334,7 @@ public final class YouScreens {
             .subtitle(Copy.lastChecked(ctx.data.updatesCheckedAt())).click(() -> ctx.actions.checkUpdates(null, true)).build());
         updates.add(new Kit.Row(ctx.context).icon(R.drawable.ns_external, Brand.ACCENT).title("Moksha releases").titleColor(Brand.ACCENT)
             .subtitle("nirvanacp/runtime on GitHub").click(() -> FactoryScreens.openGitHub(ctx, RUNTIME_REPO + "/releases")).build());
-        page.add(Kit.footer(ctx.context, "Applets update from their own repositories. Moksha updates from where you installed it."));
+        page.add(Kit.footer(ctx.context, "Moksha checks each applet's repository. To update Moksha itself, go back to where you installed it."));
 
         if (ctx.previews.on()) {
             page.add(Kit.sectionPreview(ctx.context, "Running now"));
@@ -360,9 +360,9 @@ public final class YouScreens {
             page.add(Kit.sectionPreview(ctx.context, "Security"));
             Kit.Card security = page.card();
             security.add(Controls.switchRow(ctx.context, R.drawable.ns_lock, Brand.TILE_SITES, "Verified builds only",
-                "Release installs must match their build provenance", true, Copy.COMING_LATER, null));
+                "Check that each release came from the stated source", true, Copy.COMING_LATER, null));
             security.add(Controls.switchRow(ctx.context, R.drawable.ns_shield, Brand.TILE_SITES, "Separate website sign-in for third-party applets",
-                "Applets from other publishers never share your site cookies", true, Copy.COMING_LATER, null));
+                "Keep website cookies separate for applets from other publishers", true, Copy.COMING_LATER, null));
             page.add(Kit.previewFooter(ctx.context));
         }
         page.column.addView(Kit.space(ctx.context, 24));
@@ -440,7 +440,7 @@ public final class YouScreens {
         Kit.Page page = new Kit.Page(ctx.context, null);
         page.add(Kit.backTitle(ctx.context, ctx.backLabel(), ctx::back, "Sites & permissions",
             (only == null ? "" : "Showing " + only.name + "'s websites. ")
-                + "Applets use your own sign-in on these websites. Signing out here clears what the site stored on this phone, for every applet that uses it."));
+                + "Signing out clears cookies and site data on this phone. It signs out every applet that shares that sign-in."));
 
         boolean notificationsFirst = "notifications".equals(route.filter);
         if (notificationsFirst) notifications(ctx, page, only);
@@ -488,7 +488,7 @@ public final class YouScreens {
             page.column.addView(Kit.space(ctx.context, 20));
             page.card().add(Kit.action(ctx.context, only == null ? "Sign out of all sites" : "Sign out of " + only.name + "'s sites",
                 true, null, () -> signOut(ctx, signed, origins, true)));
-            page.add(Kit.footer(ctx.context, "Affects " + Copy.and(users) + ". Applet data stays; each asks you to sign in again."));
+            page.add(Kit.footer(ctx.context, "Affects " + Copy.and(users) + ". You keep your applet data but will need to sign in again."));
         }
         if (!notificationsFirst) notifications(ctx, page, only);
         page.column.addView(Kit.space(ctx.context, 24));
@@ -517,7 +517,7 @@ public final class YouScreens {
                 .subtitle(names.isEmpty() ? null : Copy.and(names))
                 .value(names.isEmpty() ? "None" : Copy.count(names.size(), "applet", "applets")).build());
         }
-        page.add(Kit.footer(ctx.context, "A website asks the first time it needs one of these."));
+        page.add(Kit.footer(ctx.context, "Websites ask before using your camera, microphone or location."));
     }
 
     private static String letter(String host) {
@@ -546,7 +546,7 @@ public final class YouScreens {
                     ctx.actions.setNotificationsOn(applet.id, on, result -> { if (result != on) ctx.refresh(); });
                 }));
         }
-        page.add(Kit.footer(ctx.context, "Turning one on may ask Android first."));
+        page.add(Kit.footer(ctx.context, "Android may ask for permission when you turn on notifications."));
     }
 
     /** Signs out of {@code origins} in one group, or clears every site of each group when {@code all}. */
@@ -559,8 +559,8 @@ public final class YouScreens {
         String title = origins.size() == 1 ? "Sign out of " + Copy.host(origins.get(0)) + "?" : "Sign out of " + origins.size() + " sites?";
         LinearLayout content = Kit.vertical(ctx.context);
         content.setPadding(Brand.dp(ctx.context, 20), 0, Brand.dp(ctx.context, 20), Brand.dp(ctx.context, 8));
-        content.addView(Brand.text(ctx.context, "Moksha deletes the cookies and site data these websites stored on this phone. "
-            + Copy.and(users) + " will ask you to sign in again. Your applet data stays.", Brand.Style.BODY, Brand.MUTED));
+        content.addView(Brand.text(ctx.context, "Moksha will clear cookies and site data for these websites. "
+            + Copy.and(users) + " will ask you to sign in again. You keep your applet data.", Brand.Style.BODY, Brand.MUTED));
         BottomSheetDialog[] dialog = new BottomSheetDialog[1];
         Runnable dismiss = () -> { if (dialog[0] != null) dialog[0].dismiss(); };
         content.addView(Controls.block(ctx.context, Controls.danger(ctx.context, "Sign out", () -> {
@@ -603,7 +603,7 @@ public final class YouScreens {
         ctx.title("Home screen & drawer");
         Kit.Page page = new Kit.Page(ctx.context, null);
         page.add(Kit.backTitle(ctx.context, ctx.backLabel(), ctx::back, "Home screen & drawer",
-            "Moksha lists your applets. Home-screen shortcuts are Android launcher icons that open one applet directly."));
+            "Tap an applet to add a shortcut that opens it directly from your home screen."));
         List<Applet> applets = ctx.data.applets();
         page.add(Kit.section(ctx.context, "Applets"));
         Kit.Card card = page.card();
@@ -618,7 +618,7 @@ public final class YouScreens {
             if (drawer) row.pill("Drawer", Status.Tone.GREEN);
             card.add(row.build());
         }
-        page.add(Kit.footer(ctx.context, "Only applets bundled with Moksha get their own app drawer icon."));
+        page.add(Kit.footer(ctx.context, "Only applets that come with Moksha appear in the app drawer."));
 
         page.add(Kit.section(ctx.context, "Pinned to home screen"));
         Kit.Card pinned = page.card();
@@ -630,13 +630,13 @@ public final class YouScreens {
                 .subtitle("Shortcut on the Android home screen").build());
         }
         if (!anyPinned) pinned.add(new Kit.Row(ctx.context).tile(R.drawable.ns_home_screen, Brand.TILE_APPLETS).title("No shortcuts yet")
-            .subtitle("Tap an applet above to add one").build());
-        page.add(Kit.footer(ctx.context, "Your launcher asks to confirm each new shortcut. Removing a shortcut never uninstalls the applet."));
+            .subtitle("No shortcuts yet").build());
+        page.add(Kit.footer(ctx.context, "Android asks before adding a shortcut. Removing it leaves the applet installed."));
         if (ctx.previews.on()) {
             page.add(Kit.sectionPreview(ctx.context, "Behaviour"));
             Kit.Card behaviour = page.card();
-            behaviour.add(Controls.switchRow(ctx.context, R.drawable.ns_play, Brand.TILE_APPLETS, "Open last used applet on launch",
-                "Skip the list and reopen the last applet", false, Copy.COMING_LATER, null));
+            behaviour.add(Controls.switchRow(ctx.context, R.drawable.ns_play, Brand.TILE_APPLETS, "Reopen the last applet",
+                "Skip the applet list when you start Moksha", false, Copy.COMING_LATER, null));
             behaviour.add(Controls.switchRow(ctx.context, R.drawable.ns_bell, Brand.TILE_UPDATES, "Show update badges on icons",
                 "A dot on applets with a new version", true, Copy.COMING_LATER, null));
             behaviour.add(Controls.switchRow(ctx.context, R.drawable.ns_branch, Brand.TILE_ASSISTANT, "Group dev builds separately",
@@ -653,7 +653,7 @@ public final class YouScreens {
     public static View developerOptions(Screen ctx, Route route) {
         ctx.title("Developer options");
         Kit.Page page = new Kit.Page(ctx.context, null);
-        page.add(Kit.backTitle(ctx.context, ctx.backLabel(), ctx::back, "Developer options", "For building applets. Everyday use never needs these."));
+        page.add(Kit.backTitle(ctx.context, ctx.backLabel(), ctx::back, "Developer options", "Tools for building and testing applets."));
         if (!ctx.previews.developerOptions()) {
             page.inset(Kit.empty(ctx.context, R.drawable.ns_lock, "Developer options are off",
                 "Tap Build " + UNLOCK_TAPS + " times in About to turn them on.", "Open About", () -> ctx.push(Route.Name.About)), 16);
@@ -662,12 +662,12 @@ public final class YouScreens {
 
         page.add(Kit.section(ctx.context, "Feature previews"));
         page.card().add(Controls.switchRow(ctx.context, R.drawable.ns_sparkle, Brand.TILE_ASSISTANT, "Show feature previews",
-            "Sample screens for what Moksha doesn't do yet, marked Preview", ctx.previews.on(), null, on -> {
+            "Show unfinished features with sample data and a Preview label", ctx.previews.on(), null, on -> {
                 ctx.previews.set(on);
                 ctx.refresh();
             }));
         page.add(Kit.footer(ctx.context, (ctx.previews.debuggable() ? "On by default in debug and developer builds." : "Off by default in release builds.")
-            + " Previews never send anything."));
+            + " Preview accounts use sample data."));
 
         page.add(Kit.section(ctx.context, "Dev builds"));
         Kit.Card dev = page.card();
@@ -681,8 +681,8 @@ public final class YouScreens {
                 .subtitle(revision + (when == null ? "" : " · " + when)).subtitleMono().chevron()
                 .click(() -> ctx.open(Nav.Tab.APPLETS, Route.of(Route.Name.AppletDetail).applet(applet.id))).build());
         }
-        if (count == 0) dev.add(new Kit.Row(ctx.context).tile(R.drawable.ns_code, Brand.TILE_DEVELOPER).title("No dev builds installed")
-            .subtitle("Install one from your computer with hacklet applet").build());
+        if (count == 0) dev.add(new Kit.Row(ctx.context).tile(R.drawable.ns_code, Brand.TILE_DEVELOPER).title("No development builds installed")
+            .subtitle("Use the command below on your computer").build());
         page.add(Kit.footer(ctx.context, "Only Moksha Dev (hacklet.nirvana.computer.dev) accepts development installs."));
 
         page.add(Kit.section(ctx.context, "Connection"));
@@ -693,7 +693,7 @@ public final class YouScreens {
         connection.addView(Visuals.codeBlock(ctx.context, "npx hacklet applet dev install . --device <serial> --application hacklet.nirvana.computer.dev",
             "Command"), block);
         page.card().padded(connection);
-        page.add(Kit.footer(ctx.context, "Run it in the applet's folder with USB debugging on. adb devices lists the serial."));
+        page.add(Kit.footer(ctx.context, "Turn on USB debugging. Run adb devices to find the serial number, then run this command in the applet folder."));
 
         if (ctx.previews.on()) {
             page.add(Kit.sectionPreview(ctx.context, "Tools"));
@@ -714,8 +714,8 @@ public final class YouScreens {
         page.column.addView(Kit.space(ctx.context, 20));
         page.card().add(Kit.action(ctx.context, "Reset developer options", true, null, () ->
             Sheets.confirm(ctx.context, "Reset developer options?", ctx.previews.debuggable()
-                    ? "Feature previews go back to their default. Dev builds stay installed until you uninstall them."
-                    : "Feature previews turn off and Developer options hide again. Dev builds stay installed until you uninstall them.",
+                    ? "Previews return to their default setting. Development builds stay installed."
+                    : "This turns off previews and hides Developer options. Development builds stay installed.",
                 "Reset", true, () -> {
                     ctx.prefs.edit().remove(Previews.KEY_PREVIEWS).remove(Previews.KEY_DEV_OPTIONS).apply();
                     if (!ctx.previews.developerOptions()) ctx.nav.restore(Nav.Tab.YOU);
@@ -735,7 +735,7 @@ public final class YouScreens {
         String version = info.versionName == null ? "" : info.versionName;
         page.add(Kit.hero(ctx.context, Brand.icon(ctx.context, R.drawable.ns_wheel, Brand.ACCENT), 72, "Moksha",
             "Version " + version + " · " + buildType(info), null));
-        TextView intro = Brand.text(ctx.context, "Moksha runs applets: native-feeling screens over the websites you already use, in your own sessions.", Brand.Style.BODY, Brand.MUTED);
+        TextView intro = Brand.text(ctx.context, "Moksha runs applets that let you change how you use websites on your phone.", Brand.Style.BODY, Brand.MUTED);
         intro.setGravity(Gravity.CENTER);
         page.inset(intro, 4);
 
@@ -754,9 +754,9 @@ public final class YouScreens {
         page.add(Kit.section(ctx.context, "Privacy and licences"));
         Kit.Card legal = page.card();
         legal.add(Kit.nav(ctx.context, R.drawable.ns_lock, Brand.TILE_SITES, "Privacy", null, () -> textSheet(ctx, "Privacy",
-            "Nothing leaves your phone unless you share it.\n\n"
-                + "Applets show websites in your own sessions. Your sign-ins, cookies and applet data stay on this phone, and Moksha has no account or server of its own.\n\n"
-                + "Moksha contacts GitHub to read branches and tags and download applets and updates. Reports from the Assistant open on GitHub for you to review and submit; nothing is sent by itself.")));
+            "Moksha stores your settings and website sign-ins on this phone. You don't need a Moksha account.\n\n"
+                + "Applets can read data on websites you allow and send it to connected services. Check each applet's access before installing it.\n\n"
+                + "Moksha contacts GitHub to list branches and tags, download applets and check for updates. You can review reports on GitHub before submitting them.")));
         legal.add(Kit.nav(ctx.context, R.drawable.ns_file, Brand.TILE_ABOUT, "Open-source licences", null, () -> textSheet(ctx, "Open-source licences",
             "Moksha uses Eclipse JGit (EDL 1.0), AndroidX, Material Components for Android and Android System WebView (Apache License 2.0), GeckoView (Mozilla Public License 2.0), "
                 + "and Rust crates under the MIT and Apache 2.0 licences.")));
@@ -775,7 +775,7 @@ public final class YouScreens {
 
         page.add(Kit.section(ctx.context, "Help"));
         page.card().add(Kit.nav(ctx.context, R.drawable.ns_chat, Brand.TILE_ASSISTANT, "Send feedback", null, () -> sendFeedback(ctx)));
-        page.add(Kit.footer(ctx.context, "Goes to the Assistant; you review it before anything is sent."));
+        page.add(Kit.footer(ctx.context, "Review your feedback in Assistant before sharing it."));
         page.column.addView(Kit.space(ctx.context, 24));
         return page.root;
     }

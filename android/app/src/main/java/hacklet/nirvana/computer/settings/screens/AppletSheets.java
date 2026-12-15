@@ -119,7 +119,7 @@ public final class AppletSheets {
 
         Kit.Card card = new Kit.Card(ctx.context);
         Kit.Row home = new Kit.Row(ctx.context).tile(R.drawable.ns_home_screen, Brand.TILE_APPLETS).title("Add to home screen")
-            .subtitle("A shortcut that opens " + applet.name + " directly");
+            .subtitle("Open " + applet.name + " directly");
         if (applet.incompatible) home.enabled(false, "Can't run on this version of Moksha");
         else home.click(() -> { if (sheet[0] != null) sheet[0].dismiss(); ctx.actions.addToHomeScreen(applet.id); });
         card.add(home.build());
@@ -127,12 +127,12 @@ public final class AppletSheets {
         Kit.Row drawerRow = new Kit.Row(ctx.context).tile(R.drawable.ns_grid, Brand.TILE_RUNTIME).title("In the app drawer");
         if (drawer) drawerRow.subtitle(applet.name + " comes with Moksha and has its own icon in the app drawer.").subtitleLines(3)
             .pill("On", Status.Tone.GREEN);
-        else drawerRow.subtitle("Only applets bundled with Moksha get their own app drawer icon.").subtitleLines(3)
+        else drawerRow.subtitle("Only applets that come with Moksha appear in the app drawer.").subtitleLines(3)
             .enabled(false, "Only for bundled applets");
         card.add(drawerRow.build());
         grey.addView(card, new LinearLayout.LayoutParams(-1, -2));
-        grey.addView(Kit.footer(ctx.context, "Applets you install appear in Moksha and as shortcuts when you long-press its icon. "
-            + "The launcher's dynamic shortcuts keep the 4 most recently used applets."));
+        grey.addView(Kit.footer(ctx.context, "Open Moksha to see all your applets. "
+            + "Touch and hold the Moksha icon for shortcuts to your four most recent applets."));
         content.addView(grey, new LinearLayout.LayoutParams(-1, -2));
         sheet[0] = Sheets.show(ctx.context, null, content);
         return sheet[0];

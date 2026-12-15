@@ -108,10 +108,10 @@ public final class LogScreens {
             Kit.Card card = page.card();
             card.add(Controls.switchRow(ctx.context, R.drawable.ns_bug, Brand.TILE_LOGS, "Detailed log",
                 state.on ? "On · turns off in " + Copy.count(state.daysLeft, "day", "days") + (state.bytes > 0 ? " · " + Copy.size(state.bytes) : "")
-                    : "Off · record what " + selected.name + " does, for 7 days",
+                    : "Off · record activity for 7 days",
                 state.on, null, on -> { ctx.actions.setDebugLog(selected.id, on); ctx.refresh(); }));
         }
-        Controls.SearchField search = Controls.search(ctx.context, "Filter messages, codes, events", null);
+        Controls.SearchField search = Controls.search(ctx.context, "Search messages, codes or events", null);
         page.inset(search, 12);
         FrameLayout chips = new FrameLayout(ctx.context);
         page.inset(chips, 8);
@@ -182,7 +182,7 @@ public final class LogScreens {
             if (filter.lines.isEmpty()) {
                 list.addView(emptyLogs(ctx, selected, applets));
             } else if (shown.isEmpty()) {
-                list.addView(Kit.empty(ctx.context, R.drawable.ns_search, "Nothing matches", "No line matches these filters.", "Show all",
+                list.addView(Kit.empty(ctx.context, R.drawable.ns_search, "Nothing matches", "Try another search or remove a filter.", "Show all",
                     () -> { filter.chip = 0; filter.query = ""; search.input.setText(""); render[0].run(); }));
             }
             Kit.Card card = null;
@@ -295,14 +295,14 @@ public final class LogScreens {
         if (selected != null) {
             if (!ctx.actions.debugLog(selected.id)) {
                 return Kit.empty(ctx.context, R.drawable.ns_list, "Logs are off for " + selected.name,
-                    "Turn on the detailed log, then use " + selected.name + ". What it does shows here as it happens.", "Turn on detailed log",
+                    "Turn on logging and use " + selected.name + " to see its activity here.", "Turn on detailed log",
                     () -> { ctx.actions.setDebugLog(selected.id, true); ctx.refresh(); });
             }
             return Kit.empty(ctx.context, R.drawable.ns_list, "Nothing logged yet",
-                "Open " + selected.name + "; what it does shows here as it happens.", "Open " + selected.name, () -> ctx.actions.openApplet(selected.id));
+                "Open " + selected.name + " to start recording activity.", "Open " + selected.name, () -> ctx.actions.openApplet(selected.id));
         }
         return Kit.empty(ctx.context, R.drawable.ns_list, "No detailed logs",
-            "Pick an applet and turn on its detailed log to see what it does.", applets.isEmpty() ? null : "Pick an applet",
+            "Choose an applet and turn on logging to see its activity.", applets.isEmpty() ? null : "Pick an applet",
             applets.isEmpty() ? null : () -> pickApplet(ctx, applets, id -> ctx.nav.replace(Route.of(Route.Name.Logs).applet(id))));
     }
 
@@ -314,7 +314,7 @@ public final class LogScreens {
             String on = ctx.actions.debugLog(applet.id) ? " · logging" : "";
             items.add(new Sheets.Item(R.drawable.ns_list, applet.name + on, false, () -> picked.accept(applet.id)));
         }
-        Sheets.actions(ctx.context, "Show logs of", items);
+        Sheets.actions(ctx.context, "Show logs for", items);
     }
 
     // -----------------------------------------------------------------------------------------
@@ -363,7 +363,7 @@ public final class LogScreens {
 
         if (line.code != null) {
             page.inset(Status.note(ctx.context, line.level == Level.ERROR ? Status.Note.ERROR : Status.Note.WARN, R.drawable.ns_info,
-                "What this usually means.", Copy.error(line.code)), 16);
+                "What this means", Copy.error(line.code)), 16);
         }
 
         page.add(Kit.section(ctx.context, "Entry"));
@@ -414,7 +414,7 @@ public final class LogScreens {
         }
         Kit.Page page = new Kit.Page(ctx.context, Kit.flowBar(ctx.context, "Cancel", ctx::back, null, null));
         page.inset(Brand.heading(ctx.context, "Export logs", Brand.Style.LARGE_TITLE), 8);
-        page.add(Kit.footer(ctx.context, "One applet's detailed log as a JSONL file, to attach to an issue or send to someone who can help."));
+        page.add(Kit.footer(ctx.context, "Save a detailed log as a JSONL file you can attach to a bug report."));
 
         Kit.Card picker = page.card();
         ((LinearLayout.LayoutParams) picker.getLayoutParams()).topMargin = Brand.dp(ctx.context, 16);
@@ -426,7 +426,7 @@ public final class LogScreens {
                     items.add(new Sheets.Item(R.drawable.ns_list, each.name + has, false,
                         () -> ctx.nav.replace(Route.of(Route.Name.ExportLogs).applet(each.id))));
                 }
-                Sheets.actions(ctx.context, "Export the log of", items);
+                Sheets.actions(ctx.context, "Export logs for", items);
             }).build());
         boolean exists = applet != null && ctx.actions.debugLogExists(applet.id);
         if (applet != null) {
@@ -442,7 +442,7 @@ public final class LogScreens {
         }
 
         if (ctx.previews.on()) {
-            String later = "Moksha can't do this yet";
+            String later = "Not available yet";
             page.add(Kit.sectionPreview(ctx.context, "Time range"));
             View range = Controls.segmented(ctx.context, new String[] {"1 h", "24 h", "7 days"}, 1, index -> {});
             setEnabled(range, false);
@@ -461,7 +461,7 @@ public final class LogScreens {
             page.add(Kit.previewFooter(ctx.context));
         }
         page.inset(Status.note(ctx.context, Status.Note.INFO, R.drawable.ns_shield, null,
-            "The log already hides URL paths; more redaction options come in a later update."), 16);
+            "Logs hide URL paths. The other privacy options are previews."), 16);
 
         if (ctx.previews.on()) {
             View attach = Controls.primary(ctx.context, "Attach to a new issue", R.drawable.ns_issue, () -> {});
@@ -542,7 +542,7 @@ public final class LogScreens {
                 column.addView(Kit.previewFooter(ctx.context));
                 previews.addView(column);
             }
-            intro.setText("Last run just now · " + Copy.count(count, "check", "checks") + " · "
+            intro.setText("Last checked · " + Copy.count(count, "check", "checks") + " · "
                 + (attention == 0 ? "all passed" : Copy.count(attention, "needs", "need") + " attention"));
             String text = summary.toString();
             buttons.addView(Controls.block(ctx.context, Controls.primary(ctx.context, "Run all checks again", R.drawable.ns_refresh, ctx::refresh), 24));
@@ -552,7 +552,7 @@ public final class LogScreens {
                 buttons.addView(Kit.sectionPreview(ctx.context, "Report"));
                 Kit.Card report = new Kit.Card(ctx.context);
                 report.add(new Kit.Row(ctx.context).tile(R.drawable.ns_file, Brand.TILE_ASSISTANT).title("Generate bug report")
-                    .subtitle(Copy.COMING_LATER).enabled(false, "Moksha can't do this yet").build());
+                    .subtitle(Copy.COMING_LATER).enabled(false, "Not available yet").build());
                 buttons.addView(report, Kit.margins(ctx.context, Brand.CARD_MARGIN, 0, 0));
             }
             String footer = "Moksha " + info.versionName + (ctx.previews.on() ? " · Hacklet SDK " + info.sdkVersion + " · manifest schema " + info.manifestSchema : "");

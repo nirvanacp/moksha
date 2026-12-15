@@ -137,13 +137,13 @@ public final class FactoryScreens {
         content.setPadding(pad, 0, pad, pad);
         String[] value = {""};
         com.google.android.material.textfield.TextInputLayout field = Controls.repositoryField(ctx.context, "",
-            "owner/name on GitHub, such as nirvana-applets/hacker-news", text -> value[0] = text.trim());
+            "GitHub owner/repo, for example nirvana-applets/hacker-news", text -> value[0] = text.trim());
         content.addView(field);
         com.google.android.material.bottomsheet.BottomSheetDialog[] sheet = new com.google.android.material.bottomsheet.BottomSheetDialog[1];
         content.addView(Controls.block(ctx.context, Controls.primary(ctx.context, "Add repository", () -> {
             String name = value[0].replaceFirst("^(https?://)?(www\\.)?github\\.com/", "").replaceAll("(\\.git)?/*$", "");
             if (!GitRemote.valid(name)) {
-                field.setError("Use owner/name, such as nirvana-applets/hacker-news");
+                field.setError("Enter a GitHub owner and repository name separated by /.");
                 return;
             }
             ctx.data.addRepo(name);
@@ -226,20 +226,11 @@ public final class FactoryScreens {
     public static View signedOut(Screen ctx, Route route) {
         ctx.title("Factory");
         Kit.Page page = new Kit.Page(ctx.context, null);
-        page.add(Kit.largeTitle(ctx.context, "Factory",
-            Kit.iconButton(ctx.context, R.drawable.ns_person, "Sign in", 0, () -> ctx.push(Route.Name.SignIn))));
-        page.inset(Brand.text(ctx.context, "Where applet code gets made: repositories, pull requests, issues, checks and releases on GitHub or GitLab.",
-            Brand.Style.SUBTITLE, Brand.MUTED), 0);
-        List<View> buttons = new ArrayList<>();
-        buttons.add(Controls.onGradient(ctx.context, "GitHub", true, () -> ctx.push(Route.Name.SignIn)));
-        buttons.add(Controls.onGradient(ctx.context, "GitLab", false, () -> ctx.push(Route.Name.SignIn)));
-        View banner = Visuals.emberBanner(ctx.context, R.drawable.ns_branch, "Sign in to Factory",
-            "Manage your applet code: see your repositories, review pull requests, file issues and ship releases.", buttons, null);
-        page.inset(banner, 16);
-        page.add(Kit.footer(ctx.context, "Optional, but recommended. Moksha asks only for the access it needs; you can sign out in Git accounts."));
-
         boolean previews = ctx.previews.on();
-        page.add(Kit.section(ctx.context, "Public — no sign-in needed"));
+        page.add(Kit.largeTitle(ctx.context, "Factory"));
+        page.inset(Brand.text(ctx.context, "Browse public GitHub repositories, branches and tags without signing in.",
+            Brand.Style.SUBTITLE, Brand.MUTED), 0);
+        page.add(Kit.section(ctx.context, "Public repositories"));
         Kit.Card card = page.card();
         List<Repo> repos = ctx.data.repos();
         if (repos.isEmpty()) {
@@ -255,8 +246,13 @@ public final class FactoryScreens {
             card.add(repoRow(ctx, repo, subtitle));
         }
         card.add(Kit.addRow(ctx.context, "Add repository", () -> addRepository(ctx)));
-        page.add(Kit.footer(ctx.context, "Repositories of the applets installed on this phone, and ones you add. Signed out you can browse public "
-            + "repositories (60 requests an hour)." + (previews ? " Pull request and issue counts are sample data." : "")));
+        page.add(Kit.footer(ctx.context, "Moksha adds repositories here when you install applets from GitHub."
+            + (previews ? " Issue and pull request counts are examples." : "")));
+        if (previews) {
+            page.add(Kit.sectionPreview(ctx.context, "Git accounts"));
+            page.card().add(Kit.nav(ctx.context, R.drawable.ns_person, Brand.TILE_FACTORY, "Try a sample account",
+                "Explore issues and pull requests", () -> ctx.push(Route.Name.SignIn)));
+        }
         return page.root;
     }
 
@@ -265,7 +261,7 @@ public final class FactoryScreens {
 
     private static void showRefs(Screen ctx, Repo repo) {
         LinearLayout content = Kit.vertical(ctx.context);
-        content.addView(Kit.spinnerLine(ctx.context, "Reading Git branches and tags…"));
+        content.addView(Kit.spinnerLine(ctx.context, "Loading branches and tags…"));
         var sheet = Sheets.show(ctx.context, repo.fullName, content);
         GitRemote.load(ctx.context, repo.fullName, refs -> {
             if (!sheet.isShowing()) return;
@@ -316,7 +312,7 @@ public final class FactoryScreens {
             trailing.add(Kit.iconButton(ctx.context, R.drawable.ns_more, "More", 0, () -> {
                 List<Sheets.Item> items = new ArrayList<>();
                 items.add(new Sheets.Item(R.drawable.ns_trash, "Remove from Factory", true, () ->
-                    Sheets.confirm(ctx.context, "Remove " + shown.fullName + "?", "It leaves Factory's list. Nothing changes on GitHub.",
+                    Sheets.confirm(ctx.context, "Remove " + shown.fullName + "?", "This removes the repository from your list. It stays on GitHub.",
                         "Remove", true, () -> { ctx.data.removeRepo(shown.fullName); ctx.back(); })));
                 Sheets.actions(ctx.context, shown.fullName, items);
             }));

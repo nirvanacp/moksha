@@ -240,7 +240,7 @@ public final class AddScreens {
         View submit = Controls.primary(context, flow.error == null ? "Find applet" : "Try again", () -> find(ctx));
         submit.setEnabled(!flow.busy && !flow.input.trim().isEmpty());
         TextInputLayout field = Controls.repositoryField(context, flow.input,
-            "owner/repo, a GitHub link, a folder link or a release link", value -> {
+            "Enter owner/repo or paste a GitHub link to a repository, folder or release.", value -> {
                 flow.input = value;
                 submit.setEnabled(!flow.busy && !value.trim().isEmpty());
             });
@@ -259,7 +259,7 @@ public final class AddScreens {
         page.inset(field, 0);
 
         if (flow.error != null) {
-            page.inset(Status.note(context, Status.Note.ERROR, "Couldn't add from this repository.", flow.error), 12);
+            page.inset(Status.note(context, Status.Note.ERROR, "Couldn't load this repository.", flow.error), 12);
         } else if (flow.busy) {
             page.inset(Kit.spinnerLine(context, "Finding applets…"), 8);
         }
@@ -275,9 +275,9 @@ public final class AddScreens {
             page.add(Kit.section(context, "Other ways"));
             Kit.Card other = page.card();
             other.add(new Kit.Row(context).tile(R.drawable.ns_file, Brand.TILE_APPLETS).title("Add from file")
-                .subtitle("Pick an applet bundle (.bundle.json) someone shared with you.").subtitleLines(3).chevron()
+                .subtitle("Choose a .bundle.json file from your phone.").subtitleLines(3).chevron()
                 .click(ctx.actions::pickFile).build());
-            other.add(new Kit.Row(context).tile(R.drawable.ns_branch, Brand.TILE_FACTORY).title("From your repositories")
+            other.add(new Kit.Row(context).tile(R.drawable.ns_branch, Brand.TILE_FACTORY).title("Browse repositories")
                 .subtitle("Opens Factory").chevron()
                 .click(() -> ctx.open(Nav.Tab.FACTORY, Route.of(Route.Name.Factory))).build());
 
@@ -288,7 +288,7 @@ public final class AddScreens {
                 before.merge(repo, entry.optString("name"), (a, b) -> a + ", " + b);
             }
             if (!before.isEmpty()) {
-                page.add(Kit.section(context, "Installed from before"));
+                page.add(Kit.section(context, "Previous repositories"));
                 Kit.Card card = page.card();
                 for (Map.Entry<String, String> item : before.entrySet()) {
                     card.add(new Kit.Row(context).icon(R.drawable.ns_branch, Brand.MUTED).title(item.getKey()).subtitle(item.getValue())
@@ -300,7 +300,7 @@ public final class AddScreens {
                 }
             }
         }
-        page.add(Kit.footer(context, "Nothing is installed until you review what it can reach."));
+        page.add(Kit.footer(context, "You can check what each applet can access before you install it."));
         return page.root;
     }
 
@@ -323,7 +323,7 @@ public final class AddScreens {
         ctx.title("Choose applets");
         Kit.Page page = new Kit.Page(context, Kit.bar(context, ctx.backLabel(), () -> cancel(ctx), "Choose applets"));
         String repo = flow.repository.optString("repository");
-        page.column.addView(Brand.text(context, repo + " has more than one applet. Choose the ones to add; you review each one in turn.",
+        page.column.addView(Brand.text(context, repo + " has several applets. Choose the ones you want. You'll review each separately.",
             Brand.Style.BODY, Brand.MUTED), Kit.margins(context, 20, 8, 0));
         page.column.addView(Kit.space(context, 12));
         Kit.Card card = page.card();
@@ -403,10 +403,10 @@ public final class AddScreens {
         ctx.title("Choose a version");
         Kit.Page page = new Kit.Page(context, Kit.bar(context, ctx.backLabel(), () -> cancel(ctx), "Choose a version"));
         String releases = count == 1 ? "1 release" : count + " releases";
-        if ("branch".equals(applet.optString("channel"))) releases = "Published build on a branch";
+        if ("branch".equals(applet.optString("channel"))) releases = "Branch build";
         String repo = flow.repository == null ? "" : flow.repository.optString("repository");
         page.add(Kit.hero(context, Visuals.appletTile(context, name, null, null, 64, false, false), 64, name,
-            repo + " · github.com\n" + (installed != null ? "Installed · " + installed + " · " + releases : releases), null));
+            "github.com/" + repo + "\n" + (installed != null ? "Installed · " + installed + " · " + releases : releases), null));
         String note = Ui.str(applet, "note") != null ? applet.optString("note") : flow.repository == null ? null : Ui.str(flow.repository, "note");
         if (note != null) page.inset(Status.note(context, Status.Note.INFO, null, note), 8);
 
@@ -444,7 +444,7 @@ public final class AddScreens {
             Controls.stateDescription(row, selected ? "Selected" : "Not selected");
             card.add(row);
         }
-        if (count == 0) card.padded(Brand.text(context, "Moksha installs the build published on this branch.", Brand.Style.BODY, Brand.MUTED));
+        if (count == 0) card.padded(Brand.text(context, "This version comes from the selected Git branch.", Brand.Style.BODY, Brand.MUTED));
 
         String label;
         String selected = flow.selected;
@@ -454,7 +454,7 @@ public final class AddScreens {
             page.inset(Status.note(context, Status.Note.WARN, null, "Older versions may not work with data saved by " + installed + "."), 16);
             label = "Downgrade to " + selected;
         } else {
-            label = selected != null ? "Check and review " + selected : "Check and review";
+            label = selected != null ? "Review version " + selected : "Check and review";
         }
         String appletId = applet.optString("appletId");
         View go = Controls.primary(context, label, () -> ctx.actions.chooseCandidate(appletId, selected));
@@ -490,14 +490,14 @@ public final class AddScreens {
         ctx.title("Checking");
         Kit.Page page = new Kit.Page(context, Kit.bar(context, ctx.backLabel(), () -> cancel(ctx), "Checking"));
         page.add(Kit.hero(context, Visuals.appletTile(context, name, null, null, 72, false, false), 72, "Checking " + title,
-            "Moksha downloads the build and checks it before you see what it can reach.", null));
+            "Moksha checks the downloaded files before you review permissions.", null));
         List<Visuals.Step> steps = new ArrayList<>();
         steps.add(new Visuals.Step("Downloading the build", null, Visuals.StepState.ACTIVE));
-        steps.add(new Visuals.Step("Checking the files match the release", null, Visuals.StepState.PENDING));
-        steps.add(new Visuals.Step("Preparing your review", null, Visuals.StepState.PENDING));
+        steps.add(new Visuals.Step("Verifying files", null, Visuals.StepState.PENDING));
+        steps.add(new Visuals.Step("Preparing the review", null, Visuals.StepState.PENDING));
         page.column.addView(Kit.space(context, 16));
         page.card().padded(Visuals.timeline(context, steps));
-        page.inset(Status.note(context, Status.Note.GRAY, R.drawable.ns_shield, null, "Nothing is installed until you approve the review."), 16);
+        page.inset(Status.note(context, Status.Note.GRAY, R.drawable.ns_shield, null, "You decide whether to install after the checks finish."), 16);
         page.bottom(Controls.actionBar(context, Controls.secondary(context, "Cancel", () -> cancel(ctx))));
         return page.root;
     }
@@ -544,14 +544,14 @@ public final class AddScreens {
         body.addView(source, Kit.margins(context, 0, 6, 16));
 
         String policy = repo == null
-            ? "Only continue if you trust the applet’s developers and the person who shared this file."
-            : "Only continue if you trust the developers of this repository.";
+            ? "Only install this applet if you trust its developers and whoever shared the file."
+            : "Only install this applet if you trust the developers of this repository.";
         body.addView(Brand.text(context, policy, Brand.Style.BODY_STRONG, Brand.INK));
-        body.addView(Brand.text(context, "On websites you allow, this applet can read private information and act on your behalf. "
-            + "It may also share data with its developers through connected services.", Brand.Style.BODY, Brand.MUTED),
+        body.addView(Brand.text(context, "This applet can read private data and act on your behalf on sites you allow. "
+            + "It may share data with its developers. You can review its access next.", Brand.Style.BODY, Brand.MUTED),
             Kit.margins(context, 0, 8, 20));
 
-        View next = Controls.primary(context, "Review access", null);
+        View next = Controls.primary(context, "Continue", null);
         View cancel = Controls.text(context, "Cancel", null);
         body.addView(next, Kit.margins(context, 0, 0, 6));
         body.addView(cancel, Kit.margins(context, 0, 0, 0));
@@ -647,10 +647,10 @@ public final class AddScreens {
         page.add(identity(ctx, review));
         String lead;
         switch (kind) {
-            case "reinstall": lead = "This is the version you have. Reinstalling replaces its files and keeps your data."; break;
-            case "downgrade": lead = "You have " + outcome.optString("from") + ". This older version replaces it and keeps your data, which it may not understand."; break;
+            case "reinstall": lead = "You already have this version. Reinstalling keeps your data."; break;
+            case "downgrade": lead = "You have " + outcome.optString("from") + ". The older version may not be able to read your saved data."; break;
             case "replace": lead = null; break;
-            default: lead = "Check what " + name(review) + " can reach before you install it.";
+            default: lead = "Check what " + name(review) + " can access before you install it.";
         }
         if (lead != null) page.column.addView(Brand.text(context, lead, Brand.Style.BODY, Brand.MUTED), Kit.margins(context, 20, 4, 0));
         if ("replace".equals(kind)) replace(ctx, page, review, outcome);
@@ -675,18 +675,16 @@ public final class AddScreens {
                 break;
             default: accept = Controls.primary(context, "Install", () -> answer(ctx, true));
         }
-        if (!"replace".equals(kind)) page.add(Kit.footer(context, "You can remove it any time from its applet page."));
+        if (!"replace".equals(kind)) page.add(Kit.footer(context, "To uninstall later, touch and hold the applet in Applets."));
         page.bottom(Controls.actionBar(context, cancel, accept));
         return page.root;
     }
 
-    /** The tile, name and "Version 1.2.0 · from github.com/owner/name"; the verified pill is a preview. */
+    /** The tile, name and "Version 1.2.0 · from github.com/owner/name". */
     static View identity(Screen ctx, JSONObject review) {
         Context context = ctx.context;
         String detail = (version(review) != null ? "Version " + version(review) + " · " : "") + Ui.sourceText(review.optString("sourceLabel"));
-        View pill = ctx.previews.on() && Ui.str(review, "publisher") != null
-            ? Status.iconPill(context, "Verified · Preview", Status.Tone.GREEN, R.drawable.ns_shield) : null;
-        return Kit.hero(context, Visuals.appletTile(context, name(review), null, null, 64, false, false), 64, name(review), detail, pill);
+        return Kit.hero(context, Visuals.appletTile(context, name(review), null, null, 64, false, false), 64, name(review), detail, null);
     }
 
     /** "Runs on 2 websites · uses 1 outside service · keeps data on this phone". */
@@ -723,7 +721,7 @@ public final class AddScreens {
         Kit.Card card = page.card();
         for (String origin : origins) {
             card.add(new Kit.Row(context).icon(R.drawable.ns_globe, Brand.MUTED).title("Can read and change your data on " + Ui.host(origin))
-                .subtitle("It acts as you on this site while you are signed in").subtitleLines(2).build());
+                .subtitle("Can act on your behalf while you're signed in").subtitleLines(2).build());
         }
     }
 
@@ -735,11 +733,11 @@ public final class AddScreens {
         page.add(Kit.section(context, "Sign-in"));
         if (!ctx.actions.separateSignInAvailable()) {
             page.inset(Status.note(context, Status.Note.WARN, null,
-                "This phone's WebView cannot keep sign-ins apart. " + name + " will use the sign-ins you already have on " + hosts + "."), 0);
+                "This phone's WebView can't separate sign-ins. " + name + " will use the sign-ins you already have on " + hosts + "."), 0);
             return;
         }
         Kit.Card card = page.card();
-        card.add(Controls.radioRow(context, "Separate sign-in", name + " starts signed out and never sees the sign-ins of your other applets.",
+        card.add(Controls.radioRow(context, "Separate sign-in", name + " starts signed out. Other applets keep their own sign-ins.",
             flow.separate, true, () -> { flow.separate = true; ctx.refresh(); }));
         card.add(Controls.radioRow(context, "Use my sign-ins", name + " uses the sign-ins you already have on " + hosts + ".",
             !flow.separate, true, () -> { flow.separate = false; ctx.refresh(); }));
@@ -753,7 +751,7 @@ public final class AddScreens {
             Kit.Card card = page.card();
             for (String service : services) {
                 card.add(new Kit.Row(context).icon(R.drawable.ns_server, Brand.MUTED).title(service)
-                    .subtitle("Sends data to a server the developer runs. Connected later in Service connections.").subtitleLines(3).build());
+                    .subtitle("Can send data to the developer's server once you connect it in Service connections.").subtitleLines(3).build());
             }
         }
         page.add(Kit.section(context, "Data on this phone"));
@@ -769,14 +767,14 @@ public final class AddScreens {
         for (int i = 0; i < warnings.size(); i++) page.inset(Status.note(ctx.context, Status.Note.WARN, null, warnings.get(i)), i == 0 ? 0 : 8);
     }
 
-    /** "The developer says": the release notes, marked as unchecked. */
+    /** "Developer notes": the release notes, marked as unchecked. */
     static void notes(Screen ctx, Kit.Page page, JSONObject review) {
         String notes = Ui.str(review, "notes");
         if (notes == null) return;
         Context context = ctx.context;
-        page.add(Kit.section(context, "The developer says"));
+        page.add(Kit.section(context, "Developer notes"));
         page.card().padded(Brand.text(context, notes, Brand.Style.BODY, Brand.INK));
-        page.add(Kit.footer(context, "Written by the developer. Moksha hasn't checked it."));
+        page.add(Kit.footer(context, "Moksha hasn't verified these notes."));
     }
 
     static void identityAndSource(Screen ctx, Kit.Page page, JSONObject review) {
@@ -797,9 +795,8 @@ public final class AddScreens {
         Context context = ctx.context;
         Flow flow = ctx.flow;
         JSONObject previous = review.optJSONObject("previous");
-        page.inset(Status.note(context, Status.Note.ERROR, "Different source and publisher.",
-            "This build of " + name(review) + " comes from a different source than the installed copy. "
-                + "Check the changes below before deciding whether to share your saved data."), 8);
+        page.inset(Status.note(context, Status.Note.ERROR, "The source has changed.",
+            "Check the publisher before giving this version of " + name(review) + " access to your saved data."), 8);
 
         page.add(Kit.section(context, "What's different"));
         Kit.Card table = page.card();
@@ -813,9 +810,9 @@ public final class AddScreens {
 
         page.add(Kit.section(context, "Your data"));
         Kit.Card data = page.card();
-        data.add(Controls.radioRow(context, "Erase and start fresh", "Recommended. The new build can't read what the old one saved.",
+        data.add(Controls.radioRow(context, "Erase and start fresh", "Deletes your saved applet data before installing this version.",
             flow.eraseOnReplace, true, () -> { flow.eraseOnReplace = true; ctx.refresh(); }));
-        data.add(Controls.radioRow(context, "Keep my data", "Only if you trust the new publisher with it.",
+        data.add(Controls.radioRow(context, "Keep my data", "The new version can read your saved data.",
             !flow.eraseOnReplace, true, () -> { flow.eraseOnReplace = false; ctx.refresh(); }));
     }
 
@@ -834,11 +831,11 @@ public final class AddScreens {
         Context context = ctx.context;
         FrameLayoutTile tile = new FrameLayoutTile(context);
         page.add(Kit.hero(context, tile.view, 72, "Moksha blocked " + title(review),
-            "This build breaks a rule every applet must follow, so Moksha won't install it.", Status.pill(context, "Cause: Applet", Status.Tone.RED)));
+            "This version doesn't meet Moksha's installation requirements.", Status.pill(context, "Cause: Applet", Status.Tone.RED)));
         page.add(Kit.section(context, "Finding"));
         page.inset(Status.note(context, Status.Note.ERROR, null, outcome == null ? "" : outcome.optString("reason")), 0);
         page.add(Kit.section(context, "What happens now"));
-        page.card().padded(Brand.text(context, "Nothing was installed and nothing on your phone changed. If you already have "
+        page.card().padded(Brand.text(context, "Nothing changed on your phone. If you already have "
             + name(review) + ", it keeps working as before.", Brand.Style.BODY, Brand.INK));
         View home = Controls.primary(context, "Back to Applets", () -> answer(ctx, false));
         String repo = Ui.repositoryOf(review.optString("sourceLabel"));
@@ -904,14 +901,14 @@ public final class AddScreens {
             Status.iconPill(context, done, Status.Tone.GREEN, R.drawable.ns_check)));
 
         page.inset(Status.note(context, Status.Note.INFO, R.drawable.ns_info, null, "While " + name
-            + " is open, the Moksha button at the top takes you Home, shows the real website, or opens Applet info."), 16);
+            + " is open, tap the Moksha button to go home, view the website or see applet details."), 16);
 
         if (flow.installedSeparate && !origins.isEmpty()) {
             page.add(Kit.section(context, "Sign in"));
             Kit.Card card = page.card();
             for (String origin : origins) {
                 card.add(new Kit.Row(context).icon(R.drawable.ns_key, Brand.ACCENT).title("Sign in to " + Ui.host(origin)).titleColor(Brand.ACCENT)
-                    .subtitle(name + " has its own sign-in, so it starts signed out.").chevron().click(() -> {
+                    .subtitle(name + " uses a separate sign-in. Sign in the first time you open it.").chevron().click(() -> {
                         done(ctx);
                         ctx.actions.openSite(id, origin);
                     }).build());

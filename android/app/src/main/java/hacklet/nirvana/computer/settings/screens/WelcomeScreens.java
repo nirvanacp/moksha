@@ -34,7 +34,7 @@ public final class WelcomeScreens {
         title.setPadding(0, Brand.dp(ctx.context, 24), 0, 0);
         head.addView(title, new LinearLayout.LayoutParams(-1, -2));
         TextView body = Brand.text(ctx.context,
-            "Vibecode your own new features into the apps that you use everyday.",
+            "Vibecode new features into the apps you use every day.",
             Brand.Style.BODY, Brand.MUTED);
         body.setGravity(Gravity.CENTER);
         body.setPadding(0, Brand.dp(ctx.context, 10), 0, 0);
@@ -43,11 +43,11 @@ public final class WelcomeScreens {
 
         Kit.Card features = page.card();
         features.add(new Kit.Row(ctx.context).tile(R.drawable.ns_globe, Brand.TILE_APPLETS).title("Your browser is an app store")
-            .subtitle("Turn a website you use into an applet that works with your existing sign-in.").subtitleLines(3).build());
+            .subtitle("Turn a website into an applet and keep using your usual sign-in.").subtitleLines(3).build());
         features.add(new Kit.Row(ctx.context).tile(R.drawable.ns_code, Brand.TILE_DEVELOPER).title("Vibecode your own features")
-            .subtitle("Tell a coding agent what you want to change, then try it on your phone.").subtitleLines(3).build());
-        features.add(new Kit.Row(ctx.context).tile(R.drawable.ns_branch, Brand.TILE_SITES).title("Manage work on GitHub or GitLab")
-            .subtitle("Save your code in a repository, track changes and share your applet.").subtitleLines(3).build());
+            .subtitle("Describe the change you want to a coding agent. Try it on your phone.").subtitleLines(3).build());
+        features.add(new Kit.Row(ctx.context).tile(R.drawable.ns_branch, Brand.TILE_SITES).title("Your code on GitHub or GitLab")
+            .subtitle("Track changes, go back to an earlier version or share your applet.").subtitleLines(3).build());
 
         View start = Controls.gold(ctx.context, "Get started", done);
         start.setMinimumWidth(Brand.dp(ctx.context, 184));
