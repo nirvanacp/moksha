@@ -1211,6 +1211,22 @@ pub struct Limits {
     /// for a foreground whose hello declared `client.discard`. Absent in an older Hacklet.
     #[serde(default)]
     pub discard: bool,
+    #[serde(default)]
+    pub secrets: bool,
+    #[serde(default)]
+    pub outbound: bool,
+    #[serde(default)]
+    pub media_save: bool,
+    #[serde(default)]
+    pub file_transfer: bool,
+    #[serde(default)]
+    pub clipboard: bool,
+    #[serde(default)]
+    pub haptics: bool,
+    #[serde(default)]
+    pub bars: bool,
+    #[serde(default)]
+    pub browser: bool,
 }
 
 fn default_input_burst() -> u32 {
@@ -1220,6 +1236,16 @@ fn default_input_burst() -> u32 {
 fn default_input_refill_ms() -> u32 {
     1_000
 }
+
+// Enable each capability only after its device check passes.
+const SECRETS_VERIFIED: bool = false;
+const OUTBOUND_VERIFIED: bool = false;
+const MEDIA_SAVE_VERIFIED: bool = false;
+const FILE_TRANSFER_VERIFIED: bool = false;
+const CLIPBOARD_VERIFIED: bool = false;
+const HAPTICS_VERIFIED: bool = false;
+const BARS_VERIFIED: bool = false;
+const BROWSER_VERIFIED: bool = false;
 
 impl Default for Limits {
     fn default() -> Self {
@@ -1248,6 +1274,14 @@ impl Default for Limits {
             debug_log: false,
             in_page_navigation: true,
             discard: true,
+            secrets: SECRETS_VERIFIED,
+            outbound: OUTBOUND_VERIFIED,
+            media_save: MEDIA_SAVE_VERIFIED,
+            file_transfer: FILE_TRANSFER_VERIFIED,
+            clipboard: CLIPBOARD_VERIFIED,
+            haptics: HAPTICS_VERIFIED,
+            bars: BARS_VERIFIED,
+            browser: BROWSER_VERIFIED,
         }
     }
 }
