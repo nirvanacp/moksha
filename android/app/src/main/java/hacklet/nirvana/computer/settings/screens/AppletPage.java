@@ -112,10 +112,16 @@ public final class AppletPage {
      * Why the last update check couldn't check the applet, such as a signed-out account or a
      * removed repository, with a sign-in button when signing in fixes it. Nothing when there's none.
      */
+    /** The host's problems are fragments, some without a full stop: "Sign in to GitHub to check for updates". */
+    private static String sentence(String text) {
+        String trimmed = text.trim();
+        return trimmed.matches(".*[.!?]$") ? trimmed : trimmed + ".";
+    }
+
     static void updateProblem(Screen ctx, Kit.Page page, Applet applet, int top) {
         if (applet.updateProblem == null) return;
         page.inset(Status.note(ctx.context, Status.Note.WARN, "Couldn't check for updates.",
-            applet.updateProblem + " The installed version keeps working."), top);
+            sentence(applet.updateProblem) + " The installed version keeps working."), top);
         if (!applet.updateProblem.contains("Sign in")) return;
         String provider = applet.fromGitlab() ? "GitLab" : "GitHub";
         page.inset(Controls.block(ctx.context, Controls.secondary(ctx.context, "Sign in to " + provider, R.drawable.ns_person,

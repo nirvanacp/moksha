@@ -205,7 +205,8 @@ public final class HostData implements Data {
             parsed.newServices = Ui.strings(update.optJSONArray("newServices"));
             applet.update = parsed;
         }
-        applet.channel = Copy.channel(applet.sourceKind);
+        String branch = Ui.str(entry, "branch");
+        applet.channel = branch != null ? "Branch " + branch : Copy.channel(applet.sourceKind);
         applet.channelPreview = false;
         DemoData.fillExtras(applet);
         return applet;

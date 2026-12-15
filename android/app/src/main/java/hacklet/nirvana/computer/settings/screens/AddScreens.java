@@ -491,7 +491,7 @@ public final class AddScreens {
         String note = Ui.str(applet, "note") != null ? applet.optString("note") : flow.repository == null ? null : Ui.str(flow.repository, "note");
         if (note != null) page.inset(Status.note(context, Status.Note.INFO, null, note), 8);
 
-        page.add(Kit.section(context, "Releases"));
+        page.add(Kit.section(context, "branch".equals(applet.optString("channel")) ? "Branch build" : "Releases"));
         Kit.Card card = page.card();
         if (anyPrerelease) {
             card.add(Controls.switchRow(context, 0, 0, "Show pre-releases", null, flow.prereleases, null, on -> {

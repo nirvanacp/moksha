@@ -332,6 +332,7 @@ public final class FactoryScreens {
             for (Repo repo : repos) {
                 String detail = appletNames(ctx, repo);
                 if (detail.isEmpty()) detail = repo.visibility != null ? repo.visibility + " · " + repo.provider : repo.provider;
+                else if ("Private".equals(repo.visibility)) detail += " · Private";
                 card.add(repoRow(ctx, repo, detail));
             }
             card.add(Kit.addRow(ctx.context, "Add repository", () -> addRepository(ctx)));

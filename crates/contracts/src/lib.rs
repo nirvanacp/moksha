@@ -819,6 +819,9 @@ pub struct LauncherEntry {
     /// Set for an applet from a private (GitHub) or non-public (GitLab) repository.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub private: bool,
+    /// The branch a branch-channel source follows; absent for releases, files and bundled applets.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub branch: Option<String>,
     /// Why the last update check could not check this applet, for the applet page and Updates:
     /// "Sign in to GitHub to check for updates", "GitLab no longer gives access. Sign in again.",
     /// "The repository was removed, renamed or made private." or "The branch <name> no longer

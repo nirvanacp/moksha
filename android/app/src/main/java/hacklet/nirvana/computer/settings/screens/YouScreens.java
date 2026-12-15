@@ -474,9 +474,7 @@ public final class YouScreens {
         openLayout.setMarginStart(Brand.dp(ctx.context, 8));
         linkButtons.addView(Controls.small(ctx.context, "Open", () -> FactoryScreens.openGitHub(ctx, provider.newTokenUrl)), openLayout);
         String scopes = android.text.TextUtils.join(", ", provider.scopes);
-        String create = provider == GitProvider.GITHUB
-            ? "Moksha fills in the name and the " + scopes + " scopes. Scroll down, choose Generate token, then copy it."
-            : "Moksha fills in the name and the " + scopes + " scopes. Scroll down, choose Create token, then copy it.";
+        String create = "Moksha fills in the name and the " + scopes + " scopes. Scroll down, choose Generate token, then copy it.";
         LinearLayout createActions = Kit.vertical(ctx.context);
         createActions.addView(linkButtons);
         if (provider == GitProvider.GITHUB) {
@@ -498,6 +496,7 @@ public final class YouScreens {
         input.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
         input.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO);
         input.setTypeface(Brand.manrope(ctx.context, 400));
+        hideFromAccessibility(input, provider.label + " token");
         field.setEndIconMode(com.google.android.material.textfield.TextInputLayout.END_ICON_CUSTOM);
         field.setEndIconDrawable(R.drawable.ns_clipboard);
         field.setEndIconTintList(android.content.res.ColorStateList.valueOf(Brand.ACCENT));
@@ -1372,5 +1371,39 @@ public final class YouScreens {
         body.setPadding(Brand.dp(ctx.context, 20), 0, Brand.dp(ctx.context, 20), Brand.dp(ctx.context, 24));
         body.setTextIsSelectable(true);
         Sheets.show(ctx.context, title, body);
+    }
+
+    /**
+     * Keeps a token out of accessibility. TextInputLayout's delegate copies the raw text into the node,
+     * past the password mask, so screen readers and UI automation would read the token. This delegate
+     * replaces it: the node and its events say only whether a token is entered.
+     */
+    private static void hideFromAccessibility(android.widget.EditText input, String label) {
+        input.setAccessibilityDelegate(new View.AccessibilityDelegate() {
+            @Override public void onInitializeAccessibilityNodeInfo(View host, android.view.accessibility.AccessibilityNodeInfo info) {
+                super.onInitializeAccessibilityNodeInfo(host, info);
+                info.setPassword(true);
+                info.setText(input.length() == 0 ? null : "Token entered");
+                info.setContentDescription(null);
+                info.setHintText(label);
+                info.setTextSelection(-1, -1);
+            }
+            @Override public void onInitializeAccessibilityEvent(View host, android.view.accessibility.AccessibilityEvent event) {
+                super.onInitializeAccessibilityEvent(host, event);
+                event.setPassword(true);
+                event.setBeforeText(null);
+            }
+            @Override public void onPopulateAccessibilityEvent(View host, android.view.accessibility.AccessibilityEvent event) {
+                event.getText().clear();
+                event.getText().add(input.length() == 0 ? label : "Token entered");
+            }
+            @Override public void sendAccessibilityEventUnchecked(View host, android.view.accessibility.AccessibilityEvent event) {
+                event.setPassword(true);
+                event.setBeforeText(null);
+                event.getText().clear();
+                event.getText().add(input.length() == 0 ? label : "Token entered");
+                super.sendAccessibilityEventUnchecked(host, event);
+            }
+        });
     }
 }
