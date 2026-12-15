@@ -523,7 +523,7 @@ pub enum ShellCommand {
     SetBars { applet_id: String, status: String, navigation: String, dark_icons: bool },
     HapticsTick { applet_id: String, kind: String },
     CancelMedia { save_id: u64 },
-    SendOutbound { applet_id: String, request_id: u64, request: Box<OutboundRequest>, provider: Box<Provider>, sites: Vec<String> },
+    SendOutbound { applet_id: String, request_id: u64, request: Box<OutboundRequest>, provider: Box<OutboundProvider>, sites: Vec<String> },
     CancelOutbound { request_id: u64 },
     SecretInfo { applet_id: String, token: u64, account: String, outbound: String, name: String, origin: Option<String>, delete: bool },
     /// `updates_checked_at` is when the last update check of every applet ran, in ms since the
@@ -1095,7 +1095,7 @@ pub struct Capabilities {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub secrets: Option<SecretNames>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub outbound: Option<Vec<Provider>>,
+    pub outbound: Option<Vec<OutboundProvider>>,
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
@@ -1112,7 +1112,7 @@ pub struct SecretNames {
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct Provider {
+pub struct OutboundProvider {
     pub id: String,
     pub label: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
