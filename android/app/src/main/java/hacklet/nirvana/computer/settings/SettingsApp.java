@@ -6,6 +6,7 @@ import android.view.View;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import hacklet.nirvana.computer.R;
+import hacklet.nirvana.computer.settings.data.GitLive;
 import hacklet.nirvana.computer.settings.data.HostData;
 import hacklet.nirvana.computer.settings.data.Models.Applet;
 import hacklet.nirvana.computer.settings.data.Previews;
@@ -59,6 +60,21 @@ public final class SettingsApp {
         root.addView(column, new FrameLayout.LayoutParams(-1, -1));
         nav = new Nav(content, route -> Screens.build(screen, route), this::changed);
         screen = new Screen(themed, activity, data, nav, ui, previews, flow);
+        GitLive.get().listen(this::liveChanged);
+    }
+
+    /**
+     * Live Factory data arrived or a Git account changed: rebuild the visible screen, except a
+     * sign-in page, which would lose what the user is typing; it rebuilds when shown again.
+     */
+    private void liveChanged() {
+        if (!shown) return;
+        Route.Name top = nav.top().name;
+        if (top == Route.Name.SignIn || top == Route.Name.DeviceCode) {
+            changed();
+            return;
+        }
+        nav.refresh();
     }
 
     /** The activity's Material theme in the current Moksha theme, at the current font scale. */

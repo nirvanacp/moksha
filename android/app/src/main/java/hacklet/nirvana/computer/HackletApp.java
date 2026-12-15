@@ -17,6 +17,7 @@ public final class HackletApp extends Application {
     @Override public void onCreate() {
         super.onCreate();
         hacklet.nirvana.computer.settings.Brand.init(this);
+        hacklet.nirvana.computer.git.Accounts.init(this);
     }
 
     /** The host frees memory in steps when Android asks for it; the shell's caches go with `trimCaches`. */

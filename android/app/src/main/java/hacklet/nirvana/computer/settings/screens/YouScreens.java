@@ -1,16 +1,24 @@
 package hacklet.nirvana.computer.settings.screens;
 
+import android.content.ClipData;
+import android.content.ClipboardManager;
 import android.graphics.Color;
+import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
+import android.text.InputType;
 import android.view.Gravity;
 import android.view.View;
+import android.view.WindowManager;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 import android.widget.Toast;
 import hacklet.nirvana.computer.R;
 import hacklet.nirvana.computer.SiteData;
 import hacklet.nirvana.computer.SiteGrants;
+import hacklet.nirvana.computer.git.Accounts;
+import hacklet.nirvana.computer.git.DeviceFlow;
+import hacklet.nirvana.computer.git.GitProvider;
 import hacklet.nirvana.computer.settings.Brand;
 import hacklet.nirvana.computer.settings.Controls;
 import hacklet.nirvana.computer.settings.Kit;
@@ -27,7 +35,6 @@ import hacklet.nirvana.computer.settings.data.Models.RuntimeInfo;
 import hacklet.nirvana.computer.settings.data.Previews;
 import com.google.android.material.bottomsheet.BottomSheetDialog;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -35,9 +42,10 @@ import java.util.Map;
 
 /**
  * The Settings tab: Runtime, Sites &amp; permissions, Home screen &amp; drawer,
- * Developer options and About, plus the sign-in preview (Account, SignIn, DeviceCode). Sign-in is
- * not built yet, so the account screens are previews from {@code DemoData}: nothing on them sends
- * a host event or a network write; "signed in" is only the pref {@code settings:previewSignedIn}.
+ * Developer options and About, plus Git sign-in (Account, SignIn, DeviceCode). Real accounts come
+ * from {@link Accounts}: a personal access token, or a code when the build has an OAuth client ID.
+ * With no real account and previews on, the sample account from {@code DemoData} still shows; its
+ * "signed in" is only the pref {@code settings:previewSignedIn}.
  */
 public final class YouScreens {
     private YouScreens() {}
@@ -77,8 +85,7 @@ public final class YouScreens {
             notifying == 0 ? "Off" : notifying + " on", () -> ctx.push(Route.of(Route.Name.Permissions).filter("notifications"))));
 
         page.add(Kit.section(ctx.context, "Factory"));
-        page.card().add(Kit.nav(ctx.context, R.drawable.ns_branch, Brand.TILE_FACTORY, "Git accounts",
-            ctx.data.signedIn() ? "Connected · Preview" : (ctx.previews.on() ? "Preview sign-in" : "Sign-in unavailable"),
+        page.card().add(Kit.nav(ctx.context, R.drawable.ns_branch, Brand.TILE_FACTORY, "Git accounts", accountsValue(ctx),
             () -> ctx.push(ctx.data.signedIn() ? Route.Name.Account : Route.Name.SignIn)));
 
         if (ctx.previews.developerOptions()) {
@@ -220,13 +227,34 @@ public final class YouScreens {
         ctx.open(Nav.Tab.ASSISTANT, Route.of(Route.Name.AssistantFeature));
     }
 
-    // -----------------------------------------------------------------------------------------
-    // Account (preview)
+    /** The Git accounts row's value: who is signed in, what needs fixing, or the preview state. */
+    private static String accountsValue(Screen ctx) {
+        List<hacklet.nirvana.computer.git.Account> live = Accounts.accounts();
+        if (!live.isEmpty()) {
+            for (hacklet.nirvana.computer.git.Account each : live) if (each.needsSignIn()) return "Sign in again";
+            return live.size() == 1 ? "Signed in as " + live.get(0).handle() : live.size() + " accounts";
+        }
+        return ctx.data.signedIn() ? "Connected · Preview" : "Not signed in";
+    }
 
+    // -----------------------------------------------------------------------------------------
+    // Account
+
+    /**
+     * Git accounts: the real accounts when any are saved, else the sample account when previews
+     * are on, else a sign-in prompt.
+     */
     public static View account(Screen ctx, Route route) {
         Kit.Page page = new Kit.Page(ctx.context, Kit.bar(ctx.context, ctx.backLabel(), ctx::back, "Git accounts"));
         ctx.title("Git accounts");
-        if (!ctx.previews.on()) return comingLater(ctx, page, "GitHub and GitLab sign-in is not available yet.");
+        List<hacklet.nirvana.computer.git.Account> live = Accounts.accounts();
+        if (!live.isEmpty()) return liveAccount(ctx, page, live);
+        if (!ctx.previews.on()) {
+            page.inset(Kit.empty(ctx.context, R.drawable.ns_person, "Not signed in",
+                "Sign in to GitHub or GitLab to see your repositories, pull requests and issues in Factory.", "Sign in",
+                () -> ctx.push(Route.Name.SignIn)), 24);
+            return page.root;
+        }
         List<Account> accounts = ctx.data.accounts();
         if (!ctx.data.signedIn() || accounts.isEmpty()) {
             page.inset(Kit.empty(ctx.context, R.drawable.ns_person, "Not signed in",
@@ -279,6 +307,92 @@ public final class YouScreens {
         return page.root;
     }
 
+    /** The real accounts: who is signed in, what to fix, and sign-out. */
+    private static View liveAccount(Screen ctx, Kit.Page page, List<hacklet.nirvana.computer.git.Account> live) {
+        hacklet.nirvana.computer.git.Account primary = live.get(0);
+        String name = primary.name == null || primary.name.isEmpty() ? primary.login : primary.name;
+        page.add(Kit.hero(ctx.context, Kit.avatar(ctx.context, ctx.data.accounts().get(0).initials, 72, null, null), 72, name,
+            primary.handle() + " · " + primary.provider.label, null));
+
+        for (hacklet.nirvana.computer.git.Account each : live) {
+            String provider = each.provider.label;
+            if (each.needsSignIn()) {
+                page.inset(Status.note(ctx.context, Status.Note.ERROR, "Sign in again.",
+                    provider + " no longer accepts your token. It expired or was revoked."), 12);
+                page.inset(Controls.primary(ctx.context, "Sign in to " + provider, R.drawable.ns_branch,
+                    () -> ctx.push(Route.of(Route.Name.SignIn).filter(provider))), 8);
+            } else if (each.expiresSoon()) {
+                page.inset(Status.note(ctx.context, Status.Note.WARN, "Token expires soon.",
+                    "Your " + provider + " token expires " + expiry(each.expiresAt)
+                        + ". Make a new one and sign in again to keep Factory working."), 12);
+            }
+        }
+
+        page.add(Kit.section(ctx.context, "Connected accounts"));
+        Kit.Card connected = page.card();
+        for (hacklet.nirvana.computer.git.Account each : live) {
+            boolean gitlab = each.provider == GitProvider.GITLAB;
+            String detail = each.kindLabel() + (each.scopes.isEmpty() ? "" : " · " + String.join(", ", each.scopes));
+            Kit.Row row = new Kit.Row(ctx.context).tile(gitlab ? R.drawable.ns_merge : R.drawable.ns_branch,
+                    gitlab ? Brand.TILE_LOGS : Brand.TILE_FACTORY)
+                .title(each.provider.label + " " + each.handle()).subtitle(detail);
+            if (each.needsSignIn()) row.pill("Sign in again", Status.Tone.RED);
+            else if (each.expiresSoon()) row.pill("Expires soon", Status.Tone.AMBER);
+            connected.add(row.build());
+        }
+        for (GitProvider provider : GitProvider.values()) {
+            if (Accounts.has(provider)) continue;
+            connected.add(Kit.addRow(ctx.context, "Add " + provider.label + " account",
+                () -> ctx.push(Route.of(Route.Name.SignIn).filter(provider.label))));
+        }
+
+        page.inset(Status.note(ctx.context, Status.Note.INFO, R.drawable.ns_lock, "Privacy.",
+            "Your tokens stay on this phone, encrypted, and are sent only to the provider they belong to."), 16);
+
+        page.add(Kit.section(ctx.context, "Sign out"));
+        Kit.Card out = page.card();
+        for (hacklet.nirvana.computer.git.Account each : live) {
+            out.add(Kit.action(ctx.context, "Sign out of " + each.provider.label, true, null, () -> signOut(ctx, each)));
+        }
+        page.add(Kit.footer(ctx.context, "Signing out forgets the token on this phone. You keep your applets and data."));
+        page.column.addView(Kit.space(ctx.context, 24));
+        return page.root;
+    }
+
+    /** "on 3 Jan" or "today"; "has expired" when it is past. */
+    private static String expiry(long at) {
+        long left = at - System.currentTimeMillis();
+        if (left <= 0) return "now";
+        if (left < 24L * 3600_000) return "today";
+        return "on " + new java.text.SimpleDateFormat("d MMM", Locale.getDefault()).format(new java.util.Date(at));
+    }
+
+    /** Forgets one account on this phone, then offers to revoke it on the provider too. */
+    private static void signOut(Screen ctx, hacklet.nirvana.computer.git.Account account) {
+        String provider = account.provider.label;
+        Sheets.confirm(ctx.context, "Sign out of " + provider + "?",
+            "Moksha forgets your " + provider + " token. You keep your applets and their data.", "Sign out", true, () -> {
+                Accounts.signOut(account.provider);
+                ctx.nav.restore(Nav.Tab.YOU);
+                ctx.nav.restore(Nav.Tab.FACTORY);
+                ctx.refresh();
+                LinearLayout content = Kit.vertical(ctx.context);
+                int pad = Brand.dp(ctx.context, 16);
+                content.setPadding(pad, 0, pad, pad);
+                String text = account.source == hacklet.nirvana.computer.git.Account.Source.DEVICE
+                    ? "Moksha only forgot it on this phone. To end its access, revoke Moksha under Applications on " + provider + "."
+                    : "Moksha only forgot it on this phone. The token still works until you delete it on " + provider + ".";
+                content.addView(Status.note(ctx.context, Status.Note.INFO, R.drawable.ns_lock, "Signed out.", text));
+                BottomSheetDialog[] sheet = new BottomSheetDialog[1];
+                content.addView(Controls.block(ctx.context, Controls.primary(ctx.context, "Revoke on " + provider, R.drawable.ns_external, () -> {
+                    sheet[0].dismiss();
+                    FactoryScreens.openGitHub(ctx, account.revokeUrl());
+                }), 16));
+                content.addView(Controls.block(ctx.context, Controls.secondary(ctx.context, "Not now", () -> sheet[0].dismiss()), 8));
+                sheet[0] = Sheets.show(ctx.context, "Revoke it on " + provider + " too", content);
+            });
+    }
+
     /** Ends the preview account: only the pref changes. */
     private static void signOutPreview(Screen ctx, String provider) {
         Sheets.confirm(ctx.context, provider == null ? "Sign out of Factory?" : "Sign out of " + provider + "?",
@@ -297,75 +411,263 @@ public final class YouScreens {
     }
 
     // -----------------------------------------------------------------------------------------
-    // SignIn and DeviceCode (preview)
+    // SignIn and DeviceCode
 
+    private static final String FINE_GRAINED_URL = "https://github.com/settings/personal-access-tokens/new";
+
+    /**
+     * Sign in with a personal access token: make one on the provider, paste it, and Moksha checks
+     * it with the provider before saving it encrypted. With a client ID in the build, "Sign in with
+     * a code" comes first. The route's filter picks the provider; without one the page asks.
+     */
     public static View signIn(Screen ctx, Route route) {
         Kit.Page page = new Kit.Page(ctx.context, Kit.flowBar(ctx.context, "Cancel", ctx::back, null, null));
         ctx.title("Sign in");
-        if (!ctx.previews.on()) return comingLater(ctx, page, "Signing in to GitHub or GitLab isn't available yet. Public applets work without an account.");
-        LinearLayout head = Kit.vertical(ctx.context);
-        head.setPadding(Brand.dp(ctx.context, 20), Brand.dp(ctx.context, 8), Brand.dp(ctx.context, 20), 0);
-        head.addView(Brand.heading(ctx.context, "Preview Git sign-in", Brand.Style.HEADLINE));
-        TextView body = Brand.text(ctx.context, "You can install public applets without signing in. Try a sample account to see how Factory works.",
-            Brand.Style.BODY, Brand.MUTED);
-        body.setPadding(0, Brand.dp(ctx.context, 8), 0, 0);
-        head.addView(body);
-        page.add(head);
-        page.inset(Status.note(ctx.context, Status.Note.WARN, "Preview only.",
-            "This demo does not connect to your GitHub or GitLab account."), 12);
+        LinearLayout body = Kit.vertical(ctx.context);
+        GitProvider first = route.filter == null ? GitProvider.GITHUB : GitProvider.of(route.filter);
+        if (route.filter == null) {
+            page.inset(Controls.segmented(ctx.context, new String[] {"GitHub", "GitLab"}, 0, index -> {
+                body.removeAllViews();
+                tokenSignIn(ctx, body, GitProvider.values()[index]);
+            }), 8);
+        }
+        page.add(body);
+        tokenSignIn(ctx, body, first);
 
-        page.inset(Controls.primary(ctx.context, "Continue with GitHub", R.drawable.ns_code,
-            () -> ctx.push(Route.of(Route.Name.DeviceCode).filter("GitHub"))), 16);
-        page.inset(Controls.secondary(ctx.context, "Continue with GitLab", R.drawable.ns_merge,
-            () -> ctx.push(Route.of(Route.Name.DeviceCode).filter("GitLab"))), 8);
-        page.inset(Controls.text(ctx.context, "Self-managed GitLab? Use your own server",
-            () -> Toast.makeText(ctx.context, Copy.COMING_LATER, Toast.LENGTH_SHORT).show()), 4);
-
-        page.add(Kit.section(ctx.context, "What sign-in would allow"));
-        Kit.Card card = page.card();
-        card.add(new Kit.Row(ctx.context).tile(R.drawable.ns_branch, Brand.TILE_UPDATES).title("Read the public and private repositories you choose").build());
-        card.add(new Kit.Row(ctx.context).tile(R.drawable.ns_pull_request, Brand.TILE_ASSISTANT).title("Open issues and pull requests as you").build());
-        card.add(new Kit.Row(ctx.context).tile(R.drawable.ns_lock, Brand.TILE_NOTIFICATIONS).title("Website sign-ins and applet data stay separate").build());
+        if (ctx.previews.on() && !ctx.data.live()) {
+            page.add(Kit.sectionPreview(ctx.context, "Preview"));
+            page.card().add(new Kit.Row(ctx.context).tile(R.drawable.ns_check_circle, Brand.DOT_GREEN).title("Try sample account")
+                .subtitle("Use sample repositories and issues on this phone").chevron().click(() -> {
+                    ctx.previews.setPreviewSignedIn(true);
+                    ctx.nav.restore(Nav.Tab.YOU);
+                    ctx.refresh();
+                }).build());
+        }
         page.inset(Controls.text(ctx.context, "Not now", ctx::back), 12);
         page.column.addView(Kit.space(ctx.context, 24));
         return page.root;
     }
 
+    /** The token steps for one provider, into {@code body}. */
+    private static void tokenSignIn(Screen ctx, LinearLayout body, GitProvider provider) {
+        LinearLayout head = Kit.vertical(ctx.context);
+        head.setPadding(Brand.dp(ctx.context, 20), Brand.dp(ctx.context, 12), Brand.dp(ctx.context, 20), 0);
+        head.addView(Brand.heading(ctx.context, "Sign in to " + provider.label, Brand.Style.HEADLINE));
+        TextView intro = Brand.text(ctx.context, "A token is a password just for Moksha. You can delete it on " + provider.label + " any time.",
+            Brand.Style.BODY, Brand.MUTED);
+        intro.setPadding(0, Brand.dp(ctx.context, 8), 0, 0);
+        head.addView(intro);
+        body.addView(head);
+
+        if (DeviceFlow.available(provider)) {
+            body.addView(Controls.primary(ctx.context, "Sign in with a code", R.drawable.ns_key,
+                () -> ctx.push(Route.of(Route.Name.DeviceCode).filter(provider.label))), Kit.margins(ctx.context, Brand.CARD_MARGIN, 16, 0));
+            body.addView(Kit.section(ctx.context, "Or use a token"));
+        } else {
+            body.addView(Kit.space(ctx.context, 16));
+        }
+
+        LinearLayout steps = Kit.vertical(ctx.context);
+        LinearLayout linkButtons = Kit.horizontal(ctx.context);
+        linkButtons.addView(Controls.small(ctx.context, "Copy link", () -> Kit.copy(ctx.context, provider.label + " token page", provider.newTokenUrl)));
+        LinearLayout.LayoutParams openLayout = new LinearLayout.LayoutParams(-2, -2);
+        openLayout.setMarginStart(Brand.dp(ctx.context, 8));
+        linkButtons.addView(Controls.small(ctx.context, "Open", () -> FactoryScreens.openGitHub(ctx, provider.newTokenUrl)), openLayout);
+        String scopes = android.text.TextUtils.join(", ", provider.scopes);
+        String create = provider == GitProvider.GITHUB
+            ? "Moksha fills in the name and the " + scopes + " scopes. Scroll down, choose Generate token, then copy it."
+            : "Moksha fills in the name and the " + scopes + " scopes. Scroll down, choose Create token, then copy it.";
+        LinearLayout createActions = Kit.vertical(ctx.context);
+        createActions.addView(linkButtons);
+        if (provider == GitProvider.GITHUB) {
+            TextView fine = Brand.text(ctx.context, "Prefer a fine-grained token? Give it read access to Contents, Metadata, Pull requests, "
+                + "Issues and Checks for the repositories you choose.", Brand.Style.FOOTER, Brand.MUTED);
+            fine.setPadding(0, Brand.dp(ctx.context, 10), 0, 0);
+            createActions.addView(fine);
+            View fineLink = Controls.text(ctx.context, "Make a fine-grained token", () -> FactoryScreens.openGitHub(ctx, FINE_GRAINED_URL));
+            createActions.addView(fineLink, new LinearLayout.LayoutParams(-2, -2));
+        }
+        steps.addView(step(ctx, 1, "Create a token", create, createActions));
+        steps.addView(stepLine(ctx));
+
+        LinearLayout pasteActions = Kit.vertical(ctx.context);
+        String[] value = {""};
+        com.google.android.material.textfield.TextInputLayout field = Controls.field(ctx.context, provider.label + " token", "", null,
+            text -> value[0] = text);
+        android.widget.EditText input = field.getEditText();
+        input.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+        input.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO);
+        input.setTypeface(Brand.manrope(ctx.context, 400));
+        field.setEndIconMode(com.google.android.material.textfield.TextInputLayout.END_ICON_CUSTOM);
+        field.setEndIconDrawable(R.drawable.ns_clipboard);
+        field.setEndIconTintList(android.content.res.ColorStateList.valueOf(Brand.ACCENT));
+        field.setEndIconContentDescription("Paste token from clipboard");
+        field.setErrorIconDrawable(null);
+        field.setEndIconOnClickListener(v -> {
+            String pasted = clipboardText(ctx);
+            if (pasted == null) {
+                Toast.makeText(ctx.context, "Nothing to paste. Copy the token on " + provider.label + " first.", Toast.LENGTH_SHORT).show();
+                return;
+            }
+            field.setError(null);
+            input.setText(pasted);
+            input.setSelection(input.length());
+        });
+        // Coming back from the browser with a token copied fills the field. It never signs in by itself.
+        Runnable fromClipboard = () -> {
+            if (input.length() > 0) return;
+            String copied = clipboardText(ctx);
+            if (copied == null || !provider.looksLikeToken(copied)) return;
+            input.setText(copied);
+            input.setSelection(input.length());
+            field.setHelperText("Token pasted from clipboard");
+        };
+        android.view.ViewTreeObserver.OnWindowFocusChangeListener focus = hasFocus -> { if (hasFocus) fromClipboard.run(); };
+        field.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener() {
+            @Override public void onViewAttachedToWindow(View view) {
+                // The token is on screen: keep it out of screenshots and the recent-apps preview.
+                ctx.activity.getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
+                view.getViewTreeObserver().addOnWindowFocusChangeListener(focus);
+                if (view.hasWindowFocus()) view.post(fromClipboard);
+            }
+            @Override public void onViewDetachedFromWindow(View view) {
+                ctx.activity.getWindow().clearFlags(WindowManager.LayoutParams.FLAG_SECURE);
+                view.getViewTreeObserver().removeOnWindowFocusChangeListener(focus);
+            }
+        });
+        pasteActions.addView(field, new LinearLayout.LayoutParams(-1, -2));
+        com.google.android.material.button.MaterialButton submit = Controls.primary(ctx.context, "Sign in", null);
+        submit.setOnClickListener(v -> {
+            String token = value[0] == null ? "" : value[0].replaceAll("\\s+", "");
+            if (token.isEmpty()) {
+                field.setError("Paste your token first.");
+                return;
+            }
+            field.setError(null);
+            submit.setEnabled(false);
+            submit.setText("Checking with " + provider.label + "…");
+            Accounts.signIn(provider, token, result -> {
+                submit.setEnabled(true);
+                submit.setText("Sign in");
+                if (!result.ok()) {
+                    field.setError(result.error);
+                    return;
+                }
+                input.setText("");
+                clearClipboard(ctx, token);
+                signedIn(ctx, result);
+            });
+        });
+        LinearLayout.LayoutParams submitLayout = new LinearLayout.LayoutParams(-1, -2);
+        submitLayout.topMargin = Brand.dp(ctx.context, 10);
+        pasteActions.addView(submit, submitLayout);
+        steps.addView(step(ctx, 2, "Paste it here", null, pasteActions));
+
+        Kit.Card card = new Kit.Card(ctx.context);
+        card.padded(steps);
+        body.addView(card, Kit.margins(ctx.context, Brand.CARD_MARGIN, 0, 0));
+        body.addView(Status.note(ctx.context, Status.Note.INFO, R.drawable.ns_lock, "Private.",
+            "Your token stays on this phone, encrypted, and is sent only to " + provider.label + "."), Kit.margins(ctx.context, Brand.CARD_MARGIN, 12, 0));
+    }
+
+    /** The clipboard's text without whitespace, or null when it holds none. */
+    private static String clipboardText(Screen ctx) {
+        ClipboardManager manager = ctx.context.getSystemService(ClipboardManager.class);
+        ClipData clip = manager == null ? null : manager.getPrimaryClip();
+        ClipData.Item item = clip == null || clip.getItemCount() == 0 ? null : clip.getItemAt(0);
+        CharSequence text = item == null ? null : item.getText();
+        String result = text == null ? "" : text.toString().replaceAll("\\s+", "");
+        return result.isEmpty() ? null : result;
+    }
+
+    /** Clears the clipboard when it still holds the token just saved. */
+    private static void clearClipboard(Screen ctx, String token) {
+        if (!token.equals(clipboardText(ctx))) return;
+        ClipboardManager manager = ctx.context.getSystemService(ClipboardManager.class);
+        if (manager == null) return;
+        if (Build.VERSION.SDK_INT >= 28) manager.clearPrimaryClip();
+        else manager.setPrimaryClip(ClipData.newPlainText("", ""));
+    }
+
+    /** A sign-in finished: show Factory, then say who is signed in and anything to fix. */
+    private static void signedIn(Screen ctx, Accounts.SignInResult result) {
+        ctx.nav.restore(Nav.Tab.YOU);
+        ctx.nav.restore(Nav.Tab.FACTORY);
+        ctx.refresh();
+        String provider = result.account.provider.label;
+        String title = "Signed in to " + provider + " as " + result.account.handle();
+        if (result.warning == null && result.notice == null) {
+            Toast.makeText(ctx.context, title, Toast.LENGTH_SHORT).show();
+            return;
+        }
+        LinearLayout content = Kit.vertical(ctx.context);
+        int pad = Brand.dp(ctx.context, 16);
+        content.setPadding(pad, 0, pad, pad);
+        if (result.warning != null) content.addView(Status.note(ctx.context, Status.Note.WARN, "Check the token.", result.warning));
+        if (result.notice != null) {
+            LinearLayout.LayoutParams layout = new LinearLayout.LayoutParams(-1, -2);
+            layout.topMargin = Brand.dp(ctx.context, result.warning == null ? 0 : 10);
+            content.addView(Status.note(ctx.context, Status.Note.INFO, R.drawable.ns_lock, "Good to know.", result.notice), layout);
+        }
+        BottomSheetDialog[] sheet = new BottomSheetDialog[1];
+        content.addView(Controls.block(ctx.context, Controls.primary(ctx.context, "Done", () -> sheet[0].dismiss()), 16));
+        sheet[0] = Sheets.show(ctx.context, title, content);
+    }
+
     public static View deviceCode(Screen ctx, Route route) {
+        GitProvider git = GitProvider.of(route.filter);
+        if (DeviceFlow.available(git)) return liveDeviceCode(ctx, git);
         boolean gitlab = "GitLab".equals(route.filter);
         String provider = gitlab ? "GitLab" : "GitHub";
         String url = gitlab ? "https://gitlab.com/oauth/device" : "https://github.com/login/device";
         Kit.Page page = new Kit.Page(ctx.context, Kit.bar(ctx.context, ctx.backLabel(), ctx::back, provider));
         ctx.title(provider);
-        if (!ctx.previews.on()) return comingLater(ctx, page, "Signing in isn't available yet.");
-        page.inset(Status.note(ctx.context, Status.Note.WARN, "Preview only.",
-            "This sample code does not work on " + provider + "."), 8);
+        if (!ctx.previews.on()) {
+            page.inset(Kit.empty(ctx.context, R.drawable.ns_key, "Use a token instead",
+                "This build of Moksha can't sign in to " + provider + " with a code.", "Sign in with a token",
+                () -> { ctx.back(); ctx.push(Route.of(Route.Name.SignIn).filter(provider)); }), 24);
+            return page.root;
+        }
         page.add(Kit.hero(ctx.context, Visuals.sectionTile(ctx.context, gitlab ? R.drawable.ns_merge : R.drawable.ns_code,
-            gitlab ? Brand.TILE_LOGS : Brand.TILE_FACTORY, 56), 56, "Sample code for " + provider,
-            "Choose Try sample account below to see the signed-in screens.", null));
+            gitlab ? Brand.TILE_LOGS : Brand.TILE_FACTORY, 56), 56, "Sign in with " + provider,
+            "Approve Moksha on " + provider + "'s website with a one-time code. You never type your password into Moksha.", null));
+        page.inset(Status.note(ctx.context, Status.Note.WARN, "Preview only.",
+            "This sample code doesn't work on " + provider + "."), 4);
+        page.column.addView(Kit.space(ctx.context, 12));
 
         String code = ctx.data.deviceCode();
-        LinearLayout codeBox = Kit.vertical(ctx.context);
-        codeBox.addView(Visuals.deviceCode(ctx.context, code), new LinearLayout.LayoutParams(-1, -2));
-        LinearLayout copyLine = Kit.horizontal(ctx.context);
-        copyLine.setGravity(Gravity.CENTER_HORIZONTAL);
-        copyLine.setPadding(0, Brand.dp(ctx.context, 10), 0, 0);
-        copyLine.addView(Controls.small(ctx.context, "Copy", () -> Kit.copy(ctx.context, "Code", code)));
-        codeBox.addView(copyLine, new LinearLayout.LayoutParams(-1, -2));
-        page.card().padded(codeBox);
+        String shortUrl = url.replace("https://", "");
+        LinearLayout steps = Kit.vertical(ctx.context);
 
-        page.column.addView(Kit.space(ctx.context, 12));
-        page.card().padded(Visuals.numberedSteps(ctx.context, Arrays.<CharSequence>asList(
-            android.text.TextUtils.concat("Open ", Kit.mono(ctx.context, url.replace("https://", ""))), "Paste the code", "Approve Moksha")));
+        LinearLayout codeActions = Kit.vertical(ctx.context);
+        codeActions.addView(Visuals.deviceCode(ctx.context, code), new LinearLayout.LayoutParams(-1, -2));
+        LinearLayout codeButtons = Kit.horizontal(ctx.context);
+        codeButtons.setPadding(0, Brand.dp(ctx.context, 6), 0, 0);
+        codeButtons.addView(Controls.small(ctx.context, "Copy code", () -> Kit.copy(ctx.context, provider + " code", code)));
+        codeActions.addView(codeButtons);
+        steps.addView(step(ctx, 1, "Copy this code", null, codeActions));
+
+        steps.addView(stepLine(ctx));
+        LinearLayout linkButtons = Kit.horizontal(ctx.context);
+        linkButtons.addView(Controls.small(ctx.context, "Copy link", () -> Kit.copy(ctx.context, provider + " sign-in link", url)));
+        LinearLayout.LayoutParams openLayout = new LinearLayout.LayoutParams(-2, -2);
+        openLayout.setMarginStart(Brand.dp(ctx.context, 8));
+        linkButtons.addView(Controls.small(ctx.context, "Open", () -> FactoryScreens.openGitHub(ctx, url)), openLayout);
+        steps.addView(step(ctx, 2, "Open the " + provider + " sign-in page", Kit.mono(ctx.context, shortUrl), linkButtons));
+
+        steps.addView(stepLine(ctx));
+        steps.addView(step(ctx, 3, "Paste the code and authorize Moksha",
+            "Moksha notices the approval and finishes signing in. Come back here when you're done.", null));
+        page.card().padded(steps);
 
         long expires = System.currentTimeMillis() + 15 * 60_000L;
-        LinearLayout waiting = Kit.spinnerLine(ctx.context, countdown(expires));
+        LinearLayout waiting = Kit.spinnerLine(ctx.context, countdown(provider, expires));
         page.add(waiting);
         TextView status = (TextView) waiting.getChildAt(1);
         Handler handler = new Handler(Looper.getMainLooper());
         Runnable tick = new Runnable() {
             @Override public void run() {
-                String text = countdown(expires);
+                String text = countdown(provider, expires);
                 status.setText(text);
                 waiting.setContentDescription(text);
                 if (status.isAttachedToWindow() && System.currentTimeMillis() < expires) handler.postDelayed(this, 1000);
@@ -385,15 +687,168 @@ public final class YouScreens {
             }).build());
         page.column.addView(Kit.space(ctx.context, 16));
         page.bottom(Controls.actionBar(ctx.context,
-            Controls.text(ctx.context, "Use a different account", ctx::back),
-            Controls.primary(ctx.context, "Open " + provider, R.drawable.ns_external, () -> FactoryScreens.openGitHub(ctx, url))));
+            Controls.primary(ctx.context, "Copy code and open " + provider, R.drawable.ns_external, () -> {
+                Kit.copy(ctx.context, provider + " code", code);
+                FactoryScreens.openGitHub(ctx, url);
+            })));
         return page.root;
     }
 
-    private static String countdown(long expires) {
+    /**
+     * Sign in with a code (OAuth device flow): Moksha asks the provider for a code, the user
+     * approves it on the provider's website, and the page finishes by itself. The sign-in starts
+     * when the page shows and stops when it goes away.
+     */
+    private static View liveDeviceCode(Screen ctx, GitProvider git) {
+        String provider = git.label;
+        boolean gitlab = git == GitProvider.GITLAB;
+        Kit.Page page = new Kit.Page(ctx.context, Kit.bar(ctx.context, ctx.backLabel(), ctx::back, provider));
+        ctx.title(provider);
+        page.add(Kit.hero(ctx.context, Visuals.sectionTile(ctx.context, gitlab ? R.drawable.ns_merge : R.drawable.ns_code,
+            gitlab ? Brand.TILE_LOGS : Brand.TILE_FACTORY, 56), 56, "Sign in with " + provider,
+            "Approve Moksha on " + provider + "'s website with a one-time code. You never type your password into Moksha.", null));
+        page.column.addView(Kit.space(ctx.context, 12));
+        LinearLayout body = Kit.vertical(ctx.context);
+        page.add(body);
+        body.addView(Kit.spinnerLine(ctx.context, "Getting a code from " + provider + "…"));
+        page.inset(Status.note(ctx.context, Status.Note.INFO, R.drawable.ns_lock, "Private.",
+            "Moksha keeps the sign-in on this phone, encrypted, and sends it only to " + provider + "."), 12);
+        page.column.addView(Kit.space(ctx.context, 16));
+
+        String[] code = {null, null};
+        com.google.android.material.button.MaterialButton open = Controls.primary(ctx.context, "Copy code and open " + provider,
+            R.drawable.ns_external, () -> {
+                if (code[0] == null) return;
+                Kit.copy(ctx.context, provider + " code", code[0]);
+                FactoryScreens.openGitHub(ctx, code[1]);
+            });
+        open.setEnabled(false);
+        page.bottom(Controls.actionBar(ctx.context, open));
+
+        Handler handler = new Handler(Looper.getMainLooper());
+        DeviceFlow.Session[] session = {null};
+        DeviceFlow.Listener listener = new DeviceFlow.Listener() {
+            @Override public void code(DeviceFlow.Code given) {
+                code[0] = given.userCode;
+                code[1] = given.openUrl();
+                open.setEnabled(true);
+                body.removeAllViews();
+                body.addView(codeSteps(ctx, provider, given.userCode, given.openUrl(), given.verificationUri), Kit.margins(ctx.context, Brand.CARD_MARGIN, 0, 0));
+                LinearLayout waiting = Kit.spinnerLine(ctx.context, countdown(provider, given.expiresAt));
+                body.addView(waiting);
+                TextView status = (TextView) waiting.getChildAt(1);
+                Runnable tick = new Runnable() {
+                    @Override public void run() {
+                        String text = countdown(provider, given.expiresAt);
+                        status.setText(text);
+                        waiting.setContentDescription(text);
+                        if (status.isAttachedToWindow() && System.currentTimeMillis() < given.expiresAt) handler.postDelayed(this, 1000);
+                    }
+                };
+                handler.post(tick);
+            }
+            @Override public void done(Accounts.SignInResult result) {
+                handler.removeCallbacksAndMessages(null);
+                if (result.ok()) {
+                    signedIn(ctx, result);
+                    return;
+                }
+                failed(result.error);
+            }
+            @Override public void failed(String message) {
+                handler.removeCallbacksAndMessages(null);
+                open.setEnabled(false);
+                body.removeAllViews();
+                body.addView(Kit.error(ctx.context, message, () -> {
+                    body.removeAllViews();
+                    body.addView(Kit.spinnerLine(ctx.context, "Getting a code from " + provider + "…"));
+                    session[0] = DeviceFlow.begin(git, this);
+                }), Kit.margins(ctx.context, Brand.CARD_MARGIN, 0, 0));
+            }
+        };
+        body.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener() {
+            @Override public void onViewAttachedToWindow(View view) {
+                if (session[0] == null) session[0] = DeviceFlow.begin(git, listener);
+            }
+            @Override public void onViewDetachedFromWindow(View view) {
+                if (session[0] != null) session[0].cancel();
+                session[0] = null;
+                handler.removeCallbacksAndMessages(null);
+            }
+        });
+        return page.root;
+    }
+
+    /** The three steps of a device sign-in: copy the code, open the page, approve. */
+    private static View codeSteps(Screen ctx, String provider, String code, String openUrl, String pageUrl) {
+        LinearLayout steps = Kit.vertical(ctx.context);
+        LinearLayout codeActions = Kit.vertical(ctx.context);
+        codeActions.addView(Visuals.deviceCode(ctx.context, code), new LinearLayout.LayoutParams(-1, -2));
+        LinearLayout codeButtons = Kit.horizontal(ctx.context);
+        codeButtons.setPadding(0, Brand.dp(ctx.context, 6), 0, 0);
+        codeButtons.addView(Controls.small(ctx.context, "Copy code", () -> Kit.copy(ctx.context, provider + " code", code)));
+        codeActions.addView(codeButtons);
+        steps.addView(step(ctx, 1, "Copy this code", null, codeActions));
+        steps.addView(stepLine(ctx));
+        LinearLayout linkButtons = Kit.horizontal(ctx.context);
+        linkButtons.addView(Controls.small(ctx.context, "Copy link", () -> Kit.copy(ctx.context, provider + " sign-in link", pageUrl)));
+        LinearLayout.LayoutParams openLayout = new LinearLayout.LayoutParams(-2, -2);
+        openLayout.setMarginStart(Brand.dp(ctx.context, 8));
+        linkButtons.addView(Controls.small(ctx.context, "Open", () -> FactoryScreens.openGitHub(ctx, openUrl)), openLayout);
+        steps.addView(step(ctx, 2, "Open the " + provider + " sign-in page", Kit.mono(ctx.context, pageUrl.replace("https://", "")), linkButtons));
+        steps.addView(stepLine(ctx));
+        steps.addView(step(ctx, 3, "Paste the code and authorize Moksha",
+            "Moksha notices the approval and finishes signing in. Come back here when you're done.", null));
+        Kit.Card card = new Kit.Card(ctx.context);
+        card.padded(steps);
+        return card;
+    }
+
+    /** One numbered step: a number circle, a title, an optional detail line and optional actions under it. */
+    private static LinearLayout step(Screen ctx, int number, String title, CharSequence detail, View actions) {
+        LinearLayout row = Kit.horizontal(ctx.context);
+        row.setGravity(Gravity.TOP);
+        TextView circle = Brand.text(ctx.context, String.valueOf(number), Brand.Style.LABEL, Brand.ON_ACCENT);
+        circle.setGravity(Gravity.CENTER);
+        circle.setBackground(Brand.oval(Brand.ACCENT));
+        circle.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        LinearLayout.LayoutParams circleLayout = new LinearLayout.LayoutParams(Brand.dp(ctx.context, 24), Brand.dp(ctx.context, 24));
+        circleLayout.setMarginEnd(Brand.dp(ctx.context, 12));
+        row.addView(circle, circleLayout);
+        LinearLayout body = Kit.vertical(ctx.context);
+        TextView heading = Brand.text(ctx.context, title, Brand.Style.BODY_STRONG, Brand.INK);
+        heading.setContentDescription("Step " + number + ", " + title);
+        heading.setPadding(0, Brand.dp(ctx.context, 2), 0, 0);
+        body.addView(heading);
+        if (detail != null) {
+            TextView text = Brand.text(ctx.context, detail, Brand.Style.FOOTER, Brand.MUTED);
+            text.setPadding(0, Brand.dp(ctx.context, 4), 0, 0);
+            body.addView(text);
+        }
+        if (actions != null) {
+            LinearLayout.LayoutParams actionLayout = new LinearLayout.LayoutParams(-1, -2);
+            actionLayout.topMargin = Brand.dp(ctx.context, 10);
+            body.addView(actions, actionLayout);
+        }
+        row.addView(body, new LinearLayout.LayoutParams(0, -2, 1));
+        return row;
+    }
+
+    private static View stepLine(Screen ctx) {
+        View line = new View(ctx.context);
+        line.setBackgroundColor(Brand.LINE);
+        LinearLayout.LayoutParams layout = new LinearLayout.LayoutParams(-1, Brand.hairline(ctx.context));
+        layout.topMargin = Brand.dp(ctx.context, 16);
+        layout.bottomMargin = Brand.dp(ctx.context, 16);
+        layout.setMarginStart(Brand.dp(ctx.context, 36));
+        line.setLayoutParams(layout);
+        return line;
+    }
+
+    private static String countdown(String provider, long expires) {
         long left = Math.max(0, expires - System.currentTimeMillis()) / 1000;
         if (left == 0) return "The code expired. Go back and start again.";
-        return String.format(Locale.US, "Sample code expires in %d:%02d", left / 60, left % 60);
+        return String.format(Locale.US, "Waiting for %s · code expires in %d:%02d", provider, left / 60, left % 60);
     }
 
     // -----------------------------------------------------------------------------------------
@@ -917,13 +1372,5 @@ public final class YouScreens {
         body.setPadding(Brand.dp(ctx.context, 20), 0, Brand.dp(ctx.context, 20), Brand.dp(ctx.context, 24));
         body.setTextIsSelectable(true);
         Sheets.show(ctx.context, title, body);
-    }
-
-    // -----------------------------------------------------------------------------------------
-
-    /** A preview-only screen with previews off. */
-    static View comingLater(Screen ctx, Kit.Page page, String body) {
-        page.inset(Kit.empty(ctx.context, R.drawable.ns_clock, Copy.COMING_LATER, body, null, null), 24);
-        return page.root;
     }
 }

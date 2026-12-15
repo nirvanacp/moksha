@@ -260,6 +260,10 @@ public final class Models {
     /** A repository. {@code fullName} is wired for installed applets' repositories and added ones; the rest is preview. */
     public static final class Repo {
         public String fullName, provider = "GitHub";
+        /** The repository's web page when it isn't on github.com (live GitLab repositories). */
+        public String webUrl;
+        /** Read from the signed-in account's provider (live); its lists come from {@link Data}. */
+        public boolean live;
         /** Installed applet ids from this repository (wired). */
         public List<String> installedApplets = new ArrayList<>();
         /** Added by the user in Factory (pref {@code settings:repos}). */
@@ -279,7 +283,7 @@ public final class Models {
 
         public String owner() { int slash = fullName.indexOf('/'); return slash < 0 ? fullName : fullName.substring(0, slash); }
         public String shortName() { int slash = fullName.indexOf('/'); return slash < 0 ? fullName : fullName.substring(slash + 1); }
-        public String url() { return "https://github.com/" + fullName; }
+        public String url() { return webUrl != null ? webUrl : "https://github.com/" + fullName; }
     }
 
     public static final class Branch {
@@ -298,9 +302,10 @@ public final class Models {
         public Release(String tag, String detail, boolean verified) { this.tag = tag; this.detail = detail; this.verified = verified; }
     }
 
-    public enum CheckStatus { PASSING, FAILING, RUNNING, NONE }
+    /** UNKNOWN: not read (live lists don't always carry checks); screens show no pill for it. */
+    public enum CheckStatus { PASSING, FAILING, RUNNING, NONE, UNKNOWN }
 
-    /** One CI check run. Preview. */
+    /** One CI check run. Preview, or live on a live pull request. */
     public static final class CheckRun {
         public String name, detail, duration;
         public CheckStatus status = CheckStatus.PASSING;
@@ -308,9 +313,16 @@ public final class Models {
         public CheckRun(String name, String detail, CheckStatus status) { this.name = name; this.detail = detail; this.status = status; }
     }
 
-    /** A pull request. Preview. */
+    /** A pull request (a merge request on GitLab). Preview, or live when {@code preview} is false. */
     public static final class Pull {
         public boolean preview = true;
+        /** The web page when known (live); else github.com's. */
+        public String webUrl;
+        /** Last updated, ms since the epoch (live). */
+        public long updatedAt;
+        public boolean merged;
+        /** The head commit (live GitHub), for its checks. */
+        public String headSha;
         public String repo, title, branch, base, author, ago, meta, body;
         public int number, comments, files, additions, deletions;
         public boolean open = true, release, fromReport, hasBuild = true;
@@ -319,12 +331,14 @@ public final class Models {
         /** "Changes summary" rows: {label, value}. */
         public List<String[]> changes = new ArrayList<>();
         public List<Comment> commentList = new ArrayList<>();
-        public String url() { return "https://github.com/" + repo + "/pull/" + number; }
+        public String url() { return webUrl != null ? webUrl : "https://github.com/" + repo + "/pull/" + number; }
     }
 
-    /** An issue. Preview, except the URL. */
+    /** An issue. Preview, except the URL, or live when {@code preview} is false. */
     public static final class Issue {
         public boolean preview = true;
+        public String webUrl;
+        public long updatedAt;
         public String repo, title, author, ago, meta, body;
         public int number, comments;
         public boolean open = true, fromAssistant;
@@ -337,7 +351,7 @@ public final class Models {
         public List<Comment> commentList = new ArrayList<>();
 
         public boolean bug() { return labels.contains("bug"); }
-        public String url() { return "https://github.com/" + repo + "/issues/" + number; }
+        public String url() { return webUrl != null ? webUrl : "https://github.com/" + repo + "/issues/" + number; }
     }
 
     public static final class Comment {
@@ -347,11 +361,13 @@ public final class Models {
         public Comment(String author, boolean bot, String time, String body) { this.author = author; this.bot = bot; this.time = time; this.body = body; }
     }
 
-    /** A Factory home item: Needs you and Recent activity. Preview. */
+    /** A Factory home item: Needs you and Recent activity. Preview, or live with a real account. */
     public static final class FactoryItem {
-        /** "failing", "review", "release", "passed", "merged", "issue". */
+        /** "failing", "review", "release", "passed", "merged", "issue", "pull". */
         public String kind, title, detail, repo;
         public int number;
+        /** When it last changed, ms since the epoch (live; for ordering). */
+        public long at;
 
         public FactoryItem(String kind, String title, String detail, String repo, int number) {
             this.kind = kind; this.title = title; this.detail = detail; this.repo = repo; this.number = number;
@@ -361,11 +377,25 @@ public final class Models {
     // -----------------------------------------------------------------------------------------
     // You and Assistant
 
-    /** A signed-in account. Preview in phase A. */
+    /** A signed-in account: the preview account, or a real one ({@code preview} false). */
     public static final class Account {
         public boolean preview = true;
         public String provider, handle, name, initials, host, scopes;
+        /** Real accounts: the login without "@" and the avatar image's address. */
+        public String login, avatarUrl;
+        /** The server stopped accepting this account's token (expired or revoked). */
+        public boolean needsToken;
         public boolean primary;
+    }
+
+    /** Why live Factory data is missing or old: the newest failure of a read. */
+    public static final class LiveProblem {
+        public enum Kind { OFFLINE, RATE_LIMITED, TOKEN, ERROR }
+        public Kind kind;
+        /** "GitHub" or "GitLab". */
+        public String provider, message;
+        /** RATE_LIMITED: when the limit resets, ms since the epoch, 0 when unknown. */
+        public long resetAt;
     }
 
     /** A saved Assistant draft (wired: pref {@code settings:drafts}). */

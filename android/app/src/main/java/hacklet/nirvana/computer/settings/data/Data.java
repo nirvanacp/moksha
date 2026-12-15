@@ -7,9 +7,11 @@ import hacklet.nirvana.computer.settings.data.Models.DiagnosticCheck;
 import hacklet.nirvana.computer.settings.data.Models.Draft;
 import hacklet.nirvana.computer.settings.data.Models.FactoryItem;
 import hacklet.nirvana.computer.settings.data.Models.Issue;
+import hacklet.nirvana.computer.settings.data.Models.LiveProblem;
 import hacklet.nirvana.computer.settings.data.Models.LogLine;
 import hacklet.nirvana.computer.settings.data.Models.LogState;
 import hacklet.nirvana.computer.settings.data.Models.Pull;
+import hacklet.nirvana.computer.settings.data.Models.Release;
 import hacklet.nirvana.computer.settings.data.Models.Repo;
 import hacklet.nirvana.computer.settings.data.Models.RuntimeInfo;
 import hacklet.nirvana.computer.settings.data.Models.Servelet;
@@ -87,28 +89,45 @@ public interface Data {
     List<Site> sites();
 
     // Factory
-    /** Repositories: those of installed applets and added ones (wired), plus preview repositories when signed in to the preview account. */
+    /**
+     * A real Git account is saved on this phone (one that needs sign-in again included). Factory
+     * then reads live data from it and shows no sample data, previews on or off.
+     */
+    boolean live();
+    /** Some live read the screen is waiting for, with nothing older to show, is still running. */
+    boolean liveLoading();
+    /** Why live data is missing or old (offline, rate limited, token rejected, error), or null. */
+    LiveProblem liveProblem();
+    /** Reads every live value again (the refresh button, "Try again"). */
+    void liveRetry();
+    /**
+     * Repositories: those of installed applets and added ones (wired), plus the account's own when
+     * {@link #live}, else preview repositories when signed in to the preview account.
+     */
     List<Repo> repos();
     Repo repo(String fullName);
     /** Adds an {@code owner/name} to Factory's list (pref {@code settings:repos}). */
     void addRepo(String fullName);
     void removeRepo(String fullName);
-    /** Pull requests of one repository, or every repository for null. Preview. */
+    /** Pull requests of one repository, or every repository for null (the user's and review requests when live). Preview unless live; empty while a live read is running. */
     List<Pull> pulls(String repo);
     Pull pull(String repo, int number);
-    /** Issues of one repository, or every repository for null. Preview. */
+    /** Issues of one repository, or every repository for null (the user's when live). Preview unless live; empty while a live read is running. */
     List<Issue> issues(String repo);
     Issue issue(String repo, int number);
-    /** Factory's Needs you items. Preview. */
+    /** The newest releases of a live repository; the repository's own preview list otherwise. */
+    List<Release> releases(String repo);
+    /** Factory's Needs you items. Preview unless live. */
     List<FactoryItem> needsYou();
-    /** Factory's Recent activity. Preview. */
+    /** Factory's Recent activity. Preview unless live. */
     List<FactoryItem> activity();
     /** The Factory badge count, 0 when signed out. */
     int factoryBadge();
 
     // You and Assistant
-    /** Signed-in accounts; in phase A only the preview account. */
+    /** Real Git accounts when {@link #live}, else the preview account when signed in to it. */
     List<Account> accounts();
+    /** {@link #live}, or signed in to the preview account. */
     boolean signedIn();
     /** The device code shown on DeviceCode. Preview. */
     String deviceCode();

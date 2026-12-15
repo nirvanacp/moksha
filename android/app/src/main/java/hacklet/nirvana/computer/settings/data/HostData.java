@@ -6,6 +6,8 @@ import android.content.pm.PackageInfo;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.StatFs;
+import hacklet.nirvana.computer.git.Accounts;
+import hacklet.nirvana.computer.git.GitProvider;
 import hacklet.nirvana.computer.settings.data.Models.Account;
 import hacklet.nirvana.computer.settings.data.Models.Applet;
 import hacklet.nirvana.computer.settings.data.Models.AppletRuntime;
@@ -16,9 +18,11 @@ import hacklet.nirvana.computer.settings.data.Models.Draft;
 import hacklet.nirvana.computer.settings.data.Models.FactoryItem;
 import hacklet.nirvana.computer.settings.data.Models.Issue;
 import hacklet.nirvana.computer.settings.data.Models.Level;
+import hacklet.nirvana.computer.settings.data.Models.LiveProblem;
 import hacklet.nirvana.computer.settings.data.Models.LogLine;
 import hacklet.nirvana.computer.settings.data.Models.LogState;
 import hacklet.nirvana.computer.settings.data.Models.Pull;
+import hacklet.nirvana.computer.settings.data.Models.Release;
 import hacklet.nirvana.computer.settings.data.Models.Repo;
 import hacklet.nirvana.computer.settings.data.Models.RuntimeInfo;
 import hacklet.nirvana.computer.settings.data.Models.Servelet;
@@ -35,6 +39,7 @@ import java.net.HttpURLConnection;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -66,6 +71,7 @@ public final class HostData implements Data {
     private final Ui ui;
     private final Ui.Actions actions;
     private final Previews previews;
+    private final GitLive git = GitLive.get();
     private final Handler main = new Handler(Looper.getMainLooper());
     private final ExecutorService io = Executors.newSingleThreadExecutor(runnable -> {
         Thread thread = new Thread(runnable, "hacklet-settings-io");
@@ -475,6 +481,19 @@ public final class HostData implements Data {
 
     // -----------------------------------------------------------------------------------------
     // Factory
+    //
+    // Without a real account Factory shows the repositories Moksha knows (installed and added) and,
+    // when signed in to the preview account, sample data. With one (live) it reads from GitHub or
+    // GitLab through GitLive and shows no sample data. Live reads never block: a value that isn't
+    // read yet is null or empty, and the screen rebuilds when it arrives.
+
+    @Override public boolean live() { return !Accounts.accounts().isEmpty(); }
+
+    @Override public boolean liveLoading() { return live() && git.loading(); }
+
+    @Override public LiveProblem liveProblem() { return live() ? git.problem() : null; }
+
+    @Override public void liveRetry() { git.retry(); }
 
     @Override public List<Repo> repos() {
         Map<String, Repo> byName = new LinkedHashMap<>();
@@ -497,6 +516,27 @@ public final class HostData implements Data {
             }
             repo.added = true;
         }
+        if (live()) {
+            for (GitProvider provider : GitProvider.values()) {
+                List<Repo> own = liveRepos(provider);
+                if (own == null) continue;
+                for (Repo repo : own) {
+                    String key = repo.fullName.toLowerCase(Locale.US);
+                    byName.put(key, liveCopy(repo, byName.get(key)));
+                }
+            }
+            // Installed and added repositories that aren't the user's own: read them from GitHub one by one.
+            for (Map.Entry<String, Repo> entry : byName.entrySet()) {
+                Repo repo = entry.getValue();
+                if (repo.live) continue;
+                Repo read = Accounts.has(GitProvider.GITHUB)
+                    ? git.get(GitProvider.GITHUB, "repo:" + entry.getKey(), GitLive.TTL_MS, account -> GitApi.repo(account, repo.fullName))
+                    : null;
+                if (read != null) entry.setValue(liveCopy(read, repo));
+                else DemoData.fillRepo(repo);
+            }
+            return new ArrayList<>(byName.values());
+        }
         for (Repo repo : byName.values()) DemoData.fillRepo(repo);
         if (previews.previewSignedIn()) {
             for (Repo sample : DemoData.repos()) byName.putIfAbsent(sample.fullName.toLowerCase(Locale.US), sample);
@@ -508,6 +548,41 @@ public final class HostData implements Data {
         if (fullName == null) return null;
         for (Repo repo : repos()) if (repo.fullName.equalsIgnoreCase(fullName)) return repo;
         return null;
+    }
+
+    /** The account's own repositories, or null when the provider has no usable account or they aren't read yet. */
+    private List<Repo> liveRepos(GitProvider provider) {
+        return Accounts.has(provider) ? git.get(provider, "repos", GitLive.TTL_MS, GitApi::repos) : null;
+    }
+
+    /**
+     * The provider a live repository is read from: the one whose account lists it, else GitHub
+     * when signed in there (installed and added repositories are on GitHub). Null when none.
+     */
+    private GitProvider providerOf(String fullName) {
+        if (fullName == null) return null;
+        for (GitProvider provider : GitProvider.values()) {
+            List<Repo> own = liveRepos(provider);
+            if (own == null) continue;
+            for (Repo repo : own) if (repo.fullName.equalsIgnoreCase(fullName)) return provider;
+        }
+        return Accounts.has(GitProvider.GITHUB) ? GitProvider.GITHUB : null;
+    }
+
+    /** A copy of a cached live repository with the local flags (installed applets, added) of {@code local}. */
+    private static Repo liveCopy(Repo read, Repo local) {
+        Repo copy = new Repo();
+        copy.fullName = read.fullName; copy.provider = read.provider; copy.webUrl = read.webUrl; copy.live = true;
+        copy.extrasPreview = false; copy.kind = read.kind; copy.summary = read.summary; copy.defaultBranch = read.defaultBranch;
+        copy.releaseBranch = read.releaseBranch; copy.visibility = read.visibility; copy.openPulls = read.openPulls;
+        copy.openIssues = read.openIssues; copy.stars = read.stars; copy.servelets = read.servelets;
+        copy.appletNames = new ArrayList<>(read.appletNames);
+        if (local != null) {
+            copy.installedApplets = new ArrayList<>(local.installedApplets);
+            copy.added = local.added;
+            if (!copy.installedApplets.isEmpty()) copy.kind = "Applet";
+        }
+        return copy;
     }
 
     private List<String> addedRepos() {
@@ -532,40 +607,187 @@ public final class HostData implements Data {
         previews.prefs().edit().putString(Previews.KEY_REPOS, new JSONArray(repos).toString()).apply();
     }
 
+    /** The overviews of every usable account that are read already. */
+    private List<GitApi.Overview> overviews() {
+        List<GitApi.Overview> result = new ArrayList<>();
+        for (GitProvider provider : GitProvider.values()) {
+            if (!Accounts.has(provider)) continue;
+            GitApi.Overview overview = git.get(provider, "overview", GitLive.TTL_MS, GitApi::overview);
+            if (overview != null) result.add(overview);
+        }
+        return result;
+    }
+
     @Override public List<Pull> pulls(String repo) {
         List<Pull> result = new ArrayList<>();
+        if (live()) {
+            if (repo == null) {
+                Set<String> seen = new HashSet<>();
+                for (GitApi.Overview overview : overviews()) {
+                    for (List<Pull> list : Arrays.asList(overview.review, overview.mine)) {
+                        for (Pull pull : list) if (seen.add(pull.repo.toLowerCase(Locale.US) + "#" + pull.number)) result.add(pull);
+                    }
+                }
+                result.sort((a, b) -> Long.compare(b.updatedAt, a.updatedAt));
+                return result;
+            }
+            GitProvider provider = providerOf(repo);
+            List<Pull> read = provider == null ? null
+                : git.get(provider, "pulls:" + repo.toLowerCase(Locale.US), GitLive.TTL_MS, account -> GitApi.pulls(account, repo));
+            if (read != null) result.addAll(read);
+            return result;
+        }
         for (Pull pull : DemoData.pulls()) if (repo == null || pull.repo.equalsIgnoreCase(repo)) result.add(pull);
         return result;
     }
 
     @Override public Pull pull(String repo, int number) {
+        if (live()) {
+            GitProvider provider = providerOf(repo);
+            return provider == null ? null
+                : git.get(provider, "pull:" + repo.toLowerCase(Locale.US) + "#" + number, GitLive.TTL_MS, account -> GitApi.pull(account, repo, number));
+        }
         for (Pull pull : pulls(repo)) if (pull.number == number) return pull;
         return null;
     }
 
     @Override public List<Issue> issues(String repo) {
         List<Issue> result = new ArrayList<>();
+        if (live()) {
+            if (repo == null) {
+                for (GitApi.Overview overview : overviews()) result.addAll(overview.issues);
+                result.sort((a, b) -> Long.compare(b.updatedAt, a.updatedAt));
+                return result;
+            }
+            GitProvider provider = providerOf(repo);
+            List<Issue> read = provider == null ? null
+                : git.get(provider, "issues:" + repo.toLowerCase(Locale.US), GitLive.TTL_MS, account -> GitApi.issues(account, repo));
+            if (read != null) result.addAll(read);
+            return result;
+        }
         for (Issue issue : DemoData.issues()) if (repo == null || issue.repo.equalsIgnoreCase(repo)) result.add(issue);
         return result;
     }
 
     @Override public Issue issue(String repo, int number) {
+        if (live()) {
+            GitProvider provider = providerOf(repo);
+            return provider == null ? null
+                : git.get(provider, "issue:" + repo.toLowerCase(Locale.US) + "#" + number, GitLive.TTL_MS, account -> GitApi.issue(account, repo, number));
+        }
         for (Issue issue : issues(repo)) if (issue.number == number) return issue;
         return null;
     }
 
-    @Override public List<FactoryItem> needsYou() { return DemoData.needsYou(); }
+    @Override public List<Release> releases(String repo) {
+        Repo found = repo(repo);
+        if (found == null) return new ArrayList<>();
+        if (!found.live) return new ArrayList<>(found.releases);
+        GitProvider provider = GitProvider.of(found.provider);
+        List<Release> read = git.get(provider, "releases:" + repo.toLowerCase(Locale.US), GitLive.TTL_MS,
+            account -> GitApi.releases(account, found.fullName));
+        return read == null ? new ArrayList<>() : new ArrayList<>(read);
+    }
 
-    @Override public List<FactoryItem> activity() { return DemoData.activity(); }
+    @Override public List<FactoryItem> needsYou() {
+        if (!live()) return DemoData.needsYou();
+        List<FactoryItem> items = new ArrayList<>();
+        Set<String> seen = new HashSet<>();
+        for (GitApi.Overview overview : overviews()) {
+            for (Pull pull : overview.review) {
+                if (!seen.add("review " + pull.repo + "#" + pull.number)) continue;
+                items.add(item("review", "Review " + shortName(pull.repo) + " #" + pull.number,
+                    pull.title + (pull.author == null ? "" : " · from " + pull.author), pull.repo, pull.number, pull.updatedAt));
+            }
+            for (Pull pull : overview.mine) {
+                if (pull.checks != Models.CheckStatus.FAILING || !seen.add("failing " + pull.repo + "#" + pull.number)) continue;
+                items.add(item("failing", "Checks failing on " + shortName(pull.repo) + " #" + pull.number, pull.title,
+                    pull.repo, pull.number, pull.updatedAt));
+            }
+        }
+        items.sort((a, b) -> Long.compare(b.at, a.at));
+        return items;
+    }
 
-    @Override public int factoryBadge() { return previews.previewSignedIn() ? DemoData.needsYou().size() : 0; }
+    @Override public List<FactoryItem> activity() {
+        if (!live()) return DemoData.activity();
+        List<FactoryItem> items = new ArrayList<>();
+        for (GitApi.Overview overview : overviews()) {
+            for (Pull pull : overview.mine) {
+                String kind = pull.checks == Models.CheckStatus.FAILING ? "failing"
+                    : pull.checks == Models.CheckStatus.PASSING ? "passed" : "pull";
+                String checks = "failing".equals(kind) ? " · checks failing" : "passed".equals(kind) ? " · checks passed" : "";
+                items.add(item(kind, pull.title, place(pull.repo, pull.number, pull.updatedAt) + checks, pull.repo, pull.number, pull.updatedAt));
+            }
+            for (Pull pull : overview.merged) {
+                items.add(item("merged", "Merged: " + pull.title, place(pull.repo, pull.number, pull.updatedAt), pull.repo, pull.number, pull.updatedAt));
+            }
+            for (Issue issue : overview.issues) {
+                items.add(item("issue", issue.title, place(issue.repo, issue.number, issue.updatedAt), issue.repo, issue.number, issue.updatedAt));
+            }
+        }
+        items.sort((a, b) -> Long.compare(b.at, a.at));
+        return items.size() > 8 ? new ArrayList<>(items.subList(0, 8)) : items;
+    }
+
+    private static FactoryItem item(String kind, String title, String detail, String repo, int number, long at) {
+        FactoryItem item = new FactoryItem(kind, title, detail, repo, number);
+        item.at = at;
+        return item;
+    }
+
+    /** "hacker-news #42 · 2 h ago". */
+    private static String place(String repo, int number, long at) {
+        String ago = Copy.ago(at);
+        return shortName(repo) + " #" + number + (ago == null ? "" : " · " + ago);
+    }
+
+    private static String shortName(String repo) {
+        if (repo == null) return "";
+        int slash = repo.lastIndexOf('/');
+        return slash < 0 ? repo : repo.substring(slash + 1);
+    }
+
+    @Override public int factoryBadge() {
+        if (live()) return needsYou().size();
+        return previews.previewSignedIn() ? DemoData.needsYou().size() : 0;
+    }
 
     // -----------------------------------------------------------------------------------------
     // You and Assistant
 
-    @Override public List<Account> accounts() { return previews.previewSignedIn() ? DemoData.accounts() : new ArrayList<>(); }
+    @Override public List<Account> accounts() {
+        if (!live()) return previews.previewSignedIn() ? DemoData.accounts() : new ArrayList<>();
+        List<Account> result = new ArrayList<>();
+        for (hacklet.nirvana.computer.git.Account saved : Accounts.accounts()) {
+            Account account = new Account();
+            account.preview = false;
+            account.provider = saved.provider.label;
+            account.login = saved.login;
+            account.handle = saved.handle();
+            account.name = saved.name == null || saved.name.trim().isEmpty() ? saved.login : saved.name.trim();
+            account.initials = initials(account.name);
+            account.host = android.net.Uri.parse(saved.provider.webBase).getHost();
+            account.scopes = saved.scopes.isEmpty() ? null : android.text.TextUtils.join(", ", saved.scopes);
+            account.avatarUrl = saved.avatarUrl;
+            account.needsToken = saved.needsSignIn();
+            account.primary = result.isEmpty();
+            result.add(account);
+        }
+        return result;
+    }
 
-    @Override public boolean signedIn() { return previews.previewSignedIn(); }
+    private static String initials(String name) {
+        StringBuilder result = new StringBuilder();
+        for (String word : name.split("[\\s._-]+")) {
+            if (word.isEmpty()) continue;
+            result.appendCodePoint(Character.toUpperCase(word.codePointAt(0)));
+            if (result.length() >= 2) break;
+        }
+        return result.length() == 0 ? "?" : result.toString();
+    }
+
+    @Override public boolean signedIn() { return live() || previews.previewSignedIn(); }
 
     @Override public String deviceCode() { return DemoData.DEVICE_CODE; }
 
