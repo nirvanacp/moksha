@@ -1,7 +1,5 @@
 package hacklet.nirvana.computer.settings.screens;
 
-import android.content.ClipData;
-import android.content.ClipboardManager;
 import android.content.Context;
 import android.graphics.Color;
 import android.graphics.drawable.GradientDrawable;
@@ -240,7 +238,7 @@ public final class AddScreens {
         page.add(Kit.section(context, "From a repository"));
         View submit = Controls.primary(context, flow.error == null ? "Find applet" : "Try again", () -> find(ctx));
         submit.setEnabled(!flow.busy && !flow.input.trim().isEmpty());
-        TextInputLayout field = Controls.field(context, "Repository", flow.input,
+        TextInputLayout field = Controls.repositoryField(context, flow.input,
             "owner/repo, a GitHub link, a folder link or a release link", value -> {
                 flow.input = value;
                 submit.setEnabled(!flow.busy && !value.trim().isEmpty());
@@ -263,9 +261,6 @@ public final class AddScreens {
             page.inset(Status.note(context, Status.Note.ERROR, "Couldn't add from this repository.", flow.error), 12);
         } else if (flow.busy) {
             page.inset(Kit.spinnerLine(context, "Finding applets…"), 8);
-        } else {
-            page.column.addView(Kit.space(context, 12));
-            page.card().add(new Kit.Row(context).icon(R.drawable.ns_clipboard, Brand.MUTED).title("Paste from clipboard").click(() -> paste(ctx)).build());
         }
 
         if (flow.error != null) {
@@ -306,17 +301,6 @@ public final class AddScreens {
         }
         page.add(Kit.footer(context, "Nothing is installed until you review what it can reach."));
         return page.root;
-    }
-
-    private static void paste(Screen ctx) {
-        ClipboardManager clipboard = (ClipboardManager) ctx.context.getSystemService(Context.CLIPBOARD_SERVICE);
-        ClipData clip = clipboard == null ? null : clipboard.getPrimaryClip();
-        if (clip == null || clip.getItemCount() == 0) return;
-        CharSequence text = clip.getItemAt(0).coerceToText(ctx.context);
-        if (text == null) return;
-        ctx.flow.input = text.toString().trim();
-        ctx.flow.error = null;
-        step(ctx, add());
     }
 
     private static void find(Screen ctx) {

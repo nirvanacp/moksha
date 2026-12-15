@@ -137,7 +137,7 @@ public final class FactoryScreens {
         int pad = Brand.dp(ctx.context, 16);
         content.setPadding(pad, 0, pad, pad);
         String[] value = {""};
-        com.google.android.material.textfield.TextInputLayout field = Controls.field(ctx.context, "Repository", "",
+        com.google.android.material.textfield.TextInputLayout field = Controls.repositoryField(ctx.context, "",
             "owner/name on GitHub, such as nirvana-applets/hacker-news", text -> value[0] = text.trim());
         content.addView(field);
         com.google.android.material.bottomsheet.BottomSheetDialog[] sheet = new com.google.android.material.bottomsheet.BottomSheetDialog[1];

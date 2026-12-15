@@ -1,5 +1,7 @@
 package hacklet.nirvana.computer.settings;
 
+import android.content.ClipData;
+import android.content.ClipboardManager;
 import android.content.Context;
 import android.content.res.ColorStateList;
 import android.graphics.Color;
@@ -485,6 +487,35 @@ public final class Controls {
 
     // -----------------------------------------------------------------------------------------
     // Inputs
+
+    /** Read the clipboard only when the user presses the field's paste button. */
+    public static TextInputLayout repositoryField(Context context, String value, String helper, Consumer<String> change) {
+        TextInputLayout field = field(context, "Repository", value, helper, change);
+        field.setEndIconMode(TextInputLayout.END_ICON_CUSTOM);
+        field.setEndIconDrawable(R.drawable.ns_clipboard);
+        field.setEndIconTintList(ColorStateList.valueOf(Brand.ACCENT));
+        field.setEndIconContentDescription("Paste from clipboard");
+        field.setEndIconCheckable(false);
+        field.setErrorIconDrawable(null);
+        field.setEndIconOnClickListener(v -> {
+            ClipboardManager manager = context.getSystemService(ClipboardManager.class);
+            ClipData clip = manager == null ? null : manager.getPrimaryClip();
+            ClipData.Item item = clip == null || clip.getItemCount() == 0 ? null : clip.getItemAt(0);
+            CharSequence text = item == null ? null : item.getText();
+            if (text == null && item != null && item.getUri() != null) text = item.getUri().toString();
+            String pasted = text == null ? "" : text.toString().trim();
+            if (pasted.isEmpty()) {
+                android.widget.Toast.makeText(context, "Nothing to paste. Copy a repository link or name first.",
+                    android.widget.Toast.LENGTH_SHORT).show();
+                return;
+            }
+            field.setError(null);
+            EditText input = field.getEditText();
+            input.setText(pasted);
+            input.setSelection(input.length());
+        });
+        return field;
+    }
 
     /**
      * An outlined text field with a floating label and helper text. {@code change} gets every
