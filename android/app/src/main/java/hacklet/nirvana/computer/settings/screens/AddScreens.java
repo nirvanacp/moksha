@@ -16,11 +16,11 @@ import hacklet.nirvana.computer.settings.Kit;
 import hacklet.nirvana.computer.settings.Nav;
 import hacklet.nirvana.computer.settings.Route;
 import hacklet.nirvana.computer.settings.Screen;
+import hacklet.nirvana.computer.settings.Sheets;
 import hacklet.nirvana.computer.settings.Status;
 import hacklet.nirvana.computer.settings.Visuals;
 import hacklet.nirvana.computer.settings.data.Models.Applet;
 import hacklet.nirvana.computer.ui.Ui;
-import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 import com.google.android.material.textfield.TextInputLayout;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -522,25 +522,48 @@ public final class AddScreens {
 
     /** Consent applies to this review only. Continue never installs the build. */
     private static void showTrustPolicy(Screen ctx, JSONObject review) {
-        String source = review.optString("sourceLabel");
-        String repo = Ui.repositoryOf(source);
+        Context context = ctx.context;
+        String repo = Ui.repositoryOf(review.optString("sourceLabel"));
+        LinearLayout body = Kit.vertical(context);
+        int inset = Brand.dp(context, 20);
+        body.setPadding(inset, 0, inset, 0);
+
+        LinearLayout source = Kit.horizontal(context);
+        source.setGravity(Gravity.CENTER_VERTICAL);
+        source.setBackground(Brand.rounded(context, Brand.PAGE, Brand.CARD_RADIUS));
+        int pad = Brand.dp(context, 14);
+        source.setPadding(pad, pad, pad, pad);
+        int size = Brand.dp(context, 26);
+        int icon = repo == null ? R.drawable.ns_file : R.drawable.ns_branch;
+        source.addView(Brand.icon(context, icon, Brand.ACCENT), new LinearLayout.LayoutParams(size, size));
+        LinearLayout details = Kit.vertical(context);
+        details.setPadding(Brand.dp(context, 12), 0, 0, 0);
+        details.addView(Brand.text(context, title(review), Brand.Style.BODY_STRONG, Brand.INK));
+        details.addView(Brand.text(context, repo == null ? "Local file" : repo, Brand.Style.SUBTITLE, Brand.MUTED));
+        source.addView(details, new LinearLayout.LayoutParams(0, -2, 1));
+        body.addView(source, Kit.margins(context, 0, 6, 16));
+
         String policy = repo == null
-            ? "Only install this applet if you trust its developers and the person who shared it with you."
-            : "Only install this applet if you trust the developers of " + repo + " on GitHub.";
-        Runnable cancel = () -> {
-            if (ctx.flow.review == review) answer(ctx, false);
-        };
-        new MaterialAlertDialogBuilder(ctx.context)
-            .setTitle("Before you install " + name(review))
-            .setMessage(policy + "\n\nAn applet can read private information and act as you on the websites you allow. "
-                + "Its developers may also receive data through connected services."
-                + "\n\nContinue to review this build’s access before deciding whether to install it.")
-            .setNegativeButton("Cancel", (dialog, which) -> cancel.run())
-            .setOnCancelListener(dialog -> cancel.run())
-            .setPositiveButton("Continue", (dialog, which) -> {
-                if (ctx.flow.review == review) ctx.flow.awaitingTrust = false;
-            })
-            .show();
+            ? "Only continue if you trust the applet’s developers and the person who shared this file."
+            : "Only continue if you trust the developers of this repository.";
+        body.addView(Brand.text(context, policy, Brand.Style.BODY_STRONG, Brand.INK));
+        body.addView(Brand.text(context, "On websites you allow, this applet can read private information and act on your behalf. "
+            + "It may also share data with its developers through connected services.", Brand.Style.BODY, Brand.MUTED),
+            Kit.margins(context, 0, 8, 20));
+
+        View next = Controls.primary(context, "Review access", null);
+        View cancel = Controls.text(context, "Cancel", null);
+        body.addView(next, Kit.margins(context, 0, 0, 6));
+        body.addView(cancel, Kit.margins(context, 0, 0, 0));
+        var sheet = Sheets.show(context, "Before you install", body);
+        next.setOnClickListener(v -> {
+            if (ctx.flow.review == review) ctx.flow.awaitingTrust = false;
+            sheet.dismiss();
+        });
+        cancel.setOnClickListener(v -> sheet.cancel());
+        sheet.setOnDismissListener(dialog -> {
+            if (ctx.flow.review == review && ctx.flow.awaitingTrust) answer(ctx, false);
+        });
     }
 
     /**
