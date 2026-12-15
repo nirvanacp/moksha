@@ -16,6 +16,8 @@ import android.widget.GridLayout;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
+import androidx.core.view.ViewCompat;
+import androidx.core.view.accessibility.AccessibilityNodeInfoCompat.AccessibilityActionCompat;
 import hacklet.nirvana.computer.AppletIcons;
 import hacklet.nirvana.computer.R;
 import java.util.ArrayList;
@@ -366,7 +368,11 @@ public final class Visuals {
         spec.tile.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
         cell.setContentDescription(spec.badgeMeaning == null ? spec.label : spec.label + ", " + spec.badgeMeaning);
         if (spec.click != null) cell.setOnClickListener(v -> spec.click.run());
-        if (spec.longClick != null) cell.setOnLongClickListener(v -> { spec.longClick.run(); return true; });
+        if (spec.longClick != null) {
+            cell.setOnLongClickListener(v -> { spec.longClick.run(); return true; });
+            ViewCompat.replaceAccessibilityAction(cell, AccessibilityActionCompat.ACTION_LONG_CLICK,
+                "Show applet details", (view, args) -> view.performLongClick());
+        }
         if (spec.touchDown != null) cell.setOnTouchListener((v, event) -> {
             if (event.getActionMasked() == android.view.MotionEvent.ACTION_DOWN) spec.touchDown.run();
             return false;

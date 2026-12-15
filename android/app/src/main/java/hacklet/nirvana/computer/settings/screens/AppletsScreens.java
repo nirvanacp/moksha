@@ -23,7 +23,7 @@ import java.util.List;
 /**
  * The Applets tab home (Main) and the full list (AllApplets), plan 7.1. Tiles, badges, the update
  * banner and the rows come from the host's launcher entries; "Needs sign-in" and sizes are
- * previews. Long-press opens {@link AppletSheets#quickActions}.
+ * previews. Hold a home tile for details. List rows keep their quick actions.
  */
 public final class AppletsScreens {
     private AppletsScreens() {}
@@ -73,8 +73,8 @@ public final class AppletsScreens {
         }
 
         Kit.Card hint = new Kit.Card(ctx.context);
-        hint.add(new Kit.Row(ctx.context).tile(R.drawable.ns_hand, Brand.TILE_APPLETS).title("Long-press any applet")
-            .subtitle("Quick actions: open it, update it, add it to the home screen or uninstall it").subtitleLines(3).build());
+        hint.add(new Kit.Row(ctx.context).tile(R.drawable.ns_hand, Brand.TILE_APPLETS).title("Touch and hold an applet icon")
+            .subtitle("See applet details, manage settings or add a shortcut to your home screen.").subtitleLines(3).build());
         page.inset(hint, 16);
         return page.root;
     }
@@ -136,10 +136,11 @@ public final class AppletsScreens {
             else if (offered(applet) != null) { color = Brand.DOT_BLUE; icon = R.drawable.ns_arrow_up; meaning = "Update available"; anyUpdate = true; }
             else if (applet.dev()) { color = Brand.TILE_ASSISTANT; icon = R.drawable.ns_code; meaning = "Dev build"; anyDev = true; }
             else if (previews && applet.needsSignIn) { color = Brand.DOT_AMBER; meaning = "Needs sign-in"; anySignIn = true; }
-            Runnable click = applet.erasing ? null : () -> ctx.push(Route.of(Route.Name.AppletDetail).applet(applet.id));
+            Runnable details = applet.erasing ? null : () -> ctx.push(Route.of(Route.Name.AppletDetail).applet(applet.id));
+            boolean canOpen = !applet.erasing && !applet.incompatible;
+            Runnable click = canOpen ? () -> ctx.actions.openApplet(applet.id) : details;
             tiles.add(new Visuals.GridTile(tile, applet.name, color, icon, meaning, click,
-                applet.erasing ? null : () -> AppletSheets.quickActions(ctx, applet),
-                applet.erasing || applet.incompatible ? null : () -> ctx.actions.warmEngine(applet.id)));
+                details, canOpen ? () -> ctx.actions.warmEngine(applet.id) : null));
         }
         List<Visuals.Legend> legend = new ArrayList<>();
         if (anyUpdate) legend.add(new Visuals.Legend(Brand.DOT_BLUE, "Update"));
