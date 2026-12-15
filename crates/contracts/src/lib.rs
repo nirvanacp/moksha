@@ -604,7 +604,7 @@ pub enum ShellCommand {
         #[serde(default)]
         applet_id: Option<String>,
         kind: StatusKind,
-        applet: Option<LauncherEntry>,
+        applet: Option<Box<LauncherEntry>>,
         details: String,
     },
     /// Asks the shell to send `Tick` after `delay_ms`, for deadlines shorter than the periodic tick.

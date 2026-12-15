@@ -583,7 +583,7 @@ impl Host {
                     applet_id: window,
                     kind: StatusKind::Incompatible,
                     details: incompatible_details(&entry),
-                    applet: Some(entry),
+                    applet: Some(Box::new(entry)),
                 }),
                 None => self.out.push(ShellCommand::ShowError { applet_id: window, message: format!("Applet {applet_id} is not installed") }),
             };
@@ -1048,7 +1048,7 @@ impl Host {
         self.out.push(ShellCommand::ShowStatus {
             applet_id: Some(view.applet_id.clone()),
             kind: StatusKind::RendererLost,
-            applet: entry,
+            applet: entry.map(Box::new),
             details: "The pages stopped. Reload opens the applet again where it was.".into(),
         });
     }
@@ -1240,7 +1240,7 @@ impl Host {
                 _ => "Needs update",
             };
             let window = on_screen.then(|| applet_id.to_string());
-            self.out.push(ShellCommand::ShowStatus { applet_id: window, kind: StatusKind::ImportReceived, details: details.into(), applet: Some(entry) });
+            self.out.push(ShellCommand::ShowStatus { applet_id: window, kind: StatusKind::ImportReceived, details: details.into(), applet: Some(Box::new(entry)) });
         }
     }
 }
