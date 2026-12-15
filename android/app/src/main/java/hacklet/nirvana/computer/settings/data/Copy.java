@@ -40,12 +40,13 @@ public final class Copy {
         return text == null ? code : text + " (" + code + ")";
     }
 
-    /** "Version 1.2.0 · from github.com/owner/name", from a launcher entry. */
+    /** "Version 1.2.0 · from github.com/owner/name" (or gitlab.com/…), from a launcher entry. */
     public static String versionLine(org.json.JSONObject entry) {
         String version = Ui.str(entry, "version");
         String from;
         switch (entry.optString("sourceKind")) {
             case "github": from = "from github.com/" + entry.optString("repository", Ui.sourceText(Ui.str(entry, "source"))); break;
+            case "gitlab": from = "from gitlab.com/" + entry.optString("repository", Ui.sourceText(Ui.str(entry, "source"))); break;
             case "file": from = "from a file"; break;
             case "bundled": from = "bundled with Moksha"; break;
             case "dev": from = "development build"; break;
@@ -65,10 +66,11 @@ public final class Copy {
 
     public static String size(long bytes) { return bytes < 0 ? "—" : Ui.size(bytes); }
 
-    /** Megabytes as the mockups show them: "12.6 MB", "184 MB". */
+    /** Megabytes as the mockups show them: "12.6 MB", "184 MB", and "7.3 GB" from a gigabyte up. */
     public static String megabytes(long bytes) {
         if (bytes < 0) return "—";
         double mb = bytes / (1024.0 * 1024.0);
+        if (mb >= 1024) return String.format(Locale.US, "%.1f GB", mb / 1024.0);
         if (mb >= 100) return Math.round(mb) + " MB";
         if (mb >= 1) return String.format(Locale.US, "%.1f MB", mb);
         return Ui.size(bytes);
@@ -78,6 +80,7 @@ public final class Copy {
     public static String spokenSize(long bytes) {
         if (bytes < 0) return "Size unknown";
         double mb = bytes / (1024.0 * 1024.0);
+        if (mb >= 1024) return String.format(Locale.US, "%.1f GB", mb / 1024.0);
         if (mb >= 1) return (mb >= 100 ? String.valueOf(Math.round(mb)) : String.format(Locale.US, "%.1f", mb)) + " megabytes";
         return Math.round(bytes / 1024.0) + " kilobytes";
     }

@@ -183,7 +183,12 @@ jobs:
             echo "HACKLET_KEY_ALIAS=$KEY_ALIAS"
             echo "HACKLET_KEY_PASSWORD=$KEY_PASSWORD"
           } >> "$GITHUB_ENV"
+      # OAuth client IDs for "Sign in with a code". They are public, so they are repository
+      # variables, not secrets; when unset, the app signs in with a pasted token only.
       - run: android/gradlew -p android :app:assembleRelease :app:bundleRelease :app:assembleDeveloper
+        env:
+          MOKSHA_GITHUB_CLIENT_ID: ${{ vars.MOKSHA_GITHUB_CLIENT_ID }}
+          MOKSHA_GITLAB_CLIENT_ID: ${{ vars.MOKSHA_GITLAB_CLIENT_ID }}
       # Both APKs must verify, and every LOAD segment of the native library must be aligned to
       # 16 KB, which Google Play requires.
       - name: Check the outputs

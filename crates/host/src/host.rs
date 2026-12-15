@@ -56,8 +56,8 @@ pub struct Host {
     /// The running add, review or update flow.
     pub flow: Option<Flow>,
     pub updates: Updates,
-    /// Epoch seconds until which GitHub API calls are refused.
-    pub rate_reset_s: u64,
+    /// Epoch seconds until which each provider's API calls are refused.
+    pub rate_reset_s: HashMap<Provider, u64>,
     pub next_request: u64,
     /// Storage jobs erasing an applet's data, by job id, with the install or removal that waits for them.
     pub deletions: HashMap<u64, Deletion>,
@@ -201,11 +201,11 @@ impl Host {
             ShellEvent::Tick => self.tick(now),
             ShellEvent::TrimMemory { level } => self.trim_memory(level),
             event @ ShellEvent::FetchCompleted { .. } => self.fetch_completed(event),
-            ShellEvent::AddFromRepository { input } => self.add_from_repository(&input),
+            ShellEvent::AddFromRepository { input, credentials } => self.add_from_repository(&input, credentials),
             ShellEvent::ReviewFile { path, release } => self.review_file(&path, release.as_deref()),
             ShellEvent::ChooseCandidate { applet_id, version } => self.choose_candidate(&applet_id, version.as_deref()),
             ShellEvent::ReviewDecision { review_id, accept, replace } => self.review_decision(&review_id, accept, replace),
-            ShellEvent::CheckUpdates { applet_id, manual } => self.check_updates(applet_id, manual),
+            ShellEvent::CheckUpdates { applet_id, manual, credentials } => self.check_updates(applet_id, manual, credentials),
             ShellEvent::CancelFlow => self.cancel_flow(),
             ShellEvent::RemoveApplet { applet_id } => {
                 Self::forget_log(&applet_id);
@@ -583,7 +583,7 @@ impl Host {
                     applet_id: window,
                     kind: StatusKind::Incompatible,
                     details: incompatible_details(&entry),
-                    applet: Some(entry),
+                    applet: Some(Box::new(entry)),
                 }),
                 None => self.out.push(ShellCommand::ShowError { applet_id: window, message: format!("Applet {applet_id} is not installed") }),
             };
@@ -1048,7 +1048,7 @@ impl Host {
         self.out.push(ShellCommand::ShowStatus {
             applet_id: Some(view.applet_id.clone()),
             kind: StatusKind::RendererLost,
-            applet: entry,
+            applet: entry.map(Box::new),
             details: "The pages stopped. Reload opens the applet again where it was.".into(),
         });
     }
@@ -1240,7 +1240,7 @@ impl Host {
                 _ => "Needs update",
             };
             let window = on_screen.then(|| applet_id.to_string());
-            self.out.push(ShellCommand::ShowStatus { applet_id: window, kind: StatusKind::ImportReceived, details: details.into(), applet: Some(entry) });
+            self.out.push(ShellCommand::ShowStatus { applet_id: window, kind: StatusKind::ImportReceived, details: details.into(), applet: Some(Box::new(entry)) });
         }
     }
 }

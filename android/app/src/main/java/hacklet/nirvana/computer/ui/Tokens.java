@@ -48,6 +48,8 @@ public final class Tokens {
     /** Chip colors: blue information, green verified, amber attention, red failure, grey neutral. */
     public enum Chip { INFO, SUCCESS, WARNING, DANGER, NEUTRAL, DARK }
 
+    /** The Moksha theme these colours belong to. */
+    public final Brand.Theme theme;
     public final boolean dark;
     public final int surface, surfaceContainerLow, surfaceContainer, surfaceContainerHigh, onSurface, onSurfaceVariant,
         primary, onPrimary, secondaryContainer, onSecondaryContainer, errorContainer, onErrorContainer, outlineVariant, outline;
@@ -61,6 +63,7 @@ public final class Tokens {
         // Every colour comes from the Moksha theme the person picked in Settings, so the shell,
         // its dialogs and the settings screens always match.
         Brand.init(context);
+        theme = Brand.theme();
         dark = Brand.dark();
         surface = Brand.PAGE;
         surfaceContainerLow = Brand.CARD;
@@ -83,15 +86,13 @@ public final class Tokens {
         tile = Brand.FIELD;
         onTile = Brand.MUTED;
         danger = Brand.DANGER;
-        onDanger = Brand.dark() ? 0xFF2A0A07 : Color.WHITE;
+        onDanger = Brand.ON_DANGER;
         successContainer = Brand.PILL_GREEN_BG;
         onSuccessContainer = Brand.PILL_GREEN_FG;
         warningContainer = Brand.PILL_AMBER_BG;
         onWarningContainer = Brand.PILL_AMBER_FG;
         scrim = Brand.SCRIM;
     }
-
-    private int color(int id) { return context.getColor(id); }
 
     public Context context() { return context; }
 
@@ -270,7 +271,7 @@ public final class Tokens {
     public ImageView logo(int sizeDp) {
         ImageView view = new ImageView(context);
         view.setImageResource(R.drawable.ic_hacklet_mark);
-        view.setImageTintList(ColorStateList.valueOf(Color.WHITE));
+        view.setImageTintList(ColorStateList.valueOf(onChrome));
         view.setScaleType(ImageView.ScaleType.FIT_CENTER);
         int inset = Math.round(dp(sizeDp) * 0.14f);
         view.setPadding(inset, inset, inset, inset);

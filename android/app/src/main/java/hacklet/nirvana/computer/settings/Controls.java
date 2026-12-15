@@ -115,7 +115,7 @@ public final class Controls {
 
     /** A destructive action: filled red. */
     public static MaterialButton danger(Context context, String label, Runnable click) {
-        return click(base(context, label, Brand.DANGER, Brand.dark() ? 0xFF2A0A07 : Color.WHITE, 0, Brand.BUTTON_HEIGHT, Brand.Style.BUTTON), click);
+        return click(base(context, label, Brand.DANGER, Brand.ON_DANGER, 0, Brand.BUTTON_HEIGHT, Brand.Style.BUTTON), click);
     }
 
     /** A small tonal pill ("Copy", "Get", "Update"): 32 dp to the eye, 44 dp to the finger. */

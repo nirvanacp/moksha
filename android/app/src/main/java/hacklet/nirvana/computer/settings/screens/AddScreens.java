@@ -45,6 +45,8 @@ public final class AddScreens {
     private AddScreens() {}
 
     static final String PICK = "pick", VERSION = "version", CHECKING = "checking";
+    /** "Your repositories" shows this many rows, and this many more per "Show more". */
+    static final int REPO_STEP = 8;
 
     /** The flow's state: what {@code AddFlow} and {@code Review} kept in fields. */
     public static final class Flow {
@@ -62,6 +64,9 @@ public final class AddScreens {
         /** Checked applets still to add after this one, and the repository they come from. */
         final List<JSONObject> queue = new ArrayList<>();
         String queueRepository;
+        /** The "Your repositories" filter, and how many of the matches show. */
+        String repoQuery = "";
+        int repoLimit = REPO_STEP;
         /** Plain updates "Update all" still has to review, as launcher entries' ids and names. */
         final List<String[]> updates = new ArrayList<>();
 
@@ -108,7 +113,7 @@ public final class AddScreens {
         if (prefill != null) find(ctx);
     }
 
-    /** Asks the host for another version of an installed GitHub applet. */
+    /** Asks the host for another version of an installed GitHub or GitLab applet; GitLab's comes as "gitlab:group/project". */
     public static void changeVersion(Screen ctx, String repository, String appletId) {
         if (repository == null) return;
         ctx.flow.queue.clear();
@@ -200,6 +205,8 @@ public final class AddScreens {
         flow.error = null;
         flow.input = "";
         flow.preferred = null;
+        flow.repoQuery = "";
+        flow.repoLimit = REPO_STEP;
         flow.queue.clear();
         remove(ctx, add());
     }
@@ -240,7 +247,7 @@ public final class AddScreens {
         View submit = Controls.primary(context, flow.error == null ? "Find applet" : "Try again", () -> find(ctx));
         submit.setEnabled(!flow.busy && !flow.input.trim().isEmpty());
         TextInputLayout field = Controls.repositoryField(context, flow.input,
-            "Enter owner/repo or paste a GitHub link to a repository, folder or release.", value -> {
+            "Enter owner/repo, or paste a GitHub or GitLab link to a repository, folder or release.", value -> {
                 flow.input = value;
                 submit.setEnabled(!flow.busy && !value.trim().isEmpty());
             });
@@ -272,26 +279,34 @@ public final class AddScreens {
         }
 
         if (!flow.busy) {
+            if (hacklet.nirvana.computer.git.Accounts.any()) ownRepositories(ctx, page);
+
             page.add(Kit.section(context, "Other ways"));
             Kit.Card other = page.card();
             other.add(new Kit.Row(context).tile(R.drawable.ns_file, Brand.TILE_APPLETS).title("Add from file")
-                .subtitle("Choose a .bundle.json file from your phone.").subtitleLines(3).chevron()
+                .subtitle("Choose a .bundle.json or .zip file from your phone.").subtitleLines(3).chevron()
                 .click(ctx.actions::pickFile).build());
+            other.add(new Kit.Row(context).tile(R.drawable.ns_folder, Brand.TILE_APPLETS).title("Add from folder")
+                .subtitle("Choose a folder with a built applet.").subtitleLines(3).chevron()
+                .click(ctx.actions::pickFolder).build());
             other.add(new Kit.Row(context).tile(R.drawable.ns_branch, Brand.TILE_FACTORY).title("Browse repositories")
                 .subtitle("Opens Factory").chevron()
                 .click(() -> ctx.open(Nav.Tab.FACTORY, Route.of(Route.Name.Factory))).build());
 
-            Map<String, String> before = new LinkedHashMap<>();
+            // Keyed by what the flow takes ("owner/name" or "gitlab:group/project"); the row shows the plain name.
+            Map<String, String> before = new LinkedHashMap<>(), shown = new LinkedHashMap<>();
             for (JSONObject entry : ctx.ui().entries()) {
                 String repo = Ui.str(entry, "repository");
                 if (repo == null) continue;
-                before.merge(repo, entry.optString("name"), (a, b) -> a + ", " + b);
+                String input = Ui.repositoryInput(Ui.str(entry, "sourceKind"), repo);
+                before.merge(input, entry.optString("name"), (a, b) -> a + ", " + b);
+                shown.put(input, repo);
             }
             if (!before.isEmpty()) {
                 page.add(Kit.section(context, "Previous repositories"));
                 Kit.Card card = page.card();
                 for (Map.Entry<String, String> item : before.entrySet()) {
-                    card.add(new Kit.Row(context).icon(R.drawable.ns_branch, Brand.MUTED).title(item.getKey()).subtitle(item.getValue())
+                    card.add(new Kit.Row(context).icon(R.drawable.ns_branch, Brand.MUTED).title(shown.get(item.getKey())).subtitle(item.getValue())
                         .chevron().click(() -> {
                             flow.input = item.getKey();
                             flow.preferred = null;
@@ -302,6 +317,72 @@ public final class AddScreens {
         }
         page.add(Kit.footer(context, "You can check what each applet can access before you install it."));
         return page.root;
+    }
+
+    /**
+     * The signed-in accounts' own repositories, private ones included: a filter, the matches
+     * {@link #REPO_STEP} at a time, and a tap finds the applets in one.
+     */
+    private static void ownRepositories(Screen ctx, Kit.Page page) {
+        Context context = ctx.context;
+        Flow flow = ctx.flow;
+        page.add(Kit.section(context, "Your repositories"));
+        List<hacklet.nirvana.computer.settings.data.Models.Repo> repos = ctx.data.ownRepos();
+        if (repos == null) {
+            page.inset(Kit.spinnerLine(context, "Loading your repositories…"), 0);
+            return;
+        }
+        if (repos.isEmpty()) {
+            page.inset(Status.note(context, Status.Note.INFO, null, "No repositories found in your Git accounts."), 0);
+            return;
+        }
+        LinearLayout rows = Kit.vertical(context);
+        Controls.SearchField filter = Controls.search(context, "Filter your repositories", query -> {
+            flow.repoQuery = query == null ? "" : query;
+            flow.repoLimit = REPO_STEP;
+            fillRepositories(ctx, rows, repos);
+        });
+        filter.input.setText(flow.repoQuery);
+        filter.input.setSelection(flow.repoQuery.length());
+        if (repos.size() > REPO_STEP) page.inset(filter, 0);
+        page.add(rows);
+        fillRepositories(ctx, rows, repos);
+    }
+
+    private static void fillRepositories(Screen ctx, LinearLayout rows, List<hacklet.nirvana.computer.settings.data.Models.Repo> repos) {
+        Context context = ctx.context;
+        Flow flow = ctx.flow;
+        rows.removeAllViews();
+        String query = flow.repoQuery.trim().toLowerCase(Locale.ROOT);
+        List<hacklet.nirvana.computer.settings.data.Models.Repo> matches = new ArrayList<>();
+        for (hacklet.nirvana.computer.settings.data.Models.Repo repo : repos) {
+            if (query.isEmpty() || repo.fullName.toLowerCase(Locale.ROOT).contains(query)) matches.add(repo);
+        }
+        if (matches.isEmpty()) {
+            rows.addView(Brand.text(context, "No repositories match.", Brand.Style.BODY, Brand.MUTED), Kit.margins(context, 20, 8, 8));
+            return;
+        }
+        Kit.Card card = new Kit.Card(context);
+        int count = Math.min(flow.repoLimit, matches.size());
+        for (int i = 0; i < count; i++) {
+            hacklet.nirvana.computer.settings.data.Models.Repo repo = matches.get(i);
+            boolean gitlab = "GitLab".equals(repo.provider);
+            boolean open = repo.visibility == null || "Public".equalsIgnoreCase(repo.visibility);
+            String detail = repo.provider + (repo.visibility == null ? "" : " · " + repo.visibility);
+            card.add(new Kit.Row(context).icon(open ? R.drawable.ns_branch : R.drawable.ns_lock, Brand.MUTED).title(repo.fullName)
+                .subtitle(detail).chevron().click(() -> {
+                    flow.input = Ui.repositoryInput(gitlab ? "gitlab" : "github", repo.fullName);
+                    flow.preferred = null;
+                    find(ctx);
+                }).build());
+        }
+        if (matches.size() > count) {
+            card.add(new Kit.Row(context).title("Show more").subtitle((matches.size() - count) + " more").click(() -> {
+                flow.repoLimit += REPO_STEP;
+                fillRepositories(ctx, rows, repos);
+            }).build());
+        }
+        rows.addView(card, Kit.margins(context, Brand.CARD_MARGIN, 0, 0));
     }
 
     private static void find(Screen ctx) {
@@ -349,7 +430,7 @@ public final class AddScreens {
             flow.fromPick = true;
             flow.queue.clear();
             flow.queue.addAll(flow.checked.subList(1, flow.checked.size()));
-            flow.queueRepository = flow.input.trim().isEmpty() ? repo : flow.input.trim();
+            flow.queueRepository = flow.input.trim().isEmpty() ? Ui.repositoryInput(provider(flow.repository), repo) : flow.input.trim();
             choose(ctx, flow.checked.get(0));
         });
         next.setEnabled(count > 0);
@@ -406,11 +487,11 @@ public final class AddScreens {
         if ("branch".equals(applet.optString("channel"))) releases = "Branch build";
         String repo = flow.repository == null ? "" : flow.repository.optString("repository");
         page.add(Kit.hero(context, Visuals.appletTile(context, name, null, null, 64, false, false), 64, name,
-            "github.com/" + repo + "\n" + (installed != null ? "Installed · " + installed + " · " + releases : releases), null));
+            ("gitlab".equals(provider(flow.repository)) ? "gitlab.com/" : "github.com/") + repo + "\n" + (installed != null ? "Installed · " + installed + " · " + releases : releases), null));
         String note = Ui.str(applet, "note") != null ? applet.optString("note") : flow.repository == null ? null : Ui.str(flow.repository, "note");
         if (note != null) page.inset(Status.note(context, Status.Note.INFO, null, note), 8);
 
-        page.add(Kit.section(context, "Releases"));
+        page.add(Kit.section(context, "branch".equals(applet.optString("channel")) ? "Branch build" : "Releases"));
         Kit.Card card = page.card();
         if (anyPrerelease) {
             card.add(Controls.switchRow(context, 0, 0, "Show pre-releases", null, flow.prereleases, null, on -> {
@@ -520,10 +601,34 @@ public final class AddScreens {
         if (flow.awaitingTrust) showTrustPolicy(ctx, command);
     }
 
+    /** "github", "gitlab" or null: where a host command (a repository listing or a review) comes from. */
+    private static String provider(JSONObject command) {
+        if (command == null) return null;
+        String provider = Ui.str(command, "provider");
+        if (provider != null) return provider.toLowerCase(Locale.ROOT);
+        String label = Ui.providerOf(Ui.str(command, "sourceLabel"));
+        return label == null ? null : label.toLowerCase(Locale.ROOT);
+    }
+
+    /**
+     * The repository a review comes from. A GitLab source label can't tell the project from the
+     * applet's folder, so the listing the flow found it in names the project when they agree.
+     */
+    private static String repository(Screen ctx, JSONObject review) {
+        String repo = Ui.repositoryOf(review.optString("sourceLabel"));
+        JSONObject listing = ctx.flow.repository;
+        if (repo != null && "gitlab".equals(provider(review)) && "gitlab".equals(provider(listing))) {
+            String project = Ui.str(listing, "repository");
+            if (project != null && (repo.equals(project) || repo.startsWith(project + "/"))) return project;
+        }
+        return repo;
+    }
+
     /** Consent applies to this review only. Continue never installs the build. */
     private static void showTrustPolicy(Screen ctx, JSONObject review) {
         Context context = ctx.context;
-        String repo = Ui.repositoryOf(review.optString("sourceLabel"));
+        String repo = repository(ctx, review);
+        String provider = Ui.providerOf(review.optString("sourceLabel"));
         LinearLayout body = Kit.vertical(context);
         int inset = Brand.dp(context, 20);
         body.setPadding(inset, 0, inset, 0);
@@ -539,9 +644,14 @@ public final class AddScreens {
         LinearLayout details = Kit.vertical(context);
         details.setPadding(Brand.dp(context, 12), 0, 0, 0);
         details.addView(Brand.text(context, title(review), Brand.Style.BODY_STRONG, Brand.INK));
-        details.addView(Brand.text(context, repo == null ? "Local file" : repo, Brand.Style.SUBTITLE, Brand.MUTED));
+        details.addView(Brand.text(context, repo == null ? "Local file" : provider != null ? repo + " · " + provider : repo,
+            Brand.Style.SUBTITLE, Brand.MUTED));
         source.addView(details, new LinearLayout.LayoutParams(0, -2, 1));
         body.addView(source, Kit.margins(context, 0, 6, 16));
+
+        String origin = repo == null ? "Moksha can't check this applet for updates. Add a newer file to update it."
+            : review.optBoolean("private") ? "From your private repository " + repo + (provider != null ? " on " + provider : "") + "." : null;
+        if (origin != null) body.addView(Brand.text(context, origin, Brand.Style.BODY, Brand.MUTED), Kit.margins(context, 0, 0, 12));
 
         String policy = repo == null
             ? "Only install this applet if you trust its developers and whoever shared the file."
@@ -571,7 +681,7 @@ public final class AddScreens {
      * publisher (the same GitHub owner), which the user already trusts with their sign-ins.
      */
     private static boolean separateByDefault(Screen ctx, JSONObject review) {
-        String owner = owner(Ui.repositoryOf(review.optString("sourceLabel")));
+        String owner = owner(repository(ctx, review));
         if (owner == null) return true;
         String id = review.optString("appletId");
         for (Applet applet : ctx.data.applets()) {
@@ -838,9 +948,10 @@ public final class AddScreens {
         page.card().padded(Brand.text(context, "Nothing changed on your phone. If you already have "
             + name(review) + ", it keeps working as before.", Brand.Style.BODY, Brand.INK));
         View home = Controls.primary(context, "Back to Applets", () -> answer(ctx, false));
-        String repo = Ui.repositoryOf(review.optString("sourceLabel"));
+        String repo = repository(ctx, review);
+        boolean gitlab = "gitlab".equals(provider(review));
         View tell = repo == null ? null : Controls.secondary(context, "Tell the developer",
-            () -> ctx.actions.openExternal("https://github.com/" + repo + "/issues"));
+            () -> ctx.actions.openExternal(Ui.repositoryUrl(gitlab ? "gitlab" : "github", repo) + (gitlab ? "/-/issues" : "/issues")));
         page.bottom(tell == null ? Controls.actionBar(context, home) : Controls.actionBar(context, tell, home));
         return page.root;
     }

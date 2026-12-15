@@ -32,6 +32,8 @@ public final class Ui {
         void warmEngine(String appletId);
         void addFromRepository(String input);
         void pickFile();
+        /** Opens the system folder picker for a folder with a built applet. */
+        void pickFolder();
         /** `version` null is the newest compatible stable version. */
         void chooseCandidate(String appletId, String version);
         void cancelFlow();
@@ -245,20 +247,52 @@ public final class Ui {
         return result;
     }
 
-    /** "GitHub owner/name, branch b" as "github.com/owner/name"; other sources stay as they are. */
+    /**
+     * "GitHub owner/name, branch b" as "github.com/owner/name (branch b)", and "GitLab group/project"
+     * as "gitlab.com/group/project"; other sources stay as they are.
+     */
     public static String sourceText(String label) {
-        if (label == null) return "";
-        if (!label.startsWith("GitHub ")) return label;
-        String place = label.substring(7);
+        String provider = providerOf(label);
+        if (provider == null) return label == null ? "" : label;
+        String place = label.substring(provider.length() + 1);
         int comma = place.indexOf(',');
-        return "github.com/" + (comma < 0 ? place : place.substring(0, comma) + " (" + place.substring(comma + 2) + ")");
+        String host = provider.equals("GitLab") ? "gitlab.com/" : "github.com/";
+        return host + (comma < 0 ? place : place.substring(0, comma) + " (" + place.substring(comma + 2) + ")");
     }
 
-    /** The repository "owner/name" named by a GitHub source label, or null. */
+    /** "GitHub" or "GitLab" for a repository source label, or null for a file and every other source. */
+    public static String providerOf(String label) {
+        if (label == null) return null;
+        if (label.startsWith("GitHub ")) return "GitHub";
+        if (label.startsWith("GitLab ")) return "GitLab";
+        return null;
+    }
+
+    /**
+     * The repository named by a source label: GitHub "owner/name"; GitLab the path before the
+     * branch, which includes the applet's folder when it has one. Null for other sources.
+     */
     public static String repositoryOf(String label) {
-        if (label == null || !label.startsWith("GitHub ")) return null;
-        String[] parts = label.substring(7).split("[/,]");
+        String provider = providerOf(label);
+        if (provider == null) return null;
+        String place = label.substring(provider.length() + 1);
+        int comma = place.indexOf(',');
+        if (comma >= 0) place = place.substring(0, comma);
+        place = place.trim();
+        if (provider.equals("GitLab")) return place.contains("/") ? place : null;
+        String[] parts = place.split("/");
         return parts.length >= 2 ? parts[0].trim() + "/" + parts[1].trim() : null;
+    }
+
+    /** What the add flow takes for a repository: "owner/name" for GitHub, "gitlab:group/project" for GitLab. */
+    public static String repositoryInput(String sourceKind, String repository) {
+        if (repository == null) return null;
+        return "gitlab".equalsIgnoreCase(sourceKind) ? "gitlab:" + repository : repository;
+    }
+
+    /** The repository's web page: https://github.com/owner/name or https://gitlab.com/group/project. */
+    public static String repositoryUrl(String sourceKind, String repository) {
+        return ("gitlab".equalsIgnoreCase(sourceKind) ? "https://gitlab.com/" : "https://github.com/") + repository;
     }
 
     public static String shortHash(String sha) {

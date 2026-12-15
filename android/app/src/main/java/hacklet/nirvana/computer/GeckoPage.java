@@ -1030,7 +1030,7 @@ final class GeckoPage implements WebsitePage {
         int[] time = parseTime(type == GeckoSession.PromptDelegate.DateTimePrompt.Type.TIME ? value
             : value.indexOf('T') >= 0 ? value.substring(value.indexOf('T') + 1) : "");
         if (type == GeckoSession.PromptDelegate.DateTimePrompt.Type.TIME) { asking.show(timeDialog(asking, prompt, time, null)); return asking.result; }
-        android.app.DatePickerDialog picker = new android.app.DatePickerDialog(activity, (view, year, month, day) -> {
+        android.app.DatePickerDialog picker = new android.app.DatePickerDialog(hacklet.nirvana.computer.settings.Brand.themed(activity), (view, year, month, day) -> {
             int[] picked = { year, month, day };
             if (type == GeckoSession.PromptDelegate.DateTimePrompt.Type.DATETIME_LOCAL) asking.show(timeDialog(asking, prompt, time, picked));
             else if (type == GeckoSession.PromptDelegate.DateTimePrompt.Type.MONTH) asking.answer(prompt.confirm(String.format(java.util.Locale.ROOT, "%04d-%02d", year, month + 1)));
@@ -1048,7 +1048,7 @@ final class GeckoPage implements WebsitePage {
 
     /** The time picker; with `date`, it completes a local date and time. */
     private android.app.Dialog timeDialog(Asking asking, GeckoSession.PromptDelegate.DateTimePrompt prompt, int[] time, int[] date) {
-        android.app.TimePickerDialog picker = new android.app.TimePickerDialog(activity, (view, hour, minute) -> {
+        android.app.TimePickerDialog picker = new android.app.TimePickerDialog(hacklet.nirvana.computer.settings.Brand.themed(activity), (view, hour, minute) -> {
             String picked = String.format(java.util.Locale.ROOT, "%02d:%02d", hour, minute);
             asking.answer(prompt.confirm(date == null ? picked : formatDate(date) + "T" + picked));
         }, time[0], time[1], android.text.format.DateFormat.is24HourFormat(activity));

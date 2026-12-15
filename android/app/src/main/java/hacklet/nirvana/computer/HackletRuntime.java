@@ -175,7 +175,8 @@ final class HackletRuntime implements NativeBridge.StorageResults {
     void launcherShown() {
         main.post(scan);
         main.post(() -> {
-            try { send(Bridge.event("checkUpdates").put("appletId", JSONObject.NULL).put("manual", false)); }
+            try { send(Bridge.event("checkUpdates").put("appletId", JSONObject.NULL).put("manual", false)
+                .put("credentials", Fetcher.credentials())); }
             catch (JSONException error) { throw new IllegalStateException(error); }
         });
     }

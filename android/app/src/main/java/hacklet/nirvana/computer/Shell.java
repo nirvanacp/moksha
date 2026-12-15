@@ -60,6 +60,8 @@ final class Shell implements Views.Listener, Ui.Actions {
         void privacyChanged(String appletId);
         /** Opens the system picker for a bundle file, with its release record if the user picks one. */
         void pickAppletFile();
+        /** Opens the system folder picker for a folder with a built applet. */
+        void pickAppletFolder();
         Connections.Store connections();
         void storageSize(java.util.function.LongConsumer result);
         /**
@@ -1444,8 +1446,12 @@ final class Shell implements Views.Listener, Ui.Actions {
         for (Views.Page page : pages.values()) page.tab.configurationChanged();
         if (popup != null) popup.tab.configurationChanged();
         if (settingsApp != null) settingsApp.configurationChanged();
-        // Colors follow the Moksha theme, not the system: restyle only when another window changed it.
-        if (tokens.surface != Brand.PAGE || tokens.primary != Brand.ACCENT) restyle();
+        followTheme();
+    }
+
+    /** Colors follow the Moksha theme, not the system: restyle when another window changed it. */
+    void followTheme() {
+        if (tokens.theme != Brand.theme()) restyle();
     }
 
     /** The person picked another Moksha theme in Settings: every native view takes its colors. */
@@ -1455,8 +1461,8 @@ final class Shell implements Views.Listener, Ui.Actions {
     }
 
     private void restyle() {
-        // The theme still holds the old appearance's colors; apply it again so they resolve for the new one.
-        activity.getTheme().applyStyle(R.style.Theme_Hacklet, true);
+        // The activity's Material theme takes the new Moksha theme, so widgets and dialogs built from it match.
+        activity.getTheme().applyStyle(Brand.style(), true);
         tokens = new Tokens(activity);
         ui.tokens = tokens;
         root.setBackgroundColor(settingsApp != null ? Brand.PAGE : tokens.surface);
@@ -1526,7 +1532,7 @@ final class Shell implements Views.Listener, Ui.Actions {
         List<Sheets.Item> items = new ArrayList<>();
         String repository = repositoryOf(url);
         if (repository != null) {
-            items.add(new Sheets.Item(R.drawable.ns_download_circle, "Add applets from " + repository, false, () -> {
+            items.add(new Sheets.Item(R.drawable.ns_download_circle, "Add applets from " + repository.replaceFirst("^gitlab:", ""), false, () -> {
                 ui.pages.clear();
                 settingsApp.addFromRepository(repository);
             }));
@@ -1542,15 +1548,32 @@ final class Shell implements Views.Listener, Ui.Actions {
         Sheets.actions(settingsApp.context(), linkTitle(url), items).setOnCancelListener(d -> leaveFor(external));
     }
 
-    /** The `owner/name` of a github.com repository link, or null for any other link. */
+    /**
+     * The `owner/name` of a github.com repository link, or `gitlab:group/project` of a gitlab.com
+     * project link, or null for any other link.
+     */
     static String repositoryOf(String url) {
         Uri uri = Uri.parse(url);
         String host = uri.getHost();
+        if (host != null && (host.equalsIgnoreCase("gitlab.com") || host.equalsIgnoreCase("www.gitlab.com"))) return gitlabProjectOf(uri);
         if (host == null || !(host.equalsIgnoreCase("github.com") || host.equalsIgnoreCase("www.github.com"))) return null;
         List<String> path = uri.getPathSegments();
         if (path.size() < 2) return null;
         String name = path.get(1).endsWith(".git") ? path.get(1).substring(0, path.get(1).length() - 4) : path.get(1);
         return name.isEmpty() ? null : path.get(0) + "/" + name;
+    }
+
+    /** A gitlab.com link's project, everything before `/-/`, as `gitlab:group/project`; null for fewer than two parts. */
+    private static String gitlabProjectOf(Uri uri) {
+        List<String> project = new ArrayList<>();
+        for (String part : uri.getPathSegments()) {
+            if (part.equals("-")) break;
+            project.add(part);
+        }
+        if (project.size() < 2) return null;
+        String last = project.get(project.size() - 1);
+        if (last.endsWith(".git")) project.set(project.size() - 1, last.substring(0, last.length() - 4));
+        return "gitlab:" + String.join("/", project);
     }
 
     /** "Use another version" from a notice: the versions of the applet's repository, in Moksha. */
@@ -1581,11 +1604,29 @@ final class Shell implements Views.Listener, Ui.Actions {
     }
 
     @Override public void addFromRepository(String input) {
-        try { flowEvent(Bridge.event("addFromRepository").put("input", input)); }
+        try { flowEvent(Bridge.event("addFromRepository").put("input", input)
+            .put("credentials", Fetcher.credentials())); }
         catch (JSONException ignored) { /* Unreachable for string values. */ }
     }
 
     @Override public void pickFile() { owner.pickAppletFile(); }
+
+    @Override public void pickFolder() { owner.pickAppletFolder(); }
+
+    /** A zip or folder with several applets: which one to review. `cancelled` runs when the user picks none. */
+    void chooseApplet(List<String> labels, java.util.function.IntConsumer chosen, Runnable cancelled) {
+        android.content.Context context = settingsApp != null ? settingsApp.context() : Brand.themed(activity);
+        boolean[] picked = {false};
+        List<Sheets.Item> items = new ArrayList<>();
+        for (int i = 0; i < labels.size(); i++) {
+            int index = i;
+            items.add(new Sheets.Item(R.drawable.ns_file, labels.get(i), false, () -> {
+                picked[0] = true;
+                chosen.accept(index);
+            }));
+        }
+        Sheets.actions(context, "Choose an applet", items).setOnDismissListener(d -> { if (!picked[0]) cancelled.run(); });
+    }
 
     @Override public void chooseCandidate(String id, String version) {
         try { flowEvent(Bridge.event("chooseCandidate").put("appletId", id).put("version", version == null ? JSONObject.NULL : version)); }
@@ -1603,7 +1644,8 @@ final class Shell implements Views.Listener, Ui.Actions {
 
     @Override public void checkUpdates(String id, boolean manual) {
         try {
-            JSONObject event = Bridge.event("checkUpdates").put("appletId", id == null ? JSONObject.NULL : id).put("manual", manual);
+            JSONObject event = Bridge.event("checkUpdates").put("appletId", id == null ? JSONObject.NULL : id).put("manual", manual)
+                .put("credentials", Fetcher.credentials());
             if (manual) flowEvent(event);
             else owner.send(event);
         }

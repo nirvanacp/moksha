@@ -10,7 +10,7 @@ use crate::{
     source::Source,
 };
 use hacklet_contracts::{
-    AppletStatus, Bundle, BundleHeader, Compatibility, Direction, LauncherEntry, Manifest, Mismatch, ReleaseCapabilities,
+    AppletStatus, Bundle, BundleHeader, Channel, Compatibility, Direction, LauncherEntry, Manifest, Mismatch, ReleaseCapabilities,
     foreground_origin,
 };
 use serde::{Deserialize, Serialize};
@@ -180,6 +180,12 @@ impl Applets {
         self.installed.insert(id, Installed::Current { revision: 1, manifest: Box::new(manifest), servelets: LocalServelets::new() });
     }
 
+    /// Records a source without writing the index.
+    #[cfg(test)]
+    pub fn set_source_in_memory(&mut self, applet_id: &str, source: Source) {
+        self.sources.insert(applet_id.into(), source);
+    }
+
     /// The applet's revision and manifest, when it is installed and current.
     pub fn current(&self, applet_id: &str) -> Option<(u64, &Manifest)> {
         match self.installed.get(applet_id)? {
@@ -263,10 +269,12 @@ impl Applets {
             entry.source = Some(source.label());
             entry.source_kind = Some(source.kind());
             entry.bundle_sha256 = Some(source.bundle_sha256().into());
-            if let Source::Github { full_name, path, .. } = source {
-                entry.publisher = full_name.split_once('/').map(|(owner, _)| owner.to_string());
-                entry.repository = Some(full_name.clone());
-                entry.path = Some(path.clone());
+            if let Some(remote) = source.remote() {
+                entry.publisher = remote.full_name.split_once('/').map(|(owner, _)| owner.to_string());
+                entry.private = remote.private;
+                entry.branch = if remote.channel == Channel::Branch { remote.branch.clone() } else { None };
+                entry.repository = Some(remote.full_name);
+                entry.path = Some(remote.path);
             }
         }
         Some(entry)
@@ -501,6 +509,9 @@ fn entry(applet_id: &str, installed: &Installed) -> LauncherEntry {
         path: None,
         installed_at: None,
         bundle_sha256: None,
+        private: false,
+        branch: None,
+        update_problem: None,
     };
     match installed {
         Installed::Current { manifest, servelets, .. } => {

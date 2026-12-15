@@ -71,7 +71,8 @@ public final class Notices {
         String name = entry.optString("name");
         String direction = entry.optString("direction");
         boolean newer = "newer".equals(direction), mixed = "mixed".equals(direction);
-        boolean dev = "dev".equals(entry.optString("sourceKind")), github = "github".equals(entry.optString("sourceKind"));
+        boolean dev = "dev".equals(entry.optString("sourceKind")), fromRepository = "github".equals(entry.optString("sourceKind"))
+            || "gitlab".equals(entry.optString("sourceKind"));
         String body = newer ? name + " needs a newer version of Moksha than the one on this phone. Update Moksha, then open " + name + " again."
             : mixed ? name + " was built for a different version of Moksha. It needs both a newer version of Moksha and a rebuild of the applet."
             : name + " was built for an older version of Moksha. Its developer needs to publish a build for this one.";
@@ -90,7 +91,7 @@ public final class Notices {
         content.addView(t.banner(R.drawable.ic_storage, null, "Your " + name + " data is kept while it waits.", t.surfaceContainer, t.onSurfaceVariant, 0), t.margins(0, 20));
 
         MaterialButton check = null, other = null;
-        if (github) {
+        if (fromRepository) {
             check = t.button("Check for updates");
             check.setOnClickListener(v -> ui.actions.checkUpdates(id, true));
             other = t.outlinedButton("Use another version");
@@ -98,7 +99,7 @@ public final class Notices {
         }
         MaterialButton home = t.outlinedButton("Go to Home");
         home.setOnClickListener(v -> { ui.pages.remove(CANT_RUN + id); ui.actions.goHome(); });
-        return ui.page(t.header("Can't run", false, () -> ui.pages.remove(CANT_RUN + id)), content, ui.footer(check, other, github ? null : home));
+        return ui.page(t.header("Can't run", false, () -> ui.pages.remove(CANT_RUN + id)), content, ui.footer(check, other, fromRepository ? null : home));
     }
 
     /** Each mismatched version as "field  applet → Moksha", read aloud as "field: applet 5, Moksha 6". */

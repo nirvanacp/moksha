@@ -5,11 +5,13 @@
 use crate::{
     applets::capabilities,
     compat, documents, fetch,
-    github::{self, Cache, Release, Repository, Target},
+    github::{self, Cache, Release},
+    gitlab,
     host::{Host, now_ms},
     imports::{self, Verified, VerifiedFiles},
+    remote::{self, Repository, Target},
     semver,
-    source::{self, Source},
+    source::{self, Remote, Source},
     servelets::{self, ErasedServelet, LocalServelet},
     storage_worker,
 };
@@ -39,6 +41,10 @@ pub struct Updates {
     /// Withdrawn releases the user kept, by applet: the release's `kept_release` key, no longer flagged.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     kept: BTreeMap<String, String>,
+    /// Applets the last check could not check for a reason the user can fix, such as signing in
+    /// again, with that reason. A later successful check clears it; a network error leaves it.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    problems: BTreeMap<String, String>,
 }
 
 pub struct Flow {
@@ -57,6 +63,10 @@ pub struct Flow {
     found: BTreeMap<String, Option<AppletUpdate>>,
     /// Update checks: the applets that could not be checked, with the reason.
     failed: BTreeMap<String, String>,
+    /// Update checks: the failures kept as the applet's update problem.
+    problems: BTreeMap<String, String>,
+    /// The providers the shell holds a token for.
+    credentials: Credentials,
 }
 
 /// A storage job erasing an applet's data, and what follows once the data is gone. The job
@@ -104,7 +114,8 @@ enum Step {
     TagRelease,
     Record(Release),
     Commit,
-    Tree { commit: String },
+    /// One page of the tree at `commit`; GitLab pages it, and `entries` holds the earlier pages.
+    Tree { commit: String, page: u32, entries: Vec<Value> },
     BranchRecord { commit: String, applet_path: String },
     Bundle { candidate: Box<Candidate>, older_allowed: bool },
     CheckRepository { applet_id: String },
@@ -173,6 +184,8 @@ impl Flow {
             review: None,
             found: BTreeMap::new(),
             failed: BTreeMap::new(),
+            problems: BTreeMap::new(),
+            credentials: Credentials::default(),
         }
     }
 
@@ -183,7 +196,60 @@ impl Flow {
 }
 
 fn parse_json(text: &str) -> Result<Value, String> {
-    serde_json::from_str(text).map_err(|e| format!("GitHub sent invalid JSON: {e}"))
+    serde_json::from_str(text).map_err(|e| format!("The repository host sent invalid JSON: {e}"))
+}
+
+/// A repository as its provider's API describes it.
+fn parse_repository(provider: Provider, got: &str) -> Result<Repository, String> {
+    let body = parse_json(got)?;
+    match provider {
+        Provider::Github => github::parse_repository(&body),
+        Provider::Gitlab => gitlab::parse_project(&body),
+    }
+}
+
+/// The provider's repository URL by id, which follows renames and transfers.
+fn repository_by_id_url(provider: Provider, id: u64) -> String {
+    match provider {
+        Provider::Github => github::repository_by_id_url(id),
+        Provider::Gitlab => gitlab::project_by_id_url(id),
+    }
+}
+
+fn rate_message(provider: Provider, minutes: u64, signed_in: bool) -> String {
+    let name = provider.name();
+    match (provider, signed_in) {
+        (Provider::Github, false) => format!("{name} rate limit reached, try again in {minutes} minutes, or sign in to {name}"),
+        _ => format!("{name} rate limit reached, try again in {minutes} minutes"),
+    }
+}
+
+fn signed_out_message(provider: Provider) -> String {
+    format!("{} no longer gives access. Sign in again.", provider.name())
+}
+
+/// GitHub's `X-GitHub-SSO: required; url=https://github.com/orgs/<org>/sso?…` asks for the token to
+/// be authorized for an organization that enforces SAML single sign-on.
+fn sso_message(sso: &str) -> String {
+    let url = sso.split_once("url=").map_or(sso, |(_, url)| url).trim();
+    let org = url.split("/orgs/").nth(1).and_then(|rest| rest.split(['/', '?']).next()).filter(|o| !o.is_empty());
+    match org {
+        Some(org) => format!("Authorize this token for {org} on GitHub: {url}"),
+        None => format!("Authorize this token on GitHub: {url}"),
+    }
+}
+
+/// How a failed fetch is reported. `kept` failures of an update check become the applet's update
+/// problem; the others, such as network errors and rate limits, only count as not checked.
+struct Failure {
+    message: String,
+    kept: bool,
+}
+
+impl From<String> for Failure {
+    fn from(message: String) -> Self {
+        Failure { message, kept: false }
+    }
 }
 
 fn compatibility(record: &ReleaseRecord) -> (bool, Option<String>) {
@@ -199,11 +265,12 @@ fn needs_newer_hacklet(record: &ReleaseRecord) -> bool {
     matches!(compat::evaluate_release(&record.compat), Compatibility::Incompatible { direction: Direction::Newer, .. })
 }
 
-/// A GitHub release by repository, applet path and tag, so a choice about one publisher's
-/// release never matches another's.
+/// A release by provider, repository, applet path and tag, so a choice about one publisher's
+/// release never matches another's. GitHub keeps its original key without a prefix.
 fn kept_release(source: &Source) -> Option<String> {
     match source {
         Source::Github { repository_id, path, tag: Some(tag), .. } => Some(format!("{repository_id}:{path}:{tag}")),
+        Source::Gitlab { project_id, path, tag: Some(tag), .. } => Some(format!("gitlab:{project_id}:{path}:{tag}")),
         _ => None,
     }
 }
@@ -216,11 +283,22 @@ fn newer(a: &str, b: &str) -> bool {
     semver::compare(a, b) == Some(Ordering::Greater)
 }
 
-/// A release asset record that names the repository, tag, applet and version GitHub listed it
-/// under, and the expected path when one is given.
-fn release_candidate(repository: (u64, &str), release: &Release, record: ReleaseRecord, path: Option<&str>) -> Option<Candidate> {
+/// A release asset record that names the repository, tag, applet and version the provider listed
+/// it under, and the expected path when one is given.
+///
+/// The record's `source` must name the repository the release came from: on GitHub its repository
+/// id; on GitLab its project id and, since a GitLab project id alone is a small number any
+/// publisher's record could carry, also its `path_with_namespace` (case ignored). A record with a
+/// `provider` must name the provider it was found on; one without names either. A record without
+/// a `source` is never a repository candidate; it installs only as a file the user picked.
+fn release_candidate(repository: &Repository, release: &Release, record: ReleaseRecord, path: Option<&str>) -> Option<Candidate> {
     let origin = record.source.as_ref()?;
-    let valid = origin.repository.id == repository.0
+    let same_repository = match repository.provider {
+        Provider::Github => origin.repository.id == repository.id,
+        Provider::Gitlab => origin.repository.id == repository.id && origin.repository.full_name.eq_ignore_ascii_case(&repository.full_name),
+    };
+    let valid = origin.provider.is_none_or(|p| p == repository.provider)
+        && same_repository
         && origin.tag == release.tag
         && record.applet_id == release.applet_id
         && record.version == release.version
@@ -228,9 +306,10 @@ fn release_candidate(repository: (u64, &str), release: &Release, record: Release
     if !valid {
         return None;
     }
-    let source = Source::Github {
-        repository_id: repository.0,
-        full_name: repository.1.into(),
+    let source = Source::from(Remote {
+        provider: repository.provider,
+        id: repository.id,
+        full_name: repository.full_name.clone(),
         path: origin.path.clone(),
         channel: Channel::Release,
         branch: None,
@@ -239,7 +318,8 @@ fn release_candidate(repository: (u64, &str), release: &Release, record: Release
         commit: origin.commit.clone(),
         bundle_sha256: record.bundle.sha256.clone(),
         prerelease: release.prerelease,
-    };
+        private: repository.private,
+    });
     let (compatible, note) = compatibility(&record);
     let notes = ReleaseNotes { published_at: release.published_at.clone(), notes: release.body.as_deref().and_then(github::notes_summary) };
     Some(Candidate { source, bundle_url: release.bundle_url.clone()?, compatible, note, record, release: notes })
@@ -253,11 +333,12 @@ fn published(applet_path: &str, file: &str) -> String {
     }
 }
 
-fn branch_candidate(repository: (u64, &str), branch: &str, commit: &str, applet_path: &str, record: ReleaseRecord) -> Candidate {
+fn branch_candidate(repository: &Repository, branch: &str, commit: &str, applet_path: &str, record: ReleaseRecord) -> Candidate {
     let bundle = published(applet_path, &record.bundle.file);
-    let source = Source::Github {
-        repository_id: repository.0,
-        full_name: repository.1.into(),
+    let source = Source::from(Remote {
+        provider: repository.provider,
+        id: repository.id,
+        full_name: repository.full_name.clone(),
         path: applet_path.into(),
         channel: Channel::Branch,
         branch: Some(branch.into()),
@@ -266,9 +347,10 @@ fn branch_candidate(repository: (u64, &str), branch: &str, commit: &str, applet_
         commit: commit.into(),
         bundle_sha256: record.bundle.sha256.clone(),
         prerelease: prerelease(&record.version),
-    };
+        private: repository.private,
+    });
     let (compatible, note) = compatibility(&record);
-    let bundle_url = github::raw_url(repository.1, commit, &bundle);
+    let bundle_url = repository.raw_url(commit, &bundle);
     Candidate { source, bundle_url, compatible, note, record, release: ReleaseNotes::default() }
 }
 
@@ -280,12 +362,10 @@ fn current_bundle(payload: &str) -> Result<(Box<Bundle>, VerifiedFiles), String>
     }
 }
 
-/// The GitHub owner of a GitHub source.
+/// The GitHub owner or the GitLab top-level group of a repository source.
 fn publisher(source: &Source) -> Option<String> {
-    match source {
-        Source::Github { full_name, .. } => full_name.split_once('/').map(|(owner, _)| owner.to_string()),
-        _ => None,
-    }
+    let remote = source.remote()?;
+    remote.full_name.split_once('/').map(|(owner, _)| owner.to_string())
 }
 
 /// What an offered release asks for beyond the installed applet: origins, services and storage.
@@ -318,17 +398,20 @@ impl Host {
         }
     }
 
+    /// Forgets the applet's update badge and update problem, after an install or removal.
     fn clear_update(&mut self, applet_id: &str) {
-        if self.updates.applets.remove(applet_id).is_some() {
+        let badge = self.updates.applets.remove(applet_id).is_some();
+        if self.updates.problems.remove(applet_id).is_some() || badge {
             self.save_updates();
         }
     }
 
-    /// Launcher entries with the update badges of the last check.
+    /// Launcher entries with the update badges and problems of the last check.
     pub fn launcher_entries(&self) -> Vec<LauncherEntry> {
         let mut entries = self.applets.launcher();
         for entry in &mut entries {
             entry.update = self.updates.applets.get(&entry.applet_id).cloned();
+            entry.update_problem = self.updates.problems.get(&entry.applet_id).cloned();
         }
         entries
     }
@@ -342,6 +425,7 @@ impl Host {
     fn launcher_entry(&self, applet_id: &str) -> Option<LauncherEntry> {
         let mut entry = self.applets.entry(applet_id)?;
         entry.update = self.updates.applets.get(applet_id).cloned();
+        entry.update_problem = self.updates.problems.get(applet_id).cloned();
         Some(entry)
     }
 
@@ -385,22 +469,28 @@ impl Host {
         }
     }
 
-    /// Asks the shell for `url`. API requests carry the cached ETag and are refused while
-    /// GitHub's rate limit is spent. `to_file` downloads into `files/hacklet-fetch/`.
+    /// Asks the shell for `url`. API requests carry the cached ETag and are refused while their
+    /// provider's rate limit is spent. `to_file` downloads into `files/hacklet-fetch/`. The shell
+    /// attaches the token of the provider the command names.
     fn request(&mut self, url: String, step: Step, max_bytes: u64, to_file: bool) -> Result<(), String> {
         let now_s = now_ms() / 1000;
-        if fetch::is_api(&url) && self.rate_reset_s > now_s {
-            let minutes = (self.rate_reset_s - now_s).div_ceil(60);
-            return Err(format!("GitHub rate limit reached, try again in {minutes} minutes"));
+        let credentials = self.flow_mut()?.credentials;
+        let api = fetch::api(&url);
+        if let Some(provider) = api
+            && let Some(reset) = self.rate_reset_s.get(&provider).filter(|r| **r > now_s)
+        {
+            let minutes = (reset - now_s).div_ceil(60);
+            return Err(rate_message(provider, minutes, credentials.has(provider)));
         }
         self.next_request += 1;
         let request_id = format!("fetch-{}-{}", now_ms(), self.next_request);
-        let etag = fetch::is_api(&url).then(|| self.cache().and_then(|c| c.get(&url)).and_then(|c| c.etag)).flatten();
+        let etag = api.is_some().then(|| self.cache().and_then(|c| c.get(&url)).and_then(|c| c.etag)).flatten();
         let file = match to_file {
             true => Some(self.files_path(FETCH_DIRECTORY).ok_or("Moksha is not attached")?.join(format!("{request_id}.bundle.json"))),
             false => None,
         };
-        let command = fetch::command(&request_id, &url, max_bytes, etag, file.as_ref().map(|f| f.to_string_lossy().into_owned()))?;
+        let to_file = file.as_ref().map(|f| f.to_string_lossy().into_owned());
+        let command = fetch::command(&request_id, &url, max_bytes, etag, to_file, credentials)?;
         let flow = self.flow_mut()?;
         flow.files.extend(file);
         flow.waiting.insert(request_id, (url, step));
@@ -408,16 +498,21 @@ impl Host {
         Ok(())
     }
 
-    fn request_branch(&mut self, repository: String, branch: String, step: Step) -> Result<(), String> {
+    /// Asks the shell for the head commit of `branch`, with git over HTTPS. The waiting URL names
+    /// the provider's host, so the answer is read like a fetch of that host.
+    fn request_branch(&mut self, provider: Provider, repository: String, branch: String, step: Step) -> Result<(), String> {
         self.next_request += 1;
         let request_id = format!("git-{}-{}", now_ms(), self.next_request);
-        self.flow_mut()?.waiting.insert(request_id.clone(), (format!("https://github.com/{repository}.git"), step));
-        self.out.push(ShellCommand::GitBranch { request_id, repository, branch });
+        let host = provider.credential_hosts().iter().find(|h| !h.starts_with("api.") && !h.starts_with("raw.")).copied().unwrap_or("github.com");
+        let flow = self.flow_mut()?;
+        let credential = flow.credentials.has(provider);
+        flow.waiting.insert(request_id.clone(), (format!("https://{host}/{repository}.git"), step));
+        self.out.push(ShellCommand::GitBranch { request_id, repository, branch, provider, credential });
         Ok(())
     }
 
     pub fn fetch_completed(&mut self, event: ShellEvent) {
-        let ShellEvent::FetchCompleted { request_id, status, error, etag, rate_remaining, rate_reset, body, path, .. } = event else {
+        let ShellEvent::FetchCompleted { request_id, status, error, etag, rate_remaining, rate_reset, body, path, sso, .. } = event else {
             return;
         };
         let Some((url, step)) = self.flow.as_mut().and_then(|f| f.waiting.remove(&request_id)) else {
@@ -429,37 +524,68 @@ impl Host {
             }
             return;
         };
-        let got = match status {
-            0 => Err(error.unwrap_or_else(|| "Network error".into())),
-            403 | 429 if rate_remaining == Some(0) => {
-                self.rate_reset_s = rate_reset.unwrap_or_else(|| now_ms() / 1000 + 3600);
-                let minutes = self.rate_reset_s.saturating_sub(now_ms() / 1000).div_ceil(60).max(1);
-                Err(format!("GitHub rate limit reached, try again in {minutes} minutes"))
+        let provider = fetch::provider(&url).unwrap_or_default();
+        let signed_in = self.flow.as_ref().is_some_and(|f| fetch::credential(&url, f.credentials).is_some());
+        let checked = step.checked_applet().map(String::from);
+        let installed = checked.as_deref().and_then(|id| self.applets.source(id).flatten()).and_then(Source::remote);
+        let name = provider.name();
+        let kept = |message: String| Failure { message, kept: true };
+        let got: Result<String, Failure> = match status {
+            0 => Err(error.unwrap_or_else(|| "Network error".into()).into()),
+            429 | 403 if status == 429 || rate_remaining == Some(0) => {
+                let reset = rate_reset.unwrap_or_else(|| now_ms() / 1000 + 3600);
+                self.rate_reset_s.insert(provider, reset);
+                let minutes = reset.saturating_sub(now_ms() / 1000).div_ceil(60).max(1);
+                Err(rate_message(provider, minutes, signed_in).into())
             }
-            304 => self.cache().and_then(|c| c.get(&url)).map(|c| c.body).ok_or_else(|| "GitHub's cached answer is missing; try again".into()),
+            401 if signed_in => Err(kept(signed_out_message(provider))),
+            403 if sso.is_some() => Err(kept(sso_message(sso.as_deref().unwrap_or_default()))),
+            // A private source answers 401 or 403 once the token no longer reaches it.
+            401 | 403 if installed.as_ref().is_some_and(|r| r.private) => Err(kept(signed_out_message(provider))),
+            304 => self
+                .cache()
+                .and_then(|c| c.get(&url))
+                .map(|c| c.body)
+                .ok_or_else(|| format!("{name}'s cached answer is missing; try again").into()),
             // A tag with no release: settle reports it as a missing applet release.
             404 if matches!(step, Step::TagRelease) => Ok(String::new()),
-            404 => Err(format!("Not found on GitHub: {url}")),
+            404 if matches!(step, Step::Repository) => Err(match signed_in {
+                true => "Your token can't see this repository, or it does not exist.".to_string().into(),
+                false => format!("Not found. If it's private, sign in to {name}.").into(),
+            }),
+            404 if matches!(step, Step::CheckRepository { .. }) => Err(kept("The repository was removed, renamed or made private.".into())),
+            404 if matches!(step, Step::CheckCommit { .. }) => {
+                let branch = installed.and_then(|r| r.branch).unwrap_or_default();
+                Err(kept(format!("The branch {branch} no longer exists")))
+            }
+            404 if matches!(step, Step::Commit) => {
+                let branch = self.flow.as_ref().and_then(|f| f.branch.clone()).unwrap_or_default();
+                Err(format!("The branch {branch} was not found").into())
+            }
+            404 => Err(format!("Not found on {name}: {url}").into()),
             200..=299 => {
-                if let (true, Some(body), Some(cache)) = (fetch::is_api(&url), body.as_ref(), self.cache()) {
+                if let (Some(_), Some(body), Some(cache)) = (fetch::api(&url), body.as_ref(), self.cache()) {
                     cache.put(&url, etag.as_deref(), body, now_ms());
                 }
                 Ok(path.or(body).unwrap_or_default())
             }
-            status => Err(format!("GitHub answered {status} for {url}")),
+            status => Err(format!("{name} answered {status} for {url}").into()),
         };
-        let checked = step.checked_applet().map(String::from);
-        let Err(message) = got.and_then(|got| self.advance(step, got)).and_then(|()| self.settle()) else { return };
+        let advanced = got.and_then(|got| self.advance(step, got).and_then(|()| self.settle()).map_err(Failure::from));
+        let Err(failure) = advanced else { return };
         // One applet that cannot be checked does not stop the others.
         let checking = self.flow.as_mut().filter(|f| f.stage == Stage::Checking);
         match (checking, checked) {
             (Some(flow), Some(applet_id)) => {
-                flow.failed.insert(applet_id, message);
+                if failure.kept {
+                    flow.problems.insert(applet_id.clone(), failure.message.clone());
+                }
+                flow.failed.insert(applet_id, failure.message);
                 if let Err(message) = self.settle() {
                     self.fail(message);
                 }
             }
-            _ => self.fail(message),
+            _ => self.fail(failure.message),
         }
     }
 
@@ -487,28 +613,29 @@ impl Host {
         const API: u64 = FETCH_API_MAX_BYTES;
         match step {
             Step::Repository => {
-                let repository = github::parse_repository(&parse_json(&got)?)?;
-                let full_name = repository.full_name.clone();
-                self.progress(format!("Reading {full_name}…"));
                 let flow = self.flow_mut()?;
-                flow.repository = Some(repository);
+                let repository = parse_repository(flow.target.provider, &got)?;
+                remote::check_access(&repository, flow.credentials)?;
+                self.progress(format!("Reading {}…", repository.full_name));
+                let flow = self.flow_mut()?;
+                flow.repository = Some(repository.clone());
                 // A `/tree/<branch>` link names the branch channel; releases are not consulted.
                 if flow.target.branch.is_some() {
                     return self.start_branch();
                 }
                 match flow.target.tag.clone() {
-                    Some(tag) => self.request(github::release_by_tag_url(&full_name, &tag), Step::TagRelease, API, false),
-                    None => self.request(github::releases_url(&full_name, 1), Step::Releases { page: 1 }, API, false),
+                    Some(tag) => self.request(repository.release_by_tag_url(&tag), Step::TagRelease, API, false),
+                    None => self.request(repository.releases_url(1), Step::Releases { page: 1 }, API, false),
                 }
             }
             Step::Releases { page } => {
                 let body = parse_json(&got)?;
-                for release in github::parse_releases(&body) {
+                let repository = self.flow_mut()?.repository.clone().ok_or("No repository")?;
+                for release in repository.parse_releases(&body) {
                     self.request(release.record_url.clone(), Step::Record(release), API, false)?;
                 }
-                if github::page_full(&body) && page < github::MAX_RELEASE_PAGES {
-                    let full_name = self.flow_mut()?.repository.as_ref().ok_or("No repository")?.full_name.clone();
-                    self.request(github::releases_url(&full_name, page + 1), Step::Releases { page: page + 1 }, API, false)?;
+                if repository.page_full(&body) && page < repository.max_release_pages() {
+                    self.request(repository.releases_url(page + 1), Step::Releases { page: page + 1 }, API, false)?;
                 }
                 Ok(())
             }
@@ -516,7 +643,8 @@ impl Host {
                 if got.is_empty() {
                     return Ok(());
                 }
-                for release in github::parse_releases(&Value::Array(vec![parse_json(&got)?])) {
+                let repository = self.flow_mut()?.repository.clone().ok_or("No repository")?;
+                for release in repository.parse_release(parse_json(&got)?) {
                     self.request(release.record_url.clone(), Step::Record(release), API, false)?;
                 }
                 Ok(())
@@ -526,23 +654,39 @@ impl Host {
                 let Ok(record) = imports::parse_release(&got) else { return Ok(()) };
                 let flow = self.flow_mut()?;
                 let repository = flow.repository.as_ref().ok_or("No repository")?;
-                let found = release_candidate((repository.id, &repository.full_name), &release, record, flow.target.path.as_deref());
+                let found = release_candidate(repository, &release, record, flow.target.path.as_deref());
                 flow.candidates.extend(found);
                 Ok(())
             }
             Step::Commit => {
                 let commit = github::parse_commit(&got)?;
-                let full_name = self.flow_mut()?.repository.as_ref().ok_or("No repository")?.full_name.clone();
-                self.request(github::tree_url(&full_name, &commit), Step::Tree { commit }, API, false)
+                let repository = self.flow_mut()?.repository.clone().ok_or("No repository")?;
+                let url = match repository.provider {
+                    Provider::Github => github::tree_url(&repository.full_name, &commit),
+                    Provider::Gitlab => gitlab::tree_url(repository.id, &commit, 1),
+                };
+                self.request(url, Step::Tree { commit, page: 1, entries: Vec::new() }, API, false)
             }
-            Step::Tree { commit } => {
-                let flow = self.flow_mut()?;
-                let full_name = flow.repository.as_ref().ok_or("No repository")?.full_name.clone();
-                let path = flow.target.path.clone();
-                let records = github::parse_tree(&parse_json(&got)?);
+            Step::Tree { commit, page, mut entries } => {
+                let repository = self.flow_mut()?.repository.clone().ok_or("No repository")?;
+                let body = parse_json(&got)?;
+                let tree = match repository.provider {
+                    Provider::Github => body,
+                    Provider::Gitlab => {
+                        let full = gitlab::page_full(&body);
+                        entries.extend(body.as_array().into_iter().flatten().cloned());
+                        if full && page < gitlab::MAX_TREE_PAGES {
+                            let url = gitlab::tree_url(repository.id, &commit, page + 1);
+                            return self.request(url, Step::Tree { commit, page: page + 1, entries }, API, false);
+                        }
+                        gitlab::tree(entries)
+                    }
+                };
+                let path = self.flow_mut()?.target.path.clone();
+                let records = github::parse_tree(&tree);
                 for (applet_path, record_path) in records.into_iter().filter(|(p, _)| path.as_ref().is_none_or(|w| w == p)) {
                     let step = Step::BranchRecord { commit: commit.clone(), applet_path };
-                    self.request(github::raw_url(&full_name, &commit, &record_path), step, API, false)?;
+                    self.request(repository.raw_url(&commit, &record_path), step, API, false)?;
                 }
                 Ok(())
             }
@@ -551,7 +695,7 @@ impl Host {
                 let flow = self.flow_mut()?;
                 let repository = flow.repository.as_ref().ok_or("No repository")?;
                 let branch = flow.branch.clone().unwrap_or_default();
-                let candidate = branch_candidate((repository.id, &repository.full_name), &branch, &commit, &applet_path, record);
+                let candidate = branch_candidate(repository, &branch, &commit, &applet_path, record);
                 flow.candidates.push(candidate);
                 Ok(())
             }
@@ -582,12 +726,19 @@ impl Host {
     // -----------------------------------------------------------------------------------------
     // Adding from a repository
 
-    pub fn add_from_repository(&mut self, input: &str) {
-        let started = github::parse_input(input).and_then(|target| {
+    /// `credentials` names the providers the shell holds a token for; a private repository is
+    /// read only with its provider's token.
+    pub fn add_from_repository(&mut self, input: &str, credentials: Credentials) {
+        let started = remote::parse_input(input).and_then(|target| {
             self.begin(Kind::Add, Stage::Releases)?;
-            let url = github::repository_url(&target.owner, &target.name);
-            self.progress(format!("Reading {}/{}…", target.owner, target.name));
-            self.flow_mut()?.target = target;
+            let url = match target.provider {
+                Provider::Github => github::repository_url(&target.full_name),
+                Provider::Gitlab => gitlab::project_url(&target.full_name),
+            };
+            self.progress(format!("Reading {}…", target.full_name));
+            let flow = self.flow_mut()?;
+            flow.target = target;
+            flow.credentials = credentials;
             self.request(url, Step::Repository, FETCH_API_MAX_BYTES, false)
         });
         if let Err(message) = started {
@@ -603,10 +754,10 @@ impl Host {
         let flow = self.flow_mut()?;
         let repository = flow.repository.as_ref().ok_or("No repository")?;
         let branch = flow.target.branch.clone().unwrap_or_else(|| repository.default_branch.clone());
-        let full_name = repository.full_name.clone();
+        let (provider, full_name) = (repository.provider, repository.full_name.clone());
         flow.branch = Some(branch.clone());
         flow.stage = Stage::Branch;
-        self.request_branch(full_name, branch, Step::Commit)
+        self.request_branch(provider, full_name, branch, Step::Commit)
     }
 
     fn show_candidates(&mut self) -> Result<(), String> {
@@ -639,9 +790,9 @@ impl Host {
                 continue;
             }
             let installed = self.applets.source(id).flatten().filter(|s| source::same_source(s, &candidate.source));
-            let (path, channel) = match &candidate.source {
-                Source::Github { path, channel, .. } => (path.clone(), *channel),
-                _ => (".".into(), Channel::Release),
+            let (path, channel) = match candidate.source.remote() {
+                Some(remote) => (remote.path, remote.channel),
+                None => (".".into(), Channel::Release),
             };
             applets.push(RepositoryApplet {
                 applet_id: id.clone(),
@@ -663,10 +814,11 @@ impl Host {
             }
         }
         let note = repository.archived.then(|| "This repository is archived and gets no more updates.".to_string());
+        let (provider, private) = (repository.provider, repository.private);
         let repository = repository.full_name.clone();
         flow.stage = Stage::Choosing;
         self.out.push(ShellCommand::ShowProgress { message: None });
-        self.out.push(ShellCommand::ShowRepositoryApplets { repository, note, applets });
+        self.out.push(ShellCommand::ShowRepositoryApplets { repository, note, applets, provider, private });
         Ok(())
     }
 
@@ -739,6 +891,8 @@ impl Host {
             notes: release.notes,
             published_at: release.published_at,
             previous: self.launcher_entry(&manifest.id).map(Box::new),
+            provider: source.remote().map(|r| r.provider),
+            private: source.remote().is_some_and(|r| r.private),
         });
         let flow = self.flow_mut()?;
         flow.stage = Stage::Reviewing;
@@ -980,7 +1134,7 @@ impl Host {
     // Files and development builds
 
     /// A bundle the shell copied into `files/hacklet-fetch/`, with the release record the user
-    /// picked beside it. A record whose source is the installed GitHub source keeps that source.
+    /// picked beside it. A record whose source is the installed GitHub or GitLab source keeps that source.
     pub fn review_file(&mut self, path: &str, release: Option<&str>) {
         let file = PathBuf::from(path);
         // `starts_with` compares components without resolving `..`, so the path must be plain.
@@ -1003,16 +1157,21 @@ impl Host {
             let bundle_sha256 = imports::sha256_hex(&bytes);
             let mut warnings = Vec::new();
             let installed = record.as_ref().and_then(|r| self.applets.source(&r.applet_id).flatten().cloned());
-            let source = match (&record, installed) {
-                (Some(record), Some(Source::Github { repository_id, full_name, path, .. }))
-                    if record.source.as_ref().is_some_and(|s| s.repository.id == repository_id && s.path == path) =>
-                {
-                    let origin = record.source.as_ref().expect("matched above");
-                    warnings.push(format!("Moksha cannot confirm that this file came from {full_name}; it matches that repository's release record."));
-                    Source::Github {
-                        repository_id,
-                        full_name,
-                        path,
+            let kept = |remote: &Remote, origin: &ReleaseSource| {
+                let gitlab_name = remote.provider == Provider::Github || origin.repository.full_name.eq_ignore_ascii_case(&remote.full_name);
+                origin.provider.is_none_or(|p| p == remote.provider) && origin.repository.id == remote.id && gitlab_name && origin.path == remote.path
+            };
+            let matched = match (&record, installed.as_ref().and_then(Source::remote)) {
+                (Some(record), Some(remote)) => record.source.as_ref().filter(|o| kept(&remote, o)).map(|o| (record, remote, o)),
+                _ => None,
+            };
+            let source = match matched {
+                Some((record, remote, origin)) => {
+                    warnings.push(format!(
+                        "Moksha cannot confirm that this file came from {}; it matches that repository's release record.",
+                        remote.full_name
+                    ));
+                    Source::from(Remote {
                         channel: Channel::Release,
                         branch: None,
                         version: record.version.clone(),
@@ -1020,9 +1179,10 @@ impl Host {
                         commit: origin.commit.clone(),
                         bundle_sha256,
                         prerelease: prerelease(&record.version),
-                    }
+                        ..remote
+                    })
                 }
-                (record, _) => Source::File { version: record.as_ref().map(|r| r.version.clone()), bundle_sha256 },
+                None => Source::File { version: record.as_ref().map(|r| r.version.clone()), bundle_sha256 },
             };
             self.review_bundle(file.clone(), source, record.as_ref(), ReleaseNotes::default(), true, warnings)
         })();
@@ -1032,7 +1192,7 @@ impl Host {
     }
 
     /// A development build from `hacklet-import/`. Refused on a release build. It installs over
-    /// a missing, legacy, development or bundled applet; over a GitHub or file source it asks first.
+    /// a missing, legacy, development or bundled applet; over a repository or file source it asks first.
     pub fn import_dev(&mut self, path: &str, payload: &str) {
         let outcome = self.import_dev_outcome(payload);
         let receipt = match &outcome {
@@ -1063,7 +1223,7 @@ impl Host {
                 if self.erasing(&id) {
                     return Err(ErrorBody::new(ErrorCode::Rejected, erasing_message(&id)));
                 }
-                if matches!(self.applets.source(&id), Some(Some(Source::Github { .. } | Source::File { .. }))) {
+                if matches!(self.applets.source(&id), Some(Some(Source::Github { .. } | Source::Gitlab { .. } | Source::File { .. }))) {
                     self.review_dev(payload, source).map_err(|m| ErrorBody::new(ErrorCode::Rejected, m))?;
                     return Ok(None);
                 }
@@ -1102,7 +1262,7 @@ impl Host {
     }
 
     /// A bundle staged from the APK, with its release record when the APK has one. It never
-    /// replaces another source, and over its own GitHub source it installs only a higher version.
+    /// replaces another source, and over its own repository source it installs only a higher version.
     pub fn import_bundled(&mut self, path: &str, payload: &str, release: Option<&str>) {
         let _ = fs::remove_file(path);
         let installed = match imports::verify(payload) {
@@ -1146,10 +1306,10 @@ impl Host {
             // Preserve an explicit developer install across APK upgrades. A release
             // build must still replace development code if it inherits that data.
             Source::Dev { .. } => !self.debuggable,
-            Source::Github { version, .. } if source::same_source(installed, candidate) => {
+            Source::Github { version, .. } | Source::Gitlab { version, .. } if source::same_source(installed, candidate) => {
                 candidate.version().is_some_and(|v| newer(v, version))
             }
-            Source::Github { .. } | Source::File { .. } => false,
+            Source::Github { .. } | Source::Gitlab { .. } | Source::File { .. } => false,
         }
     }
 
@@ -1186,8 +1346,8 @@ impl Host {
 
     /// Keeps an installed release the publisher withdrew: later checks no longer flag its tag.
     pub fn keep_version(&mut self, applet_id: &str) {
-        let Some(release) = self.github_source(applet_id).as_ref().and_then(kept_release) else {
-            return self.out.push(ShellCommand::ShowError { applet_id: None, message: format!("{applet_id} has no GitHub release to keep") });
+        let Some(release) = self.remote_source(applet_id).as_ref().and_then(kept_release) else {
+            return self.out.push(ShellCommand::ShowError { applet_id: None, message: format!("{applet_id} has no release to keep") });
         };
         self.updates.kept.insert(applet_id.into(), release);
         self.updates.applets.remove(applet_id);
@@ -1204,9 +1364,10 @@ impl Host {
     // -----------------------------------------------------------------------------------------
     // Updates
 
-    /// Re-resolves GitHub-sourced applets with ETags. One applet with `manual` set is a badge tap:
-    /// an update found goes straight to review.
-    pub fn check_updates(&mut self, applet_id: Option<String>, manual: bool) {
+    /// Re-resolves GitHub- and GitLab-sourced applets with ETags. One applet with `manual` set is a
+    /// badge tap: an update found goes straight to review. A private source is checked only with
+    /// its provider's token; without one it is not requested and gets a sign-in problem.
+    pub fn check_updates(&mut self, applet_id: Option<String>, manual: bool, credentials: Credentials) {
         let now = now_ms();
         if self.flow.is_some() {
             if manual {
@@ -1222,20 +1383,17 @@ impl Host {
             self.updates.checked_at = now;
             self.save_updates();
         }
-        let targets: Vec<(String, u64)> = self
+        let targets: Vec<(String, Remote)> = self
             .applets
             .sources()
             .filter(|(id, _)| applet_id.as_ref().is_none_or(|only| only == *id))
-            .filter_map(|(id, s)| match s {
-                Source::Github { repository_id, .. } => Some((id.clone(), *repository_id)),
-                _ => None,
-            })
+            .filter_map(|(id, s)| Some((id.clone(), s.remote()?)))
             .collect();
         if targets.is_empty() {
             if manual {
                 let message = match applet_id {
-                    Some(_) => "This applet was not installed from GitHub, so Moksha cannot check it for updates.",
-                    None => "No applets are installed from GitHub.",
+                    Some(_) => "This applet was not installed from GitHub or GitLab, so Moksha cannot check it for updates.",
+                    None => "No applets are installed from GitHub or GitLab.",
                 };
                 self.out.push(ShellCommand::ShowInfo { applet_id: None, title: "Updates".into(), message: message.into() });
             }
@@ -1243,20 +1401,33 @@ impl Host {
         }
         let started = (|| {
             self.begin(Kind::Check { manual, only: applet_id }, Stage::Checking)?;
+            self.flow_mut()?.credentials = credentials;
             self.progress("Checking for updates…".into());
-            for (id, repository_id) in targets {
+            for (id, remote) in targets {
+                if remote.private && !credentials.has(remote.provider) {
+                    let problem = format!("Sign in to {} to check for updates", remote.provider.name());
+                    let flow = self.flow_mut()?;
+                    flow.problems.insert(id.clone(), problem.clone());
+                    flow.failed.insert(id, problem);
+                    continue;
+                }
                 let step = Step::CheckRepository { applet_id: id };
-                self.request(github::repository_by_id_url(repository_id), step, FETCH_API_MAX_BYTES, false)?;
+                self.request(repository_by_id_url(remote.provider, remote.id), step, FETCH_API_MAX_BYTES, false)?;
             }
-            Ok(())
+            self.settle()
         })();
         if let Err(message) = started {
             self.fail(message);
         }
     }
 
-    fn github_source(&self, applet_id: &str) -> Option<Source> {
-        self.applets.source(applet_id).flatten().filter(|s| matches!(s, Source::Github { .. })).cloned()
+    /// The installed GitHub or GitLab source of an applet.
+    fn remote_source(&self, applet_id: &str) -> Option<Source> {
+        self.applets.source(applet_id).flatten().filter(|s| s.remote().is_some()).cloned()
+    }
+
+    fn remote(&self, applet_id: &str) -> Option<Remote> {
+        self.applets.source(applet_id).flatten().and_then(Source::remote)
     }
 
     fn found(&mut self, applet_id: String, update: Option<AppletUpdate>) -> Result<(), String> {
@@ -1270,37 +1441,40 @@ impl Host {
 
     /// Follows a rename or transfer quietly, then reads the applet's channel.
     fn check_repository(&mut self, applet_id: String, got: &str) -> Result<(), String> {
-        let repository = github::parse_repository(&parse_json(got)?)?;
-        let Some(mut installed) = self.github_source(&applet_id) else { return Ok(()) };
-        let Source::Github { full_name, channel, branch, .. } = &mut installed else { return Ok(()) };
-        let (channel, branch) = (*channel, branch.clone().unwrap_or_default());
-        if *full_name != repository.full_name {
-            *full_name = repository.full_name.clone();
-            self.applets.set_source(&applet_id, installed)?;
+        let Some(installed) = self.remote(&applet_id) else { return Ok(()) };
+        let repository = parse_repository(installed.provider, got)?;
+        if repository.id != installed.id {
+            return Err("The repository was removed, renamed or made private.".into());
         }
-        match channel {
-            Channel::Release => self.request(
-                github::releases_url(&repository.full_name, 1),
-                Step::CheckReleases { applet_id, page: 1, found: Vec::new() },
-                FETCH_API_MAX_BYTES,
-                false,
-            ),
-            Channel::Branch => self.request_branch(repository.full_name, branch, Step::CheckCommit { applet_id }),
+        if installed.full_name != repository.full_name || installed.private != repository.private {
+            let moved = Remote { full_name: repository.full_name.clone(), private: repository.private, ..installed.clone() };
+            self.applets.set_source(&applet_id, Source::from(moved))?;
+        }
+        match installed.channel {
+            Channel::Release => {
+                self.request(repository.releases_url(1), Step::CheckReleases { applet_id, page: 1, found: Vec::new() }, FETCH_API_MAX_BYTES, false)
+            }
+            Channel::Branch => {
+                let branch = installed.branch.unwrap_or_default();
+                self.request_branch(repository.provider, repository.full_name, branch, Step::CheckCommit { applet_id })
+            }
         }
     }
 
     /// Reads release pages, newest first, until the installed tag appears or the list ends.
     fn check_releases(&mut self, applet_id: String, page: u32, mut found: Vec<Release>, got: &str) -> Result<(), String> {
-        let Some(installed @ Source::Github { .. }) = self.github_source(&applet_id) else { return Ok(()) };
+        let Some(installed) = self.remote_source(&applet_id) else { return Ok(()) };
         let release = kept_release(&installed);
-        let Source::Github { full_name, tag, version, prerelease: on_prerelease, .. } = installed else { return Ok(()) };
+        let Some(remote) = installed.remote() else { return Ok(()) };
+        let repository = Repository::from(&remote);
+        let Remote { tag, version, prerelease: on_prerelease, .. } = remote;
         let body = parse_json(got)?;
-        found.extend(github::parse_releases(&body).into_iter().filter(|r| r.applet_id == applet_id));
+        found.extend(repository.parse_releases(&body).into_iter().filter(|r| r.applet_id == applet_id));
         let seen = tag.as_ref().is_some_and(|t| found.iter().any(|r| r.tag == *t));
-        let more = github::page_full(&body);
-        if more && tag.is_some() && !seen && page < github::MAX_RELEASE_PAGES {
+        let more = repository.page_full(&body);
+        if more && tag.is_some() && !seen && page < repository.max_release_pages() {
             let step = Step::CheckReleases { applet_id, page: page + 1, found };
-            return self.request(github::releases_url(&full_name, page + 1), step, FETCH_API_MAX_BYTES, false);
+            return self.request(repository.releases_url(page + 1), step, FETCH_API_MAX_BYTES, false);
         }
         // A tag missing from a list cut off after the last page read may still exist.
         // A withdrawn release the user kept is not flagged again.
@@ -1335,10 +1509,11 @@ impl Host {
         incompatible: Option<String>,
         got: &str,
     ) -> Result<(), String> {
-        let Some(Source::Github { repository_id, full_name, path, .. }) = self.github_source(&applet_id) else { return Ok(()) };
+        let Some(remote) = self.remote(&applet_id) else { return Ok(()) };
+        let repository = Repository::from(&remote);
         let candidate = imports::parse_release(got)
             .ok()
-            .and_then(|record| release_candidate((repository_id, &full_name), &release, record, Some(&path)));
+            .and_then(|record| release_candidate(&repository, &release, record, Some(&remote.path)));
         match candidate {
             Some(candidate) if candidate.compatible => self.offer(applet_id, Some(candidate), withdrawn, incompatible),
             Some(candidate) => {
@@ -1351,33 +1526,28 @@ impl Host {
 
     fn check_commit(&mut self, applet_id: String, got: &str) -> Result<(), String> {
         let commit = github::parse_commit(got)?;
-        let Some(Source::Github { full_name, path, commit: installed, .. }) = self.github_source(&applet_id) else { return Ok(()) };
-        if commit == installed {
+        let Some(remote) = self.remote(&applet_id) else { return Ok(()) };
+        if commit == remote.commit {
             return self.found(applet_id, None);
         }
-        let record = published(&path, &format!("applet-{applet_id}.release.json"));
-        let url = github::raw_url(&full_name, &commit, &record);
+        let record = published(&remote.path, &format!("applet-{applet_id}.release.json"));
+        let url = Repository::from(&remote).raw_url(&commit, &record);
         self.request(url, Step::CheckBranchRecord { applet_id, commit }, FETCH_API_MAX_BYTES, false)
     }
 
     /// A new commit with the same build is recorded without asking; a new build is an update.
     fn check_branch_record(&mut self, applet_id: String, commit: String, got: &str) -> Result<(), String> {
-        let Some(installed @ Source::Github { .. }) = self.github_source(&applet_id) else { return Ok(()) };
-        let Source::Github { repository_id, full_name, path, branch, bundle_sha256, .. } = &installed else { return Ok(()) };
+        let Some(remote) = self.remote(&applet_id) else { return Ok(()) };
         let Ok(record) = imports::parse_release(got) else { return self.found(applet_id, None) };
         if record.applet_id != applet_id {
             return self.found(applet_id, None);
         }
-        if record.bundle.sha256 == *bundle_sha256 {
-            let mut moved = installed.clone();
-            if let Source::Github { commit: c, .. } = &mut moved {
-                *c = commit;
-            }
-            self.applets.set_source(&applet_id, moved)?;
+        if record.bundle.sha256 == remote.bundle_sha256 {
+            self.applets.set_source(&applet_id, Source::from(Remote { commit, ..remote }))?;
             return self.found(applet_id, None);
         }
-        let branch = branch.clone().unwrap_or_default();
-        let candidate = branch_candidate((*repository_id, full_name), &branch, &commit, path, record);
+        let branch = remote.branch.clone().unwrap_or_default();
+        let candidate = branch_candidate(&Repository::from(&remote), &branch, &commit, &remote.path, record);
         match candidate.compatible {
             true => self.offer(applet_id, Some(candidate), false, None),
             false => {
@@ -1413,12 +1583,16 @@ impl Host {
 
     fn finish_check(&mut self) {
         let Some(flow) = self.flow.as_ref() else { return };
-        let (kind, found, flow_failed) = (flow.kind.clone(), flow.found.clone(), flow.failed.clone());
+        let (kind, found, flow_failed, problems) = (flow.kind.clone(), flow.found.clone(), flow.failed.clone(), flow.problems.clone());
         for (id, update) in found.iter().filter(|(id, _)| self.applets.source(id).is_some()) {
             match update {
                 Some(update) => self.updates.applets.insert(id.clone(), update.clone()),
                 None => self.updates.applets.remove(id),
             };
+            self.updates.problems.remove(id);
+        }
+        for (id, problem) in problems.into_iter().filter(|(id, _)| self.applets.source(id).is_some()) {
+            self.updates.problems.insert(id, problem);
         }
         let Kind::Check { manual, only } = kind else { return };
         if manual && only.is_none() {
@@ -1457,4 +1631,223 @@ impl Host {
 
 pub fn erasing_message(applet_id: &str) -> String {
     format!("The data of {applet_id} is being erased; try again in a moment")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::activity::tests::{APPLET, live_host};
+
+    fn github_source(private: bool) -> Source {
+        Source::from(Remote {
+            provider: Provider::Github,
+            id: 42,
+            full_name: "owner/repo".into(),
+            path: ".".into(),
+            channel: Channel::Release,
+            branch: None,
+            version: "1.0.0".into(),
+            tag: Some("v1.0.0".into()),
+            commit: "a".repeat(40),
+            bundle_sha256: "b".repeat(64),
+            prerelease: false,
+            private,
+        })
+    }
+
+    fn host_with(source: Source) -> Host {
+        let mut host = live_host();
+        host.applets.set_source_in_memory(APPLET, source);
+        host.out.clear();
+        host
+    }
+
+    fn fetches(host: &Host) -> Vec<(String, String, Option<Provider>)> {
+        host.out
+            .iter()
+            .filter_map(|c| match c {
+                ShellCommand::Fetch { request_id, url, credential, .. } => Some((request_id.clone(), url.clone(), *credential)),
+                _ => None,
+            })
+            .collect()
+    }
+
+    fn answer(host: &mut Host, request_id: &str, status: u16, body: Option<Value>) {
+        host.fetch_completed(ShellEvent::FetchCompleted {
+            request_id: request_id.into(),
+            status,
+            error: None,
+            etag: None,
+            final_url: None,
+            rate_remaining: None,
+            rate_reset: None,
+            body: body.map(|b| b.to_string()),
+            path: None,
+            sso: None,
+        });
+    }
+
+    fn messages(host: &Host) -> Vec<String> {
+        host.out
+            .iter()
+            .filter_map(|c| match c {
+                ShellCommand::ShowInfo { message, .. } | ShellCommand::ShowError { message, .. } => Some(message.clone()),
+                _ => None,
+            })
+            .collect()
+    }
+
+    fn problem(host: &Host) -> Option<String> {
+        host.launcher_entries().into_iter().find(|e| e.applet_id == APPLET).and_then(|e| e.update_problem)
+    }
+
+    fn record(provider: Option<Provider>, id: u64, full_name: &str) -> ReleaseRecord {
+        serde_json::from_value(json!({
+            "releaseFormat": 1,
+            "appletId": "one",
+            "name": "One",
+            "version": "1.2.0",
+            "bundle": { "file": "applet-one.bundle.json", "sha256": "c".repeat(64), "size": 1 },
+            "compat": {},
+            "origins": [],
+            "capabilities": { "storage": false, "services": [] },
+            "toolchain": { "node": "22", "tools": "1", "sdk": "1" },
+            "builtAt": "2026-12-01T00:00:00Z",
+            "source": {
+                "provider": provider,
+                "repository": { "id": id, "fullName": full_name },
+                "path": ".",
+                "commit": "d".repeat(40),
+                "tag": "one-v1.2.0",
+                "workflowRun": "1"
+            }
+        }))
+        .expect("test record")
+    }
+
+    fn release() -> Release {
+        Release {
+            tag: "one-v1.2.0".into(),
+            applet_id: "one".into(),
+            version: "1.2.0".into(),
+            prerelease: false,
+            record_url: "https://gitlab.com/api/v4/projects/7/record".into(),
+            bundle_url: Some("https://gitlab.com/api/v4/projects/7/bundle".into()),
+            published_at: None,
+            body: None,
+        }
+    }
+
+    fn gitlab_repository() -> Repository {
+        Repository {
+            provider: Provider::Gitlab,
+            id: 7,
+            full_name: "group/sub/project".into(),
+            default_branch: "main".into(),
+            archived: false,
+            private: true,
+        }
+    }
+
+    #[test]
+    fn a_private_source_without_its_token_is_not_requested() {
+        let mut host = host_with(github_source(true));
+        host.check_updates(None, true, Credentials::default());
+        assert!(fetches(&host).is_empty());
+        assert_eq!(problem(&host).as_deref(), Some("Sign in to GitHub to check for updates"));
+        assert!(messages(&host).iter().any(|m| m.contains("1 applet could not be checked")));
+        assert_eq!(host.applets.source(APPLET).flatten().and_then(Source::version), Some("1.0.0"));
+        assert!(host.flow.is_none());
+    }
+
+    #[test]
+    fn a_private_source_is_checked_with_its_token() {
+        let mut host = host_with(github_source(true));
+        host.check_updates(None, true, Credentials { github: true, gitlab: false });
+        let sent = fetches(&host);
+        assert_eq!(sent.len(), 1);
+        assert_eq!(sent[0].1, "https://api.github.com/repositories/42");
+        assert_eq!(sent[0].2, Some(Provider::Github));
+    }
+
+    #[test]
+    fn a_revoked_token_becomes_the_applets_update_problem() {
+        let mut host = host_with(github_source(true));
+        host.check_updates(None, false, Credentials { github: true, gitlab: false });
+        let (request_id, ..) = fetches(&host).remove(0);
+        answer(&mut host, &request_id, 401, None);
+        assert_eq!(problem(&host).as_deref(), Some("GitHub no longer gives access. Sign in again."));
+    }
+
+    #[test]
+    fn a_removed_repository_becomes_the_applets_update_problem() {
+        let mut host = host_with(github_source(false));
+        host.check_updates(None, false, Credentials::default());
+        let (request_id, ..) = fetches(&host).remove(0);
+        answer(&mut host, &request_id, 404, None);
+        assert_eq!(problem(&host).as_deref(), Some("The repository was removed, renamed or made private."));
+    }
+
+    #[test]
+    fn a_network_error_is_not_kept_as_a_problem() {
+        let mut host = host_with(github_source(false));
+        host.check_updates(None, false, Credentials::default());
+        let (request_id, ..) = fetches(&host).remove(0);
+        answer(&mut host, &request_id, 0, None);
+        assert_eq!(problem(&host), None);
+    }
+
+    #[test]
+    fn adding_a_private_repository_needs_a_sign_in() {
+        let mut host = host_with(github_source(false));
+        host.add_from_repository("owner/secret", Credentials::default());
+        let (request_id, url, credential) = fetches(&host).remove(0);
+        assert_eq!((url.as_str(), credential), ("https://api.github.com/repos/owner/secret", None));
+        let body = json!({ "id": 9, "full_name": "owner/secret", "default_branch": "main", "private": true });
+        answer(&mut host, &request_id, 200, Some(body));
+        assert!(messages(&host).contains(&"owner/secret is private. Sign in to GitHub to add it.".to_string()));
+    }
+
+    #[test]
+    fn a_missing_repository_suggests_signing_in() {
+        let mut host = host_with(github_source(false));
+        host.add_from_repository("gitlab:group/project", Credentials::default());
+        let (request_id, url, _) = fetches(&host).remove(0);
+        assert_eq!(url, "https://gitlab.com/api/v4/projects/group%2Fproject");
+        answer(&mut host, &request_id, 404, None);
+        assert!(messages(&host).contains(&"Not found. If it's private, sign in to GitLab.".to_string()));
+    }
+
+    #[test]
+    fn a_gitlab_record_must_name_the_project_id_and_path() {
+        let repository = gitlab_repository();
+        let found = release_candidate(&repository, &release(), record(Some(Provider::Gitlab), 7, "Group/Sub/Project"), None);
+        let source = found.expect("matches").source;
+        assert!(matches!(source, Source::Gitlab { project_id: 7, private: true, .. }));
+        assert!(release_candidate(&repository, &release(), record(None, 7, "group/sub/project"), None).is_some());
+        // Another publisher's project with the same id number on GitHub, or another path.
+        assert!(release_candidate(&repository, &release(), record(Some(Provider::Github), 7, "group/sub/project"), None).is_none());
+        assert!(release_candidate(&repository, &release(), record(None, 7, "other/project"), None).is_none());
+        assert!(release_candidate(&repository, &release(), record(None, 8, "group/sub/project"), None).is_none());
+    }
+
+    #[test]
+    fn a_github_record_must_not_name_gitlab() {
+        let repository = Repository { provider: Provider::Github, id: 7, full_name: "owner/repo".into(), ..gitlab_repository() };
+        assert!(release_candidate(&repository, &release(), record(None, 7, "owner/old-name"), None).is_some());
+        assert!(release_candidate(&repository, &release(), record(Some(Provider::Gitlab), 7, "owner/repo"), None).is_none());
+    }
+
+    #[test]
+    fn sso_names_the_organization() {
+        let header = "required; url=https://github.com/orgs/acme/sso?authorization_request=abc";
+        assert_eq!(sso_message(header), "Authorize this token for acme on GitHub: https://github.com/orgs/acme/sso?authorization_request=abc");
+    }
+
+    #[test]
+    fn gitlab_releases_keep_their_own_key() {
+        let source = Source::from(Remote { provider: Provider::Gitlab, ..github_source(false).remote().expect("remote") });
+        assert_eq!(kept_release(&source).as_deref(), Some("gitlab:42:.:v1.0.0"));
+        assert_eq!(kept_release(&github_source(false)).as_deref(), Some("42:.:v1.0.0"));
+    }
 }

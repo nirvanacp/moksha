@@ -33,7 +33,9 @@ public final class UpdateScreens {
         ctx.title("Updates");
         Kit.Page page = new Kit.Page(context, Kit.bar(context, ctx.backLabel(), ctx::back, "Updates"));
         List<Applet> review = new ArrayList<>(), plain = new ArrayList<>(), newer = new ArrayList<>(), withdrawn = new ArrayList<>();
+        List<Applet> unchecked = new ArrayList<>();
         for (Applet applet : ctx.data.applets()) {
+            if (applet.updateProblem != null) unchecked.add(applet);
             Update update = applet.update;
             if (update == null) continue;
             if (update.withdrawn) withdrawn.add(applet);
@@ -43,7 +45,7 @@ public final class UpdateScreens {
 
         if (review.isEmpty() && plain.isEmpty() && newer.isEmpty() && withdrawn.isEmpty()) {
             page.inset(Kit.empty(context, R.drawable.ns_check_circle, "No updates available",
-                "Moksha checks GitHub for updates. To update a local file or development build, add the new version yourself.",
+                "Moksha checks GitHub and GitLab for updates. To update a local file or development build, add the new version yourself.",
                 null, null), 24);
         }
         if (!review.isEmpty()) {
@@ -92,6 +94,17 @@ public final class UpdateScreens {
                         + (offered != null ? offered + " is available instead." : "No other version is available.")).subtitleLines(4)
                     .below(buttons).build());
             }
+        }
+
+        if (!unchecked.isEmpty()) {
+            page.add(Kit.section(context, "Couldn't check"));
+            Kit.Card card = page.card();
+            for (Applet applet : unchecked) {
+                card.add(new Kit.Row(context).applet(applet.name, applet.accent, applet.icon, Brand.TILE_LIST).title(applet.name)
+                    .subtitle(applet.updateProblem).subtitleLines(4).chevron()
+                    .click(() -> ctx.push(Route.of(Route.Name.AppletDetail).applet(applet.id))).build());
+            }
+            page.add(Kit.footer(context, "These applets keep working. Moksha checks them again next time."));
         }
 
         page.add(Kit.section(context, "Checking"));
