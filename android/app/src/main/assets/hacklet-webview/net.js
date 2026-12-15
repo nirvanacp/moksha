@@ -131,12 +131,49 @@
     if (early && now() > early.until) endEarly();
     return early !== null;
   };
+  const query = Document.prototype.querySelector;
+  const protectedFields = 'input[type=password i],[autocomplete~="current-password" i],[autocomplete~="new-password" i],[autocomplete~="one-time-code" i],[autocomplete*="cc-" i]';
+  const safeDocument = () => !Reflect.apply(query, document, [protectedFields]);
+  const encoder = new TextEncoder();
+  const requestLimit = 65536;
+  // Check at send and again at delivery. Never carry a body across a redirect.
+  function capture(url, body, input) {
+    try {
+      if (!Array.from(taps).some(t => t.requestBody && matches(url, t.patterns)) || !safeDocument()) return;
+      if (typeof body === "string") {
+        if (body.length <= requestLimit && encoder.encode(body).length <= requestLimit) return { url, body };
+      } else if (body === undefined && input && input.body &&
+        /^(text\/|application\/(json|x-www-form-urlencoded)\b)/i.test(input.headers.get("content-type") || "")) {
+        const copy = input.clone();
+        const slot = { url };
+        const reader = copy.body.getReader();
+        void (async () => {
+          try {
+            const decoder = new TextDecoder("utf-8", { fatal: true });
+            let bytes = 0, text = "";
+            while (true) {
+              const chunk = await reader.read();
+              if (chunk.done) { slot.body = text + decoder.decode(); break; }
+              bytes += chunk.value.byteLength;
+              if (bytes > requestLimit) { reader.cancel().catch(() => {}); break; }
+              text += decoder.decode(chunk.value, { stream: true });
+            }
+          } catch { /* An unreadable request gives no evidence. */ }
+        })();
+        return slot;
+      }
+    } catch { /* Never interfere with the original request. */ }
+  }
   const wanted = url => typeof url === "string" && url !== "" && (earlyActive() || tapped(url));
   const dispatch = response => {
     for (const tap of taps.slice()) {
       if (!matches(response.url, tap.patterns)) continue;
       try {
-        const result = tap.handler({ ...response });
+        const { capture: request, ...copy } = response;
+        if (tap.requestBody && request?.url === response.url && typeof request.body === "string" && safeDocument()) {
+          copy.requestBody = request.body;
+        }
+        const result = tap.handler(copy);
         if (result && typeof result.then === "function") call(then, result, undefined, error => fail("a tap handler failed", error));
       } catch (error) { fail("a tap handler failed", error); }
     }
@@ -148,9 +185,9 @@
     cancelLater(earlyTimer);
     for (const response of kept.entries) if (tapped(response.url)) dispatch(response);
   }
-  const deliver = (url, method, status, body) => {
+  const deliver = (url, method, status, body, capture) => {
     if (typeof body !== "string" || body.length > BODY_MAX) return;
-    const response = { url, method, status, body };
+    const response = { url, method, status, body, capture };
     if (earlyActive()) {
       if (early.bytes + body.length > EARLY_MAX) return;
       early.bytes += body.length;
@@ -188,6 +225,7 @@
         const request = call(mapGet, opened, self);
         if (request && wanted(request.url)) {
           const send = ++request.send;
+          const requestBody = capture(request.url, args[0]);
           call(addListener, self, "loadend", () => {
             try {
               if (request.send !== send || call(xhrState, self) !== 4) return;
@@ -196,8 +234,8 @@
               const url = call(xhrUrl, self) || request.url;
               if (!wanted(url)) return;
               const body = xhrBody(self);
-              if (typeof body === "string") later(() => { try { deliver(url, request.method, status, body); } catch (error) { fail("an XHR copy failed", error); } }, 0);
-              else if (body) call(then, body, text => deliver(url, request.method, status, text), () => { /* Not copied. */ });
+              if (typeof body === "string") later(() => { try { deliver(url, request.method, status, body, requestBody); } catch (error) { fail("an XHR copy failed", error); } }, 0);
+              else if (body) call(then, body, text => deliver(url, request.method, status, text, requestBody), () => { /* Not copied. */ });
             } catch (error) { fail("an XHR copy failed", error); }
           }, { once: true });
         }
@@ -224,6 +262,12 @@
   // reading stops (cancelling only that branch) once it passes BODY_MAX.
   try {
     window.fetch = wrap(window.fetch, (target, self, args) => {
+      let requestBody;
+      try {
+        const input = args[0];
+        const request = NativeRequest && input instanceof NativeRequest ? input : null;
+        requestBody = capture(request ? request.url : absolute(input), args[1]?.body, request);
+      } catch { /* No request evidence. */ }
       const result = apply(target, self, args);
       try {
         const input = args[0];
@@ -233,13 +277,13 @@
         let method = request ? input.method : "GET";
         if (init && init.method) method = init.method;
         method = call(toUpperCase, String(method));
-        if (wanted(url)) call(then, result, response => copyFetch(response, url, method), () => { /* The page sees the same failure. */ });
+        if (wanted(url)) call(then, result, response => copyFetch(response, url, method, requestBody), () => { /* The page sees the same failure. */ });
       } catch (error) { fail("a fetch copy failed", error); }
       return result;
     });
   } catch (error) { fail("fetch not wrapped", error); }
 
-  function copyFetch(response, url, method) {
+  function copyFetch(response, url, method, requestBody) {
     try {
       const type = call(responseType, response);
       if (type === "opaque" || type === "opaqueredirect") return;
@@ -248,9 +292,9 @@
       const headers = call(responseHeaders, response);
       if (!copyable(call(headersGet, headers, "content-type"), call(headersGet, headers, "content-length"))) return;
       const status = call(responseStatus, response);
-      if (call(responseBody, response) === null) { deliver(finalUrl, method, status, ""); return; }
+      if (call(responseBody, response) === null) { deliver(finalUrl, method, status, "", requestBody); return; }
       const copy = call(responseClone, response);
-      readCapped(call(responseBody, copy), text => deliver(finalUrl, method, status, text));
+      readCapped(call(responseBody, copy), text => deliver(finalUrl, method, status, text, requestBody));
     } catch (error) { fail("a fetch copy failed", error); }
   }
 
@@ -274,11 +318,11 @@
   send({ type: DOCUMENT_MESSAGE });
 
   const api = {
-    tap(patterns, handler) {
+    tap(patterns, handler, options) {
       if (typeof handler !== "function" || !Array.isArray(patterns)) return () => {};
       const list = patterns.filter(pattern => typeof pattern === "string" && pattern !== "");
       if (list.length === 0) return () => {};
-      const tap = { patterns: list, handler };
+      const tap = { patterns: list, handler, requestBody: options?.requestBody === true };
       taps.push(tap);
       return () => {
         const at = taps.indexOf(tap);
