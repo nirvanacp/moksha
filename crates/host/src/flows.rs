@@ -408,6 +408,14 @@ impl Host {
         Ok(())
     }
 
+    fn request_branch(&mut self, repository: String, branch: String, step: Step) -> Result<(), String> {
+        self.next_request += 1;
+        let request_id = format!("git-{}-{}", now_ms(), self.next_request);
+        self.flow_mut()?.waiting.insert(request_id.clone(), (format!("https://github.com/{repository}.git"), step));
+        self.out.push(ShellCommand::GitBranch { request_id, repository, branch });
+        Ok(())
+    }
+
     pub fn fetch_completed(&mut self, event: ShellEvent) {
         let ShellEvent::FetchCompleted { request_id, status, error, etag, rate_remaining, rate_reset, body, path, .. } = event else {
             return;
@@ -523,7 +531,7 @@ impl Host {
                 Ok(())
             }
             Step::Commit => {
-                let commit = github::parse_commit(&parse_json(&got)?)?;
+                let commit = github::parse_commit(&got)?;
                 let full_name = self.flow_mut()?.repository.as_ref().ok_or("No repository")?.full_name.clone();
                 self.request(github::tree_url(&full_name, &commit), Step::Tree { commit }, API, false)
             }
@@ -595,10 +603,10 @@ impl Host {
         let flow = self.flow_mut()?;
         let repository = flow.repository.as_ref().ok_or("No repository")?;
         let branch = flow.target.branch.clone().unwrap_or_else(|| repository.default_branch.clone());
-        let url = github::commit_url(&repository.full_name, &branch);
-        flow.branch = Some(branch);
+        let full_name = repository.full_name.clone();
+        flow.branch = Some(branch.clone());
         flow.stage = Stage::Branch;
-        self.request(url, Step::Commit, FETCH_API_MAX_BYTES, false)
+        self.request_branch(full_name, branch, Step::Commit)
     }
 
     fn show_candidates(&mut self) -> Result<(), String> {
@@ -1270,11 +1278,15 @@ impl Host {
             *full_name = repository.full_name.clone();
             self.applets.set_source(&applet_id, installed)?;
         }
-        let (url, step) = match channel {
-            Channel::Release => (github::releases_url(&repository.full_name, 1), Step::CheckReleases { applet_id, page: 1, found: Vec::new() }),
-            Channel::Branch => (github::commit_url(&repository.full_name, &branch), Step::CheckCommit { applet_id }),
-        };
-        self.request(url, step, FETCH_API_MAX_BYTES, false)
+        match channel {
+            Channel::Release => self.request(
+                github::releases_url(&repository.full_name, 1),
+                Step::CheckReleases { applet_id, page: 1, found: Vec::new() },
+                FETCH_API_MAX_BYTES,
+                false,
+            ),
+            Channel::Branch => self.request_branch(repository.full_name, branch, Step::CheckCommit { applet_id }),
+        }
     }
 
     /// Reads release pages, newest first, until the installed tag appears or the list ends.
@@ -1338,7 +1350,7 @@ impl Host {
     }
 
     fn check_commit(&mut self, applet_id: String, got: &str) -> Result<(), String> {
-        let commit = github::parse_commit(&parse_json(got)?)?;
+        let commit = github::parse_commit(got)?;
         let Some(Source::Github { full_name, path, commit: installed, .. }) = self.github_source(&applet_id) else { return Ok(()) };
         if commit == installed {
             return self.found(applet_id, None);

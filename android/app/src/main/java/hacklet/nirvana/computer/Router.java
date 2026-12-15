@@ -212,6 +212,7 @@ final class Router {
             case "showImportReview": { Shell shell = settingsPage(); if (shell != null) shell.showImportReview(command); break; }
             case "showInstalled": { Shell shell = settingsPage(); if (shell != null) shell.showInstalled(command); break; }
             case "serviceRequest": runtime.services.request(command); break;
+            case "gitBranch": runtime.fetcher.gitBranch(command); break;
             case "fetch": runtime.fetcher.fetch(command); break;
             case "wake": runtime.wake(command.getLong("delayMs")); break;
             case "forgetApplet": {

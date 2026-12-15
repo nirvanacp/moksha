@@ -79,6 +79,23 @@ public final class Fetcher {
     /** The folder for downloads and for files the user picks, which the host reads from. */
     File directory() { return directory; }
 
+    void gitBranch(JSONObject command) throws JSONException {
+        String requestId = command.getString("requestId");
+        String repository = command.getString("repository");
+        String branch = command.getString("branch");
+        worker.execute(() -> {
+            Result result = new Result();
+            try {
+                result.body = GitRemote.read(repository).branches.get(branch);
+                if (result.body == null) result.error = "Branch " + branch + " was not found in " + repository;
+                else result.status = 200;
+            } catch (IOException error) {
+                result.error = error.getMessage();
+            }
+            main.post(() -> deliver(requestId, result));
+        });
+    }
+
     /** Runs a host `fetch` command in the background, in order with the earlier ones. */
     void fetch(JSONObject command) throws JSONException {
         String requestId = command.getString("requestId");

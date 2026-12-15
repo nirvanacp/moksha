@@ -614,6 +614,8 @@ pub enum ShellCommand {
         to_file: Option<String>,
         hosts: Vec<String>,
     },
+    /// Resolve an exact branch ref. FetchCompleted returns the full commit ID in its body.
+    GitBranch { request_id: String, repository: String, branch: String },
     /// A modal progress message for a running applet flow; None hides it. Cancel sends `CancelFlow`.
     ShowProgress { message: Option<String> },
     /// The applets a repository offers.

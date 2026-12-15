@@ -77,10 +77,6 @@ pub fn release_by_tag_url(full_name: &str, tag: &str) -> String {
     format!("{API}/repos/{full_name}/releases/tags/{}", tag.split('/').map(encode).collect::<Vec<_>>().join("/"))
 }
 
-pub fn commit_url(full_name: &str, branch: &str) -> String {
-    format!("{API}/repos/{full_name}/commits/{}", encode(branch))
-}
-
 pub fn tree_url(full_name: &str, commit: &str) -> String {
     format!("{API}/repos/{full_name}/git/trees/{commit}?recursive=1")
 }
@@ -190,8 +186,7 @@ pub fn parse_releases(body: &Value) -> Vec<Release> {
     found
 }
 
-pub fn parse_commit(body: &Value) -> Result<String, String> {
-    let sha = body.get("sha").and_then(Value::as_str).ok_or("GitHub sent no commit")?;
+pub fn parse_commit(sha: &str) -> Result<String, String> {
     (sha.len() == 40 && sha.bytes().all(|b| b.is_ascii_hexdigit())).then(|| sha.into()).ok_or_else(|| "GitHub sent an invalid commit".into())
 }
 
