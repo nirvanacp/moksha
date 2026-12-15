@@ -159,6 +159,7 @@ androidComponents {
 }
 
 dependencies {
+    implementation(libs.jgit)
     implementation(libs.androidx.core)
     implementation(libs.androidx.webkit)
     implementation(libs.geckoview)

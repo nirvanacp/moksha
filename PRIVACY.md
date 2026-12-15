@@ -30,6 +30,7 @@ We never see this data. Uninstalling Moksha, or clearing its storage in Android 
 | When | What is sent | To whom |
 | --- | --- | --- |
 | You use a website inside an applet | Everything a browser would send: your requests, cookies, sign-in details you type, and your IP address | That website, under its own privacy policy |
+| You browse branches and tags or Moksha resolves a branch during installation or update checks | Git requests containing the repository name, your IP address and network headers | GitHub |
 | You install or update an applet, and every few hours while Moksha checks for applet updates | Requests for the applet's release files, with your IP address and the app's network headers | GitHub (github.com and its download hosts), under GitHub's privacy statement |
 | An applet uses a backend on the internet that you set up | The requests that applet makes, which can include your applet data | The backend's operator, which is whoever you or the applet's author named |
 | An applet shows notifications from its internet backend | Periodic background requests asking for new notifications | That applet's backend |

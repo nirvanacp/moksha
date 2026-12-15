@@ -756,9 +756,9 @@ public final class YouScreens {
         legal.add(Kit.nav(ctx.context, R.drawable.ns_lock, Brand.TILE_SITES, "Privacy", null, () -> textSheet(ctx, "Privacy",
             "Nothing leaves your phone unless you share it.\n\n"
                 + "Applets show websites in your own sessions. Your sign-ins, cookies and applet data stay on this phone, and Moksha has no account or server of its own.\n\n"
-                + "Moksha talks to GitHub to check for and download applet updates. Reports from the Assistant open on GitHub for you to review and submit; nothing is sent by itself.")));
+                + "Moksha contacts GitHub to read branches and tags and download applets and updates. Reports from the Assistant open on GitHub for you to review and submit; nothing is sent by itself.")));
         legal.add(Kit.nav(ctx.context, R.drawable.ns_file, Brand.TILE_ABOUT, "Open-source licences", null, () -> textSheet(ctx, "Open-source licences",
-            "Moksha uses AndroidX, Material Components for Android and Android System WebView (Apache License 2.0), GeckoView (Mozilla Public License 2.0), "
+            "Moksha uses Eclipse JGit (EDL 1.0), AndroidX, Material Components for Android and Android System WebView (Apache License 2.0), GeckoView (Mozilla Public License 2.0), "
                 + "and Rust crates under the MIT and Apache 2.0 licences.")));
 
         List<Applet> bundled = new ArrayList<>();

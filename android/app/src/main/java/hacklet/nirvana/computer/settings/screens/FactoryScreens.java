@@ -8,6 +8,7 @@ import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.Toast;
 import hacklet.nirvana.computer.R;
+import hacklet.nirvana.computer.GitRemote;
 import hacklet.nirvana.computer.settings.Brand;
 import hacklet.nirvana.computer.settings.Controls;
 import hacklet.nirvana.computer.settings.Kit;
@@ -21,7 +22,6 @@ import hacklet.nirvana.computer.settings.data.Copy;
 import hacklet.nirvana.computer.settings.data.DemoData;
 import hacklet.nirvana.computer.settings.data.Models.Account;
 import hacklet.nirvana.computer.settings.data.Models.Applet;
-import hacklet.nirvana.computer.settings.data.Models.Branch;
 import hacklet.nirvana.computer.settings.data.Models.CheckRun;
 import hacklet.nirvana.computer.settings.data.Models.CheckStatus;
 import hacklet.nirvana.computer.settings.data.Models.Comment;
@@ -33,17 +33,16 @@ import hacklet.nirvana.computer.settings.data.Models.Repo;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
-import java.util.regex.Pattern;
+import java.util.Map;
 
 /**
  * The Factory tab, plan 7.4. Wired: the repositories of installed applets and added ones, Add
- * repository and Open on GitHub. Everything else is sample data from {@link DemoData}, shown only
+ * repository, live Git branches and tags, and Open on GitHub. Everything else is sample data from {@link DemoData}, shown only
  * with previews on; every write (try, comment, approve, merge) is disabled until sign-in ships.
  */
 public final class FactoryScreens {
     private FactoryScreens() {}
 
-    private static final Pattern REPO_NAME = Pattern.compile("[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+");
     private static final int[] LETTER_COLORS = {Brand.TILE_LOGS, Brand.TILE_FACTORY, Brand.TILE_ASSISTANT, Brand.TILE_UPDATES, Brand.TILE_RUNTIME};
 
     // -----------------------------------------------------------------------------------------
@@ -143,7 +142,7 @@ public final class FactoryScreens {
         com.google.android.material.bottomsheet.BottomSheetDialog[] sheet = new com.google.android.material.bottomsheet.BottomSheetDialog[1];
         content.addView(Controls.block(ctx.context, Controls.primary(ctx.context, "Add repository", () -> {
             String name = value[0].replaceFirst("^(https?://)?(www\\.)?github\\.com/", "").replaceAll("(\\.git)?/*$", "");
-            if (!REPO_NAME.matcher(name).matches()) {
+            if (!GitRemote.valid(name)) {
                 field.setError("Use owner/name, such as nirvana-applets/hacker-news");
                 return;
             }
@@ -264,6 +263,46 @@ public final class FactoryScreens {
     // -----------------------------------------------------------------------------------------
     // Repo
 
+    private static void showRefs(Screen ctx, Repo repo) {
+        LinearLayout content = Kit.vertical(ctx.context);
+        content.addView(Kit.spinnerLine(ctx.context, "Reading Git branches and tags…"));
+        var sheet = Sheets.show(ctx.context, repo.fullName, content);
+        GitRemote.load(ctx.context, repo.fullName, refs -> {
+            if (!sheet.isShowing()) return;
+            content.removeAllViews();
+            if (refs.branches.isEmpty() && refs.tags.isEmpty()) {
+                content.addView(Kit.footer(ctx.context, "This repository has no branches or tags yet."));
+                return;
+            }
+            refRows(ctx, content, repo, refs.branches, refs.defaultBranch, true);
+            refRows(ctx, content, repo, refs.tags, null, false);
+        }, message -> {
+            if (!sheet.isShowing()) return;
+            content.removeAllViews();
+            content.addView(Kit.footer(ctx.context, message));
+        });
+    }
+
+    private static void refRows(Screen ctx, LinearLayout content, Repo repo, Map<String, String> refs,
+                                String defaultBranch, boolean branches) {
+        if (refs.isEmpty()) return;
+        content.addView(Kit.section(ctx.context, (branches ? "Branches" : "Tags") + " · " + refs.size()));
+        Kit.Card card = new Kit.Card(ctx.context);
+        int shown = 0;
+        for (Map.Entry<String, String> entry : refs.entrySet()) {
+            if (shown++ == 30) break;
+            String name = entry.getKey();
+            Kit.Row row = new Kit.Row(ctx.context).icon(branches ? R.drawable.ns_branch : R.drawable.ns_tag, Brand.ACCENT)
+                .title(name).subtitle(entry.getValue().substring(0, 10)).subtitleMono().chevron()
+                .click(() -> openGitHub(ctx, repo.url() + "/tree/" + Uri.encode(name, "/")));
+            if (name.equals(defaultBranch)) row.pill("Default", Status.Tone.GRAY);
+            card.add(row.build());
+        }
+        if (refs.size() > 30) card.add(Kit.action(ctx.context, "See all on GitHub", false, null,
+            () -> openGitHub(ctx, repo.url() + (branches ? "/branches" : "/tags"))));
+        content.addView(card, Kit.margins(ctx.context, Brand.CARD_MARGIN, 0, 0));
+    }
+
     public static View repo(Screen ctx, Route route) {
         Repo repo = ctx.data.repo(route.repo);
         if (repo == null) {
@@ -292,7 +331,7 @@ public final class FactoryScreens {
         LinearLayout names = Kit.vertical(ctx.context);
         names.setPadding(Brand.dp(ctx.context, 12), 0, 0, 0);
         names.addView(Brand.text(ctx.context, repo.fullName, Brand.Style.HEADLINE, Brand.INK));
-        String meta = previews && repo.defaultBranch != null
+        String meta = repo.preview && previews && repo.defaultBranch != null
             ? (repo.visibility != null ? repo.visibility + " · " : "") + repo.defaultBranch + " (default)"
                 + (repo.releaseBranch != null ? " · " + repo.releaseBranch + " (releases)" : "")
             : appletNames(ctx, repo);
@@ -301,6 +340,12 @@ public final class FactoryScreens {
         page.inset(head, 8);
         page.inset(Controls.secondary(ctx.context, "Open on GitHub", R.drawable.ns_external,
             () -> openGitHub(ctx, shown.url())), 16);
+
+        if (!repo.preview) {
+            page.add(Kit.section(ctx.context, "Git"));
+            page.card().add(Kit.nav(ctx.context, R.drawable.ns_branch, Brand.TILE_FACTORY,
+                "Branches and tags", null, () -> showRefs(ctx, shown)));
+        }
 
         if (!repo.installedApplets.isEmpty()) {
             page.add(Kit.section(ctx.context, "Applets in this repository"));
@@ -317,9 +362,7 @@ public final class FactoryScreens {
         }
 
         if (!previews || repo.defaultBranch == null) {
-            page.inset(Kit.empty(ctx.context, R.drawable.ns_branch, "Repository details come in a later update",
-                "Pull requests, issues, branches, releases and checks show here once Moksha can read them. GitHub has them now.",
-                "Open on GitHub", () -> openGitHub(ctx, shown.url())), 16);
+            page.add(Kit.footer(ctx.context, "Open GitHub for pull requests, issues, releases and checks."));
             return page.root;
         }
 
@@ -375,17 +418,6 @@ public final class FactoryScreens {
             }
             column.addView(card, Kit.margins(ctx.context, Brand.CARD_MARGIN, 0, 0));
         }
-        column.addView(Kit.sectionPreview(ctx.context, "Branches"));
-        Kit.Card branches = new Kit.Card(ctx.context);
-        for (Branch branch : repo.branches) {
-            Kit.Row row = new Kit.Row(ctx.context).tile(R.drawable.ns_branch, branch.isDefault ? Brand.TILE_UPDATES : Brand.TILE_RUNTIME)
-                .title(branch.name).subtitle((branch.passing ? "CI passing · " : "CI failing · ") + branch.detail);
-            if (branch.isDefault) row.pill("default", Status.Tone.GRAY);
-            branches.add(row.build());
-        }
-        branches.add(new Kit.Row(ctx.context).tile(R.drawable.ns_phone, Brand.TILE_STORAGE).title("Try this branch on your phone")
-            .subtitle(Copy.AFTER_SIGN_IN).enabled(false, Copy.AFTER_SIGN_IN).build());
-        column.addView(branches, Kit.margins(ctx.context, Brand.CARD_MARGIN, 0, 0));
         if (!repo.releases.isEmpty()) {
             column.addView(Kit.sectionPreview(ctx.context, "Latest release"));
             Kit.Card card = new Kit.Card(ctx.context);
