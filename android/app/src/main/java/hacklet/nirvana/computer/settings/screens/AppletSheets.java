@@ -51,8 +51,10 @@ public final class AppletSheets {
         Kit.Card card = new Kit.Card(ctx.context);
         card.add(Kit.nav(ctx.context, R.drawable.ns_grid, Brand.TILE_APPLETS, "Home screen & app drawer", null,
             () -> { dismiss.run(); homeDrawer(ctx, applet); }));
-        card.add(Kit.nav(ctx.context, R.drawable.ns_info, Brand.TILE_ABOUT, "Applet info", null,
-            () -> { dismiss.run(); ctx.push(Route.of(Route.Name.AppletDetail).applet(applet.id)); }));
+        if (ctx.nav.top().name != Route.Name.AppletDetail) {
+            card.add(Kit.nav(ctx.context, R.drawable.ns_info, Brand.TILE_ABOUT, "Applet info", null,
+                () -> { dismiss.run(); ctx.push(Route.of(Route.Name.AppletDetail).applet(applet.id)); }));
+        }
         card.add(Kit.nav(ctx.context, R.drawable.ns_list, Brand.TILE_LOGS, "View logs", null,
             () -> { dismiss.run(); ctx.open(Nav.Tab.DATA, Route.of(Route.Name.Logs).applet(applet.id)); }));
         card.add(Kit.nav(ctx.context, R.drawable.ns_bug, Brand.TILE_ASSISTANT, "Report a problem", null,

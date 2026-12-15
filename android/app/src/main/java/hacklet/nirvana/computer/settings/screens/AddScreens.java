@@ -238,8 +238,13 @@ public final class AddScreens {
         Kit.Page page = new Kit.Page(context, Kit.bar(context, ctx.backLabel(), () -> leaveAdd(ctx), "Add applet"));
 
         page.add(Kit.section(context, "From a repository"));
+        View submit = Controls.primary(context, flow.error == null ? "Find applet" : "Try again", () -> find(ctx));
+        submit.setEnabled(!flow.busy && !flow.input.trim().isEmpty());
         TextInputLayout field = Controls.field(context, "Repository", flow.input,
-            "owner/repo, a GitHub link, a folder link or a release link", value -> flow.input = value);
+            "owner/repo, a GitHub link, a folder link or a release link", value -> {
+                flow.input = value;
+                submit.setEnabled(!flow.busy && !value.trim().isEmpty());
+            });
         EditText edit = field.getEditText();
         field.setPlaceholderText("owner/repository");
         edit.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
@@ -264,12 +269,10 @@ public final class AddScreens {
         }
 
         if (flow.error != null) {
-            page.inset(Controls.pair(context, Controls.primary(context, "Try again", () -> find(ctx)),
+            page.inset(Controls.pair(context, submit,
                 Controls.secondary(context, "Back", () -> leaveAdd(ctx))), 16);
-        } else {
-            View find = Controls.primary(context, flow.busy ? "Finding applets…" : "Find applet", () -> find(ctx));
-            find.setEnabled(!flow.busy);
-            page.add(Controls.block(context, find, 16));
+        } else if (!flow.busy) {
+            page.add(Controls.block(context, submit, 16));
         }
 
         if (!flow.busy) {
@@ -762,8 +765,8 @@ public final class AddScreens {
         Flow flow = ctx.flow;
         JSONObject previous = review.optJSONObject("previous");
         page.inset(Status.note(context, Status.Note.ERROR, "Different source and publisher.",
-            name(review) + " is already installed from " + Ui.sourceText(outcome.optString("fromSource"))
-                + ". This build comes from somewhere else, so Moksha treats it as a different applet."), 8);
+            "This build of " + name(review) + " comes from a different source than the installed copy. "
+                + "Check the changes below before deciding whether to share your saved data."), 8);
 
         page.add(Kit.section(context, "What's different"));
         Kit.Card table = page.card();

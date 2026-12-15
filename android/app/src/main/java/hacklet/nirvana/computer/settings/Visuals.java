@@ -314,7 +314,7 @@ public final class Visuals {
             cells.add(cell(context, new GridTile(plus, addLabel, 0, 0, null, add, null, null)));
         }
         // Weighted columns exist only where a cell is, so fill the last row to keep every column.
-        while (cells.size() % columns != 0) cells.add(new View(context));
+        while (cells.size() % columns != 0) cells.add(new android.widget.Space(context));
         for (View cell : cells) {
             GridLayout.LayoutParams layout = new GridLayout.LayoutParams(GridLayout.spec(GridLayout.UNDEFINED), GridLayout.spec(GridLayout.UNDEFINED, 1f));
             layout.width = 0;

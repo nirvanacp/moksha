@@ -61,21 +61,7 @@ public final class AppletsScreens {
             () -> ctx.push(Route.of(Route.Name.AllApplets).filter(ALL))));
         page.inset(grid(ctx, applets), 0);
 
-        // "Jump back in" needs last-opened times (SYS-1); until then the 3 newest installs.
-        List<Applet> recent = new ArrayList<>(applets);
-        Collections.sort(recent, (a, b) -> Long.compare(b.installedAt, a.installedAt));
-        page.add(Kit.section(ctx.context, "Jump back in"));
-        Kit.Card card = page.card();
-        for (int i = 0; i < Math.min(3, recent.size()); i++) {
-            Applet applet = recent.get(i);
-            String ago = Copy.ago(applet.installedAt);
-            card.add(row(ctx, applet, ago == null ? applet.version : "Installed " + ago).build());
-        }
-
-        Kit.Card hint = new Kit.Card(ctx.context);
-        hint.add(new Kit.Row(ctx.context).tile(R.drawable.ns_hand, Brand.TILE_APPLETS).title("Touch and hold an applet icon")
-            .subtitle("See applet details, manage settings or add a shortcut to your home screen.").subtitleLines(3).build());
-        page.inset(hint, 16);
+        page.add(Kit.footer(ctx.context, "Tap to open an applet. Touch and hold for details."));
         return page.root;
     }
 
