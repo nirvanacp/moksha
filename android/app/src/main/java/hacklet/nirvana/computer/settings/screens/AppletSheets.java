@@ -95,7 +95,8 @@ public final class AppletSheets {
 
     /** The applet's repository page, which anyone can add it from; null when it has none. */
     static String shareUrl(Applet applet) {
-        return applet.repository == null ? null : "https://github.com/" + applet.repository;
+        if (applet.repository == null) return null;
+        return (applet.fromGitlab() ? "https://gitlab.com/" : "https://github.com/") + applet.repository;
     }
 
     /** Android's share sheet with the applet's repository link. */

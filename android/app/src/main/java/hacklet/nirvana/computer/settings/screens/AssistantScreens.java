@@ -135,7 +135,8 @@ public final class AssistantScreens {
         List<Sheets.Item> items = new ArrayList<>();
         for (Applet applet : ctx.data.applets()) {
             if (applet.preview) continue;
-            items.add(new Sheets.Item(0, applet.name, false, () -> ctx.open(Nav.Tab.APPLETS, Route.of(Route.Name.AppletDetail).applet(applet.id))));
+            items.add(Sheets.Item.applet(applet.name, applet.accent, applet.icon,
+                () -> ctx.open(Nav.Tab.APPLETS, Route.of(Route.Name.AppletDetail).applet(applet.id))));
         }
         if (items.isEmpty()) {
             Sheets.confirm(ctx.context, "No applets yet", "Add an applet first; then its page answers what it can see and where its data lives.",
@@ -326,7 +327,7 @@ public final class AssistantScreens {
         items.add(new Sheets.Item(R.drawable.ns_wheel, "Moksha itself", false, () -> setApplet(ctx, state, null)));
         for (Applet applet : ctx.data.applets()) {
             if (applet.preview) continue;
-            items.add(new Sheets.Item(0, applet.name, false, () -> setApplet(ctx, state, applet)));
+            items.add(Sheets.Item.applet(applet.name, applet.accent, applet.icon, () -> setApplet(ctx, state, applet)));
         }
         Sheets.actions(ctx.context, "Which applet is it about?", items);
     }

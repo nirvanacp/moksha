@@ -52,9 +52,6 @@ public final class GitRemote {
         public String defaultBranch;
     }
 
-    /** A public GitHub repository's refs. */
-    static Refs read(String name) throws IOException { return read(GitProvider.GITHUB, name, false); }
-
     /** The repository's refs; with {@code credential}, read with the provider's token. Background thread only. */
     static Refs read(GitProvider provider, String name, boolean credential) throws IOException {
         if (!valid(provider, name)) throw new IOException("Invalid repository name");
@@ -117,11 +114,12 @@ public final class GitRemote {
         return new IOException("Could not read Git branches and tags. Check the repository name and connection.");
     }
 
-    public static void load(Context context, String name, Consumer<Refs> success, Consumer<String> failure) {
+    /** The repository's refs on {@code provider}, read with the account's token when one is signed in. */
+    public static void load(Context context, GitProvider provider, String name, Consumer<Refs> success, Consumer<String> failure) {
         Fetcher fetcher = HackletApp.runtime(context).fetcher;
         fetcher.background(() -> {
             try {
-                Refs result = read(name);
+                Refs result = read(provider, name, Accounts.has(provider));
                 fetcher.post(() -> success.accept(result));
             } catch (IOException error) {
                 fetcher.post(() -> failure.accept(error.getMessage()));

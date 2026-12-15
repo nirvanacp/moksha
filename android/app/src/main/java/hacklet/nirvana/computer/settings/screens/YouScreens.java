@@ -107,8 +107,9 @@ public final class YouScreens {
         about.add(Kit.nav(ctx.context, R.drawable.ns_info, Brand.TILE_ABOUT, "About Moksha", null, () -> ctx.push(Route.Name.About)));
         about.add(Kit.nav(ctx.context, R.drawable.ns_chat, Brand.TILE_ASSISTANT, "Send feedback", null, () -> sendFeedback(ctx)));
 
-        page.add(Kit.footerMeta(ctx.context, info.versionName == null ? "Moksha" : "Moksha " + info.versionName));
-        page.add(Kit.footerMeta(ctx.context, Kit.mono(ctx.context, info.packageName)));
+        // One centred block: the version over the package name, not two blocks with a gap between them.
+        page.add(Kit.footerMeta(ctx.context, new android.text.SpannableStringBuilder(info.versionName == null ? "Moksha" : "Moksha " + info.versionName)
+            .append("\n").append(Kit.mono(ctx.context, info.packageName))));
         page.column.addView(Kit.space(ctx.context, 24));
         return page.root;
     }
@@ -1257,7 +1258,7 @@ public final class YouScreens {
                 .subtitle("Shortcut on the Android home screen").build());
         }
         if (!anyPinned) pinned.add(new Kit.Row(ctx.context).tile(R.drawable.ns_home_screen, Brand.TILE_APPLETS).title("No shortcuts yet")
-            .subtitle("No shortcuts yet").build());
+            .subtitle("Tap an applet above to add one").build());
         page.add(Kit.footer(ctx.context, "Android asks before adding a shortcut. Removing it leaves the applet installed."));
         if (ctx.previews.on()) {
             page.add(Kit.sectionPreview(ctx.context, "Behaviour"));

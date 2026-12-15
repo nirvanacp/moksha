@@ -542,7 +542,7 @@ public final class LogScreens {
                 column.addView(Kit.previewFooter(ctx.context));
                 previews.addView(column);
             }
-            intro.setText("Last checked · " + Copy.count(count, "check", "checks") + " · "
+            intro.setText("Checked just now · " + Copy.count(count, "check", "checks") + " · "
                 + (attention == 0 ? "all passed" : Copy.count(attention, "needs", "need") + " attention"));
             String text = summary.toString();
             buttons.addView(Controls.block(ctx.context, Controls.primary(ctx.context, "Run all checks again", R.drawable.ns_refresh, ctx::refresh), 24));

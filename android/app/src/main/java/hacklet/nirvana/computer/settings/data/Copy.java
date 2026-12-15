@@ -66,10 +66,11 @@ public final class Copy {
 
     public static String size(long bytes) { return bytes < 0 ? "—" : Ui.size(bytes); }
 
-    /** Megabytes as the mockups show them: "12.6 MB", "184 MB". */
+    /** Megabytes as the mockups show them: "12.6 MB", "184 MB", and "7.3 GB" from a gigabyte up. */
     public static String megabytes(long bytes) {
         if (bytes < 0) return "—";
         double mb = bytes / (1024.0 * 1024.0);
+        if (mb >= 1024) return String.format(Locale.US, "%.1f GB", mb / 1024.0);
         if (mb >= 100) return Math.round(mb) + " MB";
         if (mb >= 1) return String.format(Locale.US, "%.1f MB", mb);
         return Ui.size(bytes);
@@ -79,6 +80,7 @@ public final class Copy {
     public static String spokenSize(long bytes) {
         if (bytes < 0) return "Size unknown";
         double mb = bytes / (1024.0 * 1024.0);
+        if (mb >= 1024) return String.format(Locale.US, "%.1f GB", mb / 1024.0);
         if (mb >= 1) return (mb >= 100 ? String.valueOf(Math.round(mb)) : String.format(Locale.US, "%.1f", mb)) + " megabytes";
         return Math.round(bytes / 1024.0) + " kilobytes";
     }

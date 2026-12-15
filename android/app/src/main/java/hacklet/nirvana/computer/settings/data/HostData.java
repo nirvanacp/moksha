@@ -506,6 +506,10 @@ public final class HostData implements Data {
             if (repo == null) {
                 repo = new Repo();
                 repo.fullName = applet.repository;
+                if (applet.fromGitlab()) {
+                    repo.provider = GitProvider.GITLAB.label;
+                    repo.webUrl = GitProvider.GITLAB.webBase + "/" + applet.repository;
+                }
                 byName.put(repo.fullName.toLowerCase(Locale.US), repo);
             }
             repo.installedApplets.add(applet.id);
@@ -528,12 +532,13 @@ public final class HostData implements Data {
                     byName.put(key, liveCopy(repo, byName.get(key)));
                 }
             }
-            // Installed and added repositories that aren't the user's own: read them from GitHub one by one.
+            // Installed and added repositories that aren't the user's own: read them from their provider one by one.
             for (Map.Entry<String, Repo> entry : byName.entrySet()) {
                 Repo repo = entry.getValue();
                 if (repo.live) continue;
-                Repo read = Accounts.has(GitProvider.GITHUB)
-                    ? git.get(GitProvider.GITHUB, "repo:" + entry.getKey(), GitLive.TTL_MS, account -> GitApi.repo(account, repo.fullName))
+                GitProvider provider = GitProvider.GITLAB.label.equals(repo.provider) ? GitProvider.GITLAB : GitProvider.GITHUB;
+                Repo read = Accounts.has(provider)
+                    ? git.get(provider, "repo:" + entry.getKey(), GitLive.TTL_MS, account -> GitApi.repo(account, repo.fullName))
                     : null;
                 if (read != null) entry.setValue(liveCopy(read, repo));
                 else DemoData.fillRepo(repo);
@@ -571,8 +576,8 @@ public final class HostData implements Data {
     }
 
     /**
-     * The provider a live repository is read from: the one whose account lists it, else GitHub
-     * when signed in there (installed and added repositories are on GitHub). Null when none.
+     * The provider a live repository is read from: the one whose account lists it, else GitLab for
+     * an applet installed from GitLab, else GitHub when signed in there. Null when none.
      */
     private GitProvider providerOf(String fullName) {
         if (fullName == null) return null;
@@ -580,6 +585,11 @@ public final class HostData implements Data {
             List<Repo> own = liveRepos(provider);
             if (own == null) continue;
             for (Repo repo : own) if (repo.fullName.equalsIgnoreCase(fullName)) return provider;
+        }
+        for (Applet applet : applets()) {
+            if (applet.fromGitlab() && fullName.equalsIgnoreCase(applet.repository)) {
+                return Accounts.has(GitProvider.GITLAB) ? GitProvider.GITLAB : null;
+            }
         }
         return Accounts.has(GitProvider.GITHUB) ? GitProvider.GITHUB : null;
     }

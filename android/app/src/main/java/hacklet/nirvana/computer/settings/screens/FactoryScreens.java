@@ -379,7 +379,7 @@ public final class FactoryScreens {
         Kit.Page page = new Kit.Page(ctx.context, null);
         boolean previews = ctx.previews.on();
         page.add(Kit.largeTitle(ctx.context, "Factory"));
-        page.add(Kit.intro(ctx.context, "Browse public GitHub repositories, branches and tags without signing in."));
+        page.add(Kit.intro(ctx.context, "Browse public GitHub and GitLab repositories, branches and tags without signing in."));
         List<View> buttons = new ArrayList<>();
         buttons.add(Controls.onGradient(ctx.context, "GitHub", true, () -> ctx.push(Route.of(Route.Name.SignIn).filter("GitHub"))));
         buttons.add(Controls.onGradient(ctx.context, "GitLab", false, () -> ctx.push(Route.of(Route.Name.SignIn).filter("GitLab"))));
@@ -394,6 +394,7 @@ public final class FactoryScreens {
         }
         for (Repo repo : repos) {
             String subtitle = appletNames(ctx, repo);
+            subtitle += (subtitle.isEmpty() ? "" : " · ") + repo.provider;
             if (previews) {
                 subtitle += (subtitle.isEmpty() ? "" : " · ") + Copy.count(repo.openPulls, "open PR", "open PRs") + " · "
                     + Copy.count(repo.openIssues, "issue", "issues");
@@ -401,7 +402,7 @@ public final class FactoryScreens {
             card.add(repoRow(ctx, repo, subtitle));
         }
         card.add(Kit.addRow(ctx.context, "Add repository", () -> addRepository(ctx)));
-        page.add(Kit.footer(ctx.context, "Moksha adds repositories here when you install applets from GitHub."
+        page.add(Kit.footer(ctx.context, "Moksha adds repositories here when you install applets from GitHub or GitLab."
             + (previews ? " Issue and pull request counts are examples." : "")));
         return page.root;
     }
@@ -413,7 +414,7 @@ public final class FactoryScreens {
         LinearLayout content = Kit.vertical(ctx.context);
         content.addView(Kit.spinnerLine(ctx.context, "Loading branches and tags…"));
         var sheet = Sheets.show(ctx.context, repo.fullName, content);
-        GitRemote.load(ctx.context, repo.fullName, refs -> {
+        GitRemote.load(ctx.context, GitProvider.GITLAB.label.equals(repo.provider) ? GitProvider.GITLAB : GitProvider.GITHUB, repo.fullName, refs -> {
             if (!sheet.isShowing()) return;
             content.removeAllViews();
             if (refs.branches.isEmpty() && refs.tags.isEmpty()) {
@@ -440,12 +441,12 @@ public final class FactoryScreens {
             String name = entry.getKey();
             Kit.Row row = new Kit.Row(ctx.context).icon(branches ? R.drawable.ns_branch : R.drawable.ns_tag, Brand.ACCENT)
                 .title(name).subtitle(entry.getValue().substring(0, 10)).subtitleMono().chevron()
-                .click(() -> openGitHub(ctx, repo.url() + "/tree/" + Uri.encode(name, "/")));
+                .click(() -> openGitHub(ctx, repoPage(repo, "tree/", "-/tree/") + Uri.encode(name, "/")));
             if (name.equals(defaultBranch)) row.pill("Default", Status.Tone.GRAY);
             card.add(row.build());
         }
-        if (refs.size() > 30) card.add(Kit.action(ctx.context, "See all on GitHub", false, null,
-            () -> openGitHub(ctx, repo.url() + (branches ? "/branches" : "/tags"))));
+        if (refs.size() > 30) card.add(Kit.action(ctx.context, "See all on " + repo.provider, false, null,
+            () -> openGitHub(ctx, branches ? repoPage(repo, "branches", "-/branches") : repoPage(repo, "tags", "-/tags"))));
         content.addView(card, Kit.margins(ctx.context, Brand.CARD_MARGIN, 0, 0));
     }
 
@@ -492,7 +493,7 @@ public final class FactoryScreens {
             () -> openGitHub(ctx, shown.url())), 16);
         if (repo.live) liveNotes(ctx, page);
 
-        if (!repo.preview && "GitHub".equals(repo.provider)) {
+        if (!repo.preview) {
             page.add(Kit.section(ctx.context, "Git"));
             page.card().add(Kit.nav(ctx.context, R.drawable.ns_branch, Brand.TILE_FACTORY,
                 "Branches and tags", null, () -> showRefs(ctx, shown)));
@@ -516,13 +517,16 @@ public final class FactoryScreens {
             liveRepoTabs(ctx, page, repo);
             return page.root;
         }
-        if (!previews || repo.defaultBranch == null) {
-            page.add(Kit.footer(ctx.context, "Open GitHub for pull requests, issues, releases and checks."));
+        List<Pull> pulls = previews ? ctx.data.pulls(repo.fullName) : new ArrayList<>();
+        List<Issue> issues = previews ? ctx.data.issues(repo.fullName) : new ArrayList<>();
+        // Sample tabs only when there is a sample to show; an installed repository's empty tabs would read as broken.
+        boolean sample = previews && repo.defaultBranch != null
+            && (repo.preview || !pulls.isEmpty() || !issues.isEmpty() || !repo.releases.isEmpty());
+        if (!sample) {
+            page.add(Kit.footer(ctx.context, "Sign in to " + repo.provider + " to see this repository's pull requests, issues and releases here."));
             return page.root;
         }
 
-        List<Pull> pulls = ctx.data.pulls(repo.fullName);
-        List<Issue> issues = ctx.data.issues(repo.fullName);
         FrameLayout body = new FrameLayout(ctx.context);
         int[] counts = {-1, pulls.size(), issues.size(), repo.releases.size()};
         page.inset(Controls.tabs(ctx.context, new String[] {"Overview", "Pull requests", "Issues", "Releases"}, counts, 0, index -> {
