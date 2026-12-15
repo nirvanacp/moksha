@@ -67,6 +67,7 @@ final class UserActions {
     }
 
     private final Activity activity;
+    private final GeneratedFiles generated;
     private final Shell shell;
     private final Shell.Owner owner;
     private final Handler main = new Handler(Looper.getMainLooper());
@@ -77,6 +78,7 @@ final class UserActions {
 
     UserActions(Activity activity, Shell shell, Shell.Owner owner) {
         this.activity = activity;
+        generated = new GeneratedFiles((WindowActivity) activity, this::answer);
         this.shell = shell;
         this.owner = owner;
     }
@@ -117,6 +119,7 @@ final class UserActions {
         if (DebugLog.any) DebugLog.log(appletId, "user.action", "kind", kind, "context", view == null ? null : view.optString("role"));
         switch (kind) {
             case "setSecret": if (prompt != null && prompt.isShowing()) prompt.cancel(); prompt = Secrets.prompt(activity, appletId, action, token, this::answer); break;
+            case "deliverFile": generated.deliver(action, token); break;
             case "pickFiles": pick(token, strings(action.optJSONArray("accept")), action.optBoolean("multiple")); break;
             case "save": save(token, view, action.optString("url"), action.isNull("filename") ? null : action.optString("filename", null)); break;
             case "share": share(token, text(action, "title"), text(action, "text"), text(action, "url")); break;
@@ -318,6 +321,7 @@ final class UserActions {
     private android.app.AlertDialog prompt;
 
     void clear() {
+        generated.clear();
         files.clear();
         if (prompt != null && prompt.isShowing()) prompt.cancel();
         prompt = null;

@@ -379,3 +379,9 @@ Match `{requestId}` to `outbound.chunk {requestId,seq,data}` starting at zero, t
 ### Outside links
 
 When `limits.browser` is true, call `hacklet.browser.open({url})` once from a tap. Only HTTPS outside the declared site origins is valid. Invalid URLs reject with `INVALID_ARGUMENT` and a missing tap with `USER_ACTION_REQUIRED`. The default browser opens a Custom Tab or its own window and uses its own sign-in. Expect `{opened:true}` or `{ok:false,reason:"unavailable"}`. Offer Copy or Share if no browser is available.
+
+### Generated files
+
+Check `limits.fileTransfer`. Prepare one file per applet with `hacklet.files.begin({name,mime,size})` for `{transferId}`. Use a plain filename and JSON, plain text, Markdown, CSV or PNG up to 16 MiB. Await each `files.chunk({transferId,seq,data})` in order from zero. Encode fewer than 192 KiB per chunk as base64, allowing for the 256 KiB message including JSON. Cancel with `files.cancel({transferId})`. Transfers expire after five minutes.
+
+From a fresh tap call either `files.save({transferId})` for the system picker and `{saved}` or `files.share({transferId})` for `{opened:true}`. Opening the chooser does not prove delivery. Its temporary read grant ends when the file expires or the applet retires. A second transfer conflicts, invalid chunks reject with `INVALID_ARGUMENT` and incomplete or expired files with `FILE_UNAVAILABLE`.

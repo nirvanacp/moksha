@@ -31,6 +31,7 @@ abstract class WindowActivity extends Activity implements Shell.Owner {
 
     HackletRuntime runtime;
     Shell shell;
+    GeneratedFiles export;
     private FileSelection selection;
     /** The window paused for the file picker and stays resumed for the host. */
     private boolean picking;
@@ -142,6 +143,7 @@ abstract class WindowActivity extends Activity implements Shell.Owner {
 
     @SuppressWarnings("deprecation")
     @Override protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        if (export != null && export.result(requestCode, resultCode, data)) return;
         if (selection == null || !selection.result(requestCode, resultCode, data)) super.onActivityResult(requestCode, resultCode, data);
     }
 

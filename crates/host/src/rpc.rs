@@ -12,7 +12,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json, value::RawValue};
 use std::collections::BTreeMap;
 
-const FOREGROUND_METHODS: [&str; 41] = [
+const FOREGROUND_METHODS: [&str; 46] = [
     "ui.ready",
     "storage.get",
     "storage.list",
@@ -47,6 +47,11 @@ const FOREGROUND_METHODS: [&str; 41] = [
     "outbound.request",
     "outbound.cancel",
     "browser.open",
+    "files.begin",
+    "files.chunk",
+    "files.cancel",
+    "files.save",
+    "files.share",
     "files.pick",
     "files.release",
     "downloads.save",
@@ -402,6 +407,20 @@ impl Host {
                     return error(ErrorCode::InvalidArgument, "Expected an outside origin");
                 }
                 self.user_action(view, document_id, request_id, None, UserAction::BrowserOpen { url: target.into() }, now)
+            }
+            Call::FilesBegin { name, mime, size } => Outcome::Now(self.begin_transfer(applet_id, name, mime, size, now)),
+            Call::FilesChunk { transfer_id, seq, data } => Outcome::Now(self.append_transfer(applet_id, transfer_id, seq, &data, now)),
+            Call::FilesCancel { transfer_id } => {
+                if self.transfers.get(applet_id).is_some_and(|file| file.id == transfer_id) { self.transfers.remove(applet_id); }
+                ok()
+            }
+            Call::FilesSave { transfer_id } | Call::FilesShare { transfer_id } => {
+                let Some(file) = self.transfers.get(applet_id).filter(|f| f.ready(transfer_id, now)) else {
+                    return error(ErrorCode::FileUnavailable, "File incomplete or expired");
+                };
+                let action = UserAction::DeliverFile { path: file.path.to_string_lossy().into_owned(), mime: file.mime.clone(),
+                    share: method == "files.share", remaining_ms: file.expires - now };
+                self.user_action(view, document_id, request_id, None, action, now)
             }
             Call::UiReady {} => {
                 if let Some(session) = self.session_mut(applet_id).filter(|s| !s.foreground_shown) {

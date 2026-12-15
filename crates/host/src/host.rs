@@ -41,6 +41,7 @@ const TRIM_COMPLETE_RETIRE_MS: u64 = 60_000;
 
 #[derive(Default)]
 pub struct Host {
+    pub transfers: HashMap<String, crate::transfers::Transfer>,
     pub outbound: HashMap<u64, crate::outbound::Flight>,
     pub files_dir: Option<PathBuf>,
     /// The app's cache directory, where shared debug logs go.
@@ -110,6 +111,9 @@ impl Host {
                 debug_log::configure(Path::new(&files_dir), Path::new(&cache_dir), &device);
                 self.device = device;
                 self.files_dir = Some(files_dir.into());
+                self.transfers.clear();
+                let _ = std::fs::remove_dir_all(Path::new(&cache_dir).join("generated-files"));
+                let _ = std::fs::remove_dir_all(Path::new(&cache_dir).join("shared-exports"));
                 self.cache_dir = Some(cache_dir.into());
                 self.debuggable = debuggable;
                 self.activity_off = activity_off;
@@ -654,6 +658,7 @@ impl Host {
     /// Destroys the applet's views. Documents receive `retired` first. Its queued servelet
     /// requests are skipped, and a servelet no other open applet uses stops.
     pub fn retire_session(&mut self, applet_id: &str) {
+        self.transfers.remove(applet_id);
         self.cancel_outbound(applet_id, None);
         let Some(session) = self.contexts.sessions.remove(applet_id) else { return };
         crate::servelets::drop_applet(applet_id);
@@ -1060,6 +1065,7 @@ impl Host {
     /// are dropped. Each open call of a retired context document fails with `CONTEXT_REPLACED` and
     /// how far it got. Calls a retired foreground document asked for are only forgotten.
     pub fn retire_document(&mut self, view: &ViewRef) {
+        if view.role == Role::Foreground { self.transfers.remove(&view.applet_id); }
         if view.role == Role::Foreground { self.cancel_outbound(&view.applet_id, None); }
         let Some(document_id) = self.documents.retire(view) else { return };
         let message = HostMessage::Event { document_id: document_id.clone(), name: "retired".into(), data: json!({}) };
@@ -1140,6 +1146,7 @@ impl Host {
     }
 
     fn tick(&mut self, now: u64) {
+        self.transfers.retain(|_, file| file.expires > now);
         for op in self.documents.expired_ops(now) {
             if debug_log::on(&op.view.applet_id) {
                 debug_log::host(&op.view.applet_id, "request.deadline", json!({ "view": op.view.role, "ms": now.saturating_sub(op.started_ms) }));

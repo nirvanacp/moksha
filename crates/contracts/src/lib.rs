@@ -368,6 +368,7 @@ pub struct LogEntry {
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(tag = "kind", rename_all = "camelCase", rename_all_fields = "camelCase")]
 pub enum UserAction {
+    DeliverFile { path: String, mime: String, share: bool, remaining_ms: u64 },
     BrowserOpen { url: String },
     SetSecret { applet: String, label: String, account: String, outbound: String, origin: String, name: Option<String> },
     /// Opens Android's file picker. `accept` holds MIME types or `.ext` suffixes.
@@ -1449,6 +1450,16 @@ pub struct OutboundRequest {
 #[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(tag = "method", content = "params", rename_all_fields = "camelCase")]
 pub enum Call {
+    #[serde(rename = "files.begin")]
+    FilesBegin { name: String, mime: String, size: usize },
+    #[serde(rename = "files.chunk")]
+    FilesChunk { transfer_id: u64, seq: usize, data: String },
+    #[serde(rename = "files.cancel")]
+    FilesCancel { transfer_id: u64 },
+    #[serde(rename = "files.save")]
+    FilesSave { transfer_id: u64 },
+    #[serde(rename = "files.share")]
+    FilesShare { transfer_id: u64 },
     #[serde(rename = "browser.open")]
     BrowserOpen { url: String },
     #[serde(rename = "outbound.confirmOrigin")]

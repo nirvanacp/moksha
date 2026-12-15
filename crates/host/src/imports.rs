@@ -190,7 +190,7 @@ fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|b| format!("{b:02x}")).collect()
 }
 
-fn base64_decode(input: &str) -> Option<Vec<u8>> {
+pub(crate) fn base64_decode(input: &str) -> Option<Vec<u8>> {
     let input = input.trim_end_matches('=').as_bytes();
     let mut output = Vec::with_capacity(input.len() * 3 / 4);
     let (mut buffer, mut bits) = (0u32, 0u32);
