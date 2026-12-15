@@ -10,7 +10,6 @@ import androidx.core.content.FileProvider;
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.OutputStream;
-import java.nio.file.Files;
 import java.util.HashSet;
 import java.util.Set;
 import java.util.function.Consumer;
@@ -36,12 +35,12 @@ final class GeneratedFiles {
         String mime = action.optString("mime");
         try {
             if (action.optBoolean("share")) {
-                // The chooser reads after the RPC returns. Lease a read-only link until expiry.
+                // The chooser reads after the RPC returns. Move the completed transfer into the read-only grant directory.
                 File dir = new File(activity.getCacheDir(), "shared-exports/" + java.util.UUID.randomUUID());
                 if (!dir.mkdirs()) throw new java.io.IOException();
                 File link = new File(dir, file.getName());
                 try {
-                    Files.createLink(link.toPath(), file.toPath());
+                    if (!file.renameTo(link)) throw new java.io.IOException();
                     Uri uri = FileProvider.getUriForFile(activity, activity.getPackageName() + ".logs", link);
                     Intent send = new Intent(Intent.ACTION_SEND).setType(mime).putExtra(Intent.EXTRA_STREAM, uri)
                         .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
