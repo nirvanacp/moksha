@@ -1412,7 +1412,9 @@ const FILE_TRANSFER_VERIFIED: bool = true;
 const CLIPBOARD_VERIFIED: bool = false;
 const HAPTICS_VERIFIED: bool = false;
 const BARS_VERIFIED: bool = false;
-const BROWSER_VERIFIED: bool = false;
+// Android 11 developer build, 2026-12-15: a tap opened a Chrome Custom
+// Tab without a resolved default, and Back returned to the source screen.
+const BROWSER_VERIFIED: bool = true;
 
 impl Default for Limits {
     fn default() -> Self {

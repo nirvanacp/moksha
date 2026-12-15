@@ -265,36 +265,39 @@ final class UserActions {
         answer(done(token, null, null, object("shown", true)));
     }
 
-    /**
-     * App links open in their app. An `https` URL opens only in an app that is not a browser, since a
-     * browser would only show the website again; Android 10 and earlier cannot tell, so it answers NOT_FOUND.
-     */
+    /** Restrict the handoff to generic browsers, even for a verified app link. */
     private boolean browser(String url) {
         try {
             android.content.pm.PackageManager pm = activity.getPackageManager();
-            Intent neutral = new Intent(Intent.ACTION_VIEW, Uri.parse("https://example.invalid/")).addCategory(Intent.CATEGORY_BROWSABLE);
+            Uri uri = Uri.parse(url);
+            Intent neutral = new Intent(Intent.ACTION_VIEW, Uri.parse(uri.getScheme() + "://example.invalid/"))
+                .addCategory(Intent.CATEGORY_BROWSABLE);
             int flags = android.content.pm.PackageManager.MATCH_DEFAULT_ONLY;
             android.content.pm.ResolveInfo preferred = pm.resolveActivity(neutral, flags);
-            if (preferred == null || preferred.activityInfo == null) return false;
-            String pkg = preferred.activityInfo.packageName;
-            // A chooser or a handler for one verified domain is not a default browser.
-            boolean generic = false;
+            List<String> browsers = new ArrayList<>();
             for (android.content.pm.ResolveInfo candidate : pm.queryIntentActivities(neutral, flags | android.content.pm.PackageManager.GET_RESOLVED_FILTER)) {
-                if (candidate.activityInfo != null && pkg.equals(candidate.activityInfo.packageName)
-                        && preferred.activityInfo.name.equals(candidate.activityInfo.name)
-                        && candidate.filter != null && candidate.filter.countDataAuthorities() == 0
-                        && candidate.filter.countDataPaths() == 0) generic = true;
+                if (candidate.activityInfo == null || candidate.filter == null
+                        || candidate.filter.countDataAuthorities() != 0 || candidate.filter.countDataPaths() != 0) continue;
+                String pkg = candidate.activityInfo.packageName;
+                if (browsers.contains(pkg)) continue;
+                if (preferred != null && preferred.activityInfo != null && pkg.equals(preferred.activityInfo.packageName))
+                    browsers.add(0, pkg);
+                else browsers.add(pkg);
             }
-            if (!generic) return false;
-            Intent view = new Intent(Intent.ACTION_VIEW, Uri.parse(url)).addCategory(Intent.CATEGORY_BROWSABLE).setPackage(pkg);
-            Intent service = new Intent("android.support.customtabs.action.CustomTabsService").setPackage(pkg);
-            if (pm.resolveService(service, 0) != null) {
+            Intent view = new Intent(Intent.ACTION_VIEW, uri).addCategory(Intent.CATEGORY_BROWSABLE);
+            for (String pkg : browsers) {
+                Intent service = new Intent("android.support.customtabs.action.CustomTabsService").setPackage(pkg);
+                if (pm.resolveService(service, 0) == null) continue;
                 android.os.Bundle extras = new android.os.Bundle();
                 extras.putBinder("android.support.customtabs.extra.SESSION", null);
-                if (shell.handOff(new Intent(view).putExtras(extras))) return true;
+                extras.putInt("android.support.customtabs.extra.TOOLBAR_COLOR", shell.browserToolbarColor());
+                if (shell.handOff(new Intent(view).setPackage(pkg).putExtras(extras))) return true;
             }
-            return shell.handOff(view);
+            for (String pkg : browsers) {
+                if (shell.handOff(new Intent(view).setPackage(pkg))) return true;
+            }
         } catch (RuntimeException ignored) { return false; }
+        return false;
     }
 
     private void openExternal(long token, String url) {

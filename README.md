@@ -380,7 +380,7 @@ Match `{requestId}` to `outbound.chunk {requestId,seq,data}` starting at zero, t
 
 ### Outside links
 
-When `limits.browser` is true, call `hacklet.browser.open({url})` once from a tap. Only HTTPS outside the declared site origins is valid. Invalid URLs reject with `INVALID_ARGUMENT` and a missing tap with `USER_ACTION_REQUIRED`. The default browser opens a Custom Tab or its own window and uses its own sign-in. Expect `{opened:true}` or `{ok:false,reason:"unavailable"}`. Offer Copy or Share if no browser is available.
+When `limits.browser` is true, call `hacklet.browser.open({url})` once from a tap. Pass an HTTP or HTTPS URL outside the declared site origins, without credentials. Prefer HTTPS. Invalid URLs reject with `INVALID_ARGUMENT` and a missing tap with `USER_ACTION_REQUIRED`. Android looks for a generic browser with Custom Tabs, preferring the default when available. Otherwise it tries a regular browser window. The browser uses its own sign-in. Expect `{opened:true}` or `{ok:false,reason:"unavailable"}`. Offer Copy Link or Share when no browser opens the link.
 
 ### Generated files
 

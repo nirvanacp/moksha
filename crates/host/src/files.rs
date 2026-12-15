@@ -88,7 +88,7 @@ pub fn action_problem(action: &UserAction) -> Result<(), ErrorBody> {
             }
         }
         UserAction::BrowserOpen { url } => {
-            if !https_url(url) { return Err(invalid("Expected HTTPS without credentials")); }
+            if !web_url(url) { return Err(invalid("Expected HTTP or HTTPS without credentials")); }
         }
         UserAction::OpenExternal { url } => {
             let scheme = url.split_once(':').map(|(s, _)| s.to_ascii_lowercase());

@@ -241,6 +241,10 @@ final class Shell implements Views.Listener, Ui.Actions {
         applySystemBars();
     }
 
+    int browserToolbarColor() {
+        return appletBars() ? statusColor : tokens.surface;
+    }
+
     private boolean appletBars() {
         return hasBars && inFront && foregroundReady && !destroyed && foregroundPage() != null
             && revealedPage == null && popup == null && customView == null && ui.pages.top() == null;
