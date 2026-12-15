@@ -35,8 +35,7 @@ final class Bridge {
         }
         long dispatched = android.os.SystemClock.uptimeMillis();
         if (trace) {
-            String payload = event.optString("payload");
-            Perf.log("event " + event.optString("type") + " " + event.optString("view") + " " + payload.substring(0, Math.min(140, payload.length()))
+            Perf.log("event " + event.optString("type") + " " + event.optString("view")
                 + " host=" + (dispatched - start) + "ms commands=" + commands.length());
         }
         for (int i = 0; i < commands.length(); i++) {

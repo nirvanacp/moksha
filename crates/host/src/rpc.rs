@@ -12,7 +12,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json, value::RawValue};
 use std::collections::BTreeMap;
 
-const FOREGROUND_METHODS: [&str; 37] = [
+const FOREGROUND_METHODS: [&str; 40] = [
     "ui.ready",
     "storage.get",
     "storage.list",
@@ -43,6 +43,9 @@ const FOREGROUND_METHODS: [&str; 37] = [
     "secrets.set",
     "secrets.has",
     "secrets.delete",
+    "outbound.confirmOrigin",
+    "outbound.request",
+    "outbound.cancel",
     "files.pick",
     "files.release",
     "downloads.save",
@@ -375,6 +378,22 @@ impl Host {
                     origin: p.origin.clone(), delete: method == "secrets.delete" });
                 Outcome::Later
             }
+            Call::ConfirmOrigin { id, account, origin } => {
+                let Some(p) = manifest.capabilities.outbound.iter().flatten().find(|p| p.id == id && p.user_origin == Some(true)) else {
+                    return error(ErrorCode::ConfigurationRequired, "Unknown custom provider");
+                };
+                if !crate::outbound::account(&account) || !crate::outbound::destination(&origin, &manifest.origins) {
+                    return error(ErrorCode::InvalidArgument, "Invalid destination");
+                }
+                self.user_action(view, document_id, request_id, None, UserAction::SetSecret {
+                    applet: manifest.name, label: p.label.clone(), account, outbound: id, origin, name: None,
+                }, now)
+            }
+            Call::OutboundRequest(request) => Outcome::Now(self.start_outbound(&manifest, request)),
+            Call::OutboundCancel { request_id } => {
+                if self.outbound.get(&request_id).is_some_and(|f| f.applet == applet_id) { self.cancel_request(request_id); }
+                ok()
+            }
             Call::UiReady {} => {
                 if let Some(session) = self.session_mut(applet_id).filter(|s| !s.foreground_shown) {
                     session.foreground_shown = true;
@@ -603,7 +622,10 @@ impl Host {
             Call::WatchSubscribe { context, id, spec, when, persist, ordered, windowed } => {
                 Outcome::Now(self.watch_subscribe(applet_id, context, id, spec, when, crate::watches::WatchOptions { persist, ordered, windowed }, now))
             }
-            Call::StoreForget { context } => Outcome::Now(self.store_forget(applet_id, context)),
+            Call::StoreForget { context } => {
+                self.cancel_outbound(applet_id, None);
+                Outcome::Now(self.store_forget(applet_id, context))
+            }
             Call::WatchUnsubscribe { context, id } => Outcome::Now(self.watch_unsubscribe(applet_id, context, id, now)),
             Call::PageResult { call_id, ok, value, error } => self.page_result(applet_id, document_id, call_id, ok, value, error),
             Call::PageProgress { call_id, state, completed_steps } => self.page_progress(applet_id, document_id, call_id, state, completed_steps),

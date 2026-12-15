@@ -123,6 +123,7 @@ pub struct DeviceInfo {
 #[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(tag = "type", rename_all = "camelCase", rename_all_fields = "camelCase")]
 pub enum ShellEvent {
+    OutboundResult { request_id: u64, data: Option<String>, status: Option<u16>, reason: Option<String> },
     /// Sent once per process, before any window's events. `files_dir` is the app's private
     /// files directory; `debuggable` is true on a debug build, the only build that accepts
     /// development imports.
@@ -498,6 +499,8 @@ pub enum ActivityLevel {
 #[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(tag = "type", rename_all = "camelCase", rename_all_fields = "camelCase")]
 pub enum ShellCommand {
+    SendOutbound { applet_id: String, request_id: u64, request: Box<OutboundRequest>, provider: Box<Provider>, sites: Vec<String> },
+    CancelOutbound { request_id: u64 },
     SecretInfo { applet_id: String, token: u64, account: String, outbound: String, name: String, origin: Option<String>, delete: bool },
     /// `updates_checked_at` is when the last update check of every applet ran, in ms since the
     /// epoch; 0 when none has.
@@ -1429,10 +1432,28 @@ pub enum EmitKind {
     Status,
 }
 
+#[derive(Clone, Debug, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct OutboundRequest {
+    pub id: String,
+    pub account: String,
+    pub method: String,
+    pub path: String,
+    pub body: Option<String>,
+    pub content_type: Option<String>,
+    pub accept: Option<String>,
+}
+
 /// A request's method and parameters, decoded from `method` and `params` of `DocumentMessage::Request`.
 #[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(tag = "method", content = "params", rename_all_fields = "camelCase")]
 pub enum Call {
+    #[serde(rename = "outbound.confirmOrigin")]
+    ConfirmOrigin { id: String, account: String, origin: String },
+    #[serde(rename = "outbound.request")]
+    OutboundRequest(OutboundRequest),
+    #[serde(rename = "outbound.cancel")]
+    OutboundCancel { request_id: u64 },
     #[serde(rename = "secrets.set")]
     SecretsSet { name: String, account: String, outbound: String, origin: Option<String> },
     #[serde(rename = "secrets.has")]

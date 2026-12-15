@@ -41,6 +41,7 @@ const TRIM_COMPLETE_RETIRE_MS: u64 = 60_000;
 
 #[derive(Default)]
 pub struct Host {
+    pub outbound: HashMap<u64, crate::outbound::Flight>,
     pub files_dir: Option<PathBuf>,
     /// The app's cache directory, where shared debug logs go.
     pub cache_dir: Option<PathBuf>,
@@ -100,6 +101,7 @@ impl Host {
     pub fn dispatch(&mut self, event: ShellEvent) -> Result<Vec<ShellCommand>, String> {
         let now = mono_ms();
         match event {
+            ShellEvent::OutboundResult { request_id, data, status, reason } => self.outbound_result(request_id, data, status, reason),
             ShellEvent::Attach { files_dir, cache_dir, debuggable, activity_off, light_off, store_off, device } => {
                 self.end_flow();
                 self.contexts = Contexts::default();
@@ -652,6 +654,7 @@ impl Host {
     /// Destroys the applet's views. Documents receive `retired` first. Its queued servelet
     /// requests are skipped, and a servelet no other open applet uses stops.
     pub fn retire_session(&mut self, applet_id: &str) {
+        self.cancel_outbound(applet_id, None);
         let Some(session) = self.contexts.sessions.remove(applet_id) else { return };
         crate::servelets::drop_applet(applet_id);
         self.forget_dirty(applet_id, None);
@@ -1057,6 +1060,7 @@ impl Host {
     /// are dropped. Each open call of a retired context document fails with `CONTEXT_REPLACED` and
     /// how far it got. Calls a retired foreground document asked for are only forgotten.
     pub fn retire_document(&mut self, view: &ViewRef) {
+        if view.role == Role::Foreground { self.cancel_outbound(&view.applet_id, None); }
         let Some(document_id) = self.documents.retire(view) else { return };
         let message = HostMessage::Event { document_id: document_id.clone(), name: "retired".into(), data: json!({}) };
         self.post(view, &message);

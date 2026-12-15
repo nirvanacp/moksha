@@ -96,6 +96,7 @@ final class Secrets {
             boolean delete = command.getBoolean("delete");
             boolean present = record.values.has(field);
             if (delete && present) {
+                Outbound.invalidate(command.getString("appletId"), command.getString("account"), command.getString("outbound"));
                 record.values.remove(field);
                 record.commit();
             } else if (!command.isNull("origin")) {
@@ -108,6 +109,7 @@ final class Secrets {
     private static synchronized JSONObject save(Context context, String id, JSONObject action, long token, String value) {
         try {
             Secrets record = new Secrets(context, id, action.getString("account"), action.getString("outbound"));
+            Outbound.invalidate(id, action.getString("account"), action.getString("outbound"));
             String origin = action.getString("origin");
             if (!origin.equals(record.values.optString("origin"))) {
                 java.util.Iterator<String> fields = record.values.keys();

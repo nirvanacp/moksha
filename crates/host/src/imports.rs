@@ -45,6 +45,9 @@ pub fn verify(payload: &str) -> Result<Verified, ErrorBody> {
             mismatches,
         })),
         Compatibility::Current => {
+            if header.manifest.rest.get("capabilities").is_some_and(|v| v.get("outbound").is_some()) {
+                crate::outbound::check_raw_headers(payload).map_err(|_| invalid("Invalid outbound headers".into()))?;
+            }
             let bundle = parse_bundle(&envelope)?;
             let has = |path: &str| files.0.iter().any(|(p, _)| p == path);
             if let Some(missing) = REQUIRED_FILES.iter().copied().chain([bundle.manifest.foreground.entry.as_str()]).find(|path| !has(path)) {

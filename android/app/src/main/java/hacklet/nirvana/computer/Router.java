@@ -163,6 +163,8 @@ final class Router {
             case "reload": { Shell shell = view(command, type); if (shell != null) shell.reload(command.getJSONObject("view")); break; }
             case "postMessage": { Shell shell = view(command, type); if (shell != null) shell.postMessage(command.getJSONObject("view"), command.getString("payload")); break; }
             case "input": { Shell shell = view(command, type); if (shell != null) shell.input(command.getJSONObject("view"), command.getLong("token"), command.getJSONArray("events")); break; }
+            case "sendOutbound": Outbound.start(runtime, command); break;
+            case "cancelOutbound": Outbound.cancel(command.getLong("requestId")); break;
             case "secretInfo":
                 UserActions.IO.execute(() -> {
                     JSONObject result = Secrets.info(runtime.app, command);

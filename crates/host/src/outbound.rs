@@ -70,3 +70,113 @@ pub fn validate(m: &Manifest) -> Result<(), &'static str> {
     }
     Ok(())
 }
+
+use crate::host::Host;
+use serde_json::{Value, json};
+
+pub struct Flight {
+    pub applet: String,
+    account: String,
+    bytes: usize,
+    seq: u64,
+}
+
+impl Host {
+    pub fn start_outbound(&mut self, manifest: &Manifest, request: OutboundRequest) -> Result<Value, ErrorBody> {
+        let invalid = || ErrorBody::new(ErrorCode::InvalidArgument, "refused-destination");
+        let provider = manifest.capabilities.outbound.iter().flatten().find(|p| p.id == request.id).ok_or_else(invalid)?;
+        let route = request.path.split('?').next().unwrap_or_default();
+        if !account(&request.account) || !provider.methods.contains(&request.method)
+            || !path(route) || !provider.paths.iter().any(|prefix| route.starts_with(prefix))
+            || request.path.bytes().any(|b| !b.is_ascii_graphic() || matches!(b, b'#' | b'\\'))
+            || (request.method == "GET" && request.body.is_some())
+            || request.content_type.as_deref().is_some_and(|s| !matches!(s, "application/json" | "text/plain"))
+            || request.accept.as_deref().is_some_and(|s| !matches!(s, "application/json" | "text/plain" | "text/event-stream"))
+        {
+            return Err(invalid());
+        }
+        if request.body.as_ref().is_some_and(|b| b.len() > 256 * 1024) {
+            return Err(ErrorBody::new(ErrorCode::MessageTooLarge, "too-large"));
+        }
+        self.cancel_outbound(&manifest.id, Some(&request.account));
+        if self.outbound.values().filter(|f| f.applet == manifest.id).count() >= 5 {
+            return Err(ErrorBody::new(ErrorCode::QuotaExceeded, "Too many requests"));
+        }
+        let request_id = crate::documents::next_op_id();
+        self.outbound.insert(request_id, Flight { applet: manifest.id.clone(), account: request.account.clone(), bytes: 0, seq: 0 });
+        self.out.push(ShellCommand::SendOutbound {
+            applet_id: manifest.id.clone(), request_id, request: Box::new(request),
+            provider: Box::new(provider.clone()), sites: manifest.origins.clone(),
+        });
+        Ok(json!({ "requestId": request_id }))
+    }
+
+    pub fn cancel_request(&mut self, id: u64) {
+        self.out.push(ShellCommand::CancelOutbound { request_id: id });
+        self.outbound_result(id, None, None, Some("cancelled".into()));
+    }
+
+    pub fn cancel_outbound(&mut self, applet: &str, keep: Option<&str>) {
+        let ids: Vec<_> = self.outbound.iter().filter(|(_, f)| f.applet == applet && Some(f.account.as_str()) != keep).map(|(&id, _)| id).collect();
+        for id in ids { self.cancel_request(id); }
+    }
+
+    pub fn outbound_result(&mut self, id: u64, data: Option<String>, status: Option<u16>, reason: Option<String>) {
+        let Some(mut flight) = self.outbound.remove(&id) else { return };
+        let mut result = json!({ "requestId": id });
+        if let Some(chunk) = data {
+            flight.bytes += chunk.len();
+            if chunk.len() >= 256 * 1024 || flight.bytes > 4 * 1024 * 1024 {
+                self.out.push(ShellCommand::CancelOutbound { request_id: id });
+                result["reason"] = json!("too-large");
+            } else {
+                result["seq"] = json!(flight.seq);
+                result["data"] = json!(chunk);
+                self.foreground_event(&flight.applet, "outbound.chunk", result);
+                flight.seq += 1;
+                self.outbound.insert(id, flight);
+                return;
+            }
+        } else if let Some(code @ 200..=299) = status && reason.is_none() {
+            result["status"] = json!(code);
+            self.foreground_event(&flight.applet, "outbound.done", result);
+            return;
+        } else {
+            if let Some(code) = status { result["status"] = json!(code); }
+            result["reason"] = json!(reason.as_deref().filter(|s| matches!(*s,
+                "unavailable" | "not-confirmed" | "refused-destination" | "too-large" | "timeout" | "cancelled" | "http"
+            )).unwrap_or("network"));
+        }
+        self.foreground_event(&flight.applet, "outbound.error", result);
+    }
+}
+
+/// JSON objects become maps during envelope parsing. Inspect headers before duplicate keys collapse.
+pub fn check_raw_headers(payload: &str) -> serde_json::Result<()> {
+    use serde::{Deserialize, Deserializer, de::{MapAccess, Visitor}};
+    #[derive(Deserialize)]
+    struct Envelope { bundle: BundleFields }
+    #[derive(Deserialize)]
+    struct BundleFields { manifest: ManifestFields }
+    #[derive(Deserialize)]
+    struct ManifestFields { capabilities: Fields }
+    #[derive(Deserialize)]
+    struct Fields { outbound: Vec<Entry> }
+    #[derive(Deserialize)]
+    struct Entry { #[serde(rename = "headers", deserialize_with = "unique")] _headers: () }
+    struct Headers;
+    impl<'de> Visitor<'de> for Headers {
+        type Value = ();
+        fn expecting(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result { f.write_str("unique headers") }
+        fn visit_map<A: MapAccess<'de>>(self, mut map: A) -> Result<(), A::Error> {
+            let mut seen = HashSet::new();
+            while let Some((key, _)) = map.next_entry::<String, String>()? {
+                if !seen.insert(key.to_ascii_lowercase()) { return Err(serde::de::Error::custom("duplicate header")); }
+            }
+            Ok(())
+        }
+    }
+    fn unique<'de, D: Deserializer<'de>>(d: D) -> Result<(), D::Error> { d.deserialize_map(Headers) }
+    let _ = serde_json::from_str::<Envelope>(payload)?.bundle.manifest.capabilities.outbound;
+    Ok(())
+}
