@@ -77,6 +77,7 @@ public final class Screens {
             case Permissions: return YouScreens::permissions;
             case HomeDrawer: return YouScreens::homeDrawer;
             case DeveloperOptions: return YouScreens::developerOptions;
+            case Appearance: return YouScreens::appearance;
             case About: return YouScreens::about;
             case Welcome: return WelcomeScreens::welcome;
             default: return null;

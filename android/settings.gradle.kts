@@ -26,6 +26,6 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "Hacklet"
+rootProject.name = "Moksha"
 include(":app")
  

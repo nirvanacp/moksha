@@ -12,7 +12,7 @@ import android.content.pm.ApplicationInfo;
  * <p>Also holds the other Settings preferences, in one file ({@link #PREFS}).
  */
 public final class Previews {
-    /** The SharedPreferences file of Hacklet. */
+    /** The SharedPreferences file of Moksha. */
     public static final String PREFS = "hacklet-settings";
     public static final String KEY_PREVIEWS = "settings:previews";
     public static final String KEY_WELCOMED = "settings:welcomed";

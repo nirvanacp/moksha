@@ -22,7 +22,7 @@ import android.net.Uri;
  * Not detectable, so not listed: full screen from a context page (GeckoView lets only the active
  * session go full screen; the page gets no error), protected media (both answer key-system
  * requests; a refusal shows only as the site's own error), passkeys (no engine callback) and
- * colour inputs (GeckoView draws no colour picker and Hacklet offers none there, so a colour
+ * colour inputs (GeckoView draws no colour picker and Moksha offers none there, so a colour
  * input keeps its value; the page gets no error).
  */
 final class EngineFeatures {

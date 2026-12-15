@@ -23,7 +23,7 @@ import java.util.List;
 /**
  * The Applets tab home (Main) and the full list (AllApplets), plan 7.1. Tiles, badges, the update
  * banner and the rows come from the host's launcher entries; "Needs sign-in" and sizes are
- * previews. Long-press opens {@link AppletSheets#quickActions}.
+ * previews. Hold a home tile for details. List rows keep their quick actions.
  */
 public final class AppletsScreens {
     private AppletsScreens() {}
@@ -40,8 +40,7 @@ public final class AppletsScreens {
     public static View main(Screen ctx, Route route) {
         Kit.Page page = new Kit.Page(ctx.context, null);
         page.add(Kit.largeTitle(ctx.context, "Applets",
-            Kit.iconButton(ctx.context, R.drawable.ns_search, "Search", 0, () -> ctx.push(Route.Name.Search)),
-            avatar(ctx)));
+            Kit.iconButton(ctx.context, R.drawable.ns_search, "Search", 0, () -> ctx.push(Route.Name.Search))));
         List<Applet> applets = ctx.data.applets();
 
         page.inset(runtimeChip(ctx), 4);
@@ -52,48 +51,27 @@ public final class AppletsScreens {
 
         if (applets.isEmpty()) {
             page.inset(Kit.empty(ctx.context, R.drawable.ns_grid, "No applets yet",
-                "Add one from a repository or a file. Nothing is installed until you review what it can reach.",
+                "Add an applet from GitHub or choose a file on your phone.",
                 "Add applet", () -> AddScreens.open(ctx, null, null)), 24);
             return page.root;
         }
 
         page.add(Kit.section(ctx.context, "Installed · " + applets.size(), "See all",
             () -> ctx.push(Route.of(Route.Name.AllApplets).filter(ALL))));
-        page.inset(grid(ctx, applets), 0);
+        Kit.Card installed = page.card();
+        View grid = grid(ctx, applets);
+        grid.setPadding(Brand.dp(ctx.context, 8), Brand.dp(ctx.context, 8), Brand.dp(ctx.context, 8), Brand.dp(ctx.context, 10));
+        installed.add(grid);
 
-        // "Jump back in" needs last-opened times (SYS-1); until then the 3 newest installs.
-        List<Applet> recent = new ArrayList<>(applets);
-        Collections.sort(recent, (a, b) -> Long.compare(b.installedAt, a.installedAt));
-        page.add(Kit.section(ctx.context, "Jump back in"));
-        Kit.Card card = page.card();
-        for (int i = 0; i < Math.min(3, recent.size()); i++) {
-            Applet applet = recent.get(i);
-            String ago = Copy.ago(applet.installedAt);
-            card.add(row(ctx, applet, ago == null ? applet.version : "Installed " + ago).build());
-        }
-
-        Kit.Card hint = new Kit.Card(ctx.context);
-        hint.add(new Kit.Row(ctx.context).tile(R.drawable.ns_hand, Brand.TILE_APPLETS).title("Long-press any applet")
-            .subtitle("Quick actions: open it, update it, add it to the home screen or uninstall it").subtitleLines(3).build());
-        page.inset(hint, 16);
+        page.add(Kit.footer(ctx.context, "Tap an applet to open it. Touch and hold for details."));
         return page.root;
     }
 
-    /** The account avatar: initials when signed in (a preview in phase A), the person glyph otherwise. */
-    static View avatar(Screen ctx) {
-        String initials = null;
-        if (ctx.data.signedIn() && !ctx.data.accounts().isEmpty()) {
-            String name = ctx.data.accounts().get(0).name;
-            if (name != null) initials = Visuals.initials(name);
-        }
-        return Kit.avatar(ctx.context, initials, 32, "You", () -> ctx.open(Nav.Tab.YOU, Route.of(Route.Name.You)));
-    }
-
-    /** "Runtime healthy · Hacklet 0.4.0", or amber "Needs attention" when an applet can't run or the host reported a problem. */
+    /** "Running normally · Moksha 0.4.0", or amber "Needs attention" when an applet can't run or the host reported a problem. */
     private static View runtimeChip(Screen ctx) {
         RuntimeInfo info = ctx.data.runtimeInfo();
         boolean healthy = ctx.data.healthy();
-        String text = (healthy ? "Runtime healthy" : "Needs attention") + " · Hacklet " + info.versionName;
+        String text = (healthy ? "Running normally" : "Needs attention") + " · Moksha " + info.versionName;
         LinearLayout wrap = Kit.horizontal(ctx.context);
         wrap.addView(Status.statusChip(ctx.context, text, healthy ? Brand.DOT_GREEN : Brand.DOT_AMBER,
             () -> ctx.open(Nav.Tab.YOU, Route.of(Route.Name.Runtime))));
@@ -136,15 +114,16 @@ public final class AppletsScreens {
             else if (offered(applet) != null) { color = Brand.DOT_BLUE; icon = R.drawable.ns_arrow_up; meaning = "Update available"; anyUpdate = true; }
             else if (applet.dev()) { color = Brand.TILE_ASSISTANT; icon = R.drawable.ns_code; meaning = "Dev build"; anyDev = true; }
             else if (previews && applet.needsSignIn) { color = Brand.DOT_AMBER; meaning = "Needs sign-in"; anySignIn = true; }
-            Runnable click = applet.erasing ? null : () -> ctx.push(Route.of(Route.Name.AppletDetail).applet(applet.id));
+            Runnable details = applet.erasing ? null : () -> ctx.push(Route.of(Route.Name.AppletDetail).applet(applet.id));
+            boolean canOpen = !applet.erasing && !applet.incompatible;
+            Runnable click = canOpen ? () -> ctx.actions.openApplet(applet.id) : details;
             tiles.add(new Visuals.GridTile(tile, applet.name, color, icon, meaning, click,
-                applet.erasing ? null : () -> AppletSheets.quickActions(ctx, applet),
-                applet.erasing || applet.incompatible ? null : () -> ctx.actions.warmEngine(applet.id)));
+                details, canOpen ? () -> ctx.actions.warmEngine(applet.id) : null));
         }
         List<Visuals.Legend> legend = new ArrayList<>();
         if (anyUpdate) legend.add(new Visuals.Legend(Brand.DOT_BLUE, "Update"));
         if (anyDev) legend.add(new Visuals.Legend(Brand.TILE_ASSISTANT, "Dev build"));
-        if (anyRed) legend.add(new Visuals.Legend(Brand.DOT_RED, "Can't run or withdrawn"));
+        if (anyRed) legend.add(new Visuals.Legend(Brand.DOT_RED, "Unavailable"));
         if (anyErasing) legend.add(new Visuals.Legend(Brand.DOT_GRAY, "Erasing data"));
         if (anySignIn) legend.add(new Visuals.Legend(Brand.DOT_AMBER, "Needs sign-in · Preview"));
         return Visuals.tileGrid(ctx.context, tiles, 4, "Add", () -> AddScreens.open(ctx, null, null), legend);
@@ -197,7 +176,7 @@ public final class AppletsScreens {
         List<Applet> applets = ctx.data.applets();
 
         String[] keys = {ALL, UPDATES, DEV, ATTENTION};
-        String[] labels = {"All", "Updates", "Dev & branch", "Needs attention"};
+        String[] labels = {"All", "Updates", "Dev builds", "Needs attention"};
         List<Controls.Chip> chips = new ArrayList<>();
         int selected = 0;
         for (int i = 0; i < keys.length; i++) {
@@ -214,10 +193,10 @@ public final class AppletsScreens {
         if (BY_SIZE.equals(sort) && !ctx.previews.on()) sort = BY_NAME;
         sortApplets(shown, sort);
 
-        String sortLabel = BY_INSTALLED.equals(sort) ? "Last installed" : BY_SIZE.equals(sort) ? "Size" : "Name";
+        String sortLabel = BY_INSTALLED.equals(sort) ? "Recently installed" : BY_SIZE.equals(sort) ? "Size" : "Name";
         page.add(Kit.section(ctx.context, Copy.count(shown.size(), "applet", "applets"), "Sort: " + sortLabel, () -> chooseSort(ctx)));
         if (shown.isEmpty()) {
-            page.inset(Kit.empty(ctx.context, R.drawable.ns_grid, "Nothing here", emptyBody(filter), null, null), 8);
+            page.inset(Kit.empty(ctx.context, R.drawable.ns_grid, "No matching applets", emptyBody(filter), null, null), 8);
         } else {
             Kit.Card card = page.card();
             for (Applet applet : shown) {
@@ -226,7 +205,7 @@ public final class AppletsScreens {
                 card.add(row.build());
             }
             if (BY_SIZE.equals(sort)) page.add(Kit.previewFooter(ctx.context));
-            page.add(Kit.footer(ctx.context, "Long-press an applet for quick actions."));
+            page.add(Kit.footer(ctx.context, "Touch and hold an applet for more options."));
         }
         page.fab(Kit.fab(ctx.context, R.drawable.ns_plus, "Add applet", () -> AddScreens.open(ctx, null, null)));
         return page.root;
@@ -235,9 +214,9 @@ public final class AppletsScreens {
     private static String emptyBody(String filter) {
         switch (filter) {
             case UPDATES: return "Every applet is up to date.";
-            case DEV: return "No applet runs a development build.";
-            case ATTENTION: return "Every applet can run.";
-            default: return "Add one from a repository or a file.";
+            case DEV: return "No development builds installed.";
+            case ATTENTION: return "No applets need attention.";
+            default: return "Add an applet from GitHub or a file.";
         }
     }
 
@@ -256,7 +235,7 @@ public final class AppletsScreens {
         }
     }
 
-    /** Can't run, erasing, withdrawn, an update that needs a newer Hacklet, or (preview) needs sign-in. */
+    /** Can't run, erasing, withdrawn, an update that needs a newer version of Moksha, or (preview) needs sign-in. */
     static boolean needsAttention(Screen ctx, Applet applet) {
         if (applet.incompatible || applet.erasing) return true;
         if (applet.update != null && (applet.update.withdrawn || applet.update.incompatible != null)) return true;
@@ -276,7 +255,7 @@ public final class AppletsScreens {
         BottomSheetDialog[] sheet = new BottomSheetDialog[1];
         Kit.Card card = new Kit.Card(ctx.context);
         card.add(Controls.checkRow(ctx.context, "Name", null, BY_NAME.equals(current), () -> pick(ctx, sheet[0], BY_NAME)));
-        card.add(Controls.checkRow(ctx.context, "Last installed", "Last opened comes in a later update", BY_INSTALLED.equals(current),
+        card.add(Controls.checkRow(ctx.context, "Recently installed", "Sorting by last opened isn't available yet", BY_INSTALLED.equals(current),
             () -> pick(ctx, sheet[0], BY_INSTALLED)));
         if (ctx.previews.on()) {
             card.add(Controls.checkRow(ctx.context, "Size", "Sample sizes · Preview", BY_SIZE.equals(current), () -> pick(ctx, sheet[0], BY_SIZE)));

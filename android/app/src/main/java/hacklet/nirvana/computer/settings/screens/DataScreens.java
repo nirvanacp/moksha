@@ -39,13 +39,13 @@ public final class DataScreens {
         ctx.title("Data");
         Kit.Page page = new Kit.Page(ctx.context, null);
         page.add(Kit.largeTitle(ctx.context, "Data"));
-        page.add(Kit.footer(ctx.context, "What lives on this phone and what is running."));
+        page.add(Kit.intro(ctx.context, "What lives on this phone and what is running."));
         List<Applet> applets = ctx.data.applets();
         boolean previews = ctx.previews.on();
 
         page.add(Kit.section(ctx.context, "Storage on this phone", "Details", () -> ctx.push(Route.Name.StorageOverview)));
         storageCard(ctx, page.card(), previews ? ctx.data.storage() : null, "across " + Copy.count(applets.size(), "applet", "applets"));
-        if (previews) page.add(Kit.footer(ctx.context, "The split by applet is sample data. The total is what Hacklet stores."));
+        if (previews) page.add(Kit.footer(ctx.context, "The split by applet is sample data. The total is what Moksha stores."));
 
         List<Servelet> servelets = ctx.data.servelets();
         if (previews) {
@@ -123,7 +123,7 @@ public final class DataScreens {
                 for (Bucket bucket : breakdown.buckets) {
                     long bytes = sum > 0 && total > 0 ? Math.round((double) Math.max(0, bucket.bytes) * total / sum) : bucket.bytes;
                     segments.add(new Visuals.Segment(bucket.label, Copy.size(bytes), bytes,
-                        Visuals.SEGMENT_COLORS[i++ % Visuals.SEGMENT_COLORS.length]));
+                        Visuals.segmentColors()[i++ % Visuals.segmentColors().length]));
                 }
             }
             String[] parts = Copy.megabytes(total).split(" ", 2);
@@ -158,7 +158,7 @@ public final class DataScreens {
         storageCard(ctx, page.card(), previews ? storage : null, "Used by " + Copy.count(applets.size(), "applet", "applets"));
 
         if (!previews) {
-            page.add(Kit.footer(ctx.context, "What Hacklet stores on this phone. Sizes per applet and per kind come in a later update."));
+            page.add(Kit.footer(ctx.context, "What Moksha stores on this phone. Sizes per applet and per kind come in a later update."));
             page.add(Kit.section(ctx.context, "By applet"));
             Kit.Card card = page.card();
             for (Applet applet : applets) {
@@ -194,7 +194,7 @@ public final class DataScreens {
         Kit.Card clear = page.card();
         ((LinearLayout.LayoutParams) clear.getLayoutParams()).topMargin = Brand.dp(ctx.context, 16);
         clear.add(new Kit.Row(ctx.context).title("Clear all caches").titleColor(Brand.DANGER).subtitle(Copy.COMING_LATER)
-            .enabled(false, "Hacklet can't do this yet").build());
+            .enabled(false, "Moksha can't do this yet").build());
         page.add(Kit.footer(ctx.context, "Website sign-ins are kept. Clearing caches frees about " + Copy.megabytes(storage.cacheBytes) + "."));
         page.add(Kit.previewFooter(ctx.context));
         return page.root;
@@ -311,7 +311,7 @@ public final class DataScreens {
             actions.add(Kit.action(ctx.context, "Open repository", false, null, () -> ctx.open(Nav.Tab.FACTORY, Route.of(Route.Name.Repo).repo(repo))));
         }
         if (previews) {
-            String later = "Hacklet can't do this yet";
+            String later = "Moksha can't do this yet";
             actions.add(new Kit.Row(ctx.context).title("Run health check").subtitle(Copy.COMING_LATER).enabled(false, later).build());
             actions.add(new Kit.Row(ctx.context).title("Erase data for an applet…").subtitle(Copy.COMING_LATER).enabled(false, later).build());
             actions.add(new Kit.Row(ctx.context).title("Stop servelet").titleColor(Brand.DANGER).subtitle(Copy.COMING_LATER).enabled(false, later).build());

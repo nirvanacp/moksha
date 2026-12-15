@@ -27,7 +27,7 @@ public final class Sheets {
         LinearLayout column = Kit.vertical(context);
         float r = Brand.dp(context, Brand.SHEET_RADIUS);
         GradientDrawable shape = new GradientDrawable();
-        shape.setColor(Brand.CARD);
+        shape.setColor(Brand.SHEET);
         shape.setCornerRadii(new float[] {r, r, r, r, 0, 0, 0, 0});
         column.setBackground(shape);
         column.addView(new BottomSheetDragHandleView(context));
@@ -58,9 +58,19 @@ public final class Sheets {
         public final String label;
         public final boolean danger;
         public final Runnable click;
+        /** Set for an applet row: its tile leads the row instead of an icon. */
+        String accent, iconPath;
+        boolean applet;
 
         public Item(int icon, String label, boolean danger, Runnable click) {
             this.icon = icon; this.label = label; this.danger = danger; this.click = click;
+        }
+
+        /** A row led by the applet's own tile. */
+        public static Item applet(String name, String accent, String iconPath, Runnable click) {
+            Item item = new Item(0, name, false, click);
+            item.applet = true; item.accent = accent; item.iconPath = iconPath;
+            return item;
         }
     }
 
@@ -68,6 +78,10 @@ public final class Sheets {
     public static BottomSheetDialog actions(Context context, String title, List<Item> items) {
         LinearLayout list = Kit.vertical(context);
         BottomSheetDialog[] holder = new BottomSheetDialog[1];
+        boolean tiles = false;
+        for (Item item : items) tiles |= item.applet;
+        // With applet tiles in the list, every leading icon takes the tile's width so the labels line up.
+        int lead = Brand.dp(context, tiles ? 28 : 22);
         for (Item item : items) {
             LinearLayout row = Kit.horizontal(context);
             row.setGravity(Gravity.CENTER_VERTICAL);
@@ -75,10 +89,14 @@ public final class Sheets {
             row.setPadding(Brand.dp(context, 20), 0, Brand.dp(context, 20), 0);
             row.setBackground(Brand.pressable(context, Brand.CARD, 0, 0));
             int color = item.danger ? Brand.DANGER : Brand.INK;
-            if (item.icon != 0) {
-                LinearLayout.LayoutParams layout = new LinearLayout.LayoutParams(Brand.dp(context, 22), Brand.dp(context, 22));
+            if (item.applet || item.icon != 0) {
+                LinearLayout.LayoutParams layout = new LinearLayout.LayoutParams(lead, lead);
                 layout.setMarginEnd(Brand.dp(context, 14));
-                row.addView(Brand.icon(context, item.icon, item.danger ? Brand.DANGER : Brand.MUTED), layout);
+                View leading = item.applet
+                    ? Visuals.appletTile(context, item.label, item.accent, item.iconPath, 28, false, false)
+                    : Brand.icon(context, item.icon, item.danger ? Brand.DANGER : Brand.MUTED);
+                if (!item.applet && tiles) leading.setPadding(Brand.dp(context, 3), Brand.dp(context, 3), Brand.dp(context, 3), Brand.dp(context, 3));
+                row.addView(leading, layout);
             }
             row.addView(Brand.text(context, item.label, Brand.Style.ROW_TITLE, color), new LinearLayout.LayoutParams(0, -2, 1));
             Visuals.hideChildren(row);

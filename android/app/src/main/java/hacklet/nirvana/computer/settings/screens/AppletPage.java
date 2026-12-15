@@ -31,7 +31,7 @@ import org.json.JSONObject;
 /**
  * The applet page (AppletDetail) and its sub-pages: Runtime, Websites &amp; sign-in, Storage,
  * Version &amp; channel and the Uninstall modal, plan 7.1. The settings and actions port the old
- * applet info page ({@code ui/Manage}) one to one; what Hacklet doesn't report yet is preview.
+ * applet info page ({@code ui/Manage}) one to one; what Moksha doesn't report yet is preview.
  */
 public final class AppletPage {
     private AppletPage() {}
@@ -57,14 +57,15 @@ public final class AppletPage {
 
         if (applet.erasing) {
             page.inset(Status.note(ctx.context, Status.Note.GRAY, R.drawable.ns_clock, Copy.ERASING,
-                "Hacklet is erasing " + applet.name + "'s data. It opens again when that's done."), 8);
+                "Moksha is erasing " + applet.name + "'s data. You can open it when this finishes."), 8);
         } else if (applet.incompatible) {
-            String why = applet.mismatches.isEmpty() ? "This Hacklet can't run this version." : String.join(" ", applet.mismatches);
+            String why = applet.mismatches.isEmpty() ? "Update Moksha or choose a compatible applet version." : String.join(" ", applet.mismatches);
             page.inset(Status.note(ctx.context, Status.Note.ERROR, "Can't run.", why), 8);
         } else if (applet.update != null && applet.update.withdrawn) {
             page.inset(Status.note(ctx.context, Status.Note.ERROR, "Withdrawn.",
-                "The publisher withdrew this version. See Version & channel."), 8);
+                "The publisher withdrew this version. Choose another under Version & channel."), 8);
         }
+        if (!applet.erasing) updateProblem(ctx, page, applet, 8);
 
         if (!applet.erasing) {
             View open = Controls.primary(ctx.context, "Open", R.drawable.ns_play, () -> ctx.actions.openApplet(applet.id));
@@ -107,6 +108,33 @@ public final class AppletPage {
         return page.root;
     }
 
+    /**
+     * Why the last update check couldn't check the applet, such as a signed-out account or a
+     * removed repository, with a sign-in button when signing in fixes it. Nothing when there's none.
+     */
+    /** The host's problems are fragments, some without a full stop: "Sign in to GitHub to check for updates". */
+    private static String sentence(String text) {
+        String trimmed = text.trim();
+        return trimmed.matches(".*[.!?]$") ? trimmed : trimmed + ".";
+    }
+
+    static void updateProblem(Screen ctx, Kit.Page page, Applet applet, int top) {
+        if (applet.updateProblem == null) return;
+        page.inset(Status.note(ctx.context, Status.Note.WARN, "Couldn't check for updates.",
+            sentence(applet.updateProblem) + " The installed version keeps working."), top);
+        // The branch it followed was deleted: offer the repository's releases instead. The add flow
+        // reads releases unless a link names a branch, and keeps the applet's data for the same source.
+        if (applet.updateProblem.contains("no longer exists") && applet.fromRepository()) {
+            page.inset(Controls.block(ctx.context, Controls.secondary(ctx.context, "Switch to releases", R.drawable.ns_branch,
+                () -> AddScreens.changeVersion(ctx, Ui.repositoryInput(applet.sourceKind, applet.repository), applet.id)), 0), 8);
+            return;
+        }
+        if (!applet.updateProblem.contains("Sign in")) return;
+        String provider = applet.fromGitlab() ? "GitLab" : "GitHub";
+        page.inset(Controls.block(ctx.context, Controls.secondary(ctx.context, "Sign in to " + provider, R.drawable.ns_person,
+            () -> ctx.open(Nav.Tab.YOU, Route.of(Route.Name.SignIn).filter(provider))), 0), 8);
+    }
+
     /** "Version 0.4.0 · from github.com/owner/name". */
     private static String heroMeta(Applet applet) {
         return applet.entry != null ? Copy.versionLine(applet.entry) : applet.version;
@@ -118,12 +146,12 @@ public final class AppletPage {
         pills.setGravity(Gravity.CENTER);
         String channel = applet.channel != null ? applet.channel : Copy.channel(applet.sourceKind);
         if (applet.channelPreview && !ctx.previews.on()) channel = Copy.channel(applet.sourceKind);
-        Status.Tone tone = applet.dev() ? Status.Tone.PURPLE : applet.fromGithub() ? Status.Tone.GREEN : Status.Tone.GRAY;
+        Status.Tone tone = applet.dev() ? Status.Tone.PURPLE : applet.fromRepository() ? Status.Tone.GREEN : Status.Tone.GRAY;
         if (channel != null) pills.addView(Status.pill(ctx.context, channel, tone));
-        if (ctx.previews.on() && applet.verified) {
-            LinearLayout.LayoutParams layout = new LinearLayout.LayoutParams(-2, -2);
-            layout.setMarginStart(Brand.dp(ctx.context, 6));
-            pills.addView(Status.iconPill(ctx.context, "Verified · Preview", Status.Tone.GREEN, R.drawable.ns_shield), layout);
+        if (applet.privateRepo) {
+            LinearLayout.LayoutParams gap = new LinearLayout.LayoutParams(-2, -2);
+            gap.setMarginStart(Brand.dp(ctx.context, 6));
+            pills.addView(Status.iconPill(ctx.context, "Private", Status.Tone.GRAY, R.drawable.ns_lock), gap);
         }
         return pills.getChildCount() == 0 ? null : pills;
     }
@@ -139,7 +167,7 @@ public final class AppletPage {
         page.add(Kit.section(ctx.context, "Uses"));
         Kit.Card card = page.card();
         for (String origin : applet.origins) {
-            card.add(new Kit.Row(ctx.context).icon(R.drawable.ns_globe, Brand.MUTED).title(Copy.host(origin)).subtitle("Website").build());
+            card.add(new Kit.Row(ctx.context).tile(R.drawable.ns_globe, Brand.TILE_SITES).title(Copy.host(origin)).subtitle("Website").build());
         }
         for (String servelet : applet.localServices) {
             card.add(new Kit.Row(ctx.context).tile(R.drawable.ns_server, Brand.TILE_SERVELETS).title(servelet).subtitle("Servelet")
@@ -166,9 +194,9 @@ public final class AppletPage {
         card.add(Kit.nav(ctx.context, R.drawable.ns_shield, Brand.TILE_SITES, "Permissions", null,
             () -> ctx.open(Nav.Tab.YOU, Route.of(Route.Name.Permissions).applet(applet.id))));
         if (applet.notificationsDeclared && runs) card.add(notifications(ctx, applet));
-        String recents = Build.VERSION.SDK_INT >= 33 ? "Its card in recent apps shows no preview of the screen."
-            : "Its card in recent apps shows no preview of the screen, and screenshots of it are blocked.";
-        card.add(Controls.switchRow(ctx.context, R.drawable.ns_lock, Brand.TILE_RUNTIME, "Hide in recent apps", recents,
+        String recents = Build.VERSION.SDK_INT >= 33 ? "Hide the screen preview in recent apps."
+            : "Hide the preview in recent apps and block screenshots.";
+        card.add(Controls.switchRow(ctx.context, R.drawable.ns_lock, Brand.TILE_RUNTIME, "Hide screen preview", recents,
             ctx.actions.hiddenInRecents(applet.id), null, on -> ctx.actions.setHiddenInRecents(applet.id, on)));
     }
 
@@ -176,7 +204,7 @@ public final class AppletPage {
     private static View notifications(Screen ctx, Applet applet) {
         JSONObject declaration = applet.entry == null ? null : applet.entry.optJSONObject("notifications");
         String detail = declaration != null && declaration.has("service")
-            ? applet.name + " can notify you, and checks its service for news about every " + Ui.minutes(declaration.optInt("intervalMinutes", 60)) + "."
+            ? applet.name + " checks for notifications about every " + Ui.minutes(declaration.optInt("intervalMinutes", 60)) + "."
             : applet.name + " can notify you while it runs.";
         return Controls.switchRow(ctx.context, R.drawable.ns_bell, Brand.TILE_NOTIFICATIONS, "Notifications", detail,
             ctx.actions.notificationsOn(applet.id), null, on -> {
@@ -203,7 +231,7 @@ public final class AppletPage {
         }
         card.add(Kit.nav(ctx.context, R.drawable.ns_key, Brand.TILE_SERVELETS, "Service connections", null,
             () -> ctx.actions.openConnections(applet.id)));
-        page.add(Kit.footer(ctx.context, "Addresses and tokens for outside services."));
+        page.add(Kit.footer(ctx.context, "Manage server addresses and access tokens."));
     }
 
     /** Troubleshooting: the debug log switch, and sharing or deleting the log. */
@@ -211,11 +239,11 @@ public final class AppletPage {
         page.add(Kit.section(ctx.context, "Troubleshooting"));
         Kit.Card card = page.card();
         card.add(Controls.switchRow(ctx.context, R.drawable.ns_bug, Brand.TILE_LOGS, "Debug log",
-            "Record what this applet does, to share when something goes wrong. Turns off after 7 days.",
+            "Record applet activity to troubleshoot problems. Recording stops after 7 days.",
             ctx.actions.debugLog(applet.id), null, on -> { ctx.actions.setDebugLog(applet.id, on); ctx.refresh(); }));
         if (ctx.actions.debugLogExists(applet.id)) {
             card.add(new Kit.Row(ctx.context).icon(R.drawable.ns_share, Brand.MUTED).title("Share debug log")
-                .subtitle("Send what " + applet.name + " recorded to someone who can help")
+                .subtitle("Choose who receives the log for " + applet.name)
                 .click(() -> ctx.actions.shareDebugLog(applet.id)).build());
             card.add(new Kit.Row(ctx.context).icon(R.drawable.ns_trash, Brand.MUTED).title("Delete debug log")
                 .click(() -> { ctx.actions.deleteDebugLog(applet.id); ctx.refresh(); }).build());
@@ -257,7 +285,7 @@ public final class AppletPage {
     private static View gone(Screen ctx) {
         Kit.Page page = new Kit.Page(ctx.context, Kit.bar(ctx.context, ctx.backLabel(), ctx::back, ""));
         page.inset(Kit.empty(ctx.context, R.drawable.ns_grid, "This applet isn't installed",
-            "It was uninstalled, or Hacklet is still erasing it.", "Back to Applets", () -> ctx.nav.popTo(Route.Name.Main)), 24);
+            "Moksha may still be deleting its data.", "Back to Applets", () -> ctx.nav.popTo(Route.Name.Main)), 24);
         return page.root;
     }
 
@@ -284,10 +312,10 @@ public final class AppletPage {
             if (picked.equals(engine)) return;
             confirmEngine(ctx, applet, picked, ctx::refresh);
         }), 0);
-        page.add(Kit.footer(ctx.context, "Where " + applet.name + "'s websites run. Its own screens stay in Android WebView."));
+        page.add(Kit.footer(ctx.context, "Choose how " + applet.name + " loads websites. Applet screens always use Android WebView."));
 
         if (!ctx.previews.on()) {
-            page.add(Kit.footer(ctx.context, "Live state, contexts and inputs come in a later update."));
+            page.add(Kit.footer(ctx.context, "Live activity isn't available yet."));
             runtimeControls(ctx, page);
             return page.root;
         }
@@ -340,7 +368,7 @@ public final class AppletPage {
     private static void runtimeControls(Screen ctx, Kit.Page page) {
         page.add(Kit.section(ctx.context, "Controls"));
         Kit.Card controls = page.card();
-        String reason = "Hacklet can't do this yet";
+        String reason = "Not available yet";
         controls.add(new Kit.Row(ctx.context).icon(R.drawable.ns_refresh, Brand.MUTED).title("Reload").subtitle(reason).enabled(false, reason).build());
         controls.add(new Kit.Row(ctx.context).icon(R.drawable.ns_play, Brand.MUTED).title("Restart").subtitle(reason).enabled(false, reason).build());
         controls.add(new Kit.Row(ctx.context).icon(R.drawable.ns_stop, Brand.MUTED).title("Stop").subtitle(reason).enabled(false, reason).build());
@@ -353,7 +381,7 @@ public final class AppletPage {
     public static View sites(Screen ctx, Route route) {
         Applet applet = ctx.data.applet(route.appletId);
         if (applet == null) return gone(ctx);
-        Kit.Page page = subPage(ctx, applet, "Websites & sign-in", applet.name + " shows these websites. You sign in to them inside Hacklet.");
+        Kit.Page page = subPage(ctx, applet, "Websites & sign-in", applet.name + " uses these websites. Sign in to them in Moksha.");
         boolean separate = ctx.actions.separateSignIn(applet.id);
         String engine = GECKO.equals(ctx.actions.engine(applet.id)) ? GECKO : WEBVIEW;
         SiteData site = ctx.actions.sitesFor(applet.id);
@@ -362,7 +390,7 @@ public final class AppletPage {
             page.add(Kit.section(ctx.context, "Websites"));
             Kit.Card card = page.card();
             for (String origin : applet.origins) {
-                Kit.Row row = new Kit.Row(ctx.context).icon(R.drawable.ns_globe, Brand.MUTED).title(Copy.host(origin));
+                Kit.Row row = new Kit.Row(ctx.context).tile(R.drawable.ns_globe, Brand.TILE_SITES).title(Copy.host(origin));
                 if (!site.readsCookies()) {
                     row.subtitle("Sign-in state unknown in GeckoView");
                 } else if (site.hasCookies(origin)) {
@@ -380,14 +408,14 @@ public final class AppletPage {
         page.add(Kit.section(ctx.context, "Sign-in profile"));
         Kit.Card profile = page.card();
         boolean available = ctx.actions.separateSignInAvailable() || GECKO.equals(engine);
-        profile.add(Controls.radioRow(ctx.context, "Shared", "Uses the sign-in your other applets use", !separate, true, () -> {
+        profile.add(Controls.radioRow(ctx.context, "Shared", "Use the same website accounts as your other applets.", !separate, true, () -> {
             if (!separate) return;
-            Sheets.confirm(ctx.context, "Sign " + applet.name + " out of its separate sign-in?",
-                applet.name + " goes back to the sign-in your other applets use. What it signed in to on its own is deleted.",
+            Sheets.confirm(ctx.context, "Switch to shared sign-in?",
+                applet.name + " will use your shared website accounts. This deletes its separate sign-ins.",
                 "Sign out", true, () -> { ctx.actions.setSeparateSignIn(applet.id, false); ctx.refresh(); });
         }));
         if (available) {
-            profile.add(Controls.radioRow(ctx.context, "Separate", "This applet signs in to its websites on its own. Other applets stay as they are.",
+            profile.add(Controls.radioRow(ctx.context, "Separate", "Sign in separately without changing accounts in other applets.",
                 separate, true, () -> {
                     if (separate) return;
                     ctx.actions.setSeparateSignIn(applet.id, true);
@@ -406,9 +434,9 @@ public final class AppletPage {
         Kit.Card engines = page.card();
         engines.add(Controls.radioRow(ctx.context, engineName(WEBVIEW), "Built into Android", WEBVIEW.equals(engine), true,
             () -> { if (!WEBVIEW.equals(engine)) confirmEngine(ctx, applet, WEBVIEW, ctx::refresh); }));
-        engines.add(Controls.radioRow(ctx.context, engineName(GECKO), "Firefox's engine, included in Hacklet", GECKO.equals(engine), true,
+        engines.add(Controls.radioRow(ctx.context, engineName(GECKO), "Firefox's engine, included in Moksha", GECKO.equals(engine), true,
             () -> { if (!GECKO.equals(engine)) confirmEngine(ctx, applet, GECKO, ctx::refresh); }));
-        page.add(Kit.footer(ctx.context, "Where " + applet.name + "'s websites run. Its own screens stay in Android WebView."));
+        page.add(Kit.footer(ctx.context, "Choose how " + applet.name + " loads websites. Applet screens always use Android WebView."));
 
         if (!applet.origins.isEmpty()) {
             page.column.addView(Kit.space(ctx.context, 16));
@@ -441,7 +469,7 @@ public final class AppletPage {
         String shared = losesSeparate
             ? " This phone's WebView can't keep a separate sign-in, so " + name + " will share the sign-in other applets use there." : "";
         Sheets.confirm(ctx.context, "Switch " + name + " to " + to + "?",
-            name + " reloads, and you'll sign in to its websites again in " + to + ". Your sign-ins in " + from + " stay." + shared,
+            name + " will reload. Sign in again to its websites in " + to + ". You'll stay signed in on " + from + "." + shared,
             "Switch", false, () -> {
                 ctx.actions.setEngine(applet.id, engine);
                 if (done != null) done.run();
@@ -455,8 +483,8 @@ public final class AppletPage {
         if (!ctx.actions.separateSignIn(applet.id)) for (String other : sharingWith(ctx, applet)) if (!users.contains(other)) users.add(other);
         String title = applet.origins.size() == 1 ? "Sign out of " + Copy.host(applet.origins.get(0)) + "?"
             : "Sign out of " + applet.origins.size() + " sites?";
-        Sheets.confirm(ctx.context, title, "Hacklet deletes the cookies and site data these websites stored on this phone. "
-            + Copy.and(users) + " will ask you to sign in again. Your applet data stays.", "Sign out", true,
+        Sheets.confirm(ctx.context, title, "Moksha deletes the cookies and site data these websites stored on this phone. "
+            + Copy.and(users) + " will ask you to sign in again. You keep your applet data.", "Sign out", true,
             () -> site.signOut(new ArrayList<>(applet.origins), ctx.actions.visitedUrls(), () -> {
                 ctx.actions.websiteDataRemoved();
                 ctx.refresh();
@@ -498,12 +526,12 @@ public final class AppletPage {
         } else {
             page.add(Kit.section(ctx.context, "Breakdown"));
             page.card().add(new Kit.Row(ctx.context).tile(R.drawable.ns_drive, Brand.TILE_STORAGE)
-                .title(applet.storage ? "Keeps data on this phone" : "Keeps no data").subtitle("Sizes come in a later update").build());
+                .title(applet.storage ? "Keeps data on this phone" : "Keeps no data").subtitle("Sizes unavailable").build());
         }
 
         page.add(Kit.section(ctx.context, "Actions"));
         Kit.Card actions = page.card();
-        String later = "Hacklet can't do this yet";
+        String later = "Not available yet";
         actions.add(new Kit.Row(ctx.context).icon(R.drawable.ns_refresh, Brand.MUTED).title("Clear saved screens").subtitle(Copy.COMING_LATER)
             .enabled(false, later).build());
         if (ctx.actions.debugLogExists(applet.id)) {
@@ -514,7 +542,7 @@ public final class AppletPage {
             actions.add(Kit.action(ctx.context, "Clear applet data…", true, null,
                 () -> ctx.push(Route.of(Route.Name.Uninstall).applet(applet.id).filter(CLEAR))));
         }
-        page.add(Kit.footer(ctx.context, "Clearing data keeps the applet, your website sign-ins and service connections."));
+        page.add(Kit.footer(ctx.context, "Clearing data leaves the applet installed and keeps your sign-ins and service connections."));
         return page.root;
     }
 
@@ -536,13 +564,13 @@ public final class AppletPage {
         if (applet.update != null) {
             if (applet.update.withdrawn) {
                 page.inset(Status.note(ctx.context, Status.Note.ERROR, "Withdrawn.",
-                    "The publisher withdrew " + applet.version + ". Install another version, or keep this one and stop being told."), 16);
+                    "The publisher withdrew " + applet.version + ". Install another version or keep this one to dismiss this notice."), 16);
                 page.inset(Controls.secondary(ctx.context, "Keep this version", () -> {
                     ctx.actions.keepVersion(applet.id);
                     ctx.refresh();
                 }), 8);
             } else if (applet.update.incompatible != null) {
-                page.inset(Status.note(ctx.context, Status.Note.WARN, "Needs a newer Hacklet.",
+                page.inset(Status.note(ctx.context, Status.Note.WARN, "Needs a newer version of Moksha.",
                     applet.update.version + " is out, but " + applet.update.incompatible), 16);
             }
         }
@@ -557,25 +585,27 @@ public final class AppletPage {
         }
         updates.add(new Kit.Row(ctx.context).tile(R.drawable.ns_refresh, Brand.TILE_UPDATES).title("Check for updates")
             .subtitle(Copy.lastChecked(ctx.data.updatesCheckedAt())).click(() -> ctx.actions.checkUpdates(applet.id, true)).build());
-        if (applet.fromGithub()) {
+        if (applet.fromRepository()) {
             updates.add(Kit.nav(ctx.context, R.drawable.ns_branch, Brand.TILE_FACTORY, "Install another version", null,
-                () -> AddScreens.changeVersion(ctx, applet.repository, applet.id)));
+                () -> AddScreens.changeVersion(ctx, Ui.repositoryInput(applet.sourceKind, applet.repository), applet.id)));
         }
+        updateProblem(ctx, page, applet, 16);
 
         if (ctx.previews.on() && applet.fromGithub()) {
             page.add(Kit.sectionPreview(ctx.context, "Channel"));
             Kit.Card channel = page.card();
             boolean pre = "Pre-release".equals(applet.channel);
-            channel.add(Controls.radioRow(ctx.context, "Releases", "Stable versions the publisher released", !pre, false, null));
-            channel.add(Controls.radioRow(ctx.context, "Pre-releases", "Newer versions to try before release", pre, false, null));
+            channel.add(Controls.radioRow(ctx.context, "Releases", "Stable releases", !pre, false, null));
+            channel.add(Controls.radioRow(ctx.context, "Pre-releases", "Try versions before their public release", pre, false, null));
             channel.add(Controls.radioRow(ctx.context, "A branch or pull request", "Builds from Factory", false, false, null));
-            page.add(Kit.footer(ctx.context, "Hacklet can't switch an applet's channel yet. Sample data."));
+            page.add(Kit.footer(ctx.context, "These channels are examples. You can't switch channels yet."));
         }
 
         page.add(Kit.section(ctx.context, "Provenance"));
         Kit.Card provenance = page.card();
         if (applet.publisher != null) provenance.add(Kit.keyValue(ctx.context, "Publisher", applet.publisher, false));
         if (applet.repository != null) provenance.add(Kit.keyValue(ctx.context, "Repository", applet.repository, true));
+        if (applet.privateRepo) provenance.add(Kit.keyValue(ctx.context, "Visibility", "Private", false));
         if (applet.path != null && !".".equals(applet.path)) provenance.add(Kit.keyValue(ctx.context, "Folder", "/" + applet.path, true));
         if (applet.bundleSha256 != null) provenance.add(Kit.keyValue(ctx.context, "Files", "Checked · " + Copy.shortHash(applet.bundleSha256), false));
         if (provenance.getChildCount() == 0) provenance.add(Kit.keyValue(ctx.context, "Source", Ui.sourceText(applet.source), false));
@@ -665,7 +695,7 @@ public final class AppletPage {
             List<String> users = new ArrayList<>();
             for (Applet other : ctx.data.applets()) if (!other.id.equals(applet.id) && other.localServices.contains(servelet)) users.add(other.name);
             if (users.isEmpty()) continue;
-            sentences.add("The servelet " + servelet + " stays, because " + Copy.and(users) + (users.size() == 1 ? " uses" : " use") + " it too.");
+            sentences.add("The servelet " + servelet + " stays because " + Copy.and(users) + (users.size() == 1 ? " uses" : " use") + " it too.");
         }
         return sentences.isEmpty() ? null : String.join(" ", sentences);
     }

@@ -16,7 +16,7 @@ final class Requests {
         /** The input's `accept` values as the page wrote them, such as `image/*` or `.pdf`. */
         final String[] acceptTypes;
         final boolean multiple;
-        /** False for a request Hacklet does not serve, such as saving a file. */
+        /** False for a request Moksha does not serve, such as saving a file. */
         final boolean open;
         private Consumer<Uri[]> result;
 

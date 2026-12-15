@@ -16,7 +16,7 @@ import org.mozilla.geckoview.StorageController;
  * jars, apart from WebView's, so an applet that changes engine signs in again.
  */
 final class GeckoSites extends SiteData {
-    /** The shared profile's name; a separate sign-in uses the profile name Hacklet stores for the applet. */
+    /** The shared profile's name; a separate sign-in uses the profile name Moksha stores for the applet. */
     private static final String DEFAULT = "gecko";
     private final Context context;
     private final Handler main = new Handler(Looper.getMainLooper());

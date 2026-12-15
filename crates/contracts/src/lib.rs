@@ -265,9 +265,13 @@ pub enum ShellEvent {
     /// Android asked the process to free memory (`ComponentCallbacks2` level). At 40
     /// (`TRIM_MEMORY_BACKGROUND`) or above, the host retires every applet whose window is not resumed.
     TrimMemory { level: u32 },
-    /// The answer to `Fetch`. `status` is 0 when no response arrived and `error` says why. `body` is
-    /// the UTF-8 body for an in-memory fetch, `path` the written file for `to_file`. `rate_remaining`
-    /// and `rate_reset` (epoch seconds) are GitHub's rate limit headers.
+    /// The answer to `Fetch` and `GitBranch`. `status` is 0 when no response arrived and `error`
+    /// says why; a `GitBranch` whose branch does not exist answers 404. `body` is the UTF-8 body for
+    /// an in-memory fetch, `path` the written file for `to_file`. `rate_remaining` and `rate_reset`
+    /// (epoch seconds) are the rate limit headers: GitHub's `X-RateLimit-Remaining` and
+    /// `X-RateLimit-Reset`, or GitLab's `RateLimit-Remaining` and `RateLimit-Reset`. `sso` is the
+    /// URL from GitHub's `X-GitHub-SSO` header (`required; url=<url>`), sent with a 403 when an
+    /// organization's SAML single sign-on has not authorized the token.
     FetchCompleted {
         request_id: String,
         status: u16,
@@ -278,18 +282,31 @@ pub enum ShellEvent {
         rate_reset: Option<u64>,
         body: Option<String>,
         path: Option<String>,
+        #[serde(default)]
+        sso: Option<String>,
     },
-    /// Add applet: a repository as `owner/name` or a GitHub URL.
-    AddFromRepository { input: String },
+    /// Add applet: a repository as `owner/name`, `gitlab:group/project`, or a GitHub or GitLab
+    /// URL. `credentials` says which providers the shell holds a token for.
+    AddFromRepository {
+        input: String,
+        #[serde(default)]
+        credentials: Credentials,
+    },
     /// Add from file: a copied bundle file, with a copied release record when the user picked one.
     ReviewFile { path: String, release: Option<String> },
     /// A choice on the repository screen. `version` None is the newest compatible stable version.
     ChooseCandidate { applet_id: String, version: Option<String> },
     /// The user's answer to `ShowImportReview`. `replace` is required to accept a replacement.
     ReviewDecision { review_id: String, accept: bool, replace: Option<ReplaceMode> },
-    /// Checks GitHub-sourced applets for updates: one applet, or all. `manual` is false for the
-    /// launcher's automatic check, which the host runs at most every six hours.
-    CheckUpdates { applet_id: Option<String>, manual: bool },
+    /// Checks GitHub- and GitLab-sourced applets for updates: one applet, or all. `manual` is false
+    /// for the launcher's automatic check, which the host runs at most every six hours. An applet
+    /// from a private repository is checked only when `credentials` holds its provider.
+    CheckUpdates {
+        applet_id: Option<String>,
+        manual: bool,
+        #[serde(default)]
+        credentials: Credentials,
+    },
     /// Ends the running add, review or update flow, from a dismissed screen.
     CancelFlow,
     RemoveApplet { applet_id: String },
@@ -587,7 +604,7 @@ pub enum ShellCommand {
         #[serde(default)]
         applet_id: Option<String>,
         kind: StatusKind,
-        applet: Option<LauncherEntry>,
+        applet: Option<Box<LauncherEntry>>,
         details: String,
     },
     /// Asks the shell to send `Tick` after `delay_ms`, for deadlines shorter than the periodic tick.
@@ -606,6 +623,12 @@ pub enum ShellCommand {
     /// An HTTPS GET for the host. The shell follows redirects only to `hosts`, which must also be
     /// in its own `FETCH_HOSTS`. With `to_file`, the body is written to that path (through
     /// `<to_file>.part`) and refused beyond `max_bytes`.
+    ///
+    /// `accept`, when set, is the request's `Accept` header, in place of the shell's default:
+    /// `application/octet-stream` for a private GitHub release asset read through the API.
+    /// `credential` names the provider whose token the shell attaches when it holds one, on that
+    /// provider's own hosts only (`Provider::credential_hosts`), and never after a redirect to
+    /// another host. None sends no token.
     Fetch {
         request_id: String,
         url: String,
@@ -613,14 +636,41 @@ pub enum ShellCommand {
         etag: Option<String>,
         to_file: Option<String>,
         hosts: Vec<String>,
+        #[serde(default)]
+        accept: Option<String>,
+        #[serde(default)]
+        credential: Option<Provider>,
+    },
+    /// Resolve an exact branch ref of `repository` (GitHub `owner/name` or GitLab
+    /// `group/…/project`) on `provider`, through `https://<provider host>/<repository>.git`.
+    /// FetchCompleted returns the full commit ID in its body, or status 404 when the branch does
+    /// not exist. With `credential`, the shell signs in with the provider's token when it holds one.
+    GitBranch {
+        request_id: String,
+        repository: String,
+        branch: String,
+        #[serde(default)]
+        provider: Provider,
+        #[serde(default)]
+        credential: bool,
     },
     /// A modal progress message for a running applet flow; None hides it. Cancel sends `CancelFlow`.
     ShowProgress { message: Option<String> },
-    /// The applets a repository offers.
-    ShowRepositoryApplets { repository: String, note: Option<String>, applets: Vec<RepositoryApplet> },
-    /// The review before installing. The buttons follow `outcome`. `publisher` is the GitHub owner;
-    /// `notes` and `published_at` come from the GitHub release the build was downloaded from.
-    /// `previous` is the installed applet with the same id, for comparing.
+    /// The applets a repository offers. `repository` is its full name on `provider`; `private`
+    /// is set for a private (GitHub) or non-public (GitLab) repository.
+    ShowRepositoryApplets {
+        repository: String,
+        note: Option<String>,
+        applets: Vec<RepositoryApplet>,
+        #[serde(default)]
+        provider: Provider,
+        #[serde(default)]
+        private: bool,
+    },
+    /// The review before installing. The buttons follow `outcome`. `publisher` is the GitHub owner
+    /// or the GitLab top-level group; `notes` and `published_at` come from the release the build
+    /// was downloaded from. `previous` is the installed applet with the same id, for comparing.
+    /// `provider` and `private` describe a repository source; a file install has neither.
     ShowImportReview {
         review_id: String,
         applet_id: String,
@@ -643,6 +693,10 @@ pub enum ShellCommand {
         published_at: Option<String>,
         #[serde(default)]
         previous: Option<Box<LauncherEntry>>,
+        #[serde(default)]
+        provider: Option<Provider>,
+        #[serde(default)]
+        private: bool,
     },
     /// A reviewed install finished. `updated` is set when an earlier version was installed.
     ShowInstalled {
@@ -748,10 +802,11 @@ pub struct LauncherEntry {
     /// The installed manifest's `capabilities.notifications`, which the shell schedules from.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub notifications: Option<Box<NotificationDeclaration>>,
-    /// The GitHub owner of a GitHub source.
+    /// The GitHub owner of a GitHub source, the top-level group of a GitLab source.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub publisher: Option<String>,
-    /// A GitHub source's `owner/name` and the applet's path in it, `.` for the root.
+    /// A GitHub source's `owner/name`, or a GitLab source's `group/…/project`, and the applet's
+    /// path in it, `.` for the root.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub repository: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -761,6 +816,18 @@ pub struct LauncherEntry {
     pub installed_at: Option<u64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub bundle_sha256: Option<String>,
+    /// Set for an applet from a private (GitHub) or non-public (GitLab) repository.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub private: bool,
+    /// The branch a branch-channel source follows; absent for releases, files and bundled applets.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub branch: Option<String>,
+    /// Why the last update check could not check this applet, for the applet page and Updates:
+    /// "Sign in to GitHub to check for updates", "GitLab no longer gives access. Sign in again.",
+    /// "The repository was removed, renamed or made private." or "The branch <name> no longer
+    /// exists". The installed version keeps working. Cleared by the next successful check.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub update_problem: Option<String>,
 }
 
 /// The kind of source an applet was installed from, for the shell's choices.
@@ -768,6 +835,7 @@ pub struct LauncherEntry {
 #[serde(rename_all = "camelCase")]
 pub enum SourceKind {
     Github,
+    Gitlab,
     File,
     Bundled,
     Dev,
@@ -797,13 +865,61 @@ pub struct AppletUpdate {
 // Adding, reviewing and updating applets
 
 /// Hosts the shell may fetch from. The shell keeps an equal list in `Fetcher.FETCH_HOSTS`.
-pub const FETCH_HOSTS: [&str; 5] = [
+pub const FETCH_HOSTS: [&str; 6] = [
     "api.github.com",
     "github.com",
     "raw.githubusercontent.com",
     "objects.githubusercontent.com",
     "release-assets.githubusercontent.com",
+    "gitlab.com",
 ];
+
+/// A Git hosting service Moksha adds applets from.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Provider {
+    #[default]
+    Github,
+    Gitlab,
+}
+
+impl Provider {
+    /// The name people know it by, for messages.
+    pub fn name(self) -> &'static str {
+        match self {
+            Provider::Github => "GitHub",
+            Provider::Gitlab => "GitLab",
+        }
+    }
+
+    /// The hosts that may receive this provider's token. Signed download URLs on other hosts,
+    /// such as `objects.githubusercontent.com`, reject it, and no other host may see it.
+    pub fn credential_hosts(self) -> &'static [&'static str] {
+        match self {
+            Provider::Github => &["api.github.com", "github.com", "raw.githubusercontent.com"],
+            Provider::Gitlab => &["gitlab.com"],
+        }
+    }
+}
+
+/// The providers the shell holds a token for, sent with `AddFromRepository` and `CheckUpdates`.
+/// A private repository is read only with its provider's flag set.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize, Serialize)]
+pub struct Credentials {
+    #[serde(default)]
+    pub github: bool,
+    #[serde(default)]
+    pub gitlab: bool,
+}
+
+impl Credentials {
+    pub fn has(self, provider: Provider) -> bool {
+        match provider {
+            Provider::Github => self.github,
+            Provider::Gitlab => self.gitlab,
+        }
+    }
+}
 /// The largest API response or release record the host fetches.
 pub const FETCH_API_MAX_BYTES: u64 = 2 * 1024 * 1024;
 
@@ -1141,10 +1257,14 @@ pub struct ReleaseHome {
     pub path: String,
 }
 
-/// Added by CI to the uploaded copy. The host compares it with what it asked GitHub for.
+/// Added by CI to the uploaded copy. The host compares it with what it asked GitHub or GitLab
+/// for. `provider` is absent in records made for GitHub before GitLab was supported; an absent
+/// provider matches either, and a GitLab release must also match the project's full path.
 #[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ReleaseSource {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub provider: Option<Provider>,
     pub repository: ReleaseRepository,
     pub path: String,
     pub commit: String,
@@ -1152,6 +1272,7 @@ pub struct ReleaseSource {
     pub workflow_run: String,
 }
 
+/// GitHub's repository id and `owner/name`, or GitLab's project id and `path_with_namespace`.
 #[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ReleaseRepository {
@@ -1728,4 +1849,38 @@ pub struct StorageCompletion {
     pub result: Option<Value>,
     pub error: Option<ErrorBody>,
     pub changed: Vec<StorageKey>,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn repository_events_without_credentials_still_parse() {
+        let event: ShellEvent = serde_json::from_value(json!({ "type": "addFromRepository", "input": "a/b" })).expect("event");
+        assert!(matches!(event, ShellEvent::AddFromRepository { credentials: Credentials { github: false, gitlab: false }, .. }));
+        let event: ShellEvent =
+            serde_json::from_value(json!({ "type": "checkUpdates", "appletId": null, "manual": true, "credentials": { "gitlab": true } }))
+                .expect("event");
+        let ShellEvent::CheckUpdates { credentials, .. } = event else { panic!("not a check") };
+        assert!(credentials.has(Provider::Gitlab) && !credentials.has(Provider::Github));
+    }
+
+    #[test]
+    fn fetch_names_its_credential_and_accept_header() {
+        let command = ShellCommand::Fetch {
+            request_id: "r".into(),
+            url: "https://api.github.com/repos/a/b/releases/assets/1".into(),
+            max_bytes: 1,
+            etag: None,
+            to_file: None,
+            hosts: Vec::new(),
+            accept: Some("application/octet-stream".into()),
+            credential: Some(Provider::Github),
+        };
+        let value = serde_json::to_value(&command).expect("command");
+        assert_eq!(value["accept"], "application/octet-stream");
+        assert_eq!(value["credential"], "github");
+    }
 }

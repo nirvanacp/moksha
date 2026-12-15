@@ -51,8 +51,10 @@ public final class AppletSheets {
         Kit.Card card = new Kit.Card(ctx.context);
         card.add(Kit.nav(ctx.context, R.drawable.ns_grid, Brand.TILE_APPLETS, "Home screen & app drawer", null,
             () -> { dismiss.run(); homeDrawer(ctx, applet); }));
-        card.add(Kit.nav(ctx.context, R.drawable.ns_info, Brand.TILE_ABOUT, "Applet info", null,
-            () -> { dismiss.run(); ctx.push(Route.of(Route.Name.AppletDetail).applet(applet.id)); }));
+        if (ctx.nav.top().name != Route.Name.AppletDetail) {
+            card.add(Kit.nav(ctx.context, R.drawable.ns_info, Brand.TILE_ABOUT, "Applet info", null,
+                () -> { dismiss.run(); ctx.push(Route.of(Route.Name.AppletDetail).applet(applet.id)); }));
+        }
         card.add(Kit.nav(ctx.context, R.drawable.ns_list, Brand.TILE_LOGS, "View logs", null,
             () -> { dismiss.run(); ctx.open(Nav.Tab.DATA, Route.of(Route.Name.Logs).applet(applet.id)); }));
         card.add(Kit.nav(ctx.context, R.drawable.ns_bug, Brand.TILE_ASSISTANT, "Report a problem", null,
@@ -93,7 +95,8 @@ public final class AppletSheets {
 
     /** The applet's repository page, which anyone can add it from; null when it has none. */
     static String shareUrl(Applet applet) {
-        return applet.repository == null ? null : "https://github.com/" + applet.repository;
+        if (applet.repository == null) return null;
+        return (applet.fromGitlab() ? "https://gitlab.com/" : "https://github.com/") + applet.repository;
     }
 
     /** Android's share sheet with the applet's repository link. */
@@ -117,20 +120,20 @@ public final class AppletSheets {
 
         Kit.Card card = new Kit.Card(ctx.context);
         Kit.Row home = new Kit.Row(ctx.context).tile(R.drawable.ns_home_screen, Brand.TILE_APPLETS).title("Add to home screen")
-            .subtitle("A shortcut that opens " + applet.name + " directly");
-        if (applet.incompatible) home.enabled(false, "Can't run on this Hacklet");
+            .subtitle("Open " + applet.name + " directly");
+        if (applet.incompatible) home.enabled(false, "Can't run on this version of Moksha");
         else home.click(() -> { if (sheet[0] != null) sheet[0].dismiss(); ctx.actions.addToHomeScreen(applet.id); });
         card.add(home.build());
         boolean drawer = ctx.actions.inAppDrawer(applet.id);
         Kit.Row drawerRow = new Kit.Row(ctx.context).tile(R.drawable.ns_grid, Brand.TILE_RUNTIME).title("In the app drawer");
-        if (drawer) drawerRow.subtitle(applet.name + " comes with Hacklet and has its own icon in the app drawer.").subtitleLines(3)
+        if (drawer) drawerRow.subtitle(applet.name + " comes with Moksha and has its own icon in the app drawer.").subtitleLines(3)
             .pill("On", Status.Tone.GREEN);
-        else drawerRow.subtitle("Only applets bundled with Hacklet get their own app drawer icon.").subtitleLines(3)
+        else drawerRow.subtitle("Only applets that come with Moksha appear in the app drawer.").subtitleLines(3)
             .enabled(false, "Only for bundled applets");
         card.add(drawerRow.build());
         grey.addView(card, new LinearLayout.LayoutParams(-1, -2));
-        grey.addView(Kit.footer(ctx.context, "Applets you install appear in Hacklet and as shortcuts when you long-press its icon. "
-            + "The launcher's dynamic shortcuts keep the 4 most recently used applets."));
+        grey.addView(Kit.footer(ctx.context, "Open Moksha to see all your applets. "
+            + "Touch and hold the Moksha icon for shortcuts to your four most recent applets."));
         content.addView(grey, new LinearLayout.LayoutParams(-1, -2));
         sheet[0] = Sheets.show(ctx.context, null, content);
         return sheet[0];

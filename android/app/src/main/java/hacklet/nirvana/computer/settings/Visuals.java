@@ -16,6 +16,8 @@ import android.widget.GridLayout;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
+import androidx.core.view.ViewCompat;
+import androidx.core.view.accessibility.AccessibilityNodeInfoCompat.AccessibilityActionCompat;
 import hacklet.nirvana.computer.AppletIcons;
 import hacklet.nirvana.computer.R;
 import java.util.ArrayList;
@@ -43,13 +45,12 @@ public final class Visuals {
         return Math.max(4, sizeDp * 0.26f);
     }
 
-    /** A section tile: solid colour, white line glyph (ink on the gold developer tile). */
+    /** A section tile: a line glyph in {@code color} on a soft tint of it. */
     public static FrameLayout sectionTile(Context context, int icon, int color, int sizeDp) {
         FrameLayout tile = new FrameLayout(context);
-        tile.setBackground(Brand.rounded(context, color, radius(sizeDp)));
-        int glyph = color == Brand.TILE_DEVELOPER ? Brand.TILE_DEVELOPER_GLYPH : Color.WHITE;
-        int size = Math.round(sizeDp * 0.6f);
-        tile.addView(Brand.icon(context, icon, glyph), new FrameLayout.LayoutParams(Brand.dp(context, size), Brand.dp(context, size), Gravity.CENTER));
+        tile.setBackground(Brand.rounded(context, Brand.tileTint(color), radius(sizeDp)));
+        int size = Math.round(sizeDp * 0.58f);
+        tile.addView(Brand.icon(context, icon, color), new FrameLayout.LayoutParams(Brand.dp(context, size), Brand.dp(context, size), Gravity.CENTER));
         tile.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
         return tile;
     }
@@ -138,7 +139,7 @@ public final class Visuals {
             FrameLayout ring = new FrameLayout(context);
             int pad = Brand.dp(context, 1.5f);
             ring.setPadding(pad, pad, pad, pad);
-            ring.setBackground(Brand.rounded(context, Color.WHITE, radius(sizeDp) + 1.5f));
+            ring.setBackground(Brand.rounded(context, Brand.CARD, radius(sizeDp) + 1.5f));
             ring.addView(tile, new FrameLayout.LayoutParams(-1, -1));
             int size = Brand.dp(context, sizeDp) + 2 * pad;
             LinearLayout.LayoutParams layout = new LinearLayout.LayoutParams(size, size);
@@ -206,7 +207,9 @@ public final class Visuals {
     }
 
     /** Segment colours, in order, for applets in the storage bar. */
-    public static final int[] SEGMENT_COLORS = {Brand.ACCENT, Brand.TILE_LOGS, Brand.GOLD, Brand.TILE_SERVELETS, Brand.DOT_BLUE, Brand.TILE_ASSISTANT, Brand.TILE_STORAGE};
+    public static int[] segmentColors() {
+        return new int[] {Brand.ACCENT, Brand.TILE_LOGS, Brand.GOLD, Brand.TILE_SERVELETS, Brand.DOT_BLUE, Brand.TILE_ASSISTANT, Brand.TILE_STORAGE};
+    }
 
     /**
      * The storage summary: a big value with a unit caption, a multi-segment stacked bar and a
@@ -312,7 +315,7 @@ public final class Visuals {
             cells.add(cell(context, new GridTile(plus, addLabel, 0, 0, null, add, null, null)));
         }
         // Weighted columns exist only where a cell is, so fill the last row to keep every column.
-        while (cells.size() % columns != 0) cells.add(new View(context));
+        while (cells.size() % columns != 0) cells.add(new android.widget.Space(context));
         for (View cell : cells) {
             GridLayout.LayoutParams layout = new GridLayout.LayoutParams(GridLayout.spec(GridLayout.UNDEFINED), GridLayout.spec(GridLayout.UNDEFINED, 1f));
             layout.width = 0;
@@ -366,7 +369,11 @@ public final class Visuals {
         spec.tile.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
         cell.setContentDescription(spec.badgeMeaning == null ? spec.label : spec.label + ", " + spec.badgeMeaning);
         if (spec.click != null) cell.setOnClickListener(v -> spec.click.run());
-        if (spec.longClick != null) cell.setOnLongClickListener(v -> { spec.longClick.run(); return true; });
+        if (spec.longClick != null) {
+            cell.setOnLongClickListener(v -> { spec.longClick.run(); return true; });
+            ViewCompat.replaceAccessibilityAction(cell, AccessibilityActionCompat.ACTION_LONG_CLICK,
+                "Show applet details", (view, args) -> view.performLongClick());
+        }
         if (spec.touchDown != null) cell.setOnTouchListener((v, event) -> {
             if (event.getActionMasked() == android.view.MotionEvent.ACTION_DOWN) spec.touchDown.run();
             return false;
@@ -537,7 +544,7 @@ public final class Visuals {
             GradientDrawable shape = Brand.oval(step.state == StepState.PENDING ? Brand.CARD : color);
             if (step.state == StepState.PENDING) shape.setStroke(Brand.dp(context, 1.5f), Brand.FAINT);
             circle.setBackground(shape);
-            if (glyph != 0) circle.addView(Brand.icon(context, glyph, Color.WHITE), new FrameLayout.LayoutParams(Brand.dp(context, 13), Brand.dp(context, 13), Gravity.CENTER));
+            if (glyph != 0) circle.addView(Brand.icon(context, glyph, Brand.dark() ? Brand.PAGE : Color.WHITE), new FrameLayout.LayoutParams(Brand.dp(context, 13), Brand.dp(context, 13), Gravity.CENTER));
             rail.addView(circle, new LinearLayout.LayoutParams(Brand.dp(context, 22), Brand.dp(context, 22)));
             if (i < steps.size() - 1) {
                 View line = new View(context);
@@ -565,7 +572,7 @@ public final class Visuals {
             LinearLayout row = Kit.horizontal(context);
             row.setGravity(Gravity.TOP);
             row.setPadding(0, i == 0 ? 0 : Brand.dp(context, 10), 0, 0);
-            TextView number = Brand.text(context, String.valueOf(i + 1), Brand.Style.LABEL, Color.WHITE);
+            TextView number = Brand.text(context, String.valueOf(i + 1), Brand.Style.LABEL, Brand.ON_ACCENT);
             number.setGravity(Gravity.CENTER);
             number.setBackground(Brand.oval(Brand.ACCENT));
             row.addView(number, new LinearLayout.LayoutParams(Brand.dp(context, 22), Brand.dp(context, 22)));
@@ -586,10 +593,10 @@ public final class Visuals {
     /** A dark code block with a copy button. */
     public static FrameLayout codeBlock(Context context, String code, String copyLabel) {
         FrameLayout block = new FrameLayout(context);
-        block.setBackground(Brand.rounded(context, Brand.INK, 12));
+        block.setBackground(Brand.rounded(context, Brand.CODE_BG, 12));
         android.widget.HorizontalScrollView scroll = new android.widget.HorizontalScrollView(context);
         scroll.setHorizontalScrollBarEnabled(false);
-        TextView text = Brand.text(context, code, Brand.Style.MONO, 0xFFF3EDE6);
+        TextView text = Brand.text(context, code, Brand.Style.MONO, Brand.CODE_FG);
         text.setTextIsSelectable(true);
         int pad = Brand.dp(context, 14);
         text.setPadding(pad, pad, pad, pad);
@@ -600,8 +607,8 @@ public final class Visuals {
         block.addView(scroll, scrollLayout);
         if (copyLabel != null) {
             FrameLayout copy = Kit.iconButton(context, R.drawable.ns_copy, "Copy " + copyLabel, 0, () -> Kit.copy(context, copyLabel, code));
-            ((FrameLayout) copy.getChildAt(0)).setBackground(Brand.pressable(context, Brand.oval(0x26FFFFFF), 20));
-            ((ImageView) ((FrameLayout) copy.getChildAt(0)).getChildAt(0)).setImageTintList(android.content.res.ColorStateList.valueOf(Color.WHITE));
+            ((FrameLayout) copy.getChildAt(0)).setBackground(Brand.pressable(context, Brand.oval(Brand.alpha(Brand.CODE_FG, 0.15f)), 20));
+            ((ImageView) ((FrameLayout) copy.getChildAt(0)).getChildAt(0)).setImageTintList(android.content.res.ColorStateList.valueOf(Brand.CODE_FG));
             FrameLayout.LayoutParams layout = new FrameLayout.LayoutParams(-2, -2, Gravity.TOP | Gravity.END);
             layout.setMargins(0, Brand.dp(context, 4), Brand.dp(context, 4), 0);
             block.addView(copy, layout);
@@ -655,7 +662,7 @@ public final class Visuals {
             label.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
             row.addView(label);
         }
-        TextView bubble = Brand.text(context, text, Brand.Style.BODY, user ? Color.WHITE : Brand.INK);
+        TextView bubble = Brand.text(context, text, Brand.Style.BODY, user ? Brand.ON_ACCENT : Brand.INK);
         int pad = Brand.dp(context, 14);
         bubble.setPadding(pad, Brand.dp(context, 10), pad, Brand.dp(context, 10));
         float r = Brand.dp(context, 18), small = Brand.dp(context, 6);

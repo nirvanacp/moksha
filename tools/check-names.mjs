@@ -1,7 +1,7 @@
 // Fails when a tracked or untracked (not ignored) file names the app's former name or the company outside the few places
 // that must: the GitHub organization (nirvanacp), the applets organization (nirvana-applets), the
 // website (nirvana.computer) and the app ID hacklet.nirvana.computer in its path and JNI spellings
-// (hacklet/nirvana/computer, hacklet_nirvana_computer), the copyright holder in LICENSE files, and
+// (hacklet/nirvana/computer, hacklet_nirvana_computer), the copyright holder in LICENSE files and the welcome credit, and
 // the legacy release-record key genesisCommit, which published records keep. This file names them
 // and is not searched.
 import { spawnSync } from 'node:child_process';
@@ -13,7 +13,10 @@ const PATTERN = 'genesis|nirvana';
 // Allowed spellings, removed from each line before it is checked again.
 const ALLOWED = [/nirvanacp/gi, /nirvana-applets/gi, /nirvana\.computer/gi, /hacklet[/_]nirvana[/_]computer/gi, /\bgenesisCommit\b/g];
 // Allowed only in these files.
-const ALLOWED_IN = [[/(^|\/)LICENSE$/, /Nirvana Computers/g]];
+const ALLOWED_IN = [
+  [/(^|\/)LICENSE$/, /Nirvana Computers/g],
+  [/^android\/app\/src\/main\/res\/values\/strings\.xml$/, /Nirvana Computers/g],
+];
 // Dated history records name what was true on their date and never change.
 const HISTORY = [/(^|\/)\.changelog\//];
 // The framework repository's former name, let in the nirvanacp organization, now hacklet. The npm

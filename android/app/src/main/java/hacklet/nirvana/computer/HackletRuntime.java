@@ -9,7 +9,7 @@ import org.json.JSONException;
 import org.json.JSONObject;
 
 /**
- * What every Hacklet window shares for the life of the process: the host and its storage
+ * What every Moksha window shares for the life of the process: the host and its storage
  * results, the service client, the fetcher, shortcuts, notifications and drawer entries, the periodic tick and the import scan. Windows report
  * their lifecycle here; the router executes the host's commands on them.
  */
@@ -175,7 +175,8 @@ final class HackletRuntime implements NativeBridge.StorageResults {
     void launcherShown() {
         main.post(scan);
         main.post(() -> {
-            try { send(Bridge.event("checkUpdates").put("appletId", JSONObject.NULL).put("manual", false)); }
+            try { send(Bridge.event("checkUpdates").put("appletId", JSONObject.NULL).put("manual", false)
+                .put("credentials", Fetcher.credentials())); }
             catch (JSONException error) { throw new IllegalStateException(error); }
         });
     }

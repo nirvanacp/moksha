@@ -28,7 +28,7 @@ final class Bridge {
         try {
             commands = new JSONArray(NativeBridge.dispatch(event.toString()));
         } catch (JSONException | RuntimeException | LinkageError error) {
-            router.showError(null, "Hacklet host failed: " + error);
+            router.showError(null, "Moksha host failed: " + error);
             return;
         } finally {
             Trace.endSection();
@@ -45,7 +45,7 @@ final class Bridge {
             try {
                 router.execute(command);
             } catch (JSONException | RuntimeException error) {
-                router.showError(null, "Hacklet could not run " + (command == null ? "a command" : command.optString("type")) + ": " + error.getMessage());
+                router.showError(null, "Moksha could not run " + (command == null ? "a command" : command.optString("type")) + ": " + error.getMessage());
             } finally {
                 Trace.endSection();
             }

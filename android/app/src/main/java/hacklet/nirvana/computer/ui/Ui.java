@@ -18,7 +18,7 @@ import org.json.JSONArray;
 import org.json.JSONObject;
 
 /**
- * What the shell's screens share, Hacklet and the in-applet pages alike: the tokens, the
+ * What the shell's screens share, Moksha and the in-applet pages alike: the tokens, the
  * page stack, the user's actions the shell forwards to the host, and the host's latest list of
  * installed applets.
  */
@@ -26,10 +26,14 @@ public final class Ui {
     /** User decisions the shell turns into host events or local work. */
     public interface Actions {
         void openApplet(String appletId);
+        /** The Moksha theme changed in Settings: rebuild every native view in its colors. */
+        void themeChanged();
         /** The user pressed the applet's icon: its website engine may start before the window opens. */
         void warmEngine(String appletId);
         void addFromRepository(String input);
         void pickFile();
+        /** Opens the system folder picker for a folder with a built applet. */
+        void pickFolder();
         /** `version` null is the newest compatible stable version. */
         void chooseCandidate(String appletId, String version);
         void cancelFlow();
@@ -39,9 +43,9 @@ public final class Ui {
         void removeApplet(String appletId);
         void clearData(String appletId);
         void keepVersion(String appletId);
-        /** A Hacklet menu action the host handles: home (open Hacklet), reload or viewWebsite. */
+        /** A Moksha menu action the host handles: home (open Moksha), reload or viewWebsite. */
         void menu(String action);
-        /** "Go to Home" on a notice: an applet window opens the Hacklet list. */
+        /** "Go to Home" on a notice: an applet window opens the Moksha list. */
         void goHome();
         void openExternal(String url);
         Connections.Store connections();
@@ -57,7 +61,7 @@ public final class Ui {
         void setSeparateSignIn(String appletId, boolean on);
         /** Gives a newly installed applet its own sign-in before it first opens. */
         void startSeparateSignIn(String appletId);
-        /** Websites' cookies and storage were removed, so Hacklet forgets the page values it kept. */
+        /** Websites' cookies and storage were removed, so Moksha forgets the page values it kept. */
         void websiteDataRemoved();
         /** The engine the applet's websites run in: "webview" (the default) or "gecko". */
         String engine(String appletId);
@@ -84,7 +88,7 @@ public final class Ui {
         void addToHomeScreen(String appletId);
         /** Every URL the open applet's pages have visited, for signing out of cookies on deeper paths. */
         List<String> visitedUrls();
-        /** Total bytes Hacklet stores for applets on this phone, computed off the UI thread. */
+        /** Total bytes Moksha stores for applets on this phone, computed off the UI thread. */
         void storageSize(java.util.function.LongConsumer result);
         /** Whether the applet is bundled with an app drawer entry of its own. */
         boolean inAppDrawer(String appletId);
@@ -203,7 +207,7 @@ public final class Ui {
         return value == null || value.isEmpty() ? null : value;
     }
 
-    /** The entry offers an update, or its version was withdrawn or can't run on this Hacklet. */
+    /** The entry offers an update, or its version was withdrawn or can't run on this version of Moksha. */
     public static boolean hasUpdate(JSONObject entry) {
         JSONObject update = entry.optJSONObject("update");
         return update != null && (str(update, "version") != null || update.optBoolean("withdrawn") || str(update, "incompatible") != null);
@@ -243,20 +247,52 @@ public final class Ui {
         return result;
     }
 
-    /** "GitHub owner/name, branch b" as "github.com/owner/name"; other sources stay as they are. */
+    /**
+     * "GitHub owner/name, branch b" as "github.com/owner/name (branch b)", and "GitLab group/project"
+     * as "gitlab.com/group/project"; other sources stay as they are.
+     */
     public static String sourceText(String label) {
-        if (label == null) return "";
-        if (!label.startsWith("GitHub ")) return label;
-        String place = label.substring(7);
+        String provider = providerOf(label);
+        if (provider == null) return label == null ? "" : label;
+        String place = label.substring(provider.length() + 1);
         int comma = place.indexOf(',');
-        return "github.com/" + (comma < 0 ? place : place.substring(0, comma) + " (" + place.substring(comma + 2) + ")");
+        String host = provider.equals("GitLab") ? "gitlab.com/" : "github.com/";
+        return host + (comma < 0 ? place : place.substring(0, comma) + " (" + place.substring(comma + 2) + ")");
     }
 
-    /** The repository "owner/name" named by a GitHub source label, or null. */
+    /** "GitHub" or "GitLab" for a repository source label, or null for a file and every other source. */
+    public static String providerOf(String label) {
+        if (label == null) return null;
+        if (label.startsWith("GitHub ")) return "GitHub";
+        if (label.startsWith("GitLab ")) return "GitLab";
+        return null;
+    }
+
+    /**
+     * The repository named by a source label: GitHub "owner/name"; GitLab the path before the
+     * branch, which includes the applet's folder when it has one. Null for other sources.
+     */
     public static String repositoryOf(String label) {
-        if (label == null || !label.startsWith("GitHub ")) return null;
-        String[] parts = label.substring(7).split("[/,]");
+        String provider = providerOf(label);
+        if (provider == null) return null;
+        String place = label.substring(provider.length() + 1);
+        int comma = place.indexOf(',');
+        if (comma >= 0) place = place.substring(0, comma);
+        place = place.trim();
+        if (provider.equals("GitLab")) return place.contains("/") ? place : null;
+        String[] parts = place.split("/");
         return parts.length >= 2 ? parts[0].trim() + "/" + parts[1].trim() : null;
+    }
+
+    /** What the add flow takes for a repository: "owner/name" for GitHub, "gitlab:group/project" for GitLab. */
+    public static String repositoryInput(String sourceKind, String repository) {
+        if (repository == null) return null;
+        return "gitlab".equalsIgnoreCase(sourceKind) ? "gitlab:" + repository : repository;
+    }
+
+    /** The repository's web page: https://github.com/owner/name or https://gitlab.com/group/project. */
+    public static String repositoryUrl(String sourceKind, String repository) {
+        return ("gitlab".equalsIgnoreCase(sourceKind) ? "https://gitlab.com/" : "https://github.com/") + repository;
     }
 
     public static String shortHash(String sha) {

@@ -13,6 +13,7 @@
     "check:packages": "node tools/check-packages.mjs",
     "check:names": "node tools/check-names.mjs",
     "workspace": "node tools/workspace.mjs",
-    "build": "node android/tools/build.mjs --stage all --variant debug"
+    "build": "node android/tools/build.mjs --stage all --variant debug",
+    "app:version": "node tools/version.mjs"
   }
 }

@@ -87,7 +87,7 @@ public final class AppletIcons {
         return IconCompat.createWithAdaptiveBitmap(adaptive(name, accent, iconPath));
     }
 
-    /** The square part of the adaptive art a launcher shows, for tiles inside Hacklet. */
+    /** The square part of the adaptive art a launcher shows, for tiles inside Moksha. */
     public static Bitmap visible(String name, String accent, String iconPath) {
         Bitmap art = adaptive(name, accent, iconPath);
         int inset = Math.round(ADAPTIVE_PX * (1 - SAFE_ZONE) / 2);

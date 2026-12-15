@@ -70,7 +70,7 @@ final class Shortcuts {
             .setIcon(AppletIcons.shortcutIcon(label, accent, icon))
             // The launcher badges a shortcut with the icon of its activity. Without this it picks
             // any launcher activity of the app, which can be an applet's drawer alias (another
-            // applet's icon); MainActivity carries the Hacklet mark.
+            // applet's icon); MainActivity carries the Moksha mark.
             .setActivity(new ComponentName(context, MainActivity.class))
             .setIntent(intent);
     }
@@ -81,7 +81,7 @@ final class Shortcuts {
 
     /**
      * Asks the launcher to add the applet to the home screen. The launcher confirms with the
-     * user; Hacklet says so once it did. `unsupported` runs when the launcher cannot add icons.
+     * user; Moksha says so once it did. `unsupported` runs when the launcher cannot add icons.
      */
     void pin(Context context, JSONObject entry, Runnable unsupported) {
         if (entry == null) return;

@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- The settings wheel: the Hacklet wheel from the website favicon (public/logos/nc-icon.svg). Tinted at runtime. -->
+<!-- The settings wheel: the Moksha wheel from the website favicon (public/logos/nc-icon.svg). Tinted at runtime. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="60dp"
     android:height="60dp"

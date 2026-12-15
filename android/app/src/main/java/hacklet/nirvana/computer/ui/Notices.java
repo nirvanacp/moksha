@@ -15,8 +15,8 @@ import org.json.JSONArray;
 import org.json.JSONObject;
 
 /**
- * Full-screen notices: an applet that stopped (S21), one that can't run on this Hacklet (S23),
- * no connection (S26) and a WebView too old for Hacklet (S27); and the import snackbar.
+ * Full-screen notices: an applet that stopped (S21), one that can't run on this version of Moksha (S23),
+ * no connection (S26) and a WebView too old for Moksha (S27); and the import snackbar.
  */
 public final class Notices {
     static final String STOPPED = "stopped", CANT_RUN = "cantRun:", OFFLINE = "offline", WEBVIEW = "webview";
@@ -42,9 +42,9 @@ public final class Notices {
         Tokens t = ui.tokens;
         String name = entry == null ? "The applet" : entry.optString("name");
         String version = entry == null ? null : Ui.str(entry, "version");
-        View header = t.chromeHeader("Hacklet", entry == null ? null : name + (version != null ? " " + version : ""), null);
+        View header = t.chromeHeader("Moksha", entry == null ? null : name + (version != null ? " " + version : ""), null);
         LinearLayout content = ui.notice(t.circleIcon(R.drawable.ic_stop, t.errorContainer, t.onErrorContainer, 68), null,
-            name + " stopped", "Its pages stopped responding, so Hacklet closed them. Nothing you saved is lost. Reload opens " + name + " again where you were.");
+            name + " stopped", "Its pages stopped responding, so Moksha closed them. Nothing you saved is lost. Reload opens " + name + " again where you were.");
         MaterialButton reload = entry == null ? null : t.button("Reload " + name);
         if (reload != null) reload.setOnClickListener(v -> {
             ui.pages.remove(STOPPED);
@@ -71,11 +71,12 @@ public final class Notices {
         String name = entry.optString("name");
         String direction = entry.optString("direction");
         boolean newer = "newer".equals(direction), mixed = "mixed".equals(direction);
-        boolean dev = "dev".equals(entry.optString("sourceKind")), github = "github".equals(entry.optString("sourceKind"));
-        String body = newer ? name + " needs a newer Hacklet than the one on this phone. Update Hacklet, then open " + name + " again."
-            : mixed ? name + " was built for a different Hacklet. It needs both a newer Hacklet and a rebuild of the applet."
-            : name + " was built for an older Hacklet. Its developer needs to publish a build for this one.";
-        LinearLayout content = ui.notice(t.tile(name, 68, dev, true), newer ? "Cause: Hacklet" : "Cause: Applet", name + " can't run", body);
+        boolean dev = "dev".equals(entry.optString("sourceKind")), fromRepository = "github".equals(entry.optString("sourceKind"))
+            || "gitlab".equals(entry.optString("sourceKind"));
+        String body = newer ? name + " needs a newer version of Moksha than the one on this phone. Update Moksha, then open " + name + " again."
+            : mixed ? name + " was built for a different version of Moksha. It needs both a newer version of Moksha and a rebuild of the applet."
+            : name + " was built for an older version of Moksha. Its developer needs to publish a build for this one.";
+        LinearLayout content = ui.notice(t.tile(name, 68, dev, true), newer ? "Cause: Moksha" : "Cause: Applet", name + " can't run", body);
 
         JSONArray mismatches = entry.optJSONArray("mismatches");
         if (mismatches != null && mismatches.length() > 0) {
@@ -90,7 +91,7 @@ public final class Notices {
         content.addView(t.banner(R.drawable.ic_storage, null, "Your " + name + " data is kept while it waits.", t.surfaceContainer, t.onSurfaceVariant, 0), t.margins(0, 20));
 
         MaterialButton check = null, other = null;
-        if (github) {
+        if (fromRepository) {
             check = t.button("Check for updates");
             check.setOnClickListener(v -> ui.actions.checkUpdates(id, true));
             other = t.outlinedButton("Use another version");
@@ -98,10 +99,10 @@ public final class Notices {
         }
         MaterialButton home = t.outlinedButton("Go to Home");
         home.setOnClickListener(v -> { ui.pages.remove(CANT_RUN + id); ui.actions.goHome(); });
-        return ui.page(t.header("Can't run", false, () -> ui.pages.remove(CANT_RUN + id)), content, ui.footer(check, other, github ? null : home));
+        return ui.page(t.header("Can't run", false, () -> ui.pages.remove(CANT_RUN + id)), content, ui.footer(check, other, fromRepository ? null : home));
     }
 
-    /** Each mismatched version as "field  applet → Hacklet", read aloud as "field: applet 5, Hacklet 6". */
+    /** Each mismatched version as "field  applet → Moksha", read aloud as "field: applet 5, Moksha 6". */
     private View table(JSONArray mismatches) {
         Tokens t = ui.tokens;
         LinearLayout table = ui.column();
@@ -109,7 +110,7 @@ public final class Notices {
         table.setPadding(t.dp(16), t.dp(10), t.dp(16), t.dp(10));
         LinearLayout header = new LinearLayout(ui.activity);
         header.addView(t.text("What differs", Tokens.Type.LABEL_MEDIUM, t.onSurfaceVariant), new LinearLayout.LayoutParams(0, -2, 1));
-        header.addView(t.text("Applet → Hacklet", Tokens.Type.LABEL_MEDIUM, t.onSurfaceVariant));
+        header.addView(t.text("Applet → Moksha", Tokens.Type.LABEL_MEDIUM, t.onSurfaceVariant));
         header.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
         table.addView(header);
         for (int i = 0; i < mismatches.length(); i++) {
@@ -124,17 +125,17 @@ public final class Notices {
             row.addView(name, new LinearLayout.LayoutParams(0, -2, 1));
             row.addView(t.text(applet + " → " + host, Tokens.Type.BODY_MEDIUM, t.onSurface));
             row.setFocusable(true);
-            row.setContentDescription(field + ": applet " + applet + ", Hacklet " + host);
+            row.setContentDescription(field + ": applet " + applet + ", Moksha " + host);
             table.addView(row);
         }
         return table;
     }
 
-    /** An imported applet that this Hacklet can't run: a snackbar whose Details opens S23. */
+    /** An imported applet that this version of Moksha can't run: a snackbar whose Details opens S23. */
     public void imported(JSONObject entry, String details) {
         if (entry == null) return;
         String name = entry.optString("name");
-        Snackbar.make(ui.activity.findViewById(android.R.id.content), name + " can't run on this Hacklet", Snackbar.LENGTH_LONG)
+        Snackbar.make(ui.activity.findViewById(android.R.id.content), name + " can't run on this version of Moksha", Snackbar.LENGTH_LONG)
             .setAction("Details", v -> cantRun(entry, details))
             .show();
     }
@@ -156,19 +157,19 @@ public final class Notices {
             });
             MaterialButton home = t.outlinedButton("Go to Home");
             home.setOnClickListener(v -> ui.pages.remove(OFFLINE));
-            return ui.page(t.chromeHeader("Hacklet", null, null), content, ui.footer(retry, home));
+            return ui.page(t.chromeHeader("Moksha", null, null), content, ui.footer(retry, home));
         }, null, false);
     }
 
     // -----------------------------------------------------------------------------------------
     // S27
 
-    /** Shown instead of everything else when the system WebView can't run Hacklet. */
+    /** Shown instead of everything else when the system WebView can't run Moksha. */
     public static View webViewTooOld(Ui ui, String version) {
         Tokens t = ui.tokens;
         LinearLayout content = ui.notice(t.circleIcon(R.drawable.ic_phone, t.warningContainer, t.onWarningContainer, 68), null,
-            "Update Android System WebView", "Hacklet shows websites through Android System WebView. The version on this phone"
-                + (version != null ? " (" + version + ")" : "") + " is too old to run applets safely. Update it from Google Play, then open Hacklet again.");
+            "Update Android System WebView", "Moksha shows websites through Android System WebView. The version on this phone"
+                + (version != null ? " (" + version + ")" : "") + " is too old to run applets safely. Update it from Google Play, then open Moksha again.");
         MaterialButton update = t.button("Open Google Play");
         update.setOnClickListener(v -> {
             try {
@@ -182,6 +183,6 @@ public final class Notices {
                 }
             }
         });
-        return ui.page(t.chromeHeader("Hacklet", null, null), content, ui.footer(update));
+        return ui.page(t.chromeHeader("Moksha", null, null), content, ui.footer(update));
     }
 }

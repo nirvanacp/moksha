@@ -34,9 +34,11 @@ public final class Status {
         /** Stopped, Preview, default. */
         GRAY(Brand.PILL_GRAY_BG, Brand.PILL_GRAY_FG, Brand.DOT_GRAY);
 
-        public final int background, foreground, dot;
+        public int background, foreground, dot;
 
-        Tone(int background, int foreground, int dot) { this.background = background; this.foreground = foreground; this.dot = dot; }
+        Tone(int background, int foreground, int dot) { set(background, foreground, dot); }
+
+        void set(int background, int foreground, int dot) { this.background = background; this.foreground = foreground; this.dot = dot; }
     }
 
     /** Note kinds: blue information, amber warning, red error, gray neutral (offline). */
@@ -46,10 +48,27 @@ public final class Status {
         ERROR(Brand.NOTE_ERROR_BG, Brand.NOTE_ERROR_FG, R.drawable.ns_warning),
         GRAY(Brand.PILL_GRAY_BG, Brand.INK, R.drawable.ns_info);
 
-        public final int background, foreground, icon;
+        public int background, foreground;
+        public final int icon;
 
         Note(int background, int foreground, int icon) { this.background = background; this.foreground = foreground; this.icon = icon; }
     }
+
+    /** Re-reads the tones and notes from the current {@link Brand} theme. */
+    static void reload() {
+        Tone.GREEN.set(Brand.PILL_GREEN_BG, Brand.PILL_GREEN_FG, Brand.DOT_GREEN);
+        Tone.RED.set(Brand.PILL_RED_BG, Brand.PILL_RED_FG, Brand.DOT_RED);
+        Tone.AMBER.set(Brand.PILL_AMBER_BG, Brand.PILL_AMBER_FG, Brand.DOT_AMBER);
+        Tone.BLUE.set(Brand.PILL_BLUE_BG, Brand.PILL_BLUE_FG, Brand.DOT_BLUE);
+        Tone.PURPLE.set(Brand.PILL_PURPLE_BG, Brand.PILL_PURPLE_FG, Brand.TILE_ASSISTANT);
+        Tone.GRAY.set(Brand.PILL_GRAY_BG, Brand.PILL_GRAY_FG, Brand.DOT_GRAY);
+        note(Note.INFO, Brand.NOTE_INFO_BG, Brand.NOTE_INFO_FG);
+        note(Note.WARN, Brand.NOTE_WARN_BG, Brand.NOTE_WARN_FG);
+        note(Note.ERROR, Brand.NOTE_ERROR_BG, Brand.NOTE_ERROR_FG);
+        note(Note.GRAY, Brand.PILL_GRAY_BG, Brand.INK);
+    }
+
+    private static void note(Note note, int background, int foreground) { note.background = background; note.foreground = foreground; }
 
     // -----------------------------------------------------------------------------------------
     // Pills
@@ -130,7 +149,7 @@ public final class Status {
 
     /** A red numeric badge for icons, tabs and chips; "99+" over 99. */
     public static TextView badge(Context context, int count) {
-        TextView badge = Brand.text(context, count > 99 ? "99+" : String.valueOf(count), Brand.Style.LABEL, Color.WHITE);
+        TextView badge = Brand.text(context, count > 99 ? "99+" : String.valueOf(count), Brand.Style.LABEL, Brand.dark() ? Brand.PAGE : Color.WHITE);
         badge.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 11);
         badge.setGravity(Gravity.CENTER);
         badge.setSingleLine(true);
@@ -168,7 +187,7 @@ public final class Status {
         return dot;
     }
 
-    /** A status chip with a dot, "● Runtime healthy · Hacklet 0.3.1", on white with a hairline border. */
+    /** A status chip with a dot, "● Runtime healthy · Moksha 0.3.1", on white with a hairline border. */
     public static LinearLayout statusChip(Context context, String text, int dotColor, Runnable click) {
         LinearLayout chip = new LinearLayout(context);
         chip.setOrientation(LinearLayout.HORIZONTAL);

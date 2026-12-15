@@ -8,10 +8,11 @@ import android.view.View;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 import hacklet.nirvana.computer.R;
+import hacklet.nirvana.computer.settings.Brand;
 import com.google.android.material.bottomsheet.BottomSheetDialog;
 
 /**
- * The Hacklet menu over an applet (S18, S18b): a dark header naming the applet and the page it
+ * The Moksha menu over an applet (S18, S18b): a dark header naming the applet and the page it
  * is on, then Home, Reload, View website (or, while a website is revealed, Open in browser and
  * Copy link), Service connections when the applet declares any, and Applet info.
  */
@@ -25,7 +26,7 @@ public final class HackletMenu {
     /** `entry` is the applet's launcher entry, or null; `url` the page shown or behind the applet. */
     public static void show(Ui ui, String name, org.json.JSONObject entry, String url, boolean websiteRevealed, Listener listener) {
         Tokens t = ui.tokens;
-        BottomSheetDialog dialog = new BottomSheetDialog(ui.activity);
+        BottomSheetDialog dialog = new BottomSheetDialog(hacklet.nirvana.computer.settings.Brand.themed(ui.activity));
         LinearLayout column = ui.column();
         column.setBackgroundColor(t.surface);
 
@@ -58,7 +59,7 @@ public final class HackletMenu {
         header.addView(t.text("HACKLET", Tokens.Type.SECTION, t.onChromeVariant));
         column.addView(header);
 
-        column.addView(row(ui, dialog, listener, R.drawable.ic_home, "Open Hacklet", null, Action.HOME));
+        column.addView(row(ui, dialog, listener, R.drawable.ic_home, "Open Moksha", null, Action.HOME));
         column.addView(row(ui, dialog, listener, R.drawable.ic_reload, "Reload " + name, null, Action.RELOAD));
         if (websiteRevealed) {
             column.addView(row(ui, dialog, listener, R.drawable.ic_open_in_browser, "Open in browser", null, Action.OPEN_IN_BROWSER));
@@ -94,23 +95,23 @@ public final class HackletMenu {
         });
     }
 
-    /** The floating Hacklet button: a dark circle with the white Hacklet mark in a 48 dp target. */
+    /** The floating Moksha button: a light surface behind the wheel for contrast over applets in a 48 dp target. */
     public static View button(Tokens t, Runnable click) {
         android.widget.ImageView mark = new android.widget.ImageView(t.context());
         mark.setImageResource(R.drawable.ic_hacklet_mark);
-        mark.setImageTintList(android.content.res.ColorStateList.valueOf(Color.WHITE));
+        mark.setImageTintList(android.content.res.ColorStateList.valueOf(Brand.ACCENT));
         mark.setScaleType(android.widget.ImageView.ScaleType.FIT_CENTER);
         int inset = t.dp(7);
         mark.setPadding(inset, inset, inset, inset);
         mark.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
         android.graphics.drawable.GradientDrawable circle = new android.graphics.drawable.GradientDrawable();
         circle.setShape(android.graphics.drawable.GradientDrawable.OVAL);
-        circle.setColor(t.chrome);
-        circle.setStroke(Math.max(1, t.dp(1.5f)), 0x55ffffff);
+        circle.setColor(Brand.PAGE);
+        circle.setStroke(Math.max(1, t.dp(1.5f)), hacklet.nirvana.computer.settings.Brand.alpha(hacklet.nirvana.computer.settings.Brand.ACCENT, 0.14f));
         android.widget.FrameLayout target = new android.widget.FrameLayout(t.context());
         target.addView(mark, new android.widget.FrameLayout.LayoutParams(t.dp(36), t.dp(36), Gravity.CENTER));
         mark.setBackground(circle);
-        target.setContentDescription("Hacklet menu");
+        target.setContentDescription("Moksha menu");
         target.setClickable(true);
         target.setFocusable(true);
         target.setBackground(t.pressable(Color.TRANSPARENT, 24, 24));
@@ -119,10 +120,11 @@ public final class HackletMenu {
         return target;
     }
 
-    /** The button's look while a website is revealed (grey on the dark bar) or over the applet. */
+    /** The button's look while a website is revealed (light on the dark bar) or over the applet. */
     public static void tint(View button, Tokens t, boolean revealed) {
-        View mark = ((android.widget.FrameLayout) button).getChildAt(0);
+        android.widget.ImageView mark = (android.widget.ImageView) ((android.widget.FrameLayout) button).getChildAt(0);
         android.graphics.drawable.GradientDrawable circle = (android.graphics.drawable.GradientDrawable) mark.getBackground();
-        circle.setColor(revealed ? t.chromeButton : t.chrome);
+        circle.setColor(revealed ? Color.TRANSPARENT : Brand.PAGE);
+        mark.setImageTintList(android.content.res.ColorStateList.valueOf(revealed ? t.onChrome : Brand.ACCENT));
     }
 }

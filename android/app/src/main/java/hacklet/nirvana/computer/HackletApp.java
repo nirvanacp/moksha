@@ -3,7 +3,7 @@ package hacklet.nirvana.computer;
 import android.app.Application;
 import android.content.Context;
 
-/** The process: it holds the one runtime every Hacklet window shares. */
+/** The process: it holds the one runtime every Moksha window shares. */
 public final class HackletApp extends Application {
     private HackletRuntime runtime;
 
@@ -12,6 +12,12 @@ public final class HackletApp extends Application {
         HackletApp app = (HackletApp) context.getApplicationContext();
         if (app.runtime == null) app.runtime = new HackletRuntime(app);
         return app.runtime;
+    }
+
+    @Override public void onCreate() {
+        super.onCreate();
+        hacklet.nirvana.computer.settings.Brand.init(this);
+        hacklet.nirvana.computer.git.Accounts.init(this);
     }
 
     /** The host frees memory in steps when Android asks for it; the shell's caches go with `trimCaches`. */

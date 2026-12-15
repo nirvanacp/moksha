@@ -33,7 +33,9 @@ public final class UpdateScreens {
         ctx.title("Updates");
         Kit.Page page = new Kit.Page(context, Kit.bar(context, ctx.backLabel(), ctx::back, "Updates"));
         List<Applet> review = new ArrayList<>(), plain = new ArrayList<>(), newer = new ArrayList<>(), withdrawn = new ArrayList<>();
+        List<Applet> unchecked = new ArrayList<>();
         for (Applet applet : ctx.data.applets()) {
+            if (applet.updateProblem != null) unchecked.add(applet);
             Update update = applet.update;
             if (update == null) continue;
             if (update.withdrawn) withdrawn.add(applet);
@@ -42,8 +44,8 @@ public final class UpdateScreens {
         }
 
         if (review.isEmpty() && plain.isEmpty() && newer.isEmpty() && withdrawn.isEmpty()) {
-            page.inset(Kit.empty(context, R.drawable.ns_check_circle, "Everything is up to date",
-                "Hacklet checks your applets from GitHub for new releases. Applets from a file or a development build update when you add them again.",
+            page.inset(Kit.empty(context, R.drawable.ns_check_circle, "No updates available",
+                "Moksha checks GitHub and GitLab for updates. To update a local file or development build, add the new version yourself.",
                 null, null), 24);
         }
         if (!review.isEmpty()) {
@@ -61,7 +63,7 @@ public final class UpdateScreens {
         }
         if (!plain.isEmpty()) {
             View all = plain.size() > 1 ? Controls.text(context, "Update all", () -> updateAll(ctx, plain)) : null;
-            page.add(all == null ? Kit.section(context, "Nothing new to approve") : Kit.section(context, "Nothing new to approve", all));
+            page.add(all == null ? Kit.section(context, "No new permissions") : Kit.section(context, "No new permissions", all));
             Kit.Card card = page.card();
             for (Applet applet : plain) {
                 card.add(item(ctx, applet, arrow(applet) + " · same sites and services",
@@ -69,10 +71,10 @@ public final class UpdateScreens {
             }
         }
         if (!newer.isEmpty()) {
-            page.add(Kit.section(context, "Needs a newer Hacklet"));
+            page.add(Kit.section(context, "Needs a newer version of Moksha"));
             Kit.Card card = page.card();
             for (Applet applet : newer) {
-                card.add(item(ctx, applet, applet.update.incompatible + " is out, but it needs a newer Hacklet than this one. Your version keeps working.", null));
+                card.add(item(ctx, applet, applet.update.incompatible + " requires a newer version of Moksha. You can keep using your current applet.", null));
             }
         }
         if (!withdrawn.isEmpty()) {
@@ -89,9 +91,20 @@ public final class UpdateScreens {
                     () -> ctx.actions.keepVersion(applet.id)), layout);
                 card.add(new Kit.Row(context).applet(applet.name, applet.accent, applet.icon, Brand.TILE_LIST).title(applet.name)
                     .subtitle("The publisher withdrew " + (installed != null ? installed : "this release") + ". "
-                        + (offered != null ? offered + " is offered instead." : "No other release is offered.")).subtitleLines(4)
+                        + (offered != null ? offered + " is available instead." : "No other version is available.")).subtitleLines(4)
                     .below(buttons).build());
             }
+        }
+
+        if (!unchecked.isEmpty()) {
+            page.add(Kit.section(context, "Couldn't check"));
+            Kit.Card card = page.card();
+            for (Applet applet : unchecked) {
+                card.add(new Kit.Row(context).applet(applet.name, applet.accent, applet.icon, Brand.TILE_LIST).title(applet.name)
+                    .subtitle(applet.updateProblem).subtitleLines(4).chevron()
+                    .click(() -> ctx.push(Route.of(Route.Name.AppletDetail).applet(applet.id))).build());
+            }
+            page.add(Kit.footer(context, "These applets keep working. Moksha checks them again next time."));
         }
 
         page.add(Kit.section(context, "Checking"));
@@ -146,11 +159,11 @@ public final class UpdateScreens {
 
         int changes = newOrigins.size() + newServices.size() + (gainsStorage ? 1 : 0);
         if (changes > 0) {
-            page.add(Kit.section(context, changes == 1 ? "1 change needs your OK" : changes + " changes need your OK"));
+            page.add(Kit.section(context, changes == 1 ? "1 change to review" : changes + " changes to review"));
             Kit.Card card = page.card();
             for (String origin : newOrigins) {
                 card.add(new Kit.Row(context).icon(R.drawable.ns_globe, Brand.ACCENT).title("Can read and change your data on " + Ui.host(origin))
-                    .subtitle("New site. It acts as you there while you are signed in").subtitleLines(2).pill("New", Status.Tone.AMBER).build());
+                    .subtitle("Can act on your behalf while you're signed in").subtitleLines(2).pill("New", Status.Tone.AMBER).build());
             }
             for (String service : newServices) {
                 card.add(new Kit.Row(context).icon(R.drawable.ns_server, Brand.ACCENT).title("New outside service: " + service)
@@ -161,8 +174,8 @@ public final class UpdateScreens {
                     .subtitle("Erased when you remove the applet").pill("New", Status.Tone.AMBER).build());
             }
         } else {
-            page.inset(Status.note(context, Status.Note.INFO, R.drawable.ns_check_circle, "Nothing new to approve.",
-                "This version reaches the same sites and services as the one you have."), 12);
+            page.inset(Status.note(context, Status.Note.INFO, R.drawable.ns_check_circle, "No new permissions.",
+                "This update uses the same websites and services."), 12);
         }
         if (!keptOrigins.isEmpty() || !keptServices.isEmpty() || (storage && oldStorage)) {
             page.add(Kit.section(context, "Unchanged"));
@@ -179,7 +192,7 @@ public final class UpdateScreens {
             page.add(Kit.sectionPreview(context, "What's new"));
             page.card().padded(Visuals.richText(context, update.notes));
             if (update.impact != null) {
-                page.add(Kit.sectionPreview(context, "Servelet impact"));
+                page.add(Kit.sectionPreview(context, "Changes to servelets"));
                 page.card().padded(Brand.text(context, update.impact, Brand.Style.BODY, Brand.INK));
             }
             page.add(Kit.previewFooter(context));
@@ -189,7 +202,7 @@ public final class UpdateScreens {
         AddScreens.warnings(ctx, page, review);
         AddScreens.notes(ctx, page, review);
         AddScreens.identityAndSource(ctx, page, review);
-        page.add(Kit.footer(context, "Your data is kept."));
+        page.add(Kit.footer(context, "You keep your saved data."));
         page.bottom(Controls.actionBar(context, Controls.secondary(context, "Not now", () -> AddScreens.answer(ctx, false)),
             Controls.primary(context, version != null ? "Update to " + version : "Update", () -> AddScreens.answer(ctx, true))));
         return page.root;
