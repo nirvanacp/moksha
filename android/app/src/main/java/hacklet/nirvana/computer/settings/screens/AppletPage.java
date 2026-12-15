@@ -122,6 +122,13 @@ public final class AppletPage {
         if (applet.updateProblem == null) return;
         page.inset(Status.note(ctx.context, Status.Note.WARN, "Couldn't check for updates.",
             sentence(applet.updateProblem) + " The installed version keeps working."), top);
+        // The branch it followed was deleted: offer the repository's releases instead. The add flow
+        // reads releases unless a link names a branch, and keeps the applet's data for the same source.
+        if (applet.updateProblem.contains("no longer exists") && applet.fromRepository()) {
+            page.inset(Controls.block(ctx.context, Controls.secondary(ctx.context, "Switch to releases", R.drawable.ns_branch,
+                () -> AddScreens.changeVersion(ctx, Ui.repositoryInput(applet.sourceKind, applet.repository), applet.id)), 0), 8);
+            return;
+        }
         if (!applet.updateProblem.contains("Sign in")) return;
         String provider = applet.fromGitlab() ? "GitLab" : "GitHub";
         page.inset(Controls.block(ctx.context, Controls.secondary(ctx.context, "Sign in to " + provider, R.drawable.ns_person,
