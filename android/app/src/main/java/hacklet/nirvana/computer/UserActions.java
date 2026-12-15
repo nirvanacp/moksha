@@ -120,6 +120,12 @@ final class UserActions {
             case "pickFiles": pick(token, strings(action.optJSONArray("accept")), action.optBoolean("multiple")); break;
             case "save": save(token, view, action.optString("url"), action.isNull("filename") ? null : action.optString("filename", null)); break;
             case "share": share(token, text(action, "title"), text(action, "text"), text(action, "url")); break;
+            case "browserOpen":
+                boolean opened = browser(action.optString("url"));
+                JSONObject result = opened ? object("opened", true) : object("ok", false);
+                if (!opened) try { result.put("reason", "unavailable"); } catch (JSONException ignored) { }
+                answer(done(token, null, null, result));
+                break;
             case "openExternal": openExternal(token, action.optString("url")); break;
             case "grant": answer(shell.grant(token, view, action.optString("grant"))); break;
             case "enableNotifications":
@@ -250,6 +256,34 @@ final class UserActions {
      * App links open in their app. An `https` URL opens only in an app that is not a browser, since a
      * browser would only show the website again; Android 10 and earlier cannot tell, so it answers NOT_FOUND.
      */
+    private boolean browser(String url) {
+        try {
+            android.content.pm.PackageManager pm = activity.getPackageManager();
+            Intent neutral = new Intent(Intent.ACTION_VIEW, Uri.parse("https://example.invalid/")).addCategory(Intent.CATEGORY_BROWSABLE);
+            int flags = android.content.pm.PackageManager.MATCH_DEFAULT_ONLY;
+            android.content.pm.ResolveInfo preferred = pm.resolveActivity(neutral, flags);
+            if (preferred == null || preferred.activityInfo == null) return false;
+            String pkg = preferred.activityInfo.packageName;
+            // A chooser or a handler for one verified domain is not a default browser.
+            boolean generic = false;
+            for (android.content.pm.ResolveInfo candidate : pm.queryIntentActivities(neutral, flags | android.content.pm.PackageManager.GET_RESOLVED_FILTER)) {
+                if (candidate.activityInfo != null && pkg.equals(candidate.activityInfo.packageName)
+                        && preferred.activityInfo.name.equals(candidate.activityInfo.name)
+                        && candidate.filter != null && candidate.filter.countDataAuthorities() == 0
+                        && candidate.filter.countDataPaths() == 0) generic = true;
+            }
+            if (!generic) return false;
+            Intent view = new Intent(Intent.ACTION_VIEW, Uri.parse(url)).addCategory(Intent.CATEGORY_BROWSABLE).setPackage(pkg);
+            Intent service = new Intent("android.support.customtabs.action.CustomTabsService").setPackage(pkg);
+            if (pm.resolveService(service, 0) != null) {
+                android.os.Bundle extras = new android.os.Bundle();
+                extras.putBinder("android.support.customtabs.extra.SESSION", null);
+                if (shell.handOff(new Intent(view).putExtras(extras))) return true;
+            }
+            return shell.handOff(view);
+        } catch (RuntimeException ignored) { return false; }
+    }
+
     private void openExternal(long token, String url) {
         Intent intent;
         if ("https".equalsIgnoreCase(Uri.parse(url).getScheme())) {

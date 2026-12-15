@@ -375,3 +375,7 @@ Wait for `limits.outbound`. Declare `capabilities.outbound: [{id:"provider", lab
 Subscribe with `hacklet.outbound.onChunk`, `.onDone` and `.onError` before `.request({id,account,method,path,contentType?,accept?,body?})`. Each listener returns an unsubscribe function. Send a string body with POST. Content types are application/json or text/plain. Accept also allows text/event-stream. The 256 KiB message budget includes JSON framing. Five concurrent requests per applet, 120 seconds each, 4 MiB of UTF-8 response data. Only public HTTPS outside site domains is allowed. No redirects, cookies or compressed bodies.
 
 Match `{requestId}` to `outbound.chunk {requestId,seq,data}` starting at zero, then `outbound.done {requestId,status}` or `outbound.error {requestId,reason,status?}`. Reasons are unavailable, not-confirmed, refused-destination, too-large, timeout, cancelled, network or http. Invalid calls reject before a request starts. On account loss call `.cancel({requestId})` for each request and clear caches. Changing account on the next request also cancels prior work.
+
+### Outside links
+
+When `limits.browser` is true, call `hacklet.browser.open({url})` once from a tap. Only HTTPS outside the declared site origins is valid. Invalid URLs reject with `INVALID_ARGUMENT` and a missing tap with `USER_ACTION_REQUIRED`. The default browser opens a Custom Tab or its own window and uses its own sign-in. Expect `{opened:true}` or `{ok:false,reason:"unavailable"}`. Offer Copy or Share if no browser is available.

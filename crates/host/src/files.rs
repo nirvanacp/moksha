@@ -87,6 +87,9 @@ pub fn action_problem(action: &UserAction) -> Result<(), ErrorBody> {
                 return Err(invalid("share.open takes an http or https url"));
             }
         }
+        UserAction::BrowserOpen { url } => {
+            if !https_url(url) { return Err(invalid("Expected HTTPS without credentials")); }
+        }
         UserAction::OpenExternal { url } => {
             let scheme = url.split_once(':').map(|(s, _)| s.to_ascii_lowercase());
             let allowed = scheme.as_deref().is_some_and(|s| EXTERNAL_SCHEMES.contains(&s));

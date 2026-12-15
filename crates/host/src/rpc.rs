@@ -12,7 +12,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json, value::RawValue};
 use std::collections::BTreeMap;
 
-const FOREGROUND_METHODS: [&str; 40] = [
+const FOREGROUND_METHODS: [&str; 41] = [
     "ui.ready",
     "storage.get",
     "storage.list",
@@ -46,6 +46,7 @@ const FOREGROUND_METHODS: [&str; 40] = [
     "outbound.confirmOrigin",
     "outbound.request",
     "outbound.cancel",
+    "browser.open",
     "files.pick",
     "files.release",
     "downloads.save",
@@ -393,6 +394,14 @@ impl Host {
             Call::OutboundCancel { request_id } => {
                 if self.outbound.get(&request_id).is_some_and(|f| f.applet == applet_id) { self.cancel_request(request_id); }
                 ok()
+            }
+            Call::BrowserOpen { url } => {
+                let Ok(target) = url::Url::parse(&url) else { return error(ErrorCode::InvalidArgument, "Invalid browser URL") };
+                let origin = target.origin().ascii_serialization();
+                if manifest.origins.contains(&origin) || target.host_str().is_some_and(|s| s.ends_with('.')) {
+                    return error(ErrorCode::InvalidArgument, "Expected an outside origin");
+                }
+                self.user_action(view, document_id, request_id, None, UserAction::BrowserOpen { url: target.into() }, now)
             }
             Call::UiReady {} => {
                 if let Some(session) = self.session_mut(applet_id).filter(|s| !s.foreground_shown) {
