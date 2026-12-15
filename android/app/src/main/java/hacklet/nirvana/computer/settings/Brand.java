@@ -21,101 +21,239 @@ import hacklet.nirvana.computer.R;
 /**
  * The Moksha theme: the website palette mapped to Settings tokens (plan section 5), the
  * Manrope and JetBrains Mono typefaces, the type scale, and the dp/sp and shape helpers every
- * component uses. The manager window is always light, so there is one palette.
- *
- * <p>Colours are plain ARGB ints. Each comment names the website token the value comes from.
+ * component uses. Colours are plain ARGB ints set by the current {@link Theme}: read them when a
+ * view is built, never into a constant, because a theme change rebuilds the views with new values.
  */
 public final class Brand {
     private Brand() {}
 
     // -----------------------------------------------------------------------------------------
-    // Colours (plan 5.1)
+    // Themes and colours
 
-    /** {@code --sx-card}, the website's cream surface. The background of every page. */
-    public static final int PAGE = 0xFFFBF7EF;
-    /** {@code --sx-bg}, the website page white. Grouped cards, sheets, the tab bar base. */
-    public static final int CARD = 0xFFFFFFFF;
-    /** {@code --sx-fg}. Titles and row text. */
-    public static final int INK = 0xFF1E1419;
-    /** {@code --sx-muted}. Subtitles, values, section headers (7.6:1 on white). */
-    public static final int MUTED = 0xFF5E5157;
-    /** {@code --sx-faint}. Disabled text and placeholders only, never information. */
-    public static final int FAINT = 0xFF978A8F;
-    /** {@code --sx-line} (#3C1828 at 12%) flattened on white. 0.5 dp separators. */
-    public static final int LINE = 0xFFE7E2E4;
-    /** Cardinal, {@code --sx-brand}. Links, back link, primary buttons, the active tab, action rows. */
-    public static final int ACCENT = 0xFF5E1A14;
-    /** The website's hover Cardinal. */
-    public static final int ACCENT_PRESSED = 0xFF4A140F;
-    /** Cardinal at 10% on white. Secondary buttons and the active-tab pill. */
-    public static final int ACCENT_TINT = 0xFFEFE8E8;
-    /** The website's primary (gold) button: the one highlight call to action per screen. */
-    public static final int GOLD = 0xFFD9A441;
-    /** The gold button gradient, top to bottom. */
-    public static final int[] GOLD_GRADIENT = {0xFFF7D98C, 0xFFE8BA5C, 0xFFD29A3C};
-    /** Text on the gold button. */
-    public static final int GOLD_INK = 0xFF22100C;
-    /** {@code --sx-accent}. Count badges and the focus outline. */
-    public static final int BRICK = 0xFFB0372F;
-    /** Destructive rows and buttons; kept apart from {@link #BRICK}. */
-    public static final int DANGER = 0xFFB3261E;
-    /** {@code --g-ok}, the website success green. Switches when on. */
-    public static final int SWITCH_ON = 0xFF175E54;
-    /** The website ember mark, top to bottom (or 135 degrees on banners). */
+    /**
+     * The four looks. Solarized is the original cream and Cardinal palette and the default;
+     * Light is plain white; Dimmed is a soft slate dark; Dark is true black for OLED screens.
+     * The choice is saved on the phone and applied before any Moksha view is built.
+     */
+    public enum Theme {
+        SOLARIZED("solarized", "Solarized", "Warm cream, Cardinal red", false),
+        LIGHT("light", "Light", "Crisp white", false),
+        DIMMED("dimmed", "Dimmed", "Soft dark slate", true),
+        DARK("dark", "Dark", "True black for OLED", true);
+
+        public final String id, label, description;
+        public final boolean dark;
+
+        Theme(String id, String label, String description, boolean dark) {
+            this.id = id; this.label = label; this.description = description; this.dark = dark;
+        }
+
+        /** The theme saved as {@code id}, or Solarized. */
+        public static Theme of(String id) {
+            for (Theme theme : values()) if (theme.id.equals(id)) return theme;
+            return SOLARIZED;
+        }
+    }
+
+    private static final String PREFERENCES = "moksha.appearance", KEY_THEME = "theme";
+    private static Theme theme;
+
+    /** Loads the saved theme once per process. Safe to call from every window. */
+    public static synchronized void init(Context context) {
+        if (theme != null) return;
+        String saved = context.getApplicationContext().getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE).getString(KEY_THEME, null);
+        apply(Theme.of(saved));
+    }
+
+    /** The current theme. */
+    public static Theme theme() { return theme == null ? Theme.SOLARIZED : theme; }
+
+    /** True for the dark themes: light text on dark surfaces. */
+    public static boolean dark() { return theme().dark; }
+
+    /** Saves and applies {@code next}. Built views keep their colours: the caller rebuilds them. */
+    public static synchronized void setTheme(Context context, Theme next) {
+        context.getApplicationContext().getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE).edit().putString(KEY_THEME, next.id).apply();
+        apply(next);
+    }
+
+    /**
+     * {@code base} with the Moksha Material theme and night mode set by the current theme (not the
+     * system), so Material widgets and dialogs built from it match the Brand palette.
+     */
+    public static Context themed(Context base) {
+        android.content.res.Configuration override = new android.content.res.Configuration(base.getResources().getConfiguration());
+        override.uiMode = (override.uiMode & ~android.content.res.Configuration.UI_MODE_NIGHT_MASK)
+            | (dark() ? android.content.res.Configuration.UI_MODE_NIGHT_YES : android.content.res.Configuration.UI_MODE_NIGHT_NO);
+        android.view.ContextThemeWrapper themed = new android.view.ContextThemeWrapper(base, hacklet.nirvana.computer.R.style.Theme_Hacklet);
+        themed.applyOverrideConfiguration(override);
+        return themed;
+    }
+
+    /** A Material dialog in the current theme: the sheet surface, rounded, with accent buttons. */
+    public static com.google.android.material.dialog.MaterialAlertDialogBuilder dialog(Context base) {
+        Context themed = themed(base);
+        return new com.google.android.material.dialog.MaterialAlertDialogBuilder(themed)
+            .setBackground(rounded(themed, SHEET, SHEET_RADIUS));
+    }
+
+    /** The page background. */
+    public static int PAGE;
+    /** Grouped cards, the tab bar base and inline surfaces. */
+    public static int CARD;
+    /** Bottom sheets and dialogs: {@link #CARD}, lifted a step in the dark themes. */
+    public static int SHEET;
+    /** Titles and row text. */
+    public static int INK;
+    /** Subtitles, values, section headers. */
+    public static int MUTED;
+    /** Disabled text, placeholders and chevrons only, never information. */
+    public static int FAINT;
+    /** 0.5 dp separators and outlines. */
+    public static int LINE;
+    /** A hairline around cards on themes where the card and page are close; transparent otherwise. */
+    public static int CARD_STROKE;
+    /** The brand accent: links, back links, primary buttons, the active tab, action rows. */
+    public static int ACCENT;
+    /** Pressed accent. */
+    public static int ACCENT_PRESSED;
+    /** Text and glyphs on {@link #ACCENT}. */
+    public static int ON_ACCENT;
+    /** Accent at about 10%: secondary buttons and the active-tab pill. */
+    public static int ACCENT_TINT;
+    /** The one highlight call to action per screen. */
+    public static int GOLD;
+    public static int[] GOLD_GRADIENT;
+    public static int GOLD_INK;
+    /** Count badges and the focus outline. */
+    public static int BRICK;
+    /** Destructive rows and buttons. */
+    public static int DANGER;
+    /** Switches when on. */
+    public static int SWITCH_ON;
+    /** The ember mark, top to bottom (or 135 degrees on banners). Same in every theme. */
     public static final int[] EMBER = {0xFFEBA985, 0xFFD8673F, 0xFFA0322F, 0xFF4E1430};
     /** A 24% black scrim for white text on the ember gradient. */
     public static final int EMBER_SCRIM = 0x3D000000;
-    /** The search field and the gray pill background. */
-    public static final int FIELD = 0xFFF0EBE4;
-    /** Ripple colour: ink at 12%. */
-    public static final int RIPPLE = 0x1F1E1419;
+    /** The search field and inputs. */
+    public static int FIELD;
+    /** Ripple colour. */
+    public static int RIPPLE;
     /** Bottom sheet and dialog scrim. */
-    public static final int SCRIM = 0x661E1419;
-    /** The tab bar: white at 94%. */
-    public static final int TAB_BAR = 0xF0FFFFFF;
+    public static int SCRIM;
+    /** The tab bar, slightly translucent. */
+    public static int TAB_BAR;
     /** Skeleton bars in the loading state. */
-    public static final int SKELETON = 0xFFEFEAE3;
+    public static int SKELETON;
 
     // Pills: background and text, text at least 4.5:1 on its background.
-    /** Verified, Passing, Running, Signed in. */
-    public static final int PILL_GREEN_BG = 0xFFE3EEEB, PILL_GREEN_FG = 0xFF175E54;
-    /** Failing, Withdrawn, error. */
-    public static final int PILL_RED_BG = 0xFFF7E4E2, PILL_RED_FG = 0xFF8C2A22;
-    /** Pre-release, Sign in, Migration (from the website warn #B26F16). */
-    public static final int PILL_AMBER_BG = 0xFFF8EEDC, PILL_AMBER_FG = 0xFF7A4A0C;
-    /** Update, New, Primary. */
-    public static final int PILL_BLUE_BG = 0xFFE6ECF6, PILL_BLUE_FG = 0xFF2F4F8F;
-    /** Dev build, Branch, PR, from Assistant (the website's plum stop). */
-    public static final int PILL_PURPLE_BG = 0xFFF1E6EE, PILL_PURPLE_FG = 0xFF6E1B3F;
-    /** Stopped, Preview, default. */
-    public static final int PILL_GRAY_BG = 0xFFF0EBE4, PILL_GRAY_FG = 0xFF5E5157;
+    public static int PILL_GREEN_BG, PILL_GREEN_FG, PILL_RED_BG, PILL_RED_FG, PILL_AMBER_BG, PILL_AMBER_FG,
+        PILL_BLUE_BG, PILL_BLUE_FG, PILL_PURPLE_BG, PILL_PURPLE_FG, PILL_GRAY_BG, PILL_GRAY_FG;
 
     // Status dots.
-    public static final int DOT_GREEN = 0xFF1F7A6B, DOT_RED = 0xFFB3261E, DOT_AMBER = 0xFFD29A3C,
-        DOT_GRAY = 0xFF978A8F, DOT_BLUE = 0xFF3F64B5;
+    public static int DOT_GREEN, DOT_RED, DOT_AMBER, DOT_GRAY, DOT_BLUE;
 
     // Notes: background and text.
-    public static final int NOTE_INFO_BG = 0xFFE6ECF6, NOTE_INFO_FG = 0xFF22345F;
-    public static final int NOTE_WARN_BG = 0xFFF8EEDC, NOTE_WARN_FG = 0xFF5E3A08;
-    public static final int NOTE_ERROR_BG = 0xFFF7E4E2, NOTE_ERROR_FG = 0xFF7A1F18;
+    public static int NOTE_INFO_BG, NOTE_INFO_FG, NOTE_WARN_BG, NOTE_WARN_FG, NOTE_ERROR_BG, NOTE_ERROR_FG;
 
-    // Section icon tiles (PRD 8.3): a white line glyph on a solid tile.
-    /** Add applet, All applets: Cardinal. */
-    public static final int TILE_APPLETS = 0xFF5E1A14;
-    public static final int TILE_UPDATES = 0xFF3F64B5;
-    public static final int TILE_SERVELETS = 0xFF2C6E6A;
-    /** Storage and About: warm gray. */
-    public static final int TILE_STORAGE = 0xFF8A7F79;
-    public static final int TILE_ABOUT = 0xFF8A7F79;
-    public static final int TILE_SITES = 0xFF175E54;
-    public static final int TILE_NOTIFICATIONS = 0xFFB0372F;
-    public static final int TILE_FACTORY = 0xFF22100C;
-    public static final int TILE_ASSISTANT = 0xFF6E1B3F;
-    public static final int TILE_LOGS = 0xFFD8673F;
-    public static final int TILE_RUNTIME = 0xFF4A4F5C;
-    /** Developer options: gold, with an ink glyph ({@link #TILE_DEVELOPER_GLYPH}) for contrast. */
-    public static final int TILE_DEVELOPER = 0xFFD9A441;
-    public static final int TILE_DEVELOPER_GLYPH = 0xFF22100C;
+    // Section icon tiles: a glyph in the colour on a soft tint of it (see Visuals.sectionTile).
+    public static int TILE_APPLETS, TILE_UPDATES, TILE_SERVELETS, TILE_STORAGE, TILE_ABOUT, TILE_SITES,
+        TILE_NOTIFICATIONS, TILE_FACTORY, TILE_ASSISTANT, TILE_LOGS, TILE_RUNTIME, TILE_DEVELOPER;
+
+    static { apply(Theme.SOLARIZED); theme = null; }
+
+    /** {@code next}'s colours for a preview, without switching to it: page, card, ink, muted, line, accent, on-accent, field. */
+    public static synchronized int[] swatch(Theme next) {
+        Theme current = theme;
+        apply(next);
+        int[] colors = {PAGE, CARD, INK, MUTED, LINE, ACCENT, ON_ACCENT, FIELD};
+        apply(current == null ? Theme.SOLARIZED : current);
+        theme = current;
+        return colors;
+    }
+
+    private static void apply(Theme next) {
+        theme = next;
+        switch (next) {
+            case LIGHT:
+                surfaces(0xFFF4F4F6, 0xFFFFFFFF, 0xFFFFFFFF, 0xFF111114, 0xFF5D5D66, 0xFF9C9CA5, 0xFFE6E6EA, 0x00000000, 0xFFEEEEF1);
+                accent(0xFF6B1E16, 0xFF55170F, 0xFFFFFFFF);
+                break;
+            case DIMMED:
+                surfaces(0xFF15181D, 0xFF1E2228, 0xFF252A31, 0xFFE9EAED, 0xFF9DA3AE, 0xFF6A707B, 0xFF2D323A, 0x00000000, 0xFF262B33);
+                accent(0xFFEFA37F, 0xFFF4B898, 0xFF2A120A);
+                break;
+            case DARK:
+                surfaces(0xFF000000, 0xFF111113, 0xFF1A1A1D, 0xFFF4F4F5, 0xFFA1A1AA, 0xFF686870, 0xFF232327, 0xFF1C1C20, 0xFF1A1A1D);
+                accent(0xFFEFA37F, 0xFFF4B898, 0xFF2A120A);
+                break;
+            default:
+                surfaces(0xFFFBF7EF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFF1E1419, 0xFF5E5157, 0xFF978A8F, 0xFFE7E2E4, 0x00000000, 0xFFF0EBE4);
+                accent(0xFF5E1A14, 0xFF4A140F, 0xFFFFFFFF);
+                break;
+        }
+        boolean dark = next.dark;
+        GOLD = 0xFFD9A441;
+        GOLD_GRADIENT = new int[] {0xFFF7D98C, 0xFFE8BA5C, 0xFFD29A3C};
+        GOLD_INK = 0xFF22100C;
+        RIPPLE = dark ? 0x24FFFFFF : 0x1F1E1419;
+        SCRIM = dark ? 0x99000000 : 0x661E1419;
+        TAB_BAR = alpha(dark ? PAGE : CARD, 0.96f);
+        SKELETON = dark ? blend(INK, CARD, 0.08f) : blend(INK, PAGE, 0.06f);
+        if (dark) {
+            BRICK = 0xFFE5655C; DANGER = 0xFFFF7A6E; SWITCH_ON = 0xFF3FA392;
+            DOT_GREEN = 0xFF4CC2A9; DOT_RED = 0xFFFF6F63; DOT_AMBER = 0xFFF2B84B; DOT_GRAY = FAINT; DOT_BLUE = 0xFF86A5F2;
+            tones(0xFF7FD3BF, 0xFFFF9C91, 0xFFF3C877, 0xFFA3BDF7, 0xFFE6A6C8, 0.16f);
+            NOTE_INFO_FG = 0xFFCAD7F7; NOTE_WARN_FG = 0xFFF6DDA8; NOTE_ERROR_FG = 0xFFFFC7C0;
+            NOTE_INFO_BG = blend(PILL_BLUE_FG, CARD, 0.13f); NOTE_WARN_BG = blend(PILL_AMBER_FG, CARD, 0.13f); NOTE_ERROR_BG = blend(PILL_RED_FG, CARD, 0.13f);
+            TILE_APPLETS = ACCENT; TILE_UPDATES = 0xFF86A5F2; TILE_SERVELETS = 0xFF6CC4BC; TILE_STORAGE = 0xFFB4AAA4;
+            TILE_ABOUT = 0xFFB4AAA4; TILE_SITES = 0xFF6CC9A8; TILE_NOTIFICATIONS = 0xFFFF8A7E; TILE_FACTORY = 0xFFE4DAD3;
+            TILE_ASSISTANT = 0xFFE6A6C8; TILE_LOGS = 0xFFF2A07A; TILE_RUNTIME = 0xFFAEB5C4; TILE_DEVELOPER = 0xFFF2C46B;
+        } else {
+            BRICK = 0xFFB0372F; DANGER = 0xFFB3261E; SWITCH_ON = 0xFF175E54;
+            DOT_GREEN = 0xFF1F7A6B; DOT_RED = 0xFFB3261E; DOT_AMBER = 0xFFD29A3C; DOT_GRAY = 0xFF978A8F; DOT_BLUE = 0xFF3F64B5;
+            PILL_GREEN_BG = 0xFFE3EEEB; PILL_GREEN_FG = 0xFF175E54; PILL_RED_BG = 0xFFF7E4E2; PILL_RED_FG = 0xFF8C2A22;
+            PILL_AMBER_BG = 0xFFF8EEDC; PILL_AMBER_FG = 0xFF7A4A0C; PILL_BLUE_BG = 0xFFE6ECF6; PILL_BLUE_FG = 0xFF2F4F8F;
+            PILL_PURPLE_BG = 0xFFF1E6EE; PILL_PURPLE_FG = 0xFF6E1B3F; PILL_GRAY_BG = FIELD; PILL_GRAY_FG = MUTED;
+            NOTE_INFO_BG = 0xFFE6ECF6; NOTE_INFO_FG = 0xFF22345F; NOTE_WARN_BG = 0xFFF8EEDC; NOTE_WARN_FG = 0xFF5E3A08;
+            NOTE_ERROR_BG = 0xFFF7E4E2; NOTE_ERROR_FG = 0xFF7A1F18;
+            TILE_APPLETS = ACCENT; TILE_UPDATES = 0xFF3F64B5; TILE_SERVELETS = 0xFF2C6E6A; TILE_STORAGE = 0xFF7A6F69;
+            TILE_ABOUT = 0xFF7A6F69; TILE_SITES = 0xFF175E54; TILE_NOTIFICATIONS = 0xFFB0372F; TILE_FACTORY = 0xFF22100C;
+            TILE_ASSISTANT = 0xFF6E1B3F; TILE_LOGS = 0xFFC0562F; TILE_RUNTIME = 0xFF4A4F5C; TILE_DEVELOPER = 0xFF9A6A12;
+            if (next == Theme.LIGHT) { TILE_STORAGE = TILE_ABOUT = 0xFF6B6B74; TILE_FACTORY = 0xFF1C1C21; }
+        }
+        Status.reload();
+    }
+
+    private static void surfaces(int page, int card, int sheet, int ink, int muted, int faint, int line, int cardStroke, int field) {
+        PAGE = page; CARD = card; SHEET = sheet; INK = ink; MUTED = muted; FAINT = faint; LINE = line; CARD_STROKE = cardStroke; FIELD = field;
+    }
+
+    private static void accent(int accent, int pressed, int on) {
+        ACCENT = accent; ACCENT_PRESSED = pressed; ON_ACCENT = on;
+        ACCENT_TINT = blend(accent, CARD, theme.dark ? 0.16f : 0.09f);
+    }
+
+    /** Dark-theme pills: a light tone on a faint tint of itself. */
+    private static void tones(int green, int red, int amber, int blue, int purple, float tint) {
+        PILL_GREEN_FG = green; PILL_RED_FG = red; PILL_AMBER_FG = amber; PILL_BLUE_FG = blue; PILL_PURPLE_FG = purple;
+        PILL_GREEN_BG = blend(green, CARD, tint); PILL_RED_BG = blend(red, CARD, tint); PILL_AMBER_BG = blend(amber, CARD, tint);
+        PILL_BLUE_BG = blend(blue, CARD, tint); PILL_PURPLE_BG = blend(purple, CARD, tint);
+        PILL_GRAY_BG = FIELD; PILL_GRAY_FG = MUTED;
+    }
+
+    /** {@code top} at {@code amount} (0 to 1) over the opaque {@code bottom}. */
+    public static int blend(int top, int bottom, float amount) {
+        int r = Math.round(Color.red(top) * amount + Color.red(bottom) * (1 - amount));
+        int g = Math.round(Color.green(top) * amount + Color.green(bottom) * (1 - amount));
+        int b = Math.round(Color.blue(top) * amount + Color.blue(bottom) * (1 - amount));
+        return Color.rgb(r, g, b);
+    }
+
+    /** The soft background of a section tile drawn in {@code color}. */
+    public static int tileTint(int color) {
+        return blend(color, CARD, dark() ? 0.2f : 0.12f);
+    }
 
     // -----------------------------------------------------------------------------------------
     // Shape (plan 5.3), in dp
@@ -379,19 +517,20 @@ public final class Brand {
     // -----------------------------------------------------------------------------------------
     // Window
 
-    /** The manager window's system bars: {@link #PAGE} with dark icons, always light. */
+    /** The manager window's system bars: the page colour, with icons that contrast with it. */
     @SuppressWarnings("deprecation")
     public static void applySystemBars(Activity activity) {
         activity.getWindow().setStatusBarColor(PAGE);
-        activity.getWindow().setNavigationBarColor(PAGE);
+        activity.getWindow().setNavigationBarColor(dark() ? PAGE : CARD);
+        boolean lightBars = !dark();
         if (Build.VERSION.SDK_INT >= 30) {
             WindowInsetsController controller = activity.getWindow().getInsetsController();
             if (controller == null) return;
-            int light = WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS | WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS;
-            controller.setSystemBarsAppearance(light, light);
+            int mask = WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS | WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS;
+            controller.setSystemBarsAppearance(lightBars ? mask : 0, mask);
         } else {
             activity.getWindow().getDecorView().setSystemUiVisibility(
-                View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
+                lightBars ? View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR : 0);
         }
     }
 }

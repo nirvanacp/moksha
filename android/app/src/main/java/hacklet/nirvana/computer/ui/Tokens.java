@@ -25,6 +25,7 @@ import android.widget.TextView;
 import android.widget.Toast;
 import hacklet.nirvana.computer.R;
 import com.google.android.material.button.MaterialButton;
+import hacklet.nirvana.computer.settings.Brand;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -57,34 +58,37 @@ public final class Tokens {
 
     public Tokens(Context context) {
         this.context = context;
-        dark = (context.getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES;
-        surface = color(R.color.hacklet_surface);
-        surfaceContainerLow = color(R.color.hacklet_surface_container_low);
-        surfaceContainer = color(R.color.hacklet_surface_container);
-        surfaceContainerHigh = color(R.color.hacklet_surface_container_high);
-        onSurface = color(R.color.hacklet_on_surface);
-        onSurfaceVariant = color(R.color.hacklet_on_surface_variant);
-        primary = color(R.color.hacklet_primary);
-        onPrimary = color(R.color.hacklet_on_primary);
-        secondaryContainer = color(R.color.hacklet_secondary_container);
-        onSecondaryContainer = color(R.color.hacklet_on_secondary_container);
-        errorContainer = color(R.color.hacklet_error_container);
-        onErrorContainer = color(R.color.hacklet_on_error_container);
-        outlineVariant = color(R.color.hacklet_outline_variant);
-        outline = color(R.color.hacklet_outline);
-        chrome = Color.parseColor(dark ? "#0b0c0f" : "#16181d");
-        onChrome = Color.WHITE;
-        onChromeVariant = Color.parseColor("#a6adba");
-        chromeButton = Color.parseColor("#3a3f48");
-        tile = Color.parseColor(dark ? "#2a2e35" : "#e6e8ec");
-        onTile = Color.parseColor(dark ? "#c9ced6" : "#4a505b");
-        danger = Color.parseColor(dark ? "#e5534b" : "#b3261e");
-        onDanger = Color.WHITE;
-        successContainer = Color.parseColor(dark ? "#1f3a28" : "#e3f4e8");
-        onSuccessContainer = Color.parseColor(dark ? "#9fddb0" : "#1e6b3a");
-        warningContainer = Color.parseColor(dark ? "#3d2e10" : "#fff1d6");
-        onWarningContainer = Color.parseColor(dark ? "#f5c46b" : "#7a4b00");
-        scrim = Color.parseColor("#66000000");
+        // Every colour comes from the Moksha theme the person picked in Settings, so the shell,
+        // its dialogs and the settings screens always match.
+        Brand.init(context);
+        dark = Brand.dark();
+        surface = Brand.PAGE;
+        surfaceContainerLow = Brand.CARD;
+        surfaceContainer = Brand.dark() ? Brand.SHEET : Brand.CARD;
+        surfaceContainerHigh = Brand.FIELD;
+        onSurface = Brand.INK;
+        onSurfaceVariant = Brand.MUTED;
+        primary = Brand.ACCENT;
+        onPrimary = Brand.ON_ACCENT;
+        secondaryContainer = Brand.ACCENT_TINT;
+        onSecondaryContainer = Brand.ACCENT;
+        errorContainer = Brand.PILL_RED_BG;
+        onErrorContainer = Brand.PILL_RED_FG;
+        outlineVariant = Brand.LINE;
+        outline = Brand.FAINT;
+        chrome = Brand.dark() ? Brand.SHEET : Brand.INK;
+        onChrome = Brand.dark() ? Brand.INK : Color.WHITE;
+        onChromeVariant = Brand.dark() ? Brand.MUTED : Brand.blend(Color.WHITE, Brand.INK, 0.62f);
+        chromeButton = Brand.dark() ? Brand.FIELD : Brand.blend(Color.WHITE, Brand.INK, 0.18f);
+        tile = Brand.FIELD;
+        onTile = Brand.MUTED;
+        danger = Brand.DANGER;
+        onDanger = Brand.dark() ? 0xFF2A0A07 : Color.WHITE;
+        successContainer = Brand.PILL_GREEN_BG;
+        onSuccessContainer = Brand.PILL_GREEN_FG;
+        warningContainer = Brand.PILL_AMBER_BG;
+        onWarningContainer = Brand.PILL_AMBER_FG;
+        scrim = Brand.SCRIM;
     }
 
     private int color(int id) { return context.getColor(id); }

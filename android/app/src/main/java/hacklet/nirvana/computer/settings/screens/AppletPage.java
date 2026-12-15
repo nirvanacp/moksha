@@ -134,7 +134,7 @@ public final class AppletPage {
         page.add(Kit.section(ctx.context, "Uses"));
         Kit.Card card = page.card();
         for (String origin : applet.origins) {
-            card.add(new Kit.Row(ctx.context).icon(R.drawable.ns_globe, Brand.MUTED).title(Copy.host(origin)).subtitle("Website").build());
+            card.add(new Kit.Row(ctx.context).tile(R.drawable.ns_globe, Brand.TILE_SITES).title(Copy.host(origin)).subtitle("Website").build());
         }
         for (String servelet : applet.localServices) {
             card.add(new Kit.Row(ctx.context).tile(R.drawable.ns_server, Brand.TILE_SERVELETS).title(servelet).subtitle("Servelet")
@@ -357,7 +357,7 @@ public final class AppletPage {
             page.add(Kit.section(ctx.context, "Websites"));
             Kit.Card card = page.card();
             for (String origin : applet.origins) {
-                Kit.Row row = new Kit.Row(ctx.context).icon(R.drawable.ns_globe, Brand.MUTED).title(Copy.host(origin));
+                Kit.Row row = new Kit.Row(ctx.context).tile(R.drawable.ns_globe, Brand.TILE_SITES).title(Copy.host(origin));
                 if (!site.readsCookies()) {
                     row.subtitle("Sign-in state unknown in GeckoView");
                 } else if (site.hasCookies(origin)) {

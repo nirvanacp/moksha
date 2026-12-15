@@ -43,7 +43,9 @@ import java.util.Map;
 public final class FactoryScreens {
     private FactoryScreens() {}
 
-    private static final int[] LETTER_COLORS = {Brand.TILE_LOGS, Brand.TILE_FACTORY, Brand.TILE_ASSISTANT, Brand.TILE_UPDATES, Brand.TILE_RUNTIME};
+    private static int[] letterColors() {
+        return new int[] {Brand.TILE_LOGS, Brand.TILE_FACTORY, Brand.TILE_ASSISTANT, Brand.TILE_UPDATES, Brand.TILE_RUNTIME};
+    }
 
     // -----------------------------------------------------------------------------------------
     // Shared pieces
@@ -71,7 +73,7 @@ public final class FactoryScreens {
         if ("Servelet".equals(repo.kind)) return Visuals.sectionTile(ctx.context, R.drawable.ns_server, Brand.TILE_SERVELETS, sizeDp);
         String name = repo.shortName();
         String letter = name.isEmpty() ? "?" : name.substring(0, 1).toUpperCase(Locale.ROOT);
-        return Visuals.letterTile(ctx.context, letter, LETTER_COLORS[Math.abs(repo.fullName.hashCode() % LETTER_COLORS.length)], sizeDp);
+        return Visuals.letterTile(ctx.context, letter, letterColors()[Math.abs(repo.fullName.hashCode() % letterColors().length)], sizeDp);
     }
 
     /** "Hacker News", "Hacker News, X" or "Added by you": wired. */
@@ -228,8 +230,7 @@ public final class FactoryScreens {
         Kit.Page page = new Kit.Page(ctx.context, null);
         boolean previews = ctx.previews.on();
         page.add(Kit.largeTitle(ctx.context, "Factory"));
-        page.inset(Brand.text(ctx.context, "Browse public GitHub repositories, branches and tags without signing in.",
-            Brand.Style.SUBTITLE, Brand.MUTED), 0);
+        page.add(Kit.intro(ctx.context, "Browse public GitHub repositories, branches and tags without signing in."));
         page.add(Kit.section(ctx.context, "Public repositories"));
         Kit.Card card = page.card();
         List<Repo> repos = ctx.data.repos();

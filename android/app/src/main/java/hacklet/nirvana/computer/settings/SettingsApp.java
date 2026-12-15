@@ -2,8 +2,6 @@ package hacklet.nirvana.computer.settings;
 
 import android.app.Activity;
 import android.content.Context;
-import android.content.res.Configuration;
-import android.view.ContextThemeWrapper;
 import android.view.View;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
@@ -63,14 +61,10 @@ public final class SettingsApp {
         screen = new Screen(themed, activity, data, nav, ui, previews, flow);
     }
 
-    /** The activity's theme with night mode forced off and the current font scale. */
+    /** The activity's Material theme in the current Moksha theme, at the current font scale. */
     private Context themed() {
-        Configuration override = new Configuration(activity.getResources().getConfiguration());
-        override.uiMode = (override.uiMode & ~Configuration.UI_MODE_NIGHT_MASK) | Configuration.UI_MODE_NIGHT_NO;
-        fontScale = override.fontScale;
-        ContextThemeWrapper themed = new ContextThemeWrapper(activity, R.style.Theme_Hacklet);
-        themed.applyOverrideConfiguration(override);
-        return themed;
+        fontScale = activity.getResources().getConfiguration().fontScale;
+        return Brand.themed(activity);
     }
 
     public Nav nav() { return nav; }
@@ -140,6 +134,14 @@ public final class SettingsApp {
     /** The configuration changed: a new font scale rebuilds every screen with it. Night mode is ignored. */
     public void configurationChanged() {
         if (activity.getResources().getConfiguration().fontScale == fontScale) return;
+        rebuild();
+    }
+
+    /** Builds the tab bar and every screen again: after a font scale or Moksha theme change. */
+    public void rebuild() {
+        root.setBackgroundColor(Brand.PAGE);
+        content.setBackgroundColor(Brand.PAGE);
+        Brand.applySystemBars(activity);
         Context themed = themed();
         screen = new Screen(themed, activity, data, nav, ui, previews, flow);
         column.removeView(tabBar);

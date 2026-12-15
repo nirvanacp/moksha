@@ -39,7 +39,7 @@ public final class DataScreens {
         ctx.title("Data");
         Kit.Page page = new Kit.Page(ctx.context, null);
         page.add(Kit.largeTitle(ctx.context, "Data"));
-        page.add(Kit.footer(ctx.context, "What lives on this phone and what is running."));
+        page.add(Kit.intro(ctx.context, "What lives on this phone and what is running."));
         List<Applet> applets = ctx.data.applets();
         boolean previews = ctx.previews.on();
 
@@ -123,7 +123,7 @@ public final class DataScreens {
                 for (Bucket bucket : breakdown.buckets) {
                     long bytes = sum > 0 && total > 0 ? Math.round((double) Math.max(0, bucket.bytes) * total / sum) : bucket.bytes;
                     segments.add(new Visuals.Segment(bucket.label, Copy.size(bytes), bytes,
-                        Visuals.SEGMENT_COLORS[i++ % Visuals.SEGMENT_COLORS.length]));
+                        Visuals.segmentColors()[i++ % Visuals.segmentColors().length]));
                 }
             }
             String[] parts = Copy.megabytes(total).split(" ", 2);

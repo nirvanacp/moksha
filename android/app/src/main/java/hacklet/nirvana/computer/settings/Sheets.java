@@ -27,7 +27,7 @@ public final class Sheets {
         LinearLayout column = Kit.vertical(context);
         float r = Brand.dp(context, Brand.SHEET_RADIUS);
         GradientDrawable shape = new GradientDrawable();
-        shape.setColor(Brand.CARD);
+        shape.setColor(Brand.SHEET);
         shape.setCornerRadii(new float[] {r, r, r, r, 0, 0, 0, 0});
         column.setBackground(shape);
         column.addView(new BottomSheetDragHandleView(context));

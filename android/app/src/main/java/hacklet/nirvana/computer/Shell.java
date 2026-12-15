@@ -773,7 +773,7 @@ final class Shell implements Views.Listener, Ui.Actions {
     /** Shows dialog `token` over the applet UI, titled with the page's origin; the website stays hidden. */
     private void showDialog(long token, PendingDialog dialog) {
         android.widget.EditText field = null;
-        MaterialAlertDialogBuilder builder = new MaterialAlertDialogBuilder(activity)
+        MaterialAlertDialogBuilder builder = hacklet.nirvana.computer.settings.Brand.dialog(activity)
             .setTitle(Views.origin(String.valueOf(dialog.page.tab.url())))
             .setMessage(dialog.message);
         if ("prompt".equals(dialog.kind)) {
@@ -848,7 +848,7 @@ final class Shell implements Views.Listener, Ui.Actions {
         LinearLayout.LayoutParams textLayout = new LinearLayout.LayoutParams(0, -2, 1);
         textLayout.setMarginStart(tokens.dp(16));
         row.addView(progressText, textLayout);
-        progress = new MaterialAlertDialogBuilder(activity).setView(row).setCancelable(false)
+        progress = hacklet.nirvana.computer.settings.Brand.dialog(activity).setView(row).setCancelable(false)
             .setNegativeButton("Cancel", (d, w) -> {
                 progress = null;
                 progressText = null;
@@ -896,7 +896,7 @@ final class Shell implements Views.Listener, Ui.Actions {
         dismissProgress();
         erasingDone();
         if (settingsApp != null && settingsApp.error(message)) return;
-        show(new MaterialAlertDialogBuilder(activity).setTitle("Moksha").setMessage(message).setPositiveButton("Close", null)
+        show(hacklet.nirvana.computer.settings.Brand.dialog(activity).setTitle("Moksha").setMessage(message).setPositiveButton("Close", null)
             .setOnDismissListener(d -> leaveIfEmpty()));
     }
 
@@ -951,7 +951,7 @@ final class Shell implements Views.Listener, Ui.Actions {
             Toast.makeText(activity, message, Toast.LENGTH_SHORT).show();
             return;
         }
-        show(new MaterialAlertDialogBuilder(activity).setTitle(title).setMessage(message).setPositiveButton("Close", null));
+        show(hacklet.nirvana.computer.settings.Brand.dialog(activity).setTitle(title).setMessage(message).setPositiveButton("Close", null));
     }
 
     /**
@@ -1289,7 +1289,7 @@ final class Shell implements Views.Listener, Ui.Actions {
         if (fresh.isEmpty()) { askAndroid(ask, grants, origin, open); return; }
         List<String> earlier = new ArrayList<>(open);
         earlier.removeAll(fresh);
-        ask.dialog = new MaterialAlertDialogBuilder(activity)
+        ask.dialog = hacklet.nirvana.computer.settings.Brand.dialog(activity)
             .setTitle(Ui.host(origin) + " wants to use your " + permissionNames(fresh))
             .setMessage("Only while you're looking at it. You can reset this in Settings, Sites & sign-ins.")
             .setPositiveButton("Allow", (d, w) -> {
@@ -1341,7 +1341,7 @@ final class Shell implements Views.Listener, Ui.Actions {
     }
 
     private void showAndroidSettings(List<String> permissions) {
-        show(new MaterialAlertDialogBuilder(activity)
+        show(hacklet.nirvana.computer.settings.Brand.dialog(activity)
             .setTitle("Android blocks " + appName() + " from using your " + permissionNames(permissions))
             .setMessage("Allow it for " + appName() + " in Android's settings, under Permissions.")
             .setPositiveButton("Open settings", (d, w) -> openSettings(
@@ -1405,7 +1405,7 @@ final class Shell implements Views.Listener, Ui.Actions {
         form.addView(password, below);
         boolean[] answered = { false };
         Runnable cancel = () -> { if (!answered[0]) { answered[0] = true; handler.cancel(); } };
-        android.app.Dialog dialog = new MaterialAlertDialogBuilder(activity)
+        android.app.Dialog dialog = hacklet.nirvana.computer.settings.Brand.dialog(activity)
             .setTitle("Sign in to " + host)
             .setMessage(realm == null || realm.isEmpty() ? "The website asks for a username and password." : "The website says: " + realm)
             .setView(form)
@@ -1434,7 +1434,7 @@ final class Shell implements Views.Listener, Ui.Actions {
     }
 
     /**
-     * The system switched between light and dark, or changed the font size. The activity keeps
+     * The system changed the font size or switched between light and dark. The activity keeps
      * running (the manifest handles `uiMode` and `fontScale`), so the applet and its pages survive;
      * website pages take the new text zoom and the native views the new colors.
      */
@@ -1444,9 +1444,17 @@ final class Shell implements Views.Listener, Ui.Actions {
         for (Views.Page page : pages.values()) page.tab.configurationChanged();
         if (popup != null) popup.tab.configurationChanged();
         if (settingsApp != null) settingsApp.configurationChanged();
-        boolean dark = (activity.getResources().getConfiguration().uiMode & android.content.res.Configuration.UI_MODE_NIGHT_MASK)
-            == android.content.res.Configuration.UI_MODE_NIGHT_YES;
-        if (dark == tokens.dark) return;
+        // Colors follow the Moksha theme, not the system: restyle only when another window changed it.
+        if (tokens.surface != Brand.PAGE || tokens.primary != Brand.ACCENT) restyle();
+    }
+
+    /** The person picked another Moksha theme in Settings: every native view takes its colors. */
+    @Override public void themeChanged() {
+        restyle();
+        if (settingsApp != null) settingsApp.rebuild();
+    }
+
+    private void restyle() {
         // The theme still holds the old appearance's colors; apply it again so they resolve for the new one.
         activity.getTheme().applyStyle(R.style.Theme_Hacklet, true);
         tokens = new Tokens(activity);
@@ -1503,7 +1511,7 @@ final class Shell implements Views.Listener, Ui.Actions {
             choices[i] = "Open in " + (entry == null ? ids[i] : entry.optString("name", ids[i]));
         }
         choices[count] = "Create a new applet";
-        show(new MaterialAlertDialogBuilder(activity)
+        show(hacklet.nirvana.computer.settings.Brand.dialog(activity)
             .setTitle(linkTitle(url))
             .setItems(choices, (d, which) -> {
                 if (which < count) openUrl(url, ids[which], external);
@@ -1820,7 +1828,7 @@ final class Shell implements Views.Listener, Ui.Actions {
         String from = gecko ? "WebView" : "GeckoView", target = gecko ? "GeckoView" : "Android WebView";
         String title = feature == EngineFeatures.Feature.SEPARATE_SIGN_IN
             ? "A separate sign-in needs GeckoView on this phone" : feature.title + " doesn't work in " + from;
-        MaterialAlertDialogBuilder builder = new MaterialAlertDialogBuilder(activity).setTitle(title)
+        MaterialAlertDialogBuilder builder = hacklet.nirvana.computer.settings.Brand.dialog(activity).setTitle(title)
             .setMessage("Run " + name + " in " + target + " instead? You will need to sign in to its websites again.");
         com.google.android.material.checkbox.MaterialCheckBox quiet = null;
         if (offerQuiet) {
@@ -1882,7 +1890,7 @@ final class Shell implements Views.Listener, Ui.Actions {
     private String appName() { return activity.getString(R.string.app_name); }
 
     private void showNotificationSettings(String name) {
-        show(new MaterialAlertDialogBuilder(activity)
+        show(hacklet.nirvana.computer.settings.Brand.dialog(activity)
             .setTitle("Android blocks notifications from " + appName())
             .setMessage("Allow them for " + appName() + " in Android's settings, so " + name + " can notify you.")
             .setPositiveButton("Open settings", (d, w) -> openSettings(

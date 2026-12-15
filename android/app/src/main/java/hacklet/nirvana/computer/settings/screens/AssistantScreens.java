@@ -64,11 +64,9 @@ public final class AssistantScreens {
     public static View home(Screen ctx, Route route) {
         ctx.title("Assistant");
         Kit.Page page = new Kit.Page(ctx.context, null);
-        page.add(Kit.largeTitle(ctx.context, "Assistant", AppletsScreens.settingsButton(ctx)));
-        TextView intro = Brand.text(ctx.context, "Tell it what's wrong or what you want. It gathers the context, drafts an issue, "
-            + "and opens it on GitHub for you to file in the right repository.", Brand.Style.BODY, Brand.MUTED);
-        intro.setPadding(Brand.dp(ctx.context, 20), 0, Brand.dp(ctx.context, 20), Brand.dp(ctx.context, 6));
-        page.add(intro);
+        page.add(Kit.largeTitle(ctx.context, "Assistant"));
+        page.add(Kit.intro(ctx.context, "Say what's wrong or what you want. Assistant drafts an issue with the context "
+            + "and opens it on GitHub, in the right repository."));
 
         Applet scoped = route.appletId == null ? null : ctx.data.applet(route.appletId);
         String scopedId = scoped == null ? null : scoped.id;

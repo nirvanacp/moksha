@@ -73,6 +73,8 @@ public final class Kit {
             scroll = new ScrollView(context);
             scroll.setFillViewport(true);
             scroll.setClipToPadding(false);
+            scroll.setVerticalScrollBarEnabled(false);
+            scroll.setOverScrollMode(View.OVER_SCROLL_IF_CONTENT_SCROLLS);
             column = new LinearLayout(context);
             column.setOrientation(LinearLayout.VERTICAL);
             column.setPadding(0, 0, 0, Brand.dp(context, 32));
@@ -255,7 +257,7 @@ public final class Kit {
             circle.addView(Brand.icon(context, R.drawable.ns_person, Brand.ACCENT), new FrameLayout.LayoutParams(Brand.dp(context, glyph), Brand.dp(context, glyph), Gravity.CENTER));
             face = circle;
         } else {
-            TextView letters = Brand.text(context, initials, Brand.Style.LABEL, Color.WHITE);
+            TextView letters = Brand.text(context, initials, Brand.Style.LABEL, Brand.ON_ACCENT);
             letters.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, Math.max(10, sizeDp * 0.38f));
             letters.setTypeface(Brand.manrope(context, 700));
             letters.setGravity(Gravity.CENTER);
@@ -315,6 +317,13 @@ public final class Kit {
         return header;
     }
 
+    /** The short paragraph under a root tab's large title, aligned with the title. */
+    public static TextView intro(Context context, CharSequence text) {
+        TextView view = Brand.text(context, text, Brand.Style.BODY, Brand.MUTED);
+        view.setPadding(Brand.dp(context, 20), 0, Brand.dp(context, 24), Brand.dp(context, 4));
+        return view;
+    }
+
     /** Footnote text under a card. */
     public static TextView footer(Context context, CharSequence text) {
         TextView view = Brand.text(context, text, Brand.Style.FOOTER, Brand.MUTED);
@@ -351,7 +360,10 @@ public final class Kit {
         public Card(Context context) {
             super(context);
             setOrientation(VERTICAL);
-            setBackground(Brand.rounded(context, Brand.CARD, Brand.CARD_RADIUS));
+            android.graphics.drawable.GradientDrawable shape = Brand.rounded(context, Brand.CARD, Brand.CARD_RADIUS);
+            // On true black a card needs a hairline to stand off the page.
+            if (Color.alpha(Brand.CARD_STROKE) != 0) shape.setStroke(Brand.hairline(context) * 2, Brand.CARD_STROKE);
+            setBackground(shape);
             setClipToOutline(true);
         }
 
@@ -924,9 +936,9 @@ public final class Kit {
         if (icon != 0) {
             LinearLayout.LayoutParams layout = new LinearLayout.LayoutParams(Brand.dp(context, 20), Brand.dp(context, 20));
             layout.setMarginEnd(Brand.dp(context, 8));
-            fab.addView(Brand.icon(context, icon, Color.WHITE), layout);
+            fab.addView(Brand.icon(context, icon, Brand.ON_ACCENT), layout);
         }
-        TextView text = Brand.text(context, label, Brand.Style.BUTTON, Color.WHITE);
+        TextView text = Brand.text(context, label, Brand.Style.BUTTON, Brand.ON_ACCENT);
         text.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
         fab.addView(text);
         fab.setContentDescription(label);

@@ -1,5 +1,6 @@
 package hacklet.nirvana.computer.settings.screens;
 
+import android.graphics.Color;
 import android.os.Handler;
 import android.os.Looper;
 import android.view.Gravity;
@@ -56,7 +57,11 @@ public final class YouScreens {
             Kit.iconButton(ctx.context, R.drawable.ns_search, "Search", 0, () -> ctx.push(Route.Name.Search))));
         RuntimeInfo info = ctx.data.runtimeInfo();
 
-        page.add(Kit.footer(ctx.context, "No account needed. Moksha saves your settings on this phone."));
+        page.add(Kit.intro(ctx.context, "No account needed. Your settings stay on this phone."));
+
+        page.add(Kit.section(ctx.context, "General"));
+        page.card().add(Kit.nav(ctx.context, R.drawable.ns_contrast, Brand.TILE_ABOUT, "Appearance",
+            Brand.theme().label, () -> ctx.push(Route.Name.Appearance)));
 
         page.add(Kit.section(ctx.context, "System"));
         Kit.Card system = page.card();
@@ -99,6 +104,115 @@ public final class YouScreens {
         page.add(Kit.footerMeta(ctx.context, Kit.mono(ctx.context, info.packageName)));
         page.column.addView(Kit.space(ctx.context, 24));
         return page.root;
+    }
+
+    // -----------------------------------------------------------------------------------------
+    // Appearance
+
+    public static View appearance(Screen ctx, Route route) {
+        Kit.Page page = new Kit.Page(ctx.context, Kit.bar(ctx.context, ctx.backLabel(), ctx::back, "Appearance"));
+        ctx.title("Appearance");
+        page.add(Kit.section(ctx.context, "Theme"));
+        LinearLayout grid = Kit.vertical(ctx.context);
+        Brand.Theme[] themes = Brand.Theme.values();
+        for (int i = 0; i < themes.length; i += 2) {
+            LinearLayout line = Kit.horizontal(ctx.context);
+            line.setBaselineAligned(false);
+            line.setGravity(Gravity.TOP);
+            for (int j = i; j < i + 2; j++) {
+                LinearLayout.LayoutParams cell = new LinearLayout.LayoutParams(0, -2, 1);
+                if (j == i) cell.setMarginEnd(Brand.dp(ctx.context, 6));
+                else cell.setMarginStart(Brand.dp(ctx.context, 6));
+                line.addView(j < themes.length ? themeCard(ctx, themes[j]) : new View(ctx.context), cell);
+            }
+            grid.addView(line, Kit.margins(ctx.context, 0, i == 0 ? 0 : 12, 0));
+        }
+        page.inset(grid, 0);
+        page.column.addView(Kit.space(ctx.context, 8));
+        page.add(Kit.footer(ctx.context, "The theme changes Moksha's own screens. Applets keep their own colours."));
+        page.column.addView(Kit.space(ctx.context, 24));
+        return page.root;
+    }
+
+    /** One theme to pick: a small preview of a page in its colours, its name and a short line. */
+    private static View themeCard(Screen ctx, Brand.Theme theme) {
+        android.content.Context c = ctx.context;
+        boolean selected = Brand.theme() == theme;
+        int[] p = Brand.swatch(theme);
+        int page = p[0], card = p[1], ink = p[2], muted = p[3], line = p[4], accent = p[5], onAccent = p[6], field = p[7];
+
+        LinearLayout item = Kit.vertical(c);
+        // The preview: a page with a title bar, a card of two rows and an accent button.
+        LinearLayout preview = Kit.vertical(c);
+        android.graphics.drawable.GradientDrawable frame = Brand.rounded(c, page, 14);
+        frame.setStroke(Brand.dp(c, selected ? 2 : 1), selected ? Brand.ACCENT : Brand.LINE);
+        preview.setBackground(frame);
+        int pad = Brand.dp(c, 12);
+        preview.setPadding(pad, pad, pad, pad);
+        preview.addView(bar(c, ink, 46, 7));
+        LinearLayout mini = Kit.vertical(c);
+        android.graphics.drawable.GradientDrawable miniShape = Brand.rounded(c, card, 8);
+        if (card == page || Color.luminance(card) < 0.02f) miniShape.setStroke(Math.max(1, Brand.dp(c, 0.75f)), line);
+        mini.setBackground(miniShape);
+        int miniPad = Brand.dp(c, 8);
+        mini.setPadding(miniPad, miniPad, miniPad, miniPad);
+        for (int r = 0; r < 2; r++) {
+            LinearLayout rowLine = Kit.horizontal(c);
+            rowLine.setGravity(Gravity.CENTER_VERTICAL);
+            View dot = new View(c);
+            dot.setBackground(Brand.rounded(c, Brand.blend(accent, card, 0.22f), 4));
+            rowLine.addView(dot, new LinearLayout.LayoutParams(Brand.dp(c, 14), Brand.dp(c, 14)));
+            LinearLayout lines = Kit.vertical(c);
+            lines.setPadding(Brand.dp(c, 6), 0, 0, 0);
+            lines.addView(bar(c, ink, 40, 4));
+            View second = bar(c, muted, 26, 3);
+            ((LinearLayout.LayoutParams) second.getLayoutParams()).topMargin = Brand.dp(c, 3);
+            lines.addView(second);
+            rowLine.addView(lines);
+            mini.addView(rowLine, Kit.margins(c, 0, r == 0 ? 0 : 7, 0));
+        }
+        preview.addView(mini, Kit.margins(c, 0, 10, 0));
+        LinearLayout buttons = Kit.horizontal(c);
+        View primary = new View(c);
+        primary.setBackground(Brand.rounded(c, accent, 5));
+        buttons.addView(primary, new LinearLayout.LayoutParams(0, Brand.dp(c, 12), 1));
+        View secondary = new View(c);
+        secondary.setBackground(Brand.rounded(c, field, 5));
+        LinearLayout.LayoutParams secondaryLayout = new LinearLayout.LayoutParams(0, Brand.dp(c, 12), 1);
+        secondaryLayout.setMarginStart(Brand.dp(c, 6));
+        buttons.addView(secondary, secondaryLayout);
+        preview.addView(buttons, Kit.margins(c, 0, 10, 0));
+        item.addView(preview, new LinearLayout.LayoutParams(-1, -2));
+
+        LinearLayout label = Kit.horizontal(c);
+        label.setGravity(Gravity.CENTER_VERTICAL);
+        label.setMinimumHeight(Brand.dp(c, 30));
+        label.setPadding(Brand.dp(c, 2), Brand.dp(c, 8), Brand.dp(c, 2), 0);
+        TextView name = Brand.text(c, theme.label, Brand.Style.ROW_TITLE, Brand.INK);
+        label.addView(name, new LinearLayout.LayoutParams(0, -2, 1));
+        if (selected) label.addView(Brand.icon(c, R.drawable.ns_check_circle, Brand.ACCENT), new LinearLayout.LayoutParams(Brand.dp(c, 20), Brand.dp(c, 20)));
+        item.addView(label);
+        TextView description = Brand.text(c, theme.description, Brand.Style.SUBTITLE, Brand.MUTED);
+        description.setPadding(Brand.dp(c, 2), Brand.dp(c, 2), Brand.dp(c, 2), 0);
+        item.addView(description);
+
+        item.setBackground(Brand.pressable(c, Brand.rounded(c, Color.TRANSPARENT, 14), 14));
+        item.setContentDescription(theme.label + " theme. " + theme.description);
+        Controls.stateDescription(item, selected ? "Selected" : "Not selected");
+        item.setOnClickListener(v -> {
+            if (Brand.theme() == theme) return;
+            Brand.setTheme(c, theme);
+            ctx.actions.themeChanged();
+        });
+        return item;
+    }
+
+    /** A rounded bar standing for a line of text in a theme preview. */
+    private static View bar(android.content.Context c, int color, int widthDp, int heightDp) {
+        View bar = new View(c);
+        bar.setBackground(Brand.rounded(c, color, heightDp / 2f));
+        bar.setLayoutParams(new LinearLayout.LayoutParams(Brand.dp(c, widthDp), Brand.dp(c, heightDp)));
+        return bar;
     }
 
     /** Feedback about Moksha itself: an Assistant request for the runtime's repository. */

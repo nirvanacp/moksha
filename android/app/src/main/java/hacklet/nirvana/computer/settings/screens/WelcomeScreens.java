@@ -50,11 +50,7 @@ public final class WelcomeScreens {
             .subtitle("Track changes, go back to an earlier version or share your applet.").subtitleLines(3).build());
 
         View start = Controls.gold(ctx.context, "Get started", done);
-        start.setMinimumWidth(Brand.dp(ctx.context, 184));
-        LinearLayout.LayoutParams action = new LinearLayout.LayoutParams(-2, -2);
-        action.gravity = Gravity.CENTER_HORIZONTAL;
-        action.topMargin = Brand.dp(ctx.context, 28);
-        page.column.addView(start, action);
+        page.column.addView(start, Kit.margins(ctx.context, Brand.CARD_MARGIN, 28, 0));
 
         // Push the credit down on tall screens and let it scroll with the page on short ones.
         page.column.addView(Kit.space(ctx.context, 24), new LinearLayout.LayoutParams(-1, Brand.dp(ctx.context, 24), 1));

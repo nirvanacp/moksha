@@ -35,7 +35,7 @@ public final class Route {
         // Settings tab
         You("Settings"), Account("Git accounts"), SignIn("Sign in"), DeviceCode("Sign in"), Runtime("Runtime"),
         Permissions("Sites & permissions"), HomeDrawer("Home screen & drawer"), DeveloperOptions("Developer options"),
-        About("About"), Welcome("Welcome");
+        Appearance("Appearance"), About("About"), Welcome("Welcome");
 
         /** The default title, used for the back link of the screen above until the screen sets its own. */
         public final String title;

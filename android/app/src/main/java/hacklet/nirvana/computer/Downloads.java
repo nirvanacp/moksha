@@ -166,7 +166,7 @@ final class Downloads {
         if (counted.downloads++ == 0) { start.run(); return; }
         if (question != null) question.dismiss();
         boolean[] started = { false };
-        android.app.Dialog dialog = new MaterialAlertDialogBuilder(activity)
+        android.app.Dialog dialog = hacklet.nirvana.computer.settings.Brand.dialog(activity)
             .setTitle("Download another file?")
             .setMessage(Shell.linkTitle(from) + " wants to download " + (name == null ? "a file" : name) + ".")
             .setPositiveButton("Download", (d, w) -> { started[0] = true; start.run(); })

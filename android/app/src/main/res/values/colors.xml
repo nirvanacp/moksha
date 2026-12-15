@@ -1,32 +1,33 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- The Moksha light scheme: neutral surfaces with a blue primary. Moksha keeps it on every Android version. -->
+<!-- The Moksha light scheme, matching the Solarized theme: warm cream surfaces with a Cardinal primary.
+     Brand.java holds the four themes; Material dialogs pick this file or values-night by the theme's darkness. -->
 <resources>
-    <color name="hacklet_primary">#2447cc</color>
+    <color name="hacklet_primary">#5e1a14</color>
     <color name="hacklet_on_primary">#ffffff</color>
-    <color name="hacklet_primary_container">#e8edfc</color>
-    <color name="hacklet_on_primary_container">#1e3baa</color>
-    <color name="hacklet_secondary">#5b6270</color>
+    <color name="hacklet_primary_container">#f3e9e7</color>
+    <color name="hacklet_on_primary_container">#5e1a14</color>
+    <color name="hacklet_secondary">#5e5157</color>
     <color name="hacklet_on_secondary">#ffffff</color>
-    <color name="hacklet_secondary_container">#e8edfc</color>
-    <color name="hacklet_on_secondary_container">#1e3baa</color>
-    <color name="hacklet_tertiary">#8a5a00</color>
+    <color name="hacklet_secondary_container">#f3e9e7</color>
+    <color name="hacklet_on_secondary_container">#5e1a14</color>
+    <color name="hacklet_tertiary">#7a4a0c</color>
     <color name="hacklet_on_tertiary">#ffffff</color>
     <color name="hacklet_error">#b3261e</color>
     <color name="hacklet_on_error">#ffffff</color>
-    <color name="hacklet_error_container">#fdecec</color>
-    <color name="hacklet_on_error_container">#8c1d18</color>
-    <color name="hacklet_surface">#ffffff</color>
-    <color name="hacklet_on_surface">#16181d</color>
-    <color name="hacklet_surface_variant">#f1f3f6</color>
-    <color name="hacklet_on_surface_variant">#5b6270</color>
+    <color name="hacklet_error_container">#f7e4e2</color>
+    <color name="hacklet_on_error_container">#8c2a22</color>
+    <color name="hacklet_surface">#fbf7ef</color>
+    <color name="hacklet_on_surface">#1e1419</color>
+    <color name="hacklet_surface_variant">#f0ebe4</color>
+    <color name="hacklet_on_surface_variant">#5e5157</color>
     <color name="hacklet_surface_container_lowest">#ffffff</color>
-    <color name="hacklet_surface_container_low">#f7f8fa</color>
-    <color name="hacklet_surface_container">#f1f3f6</color>
-    <color name="hacklet_surface_container_high">#e9ecf1</color>
-    <color name="hacklet_surface_container_highest">#e3e6eb</color>
-    <color name="hacklet_outline">#8b919c</color>
-    <color name="hacklet_outline_variant">#e3e6eb</color>
-    <color name="hacklet_inverse_surface">#16181d</color>
-    <color name="hacklet_inverse_on_surface">#f1f3f6</color>
-    <color name="hacklet_inverse_primary">#9db2ff</color>
+    <color name="hacklet_surface_container_low">#ffffff</color>
+    <color name="hacklet_surface_container">#fbf7ef</color>
+    <color name="hacklet_surface_container_high">#ffffff</color>
+    <color name="hacklet_surface_container_highest">#f0ebe4</color>
+    <color name="hacklet_outline">#978a8f</color>
+    <color name="hacklet_outline_variant">#e7e2e4</color>
+    <color name="hacklet_inverse_surface">#1e1419</color>
+    <color name="hacklet_inverse_on_surface">#fbf7ef</color>
+    <color name="hacklet_inverse_primary">#efa37f</color>
 </resources>

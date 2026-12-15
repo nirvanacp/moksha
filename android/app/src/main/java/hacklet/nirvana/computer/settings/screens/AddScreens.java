@@ -473,7 +473,7 @@ public final class AddScreens {
     /** The radio circle of {@code Controls.radioRow}, for rows that need more than a title and subtitle. */
     static View radio(Context context, boolean selected, boolean enabled) {
         View circle = new View(context);
-        GradientDrawable ring = Brand.oval(Color.WHITE);
+        GradientDrawable ring = Brand.oval(Brand.CARD);
         ring.setStroke(Brand.dp(context, selected ? 6 : 1.5f), selected ? Brand.ACCENT : (enabled ? Brand.MUTED : Brand.FAINT));
         circle.setBackground(ring);
         return circle;

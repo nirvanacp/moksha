@@ -40,8 +40,7 @@ public final class AppletsScreens {
     public static View main(Screen ctx, Route route) {
         Kit.Page page = new Kit.Page(ctx.context, null);
         page.add(Kit.largeTitle(ctx.context, "Applets",
-            Kit.iconButton(ctx.context, R.drawable.ns_search, "Search", 0, () -> ctx.push(Route.Name.Search)),
-            settingsButton(ctx)));
+            Kit.iconButton(ctx.context, R.drawable.ns_search, "Search", 0, () -> ctx.push(Route.Name.Search))));
         List<Applet> applets = ctx.data.applets();
 
         page.inset(runtimeChip(ctx), 4);
@@ -59,15 +58,13 @@ public final class AppletsScreens {
 
         page.add(Kit.section(ctx.context, "Installed · " + applets.size(), "See all",
             () -> ctx.push(Route.of(Route.Name.AllApplets).filter(ALL))));
-        page.inset(grid(ctx, applets), 0);
+        Kit.Card installed = page.card();
+        View grid = grid(ctx, applets);
+        grid.setPadding(Brand.dp(ctx.context, 8), Brand.dp(ctx.context, 8), Brand.dp(ctx.context, 8), Brand.dp(ctx.context, 10));
+        installed.add(grid);
 
         page.add(Kit.footer(ctx.context, "Tap an applet to open it. Touch and hold for details."));
         return page.root;
-    }
-
-    static View settingsButton(Screen ctx) {
-        return Kit.iconButton(ctx.context, R.drawable.ns_settings, "Settings", 0,
-            () -> ctx.open(Nav.Tab.YOU, Route.of(Route.Name.You)));
     }
 
     /** "Running normally · Moksha 0.4.0", or amber "Needs attention" when an applet can't run or the host reported a problem. */

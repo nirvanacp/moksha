@@ -927,7 +927,7 @@ final class GeckoPage implements WebsitePage {
             input.setText(field);
         }
         android.widget.EditText text = input;
-        MaterialAlertDialogBuilder builder = new MaterialAlertDialogBuilder(activity)
+        MaterialAlertDialogBuilder builder = hacklet.nirvana.computer.settings.Brand.dialog(activity)
             .setTitle(Ui.host(Views.origin(url == null ? "" : url)) + " says")
             .setMessage(message)
             .setPositiveButton(android.R.string.ok, (d, w) -> asking.answer(ok.apply(text == null ? null : text.getText().toString())));
@@ -975,7 +975,7 @@ final class GeckoPage implements WebsitePage {
         list.setChoiceMode(multiple ? android.widget.ListView.CHOICE_MODE_MULTIPLE
             : single ? android.widget.ListView.CHOICE_MODE_SINGLE : android.widget.ListView.CHOICE_MODE_NONE);
         for (int i = 0; i < rows.size(); i++) if (rows.get(i).selected && enabled.get(i)) list.setItemChecked(i, true);
-        MaterialAlertDialogBuilder builder = new MaterialAlertDialogBuilder(activity).setView(list);
+        MaterialAlertDialogBuilder builder = hacklet.nirvana.computer.settings.Brand.dialog(activity).setView(list);
         String title = prompt.title != null && !prompt.title.isEmpty() ? prompt.title : prompt.message;
         if (title != null && !title.isEmpty()) builder.setTitle(title);
         if (multiple) {

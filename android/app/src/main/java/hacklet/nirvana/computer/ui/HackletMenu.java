@@ -26,7 +26,7 @@ public final class HackletMenu {
     /** `entry` is the applet's launcher entry, or null; `url` the page shown or behind the applet. */
     public static void show(Ui ui, String name, org.json.JSONObject entry, String url, boolean websiteRevealed, Listener listener) {
         Tokens t = ui.tokens;
-        BottomSheetDialog dialog = new BottomSheetDialog(ui.activity);
+        BottomSheetDialog dialog = new BottomSheetDialog(hacklet.nirvana.computer.settings.Brand.themed(ui.activity));
         LinearLayout column = ui.column();
         column.setBackgroundColor(t.surface);
 
@@ -107,7 +107,7 @@ public final class HackletMenu {
         android.graphics.drawable.GradientDrawable circle = new android.graphics.drawable.GradientDrawable();
         circle.setShape(android.graphics.drawable.GradientDrawable.OVAL);
         circle.setColor(Brand.PAGE);
-        circle.setStroke(Math.max(1, t.dp(1.5f)), 0x225E1A14);
+        circle.setStroke(Math.max(1, t.dp(1.5f)), hacklet.nirvana.computer.settings.Brand.alpha(hacklet.nirvana.computer.settings.Brand.ACCENT, 0.14f));
         android.widget.FrameLayout target = new android.widget.FrameLayout(t.context());
         target.addView(mark, new android.widget.FrameLayout.LayoutParams(t.dp(36), t.dp(36), Gravity.CENTER));
         mark.setBackground(circle);
