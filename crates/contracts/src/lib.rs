@@ -367,6 +367,7 @@ pub struct LogEntry {
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(tag = "kind", rename_all = "camelCase", rename_all_fields = "camelCase")]
 pub enum UserAction {
+    SetSecret { applet: String, label: String, account: String, outbound: String, origin: String, name: Option<String> },
     /// Opens Android's file picker. `accept` holds MIME types or `.ext` suffixes.
     PickFiles { accept: Vec<String>, multiple: bool },
     /// Saves `url` (https or `data:`) to Downloads, with the cookies of the command's `view`.
@@ -497,6 +498,7 @@ pub enum ActivityLevel {
 #[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(tag = "type", rename_all = "camelCase", rename_all_fields = "camelCase")]
 pub enum ShellCommand {
+    SecretInfo { applet_id: String, token: u64, account: String, outbound: String, name: String, origin: Option<String>, delete: bool },
     /// `updates_checked_at` is when the last update check of every applet ran, in ms since the
     /// epoch; 0 when none has.
     ShowLauncher {
@@ -962,6 +964,32 @@ pub struct Capabilities {
     pub services: Option<Vec<ServiceDeclaration>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub notifications: Option<NotificationDeclaration>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub secrets: Option<SecretNames>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub outbound: Option<Vec<Provider>>,
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct SecretNames {
+    pub names: Vec<String>,
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct Provider {
+    pub id: String,
+    pub label: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub origin: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub user_origin: Option<bool>,
+    pub methods: Vec<String>,
+    pub paths: Vec<String>,
+    pub headers: std::collections::BTreeMap<String, String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub stream: Option<bool>,
 }
 
 /// `capabilities.notifications`: `{}` lets the foreground notify; `service` and `path` add a
@@ -1405,6 +1433,12 @@ pub enum EmitKind {
 #[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(tag = "method", content = "params", rename_all_fields = "camelCase")]
 pub enum Call {
+    #[serde(rename = "secrets.set")]
+    SecretsSet { name: String, account: String, outbound: String, origin: Option<String> },
+    #[serde(rename = "secrets.has")]
+    SecretsHas { name: String, account: String, outbound: String },
+    #[serde(rename = "secrets.delete")]
+    SecretsDelete { name: String, account: String, outbound: String },
     #[serde(rename = "ui.ready")]
     UiReady {},
     #[serde(rename = "storage.get")]

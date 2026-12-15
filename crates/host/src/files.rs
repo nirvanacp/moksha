@@ -94,7 +94,7 @@ pub fn action_problem(action: &UserAction) -> Result<(), ErrorBody> {
                 return Err(invalid("links.openExternal takes a mailto, tel, sms, smsto, geo, intent or https URL"));
             }
         }
-        UserAction::Grant { .. } | UserAction::EnableNotifications => {}
+        UserAction::SetSecret { .. } | UserAction::Grant { .. } | UserAction::EnableNotifications => {}
     }
     Ok(())
 }

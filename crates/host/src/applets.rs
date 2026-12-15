@@ -455,13 +455,13 @@ fn classify(directory: &Path, revision: u64) -> Option<Installed> {
     match compat::evaluate(&header) {
         Compatibility::Incompatible { direction, mismatches } => Some(incompatible(direction, mismatches)),
         Compatibility::Current => Some(match serde_json::from_slice::<Bundle>(&bytes) {
-            Ok(bundle) => {
+            Ok(bundle) if crate::outbound::validate(&bundle.manifest).is_ok() => {
                 let servelets = local_servelets(directory, &bundle);
                 Installed::Current { revision, manifest: Box::new(bundle.manifest), servelets }
             }
             // A manifest in an older shape under the same version numbers stays listed as outdated,
             // with its source, so the user can update or remove it.
-            Err(_) => incompatible(Direction::Outdated, vec![Mismatch {
+            _ => incompatible(Direction::Outdated, vec![Mismatch {
                 field: "manifest".into(),
                 applet: "older format".into(),
                 host: "current format".into(),

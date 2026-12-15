@@ -12,7 +12,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json, value::RawValue};
 use std::collections::BTreeMap;
 
-const FOREGROUND_METHODS: [&str; 34] = [
+const FOREGROUND_METHODS: [&str; 37] = [
     "ui.ready",
     "storage.get",
     "storage.list",
@@ -40,6 +40,9 @@ const FOREGROUND_METHODS: [&str; 34] = [
     "context.idle",
     "context.hold",
     "context.active",
+    "secrets.set",
+    "secrets.has",
+    "secrets.delete",
     "files.pick",
     "files.release",
     "downloads.save",
@@ -341,6 +344,37 @@ impl Host {
             host.documents.begin_op(op)
         };
         match call {
+            Call::SecretsSet { name, account, outbound, origin } => {
+                let Some(p) = manifest.capabilities.outbound.iter().flatten().find(|p| p.id == outbound) else {
+                    return error(ErrorCode::ConfigurationRequired, "Unknown provider");
+                };
+                let target = match (&p.origin, origin) {
+                    (Some(fixed), None) => fixed.clone(),
+                    (None, Some(s)) if crate::outbound::destination(&s, &manifest.origins) => s,
+                    _ => return error(ErrorCode::InvalidArgument, "Invalid destination"),
+                };
+                if !crate::outbound::account(&account) || !p.headers.values().any(|v| v.contains(&format!("{{secret:{name}}}")))
+                    || !manifest.capabilities.secrets.as_ref().is_some_and(|s| s.names.contains(&name))
+                {
+                    return error(ErrorCode::InvalidArgument, "Invalid secret binding");
+                }
+                self.user_action(view, document_id, request_id, None, UserAction::SetSecret {
+                    applet: manifest.name, label: p.label.clone(), account, outbound, origin: target, name: Some(name),
+                }, now)
+            }
+            Call::SecretsHas { name, account, outbound } | Call::SecretsDelete { name, account, outbound } => {
+                let Some(p) = manifest.capabilities.outbound.iter().flatten().find(|p| p.id == outbound) else {
+                    return error(ErrorCode::ConfigurationRequired, "Unknown provider");
+                };
+                if !crate::outbound::account(&account) || !manifest.capabilities.secrets.as_ref().is_some_and(|s| s.names.contains(&name)) {
+                    return error(ErrorCode::InvalidArgument, "Invalid secret binding");
+                }
+                if pending(self) { return error(ErrorCode::QuotaExceeded, "Too many pending requests"); }
+                let token = begin(self);
+                self.out.push(ShellCommand::SecretInfo { applet_id: applet_id.into(), token, account, outbound, name,
+                    origin: p.origin.clone(), delete: method == "secrets.delete" });
+                Outcome::Later
+            }
             Call::UiReady {} => {
                 if let Some(session) = self.session_mut(applet_id).filter(|s| !s.foreground_shown) {
                     session.foreground_shown = true;

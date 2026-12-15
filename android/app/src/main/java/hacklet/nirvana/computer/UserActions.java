@@ -116,6 +116,7 @@ final class UserActions {
         if (!consumeTap()) { answer(done(token, "USER_ACTION_REQUIRED", "The action needs a fresh tap on the applet", null)); return; }
         if (DebugLog.any) DebugLog.log(appletId, "user.action", "kind", kind, "context", view == null ? null : view.optString("role"));
         switch (kind) {
+            case "setSecret": if (prompt != null && prompt.isShowing()) prompt.cancel(); prompt = Secrets.prompt(activity, appletId, action, token, this::answer); break;
             case "pickFiles": pick(token, strings(action.optJSONArray("accept")), action.optBoolean("multiple")); break;
             case "save": save(token, view, action.optString("url"), action.isNull("filename") ? null : action.optString("filename", null)); break;
             case "share": share(token, text(action, "title"), text(action, "text"), text(action, "url")); break;
@@ -280,7 +281,13 @@ final class UserActions {
     }
 
     /** The applet UI is gone: its picked files go with it. */
-    void clear() { files.clear(); }
+    private android.app.AlertDialog prompt;
+
+    void clear() {
+        files.clear();
+        if (prompt != null && prompt.isShowing()) prompt.cancel();
+        prompt = null;
+    }
 
     /** Streams a picked file to the applet UI for `<img>` or `<video>`; unknown ids answer 404. Runs on WebView's request thread. */
     WebResourceResponse preview(String id) {
@@ -432,7 +439,7 @@ final class UserActions {
     /** Sent after the command batch under way, since the host is still handling the event that sent it. */
     private void answer(JSONObject event) { main.post(() -> owner.send(event)); }
 
-    private static JSONObject object(String key, Object value) {
+    static JSONObject object(String key, Object value) {
         try { return new JSONObject().put(key, value); }
         catch (JSONException error) { throw new IllegalStateException(error); }
     }

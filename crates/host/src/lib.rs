@@ -12,6 +12,7 @@ mod github;
 mod host;
 mod imports;
 mod journal;
+mod outbound;
 mod projection;
 mod rpc;
 mod semver;
