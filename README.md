@@ -391,3 +391,7 @@ From a fresh tap call either `files.save({transferId})` for the system picker an
 On Android 10 or newer check `limits.mediaSave` and declare `capabilities.mediaSave: {origins:["https://media.example.org"]}` with up to eight distinct HTTPS origins. Verify that the selected URL works without credentials. Subscribe with `hacklet.media.onProgress`, `.onSaved` and `.onFailed` before calling `hacklet.media.save({url,kind,name})` from a tap. One image (JPEG, PNG, GIF, WebP up to 32 MiB) or video (MP4 up to 512 MiB) per tap. Use kind `image` or `video`. Undeclared origins reject with `ORIGIN_NOT_DECLARED`.
 
 Match the returned `{saveId}` to `media.progress {saveId,received,total?}`, then `media.saved {saveId}` or `media.failed {saveId,reason}`. Reasons include network, http, type, too-large, storage and cancelled. Cancel via `hacklet.media.cancel({saveId})`. Only saved confirms publication. The older Downloads action confirms a start only.
+
+### Haptic feedback
+
+When `limits.haptics` is true, call `hacklet.haptics.tick({kind:"selection"})` on a selection, or choose `light` or `medium`. Never await it or depend on vibration to communicate an outcome. Android honors the system preference. The foreground RPC rejects other kinds with `INVALID_ARGUMENT`. The SDK treats feedback as best effort.

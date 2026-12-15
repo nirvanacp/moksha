@@ -606,6 +606,18 @@ final class Shell implements Views.Listener, Ui.Actions {
         showForeground();
     }
 
+    void hapticsTick(String kind) {
+        if (!inFront || !foregroundReady || foregroundCovered() || customView != null || ui.pages.top() != null) return;
+        int feedback;
+        switch (kind) {
+            case "light": feedback = android.view.HapticFeedbackConstants.VIRTUAL_KEY; break;
+            case "medium": feedback = android.view.HapticFeedbackConstants.LONG_PRESS; break;
+            case "selection": feedback = android.view.HapticFeedbackConstants.CLOCK_TICK; break;
+            default: return;
+        }
+        applet.performHapticFeedback(feedback);
+    }
+
     /**
      * Shows the applet's own page once it is ready, and only while no website covers it. The
      * website bar with a revealed context or a popup fills the applet container. A WebView that

@@ -12,7 +12,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json, value::RawValue};
 use std::collections::BTreeMap;
 
-const FOREGROUND_METHODS: [&str; 48] = [
+const FOREGROUND_METHODS: [&str; 49] = [
     "ui.ready",
     "storage.get",
     "storage.list",
@@ -54,6 +54,7 @@ const FOREGROUND_METHODS: [&str; 48] = [
     "files.share",
     "media.save",
     "media.cancel",
+    "haptics.tick",
     "files.pick",
     "files.release",
     "downloads.save",
@@ -439,6 +440,13 @@ impl Host {
                 if self.media.get(&save_id).is_some_and(|owner| owner == applet_id) {
                     self.out.push(ShellCommand::CancelMedia { save_id });
                 }
+                ok()
+            }
+            Call::HapticsTick { kind } => {
+                if !matches!(kind.as_str(), "light" | "medium" | "selection") {
+                    return error(ErrorCode::InvalidArgument, "Unknown feedback kind");
+                }
+                self.out.push(ShellCommand::HapticsTick { applet_id: applet_id.into(), kind });
                 ok()
             }
             Call::UiReady {} => {

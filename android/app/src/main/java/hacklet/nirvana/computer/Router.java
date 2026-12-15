@@ -166,6 +166,11 @@ final class Router {
             case "sendOutbound": Outbound.start(runtime, command); break;
             case "cancelOutbound": Outbound.cancel(command.getLong("requestId")); break;
             case "cancelMedia": Gallery.cancel(command.getLong("saveId")); break;
+            case "hapticsTick": {
+                Shell shell = applet(command.getString("appletId"), type);
+                if (shell != null) shell.hapticsTick(command.getString("kind"));
+                break;
+            }
             case "secretInfo":
                 UserActions.IO.execute(() -> {
                     JSONObject result = Secrets.info(runtime.app, command);

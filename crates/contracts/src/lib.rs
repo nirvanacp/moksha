@@ -503,6 +503,7 @@ pub enum ActivityLevel {
 #[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(tag = "type", rename_all = "camelCase", rename_all_fields = "camelCase")]
 pub enum ShellCommand {
+    HapticsTick { applet_id: String, kind: String },
     CancelMedia { save_id: u64 },
     SendOutbound { applet_id: String, request_id: u64, request: Box<OutboundRequest>, provider: Box<Provider>, sites: Vec<String> },
     CancelOutbound { request_id: u64 },
@@ -1461,6 +1462,8 @@ pub struct OutboundRequest {
 #[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(tag = "method", content = "params", rename_all_fields = "camelCase")]
 pub enum Call {
+    #[serde(rename = "haptics.tick")]
+    HapticsTick { kind: String },
     #[serde(rename = "media.save")]
     MediaSave { url: String, kind: String, name: String },
     #[serde(rename = "media.cancel")]
