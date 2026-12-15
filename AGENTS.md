@@ -26,7 +26,7 @@ Do not edit any `AGENTS.md` file unless the user explicitly asks you to update i
 
 | Path in the workspace | What it is | Layer |
 | --- | --- | --- |
-| `runtime/android/app/` | Java shell: activity, launcher, context WebViews, website bar, native Hacklet menu, service HTTPS client | Platform |
+| `runtime/android/app/` | Java shell: activity, launcher, context WebViews, website bar, native Hacklet menu, service HTTPS client. Its own `android/app/AGENTS.md` holds the rules for shell UI, such as themes | Platform |
 | `runtime/android/native/` | Rust crate `hacklet-host-android`: the JNI binding that builds `libhacklet_host.so`, with the Android event sink and logger | Platform |
 | `runtime/android/tools/` | The APK asset and native build pipeline (`build.mjs`), the service helpers and the benchmark | Platform |
 | `runtime/crates/host/` | Rust host crate `hacklet-host`, with no Android code: applets, contexts, documents, RPC, storage, services, compatibility, imports, and the `EventSink` and `Logger` traits a binding implements | Platform |
@@ -275,4 +275,4 @@ The developer controls every version that belongs to this project. Do not raise,
 - the compatibility table in `hacklet/packages/hacklet/src/contracts/compat.ts` and its mirror in `runtime/crates/contracts` (manifest schema, bundle format, document protocol, adapter API, session state, import envelope, credential envelope, packages index);
 - the version numbers that documentation and records quote for any of these.
 
-If you think one of these should change, for example because a change breaks compatibility, ask the user before editing it. Say which version and why. Keep the current value until they answer. Third-party dependency versions follow the normal task scope.
+The app and crate versions change together, through `npm run app:version -- set <x.y.z>` (`tools/version.mjs`), and only a merge to `main` releases one: see **Releases** in [README.md](README.md). Run `set` only for a version the user asked for. If you think one of these should change, for example because a change breaks compatibility, ask the user before editing it. Say which version and why. Keep the current value until they answer. Third-party dependency versions follow the normal task scope.

@@ -42,9 +42,9 @@ import org.json.JSONException;
 import org.json.JSONObject;
 
 /**
- * One window's view tree. The manager window (`window` null) shows Home and the Hacklet pages;
+ * One window's view tree. The manager window (`window` null) shows Home and the Moksha pages;
  * an applet window shows the applet container (hidden contexts, foreground, splash, the revealed
- * context with its website bar, Hacklet button) and the Hacklet pages above both. It executes
+ * context with its website bar, Moksha button) and the Moksha pages above both. It executes
  * commands and reports user input; it holds no applet policy.
  */
 final class Shell implements Views.Listener, Ui.Actions {
@@ -60,6 +60,8 @@ final class Shell implements Views.Listener, Ui.Actions {
         void privacyChanged(String appletId);
         /** Opens the system picker for a bundle file, with its release record if the user picks one. */
         void pickAppletFile();
+        /** Opens the system folder picker for a folder with a built applet. */
+        void pickAppletFolder();
         Connections.Store connections();
         void storageSize(java.util.function.LongConsumer result);
         /**
@@ -98,7 +100,7 @@ final class Shell implements Views.Listener, Ui.Actions {
     /** The cover's fade has begun. */
     private boolean fading;
     private final Ui ui;
-    /** Hacklet, the manager window's content; null in an applet window. */
+    /** Moksha, the manager window's content; null in an applet window. */
     private final SettingsApp settingsApp;
     private final Connections connections;
     private final Notices notices;
@@ -170,7 +172,7 @@ final class Shell implements Views.Listener, Ui.Actions {
 
         settingsApp = window == null ? new SettingsApp(activity, ui) : null;
         if (settingsApp != null) {
-            // The manager window is Hacklet, light whatever the system theme.
+            // The manager window is Moksha, light whatever the system theme.
             settingsApp.hide();
             root.setBackgroundColor(Brand.PAGE);
             root.addView(settingsApp.root, new FrameLayout.LayoutParams(-1, -1));
@@ -198,7 +200,7 @@ final class Shell implements Views.Listener, Ui.Actions {
         applet.addView(foreground, new FrameLayout.LayoutParams(-1, -1));
         splash = new Splash(activity, tokens);
         applet.addView(splash, new FrameLayout.LayoutParams(-1, -1));
-        // A revealed context sits below the website bar, which grows with the font size; the Hacklet button stays on top of both.
+        // A revealed context sits below the website bar, which grows with the font size; the Moksha button stays on top of both.
         website = new LinearLayout(activity);
         website.setOrientation(LinearLayout.VERTICAL);
         bar = new WebsiteBar(activity, tokens, () -> { if (!closePopup()) owner.send(HackletRuntime.windowEvent("websiteDone", window)); });
@@ -228,7 +230,6 @@ final class Shell implements Views.Listener, Ui.Actions {
         applySystemBars();
     }
 
-    /** The manager window keeps Hacklet' light bars; an applet window follows the appearance. */
     private boolean hasBars, darkIcons;
     private int statusColor, navigationColor;
 
@@ -245,6 +246,7 @@ final class Shell implements Views.Listener, Ui.Actions {
             && revealedPage == null && popup == null && customView == null && ui.pages.top() == null;
     }
 
+    /** The manager window keeps Moksha's light bars; an applet window follows the appearance. */
     private void applySystemBars() {
         if (settingsApp != null) Brand.applySystemBars(activity);
         else if (appletBars()) tokens.applySystemBars(activity, statusColor, navigationColor, darkIcons);
@@ -341,7 +343,7 @@ final class Shell implements Views.Listener, Ui.Actions {
 
     private void openView(JSONObject ref, String url, JSONArray origins, String startScript, Object state) throws JSONException {
         destroyView(ref);
-        // The foreground is Hacklet's own page in its own profile and renderer; only websites change sign-in.
+        // The foreground is Moksha's own page in its own profile and renderer; only websites change sign-in.
         SiteData site = "foreground".equals(ref.optString("role")) ? uiSites() : sitesFor(ref.optString("appletId"));
         Views.Page page = views.document(ref, set(origins), startScript, site);
         pages.put(key(ref), page);
@@ -804,7 +806,7 @@ final class Shell implements Views.Listener, Ui.Actions {
         final Views.Page page;
         final String kind, message, defaultValue;
         final Requests.DialogResult result;
-        /** Hacklet's dialog that shows it over the applet UI. */
+        /** Moksha's dialog that shows it over the applet UI. */
         android.app.Dialog shown;
 
         PendingDialog(Views.Page page, String kind, String message, String defaultValue, Requests.DialogResult result) {
@@ -826,7 +828,7 @@ final class Shell implements Views.Listener, Ui.Actions {
     /** Shows dialog `token` over the applet UI, titled with the page's origin; the website stays hidden. */
     private void showDialog(long token, PendingDialog dialog) {
         android.widget.EditText field = null;
-        MaterialAlertDialogBuilder builder = new MaterialAlertDialogBuilder(activity)
+        MaterialAlertDialogBuilder builder = hacklet.nirvana.computer.settings.Brand.dialog(activity)
             .setTitle(Views.origin(String.valueOf(dialog.page.tab.url())))
             .setMessage(dialog.message);
         if ("prompt".equals(dialog.kind)) {
@@ -879,7 +881,7 @@ final class Shell implements Views.Listener, Ui.Actions {
         });
     }
 
-    /** A running flow's message; null ends it. Hacklet shows the add flow's own; others get a dialog. */
+    /** A running flow's message; null ends it. Moksha shows the add flow's own; others get a dialog. */
     void showProgress(String message) {
         if (settingsApp != null && settingsApp.progress(message) && message != null) return;
         if (message == null) {
@@ -901,7 +903,7 @@ final class Shell implements Views.Listener, Ui.Actions {
         LinearLayout.LayoutParams textLayout = new LinearLayout.LayoutParams(0, -2, 1);
         textLayout.setMarginStart(tokens.dp(16));
         row.addView(progressText, textLayout);
-        progress = new MaterialAlertDialogBuilder(activity).setView(row).setCancelable(false)
+        progress = hacklet.nirvana.computer.settings.Brand.dialog(activity).setView(row).setCancelable(false)
             .setNegativeButton("Cancel", (d, w) -> {
                 progress = null;
                 progressText = null;
@@ -910,9 +912,9 @@ final class Shell implements Views.Listener, Ui.Actions {
     }
 
     /*
-     * The add, review and install pages are Hacklet pages. The Router hands them to the
+     * The add, review and install pages are Moksha pages. The Router hands them to the
      * manager window; an applet window that still gets one (no manager window exists) ends the
-     * flow and opens Hacklet, where the user starts it again.
+     * flow and opens Moksha, where the user starts it again.
      */
 
     void showRepositoryApplets(JSONObject command) {
@@ -933,7 +935,7 @@ final class Shell implements Views.Listener, Ui.Actions {
         else leaveFlow(false);
     }
 
-    /** An applet window got a flow page: it cancels the flow unless it already ended, and opens Hacklet. */
+    /** An applet window got a flow page: it cancels the flow unless it already ended, and opens Moksha. */
     private void leaveFlow(boolean cancel) {
         if (cancel) owner.send(Bridge.event("cancelFlow"));
         goHome();
@@ -949,18 +951,18 @@ final class Shell implements Views.Listener, Ui.Actions {
         dismissProgress();
         erasingDone();
         if (settingsApp != null && settingsApp.error(message)) return;
-        show(new MaterialAlertDialogBuilder(activity).setTitle("Hacklet").setMessage(message).setPositiveButton("Close", null)
+        show(hacklet.nirvana.computer.settings.Brand.dialog(activity).setTitle("Moksha").setMessage(message).setPositiveButton("Close", null)
             .setOnDismissListener(d -> leaveIfEmpty()));
     }
 
-    /** An applet window whose applet did not start has nothing to show after its message: Hacklet opens instead. */
+    /** An applet window whose applet did not start has nothing to show after its message: Moksha opens instead. */
     private void leaveIfEmpty() {
         if (!destroyed && window != null && appletId == null && ui.pages.top() == null) goHome();
     }
 
     /**
      * The host answers an erase with a message ("Data cleared", or an error), and a removal with
-     * new launcher entries; Hacklet stops showing the applet as erasing on either.
+     * new launcher entries; Moksha stops showing the applet as erasing on either.
      */
     private void erasingDone() {
         if (settingsApp == null) return;
@@ -968,7 +970,7 @@ final class Shell implements Views.Listener, Ui.Actions {
         settingsApp.refresh();
     }
 
-    /** "Go to Home" in an applet window opens the Hacklet list; the manager already shows it. */
+    /** "Go to Home" in an applet window opens the Moksha list; the manager already shows it. */
     @Override public void goHome() {
         if (window == null) return;
         try { activity.startActivity(new Intent(activity, MainActivity.class)); }
@@ -976,7 +978,7 @@ final class Shell implements Views.Listener, Ui.Actions {
     }
 
     /**
-     * Opens a Hacklet page for an applet ("info" or "report") from the Hacklet menu. An
+     * Opens a Moksha page for an applet ("info" or "report") from the Moksha menu. An
      * applet window starts the manager with the request as extras; the manager window shows its
      * launcher and goes there itself.
      */
@@ -992,7 +994,7 @@ final class Shell implements Views.Listener, Ui.Actions {
         catch (RuntimeException error) { activity.moveTaskToBack(true); }
     }
 
-    /** A deep link into Hacklet the manager received; it shows once the launcher does. */
+    /** A deep link into Moksha the manager received; it shows once the launcher does. */
     void openSettingsLink(String page, String id) {
         if (settingsApp != null) settingsApp.openLink(page, id);
     }
@@ -1004,11 +1006,11 @@ final class Shell implements Views.Listener, Ui.Actions {
             Toast.makeText(activity, message, Toast.LENGTH_SHORT).show();
             return;
         }
-        show(new MaterialAlertDialogBuilder(activity).setTitle(title).setMessage(message).setPositiveButton("Close", null));
+        show(hacklet.nirvana.computer.settings.Brand.dialog(activity).setTitle(title).setMessage(message).setPositiveButton("Close", null));
     }
 
     /**
-     * An applet that cannot open, an applet whose page stopped, or an import this Hacklet cannot run.
+     * An applet that cannot open, an applet whose page stopped, or an import this version of Moksha cannot run.
      * `entry` is the applet's launcher entry; `details` is the host's text, used when the entry has no mismatches.
      */
     void showStatus(String kind, JSONObject entry, String details) {
@@ -1065,7 +1067,7 @@ final class Shell implements Views.Listener, Ui.Actions {
     }
 
     /**
-     * System Back: a fullscreen video, then the top Hacklet page, then the popup's own history and
+     * System Back: a fullscreen video, then the top Moksha page, then the popup's own history and
      * the popup itself. Returns whether the shell used it. The host does not track popup history,
      * so the popup's native goBack is enough.
      */
@@ -1325,9 +1327,9 @@ final class Shell implements Views.Listener, Ui.Actions {
     }
 
     /**
-     * Hacklet asks once per site and remembers the answer in `SiteGrants`; Android then asks for
-     * its own permission if Hacklet doesn't hold it yet. A refusal at either step refuses the site.
-     * The Hacklet dialog names only the permissions the site has not been answered for, and its
+     * Moksha asks once per site and remembers the answer in `SiteGrants`; Android then asks for
+     * its own permission if Moksha doesn't hold it yet. A refusal at either step refuses the site.
+     * The Moksha dialog names only the permissions the site has not been answered for, and its
      * answer leaves the earlier ones as they were.
      */
     @Override public void askSite(Views.Page page, String origin, List<String> permissions, java.util.function.Consumer<Set<String>> allowed) {
@@ -1348,7 +1350,7 @@ final class Shell implements Views.Listener, Ui.Actions {
         if (fresh.isEmpty()) { askAndroid(ask, grants, origin, open); return; }
         List<String> earlier = new ArrayList<>(open);
         earlier.removeAll(fresh);
-        ask.dialog = new MaterialAlertDialogBuilder(activity)
+        ask.dialog = hacklet.nirvana.computer.settings.Brand.dialog(activity)
             .setTitle(Ui.host(origin) + " wants to use your " + permissionNames(fresh))
             .setMessage("Only while you're looking at it. You can reset this in Settings, Sites & sign-ins.")
             .setPositiveButton("Allow", (d, w) -> {
@@ -1365,9 +1367,9 @@ final class Shell implements Views.Listener, Ui.Actions {
     }
 
     /**
-     * Android's own request. A permission Android refuses loses its Hacklet grant too, so the
-     * site asks in Hacklet again instead of showing an allowed grant that has no effect. When
-     * Android refuses for good, it no longer asks, so Hacklet points to Android's settings. An
+     * Android's own request. A permission Android refuses loses its Moksha grant too, so the
+     * site asks in Moksha again instead of showing an allowed grant that has no effect. When
+     * Android refuses for good, it no longer asks, so Moksha points to Android's settings. An
      * interrupted request refuses this time and keeps the grants. A question already cancelled,
      * because the user left the website, ignores Android's late answer.
      */
@@ -1400,7 +1402,7 @@ final class Shell implements Views.Listener, Ui.Actions {
     }
 
     private void showAndroidSettings(List<String> permissions) {
-        show(new MaterialAlertDialogBuilder(activity)
+        show(hacklet.nirvana.computer.settings.Brand.dialog(activity)
             .setTitle("Android blocks " + appName() + " from using your " + permissionNames(permissions))
             .setMessage("Allow it for " + appName() + " in Android's settings, under Permissions.")
             .setPositiveButton("Open settings", (d, w) -> openSettings(
@@ -1437,7 +1439,7 @@ final class Shell implements Views.Listener, Ui.Actions {
     }
 
     /**
-     * A hidden page's JavaScript dialog shows at once as Hacklet's own dialog over the applet UI.
+     * A hidden page's JavaScript dialog shows at once as Moksha's own dialog over the applet UI.
      * The host only learns that it is open, so the page's calls stop using up their budget.
      */
     @Override public void jsDialog(Views.Page page, String kind, String message, String defaultValue, Requests.DialogResult result) {
@@ -1450,7 +1452,7 @@ final class Shell implements Views.Listener, Ui.Actions {
         showDialog(token, dialog);
     }
 
-    /** A server's own sign-in prompt. Hacklet passes the answer on and saves nothing. */
+    /** A server's own sign-in prompt. Moksha passes the answer on and saves nothing. */
     @Override public void httpAuth(Views.Page page, Requests.AuthRequest handler, String host, String realm) {
         cancelPrompts();
         LinearLayout form = new LinearLayout(activity);
@@ -1464,7 +1466,7 @@ final class Shell implements Views.Listener, Ui.Actions {
         form.addView(password, below);
         boolean[] answered = { false };
         Runnable cancel = () -> { if (!answered[0]) { answered[0] = true; handler.cancel(); } };
-        android.app.Dialog dialog = new MaterialAlertDialogBuilder(activity)
+        android.app.Dialog dialog = hacklet.nirvana.computer.settings.Brand.dialog(activity)
             .setTitle("Sign in to " + host)
             .setMessage(realm == null || realm.isEmpty() ? "The website asks for a username and password." : "The website says: " + realm)
             .setView(form)
@@ -1493,7 +1495,7 @@ final class Shell implements Views.Listener, Ui.Actions {
     }
 
     /**
-     * The system switched between light and dark, or changed the font size. The activity keeps
+     * The system changed the font size or switched between light and dark. The activity keeps
      * running (the manifest handles `uiMode` and `fontScale`), so the applet and its pages survive;
      * website pages take the new text zoom and the native views the new colors.
      */
@@ -1503,11 +1505,23 @@ final class Shell implements Views.Listener, Ui.Actions {
         for (Views.Page page : pages.values()) page.tab.configurationChanged();
         if (popup != null) popup.tab.configurationChanged();
         if (settingsApp != null) settingsApp.configurationChanged();
-        boolean dark = (activity.getResources().getConfiguration().uiMode & android.content.res.Configuration.UI_MODE_NIGHT_MASK)
-            == android.content.res.Configuration.UI_MODE_NIGHT_YES;
-        if (dark == tokens.dark) return;
-        // The theme still holds the old appearance's colors; apply it again so they resolve for the new one.
-        activity.getTheme().applyStyle(R.style.Theme_Hacklet, true);
+        followTheme();
+    }
+
+    /** Colors follow the Moksha theme, not the system: restyle when another window changed it. */
+    void followTheme() {
+        if (tokens.theme != Brand.theme()) restyle();
+    }
+
+    /** The person picked another Moksha theme in Settings: every native view takes its colors. */
+    @Override public void themeChanged() {
+        restyle();
+        if (settingsApp != null) settingsApp.rebuild();
+    }
+
+    private void restyle() {
+        // The activity's Material theme takes the new Moksha theme, so widgets and dialogs built from it match.
+        activity.getTheme().applyStyle(Brand.style(), true);
         tokens = new Tokens(activity);
         ui.tokens = tokens;
         root.setBackgroundColor(settingsApp != null ? Brand.PAGE : tokens.surface);
@@ -1562,7 +1576,7 @@ final class Shell implements Views.Listener, Ui.Actions {
             choices[i] = "Open in " + (entry == null ? ids[i] : entry.optString("name", ids[i]));
         }
         choices[count] = "Create a new applet";
-        show(new MaterialAlertDialogBuilder(activity)
+        show(hacklet.nirvana.computer.settings.Brand.dialog(activity)
             .setTitle(linkTitle(url))
             .setItems(choices, (d, which) -> {
                 if (which < count) openUrl(url, ids[which], external);
@@ -1572,12 +1586,12 @@ final class Shell implements Views.Listener, Ui.Actions {
             .setOnCancelListener(d -> leaveFor(external)));
     }
 
-    /** The link chooser as a Hacklet action sheet: the applets for its website, then "Create a new applet". */
+    /** The link chooser as a Moksha action sheet: the applets for its website, then "Create a new applet". */
     private void chooseAppletSheet(String url, JSONArray applets, boolean external) {
         List<Sheets.Item> items = new ArrayList<>();
         String repository = repositoryOf(url);
         if (repository != null) {
-            items.add(new Sheets.Item(R.drawable.ns_download_circle, "Add applets from " + repository, false, () -> {
+            items.add(new Sheets.Item(R.drawable.ns_download_circle, "Add applets from " + repository.replaceFirst("^gitlab:", ""), false, () -> {
                 ui.pages.clear();
                 settingsApp.addFromRepository(repository);
             }));
@@ -1593,10 +1607,14 @@ final class Shell implements Views.Listener, Ui.Actions {
         Sheets.actions(settingsApp.context(), linkTitle(url), items).setOnCancelListener(d -> leaveFor(external));
     }
 
-    /** The `owner/name` of a github.com repository link, or null for any other link. */
+    /**
+     * The `owner/name` of a github.com repository link, or `gitlab:group/project` of a gitlab.com
+     * project link, or null for any other link.
+     */
     static String repositoryOf(String url) {
         Uri uri = Uri.parse(url);
         String host = uri.getHost();
+        if (host != null && (host.equalsIgnoreCase("gitlab.com") || host.equalsIgnoreCase("www.gitlab.com"))) return gitlabProjectOf(uri);
         if (host == null || !(host.equalsIgnoreCase("github.com") || host.equalsIgnoreCase("www.github.com"))) return null;
         List<String> path = uri.getPathSegments();
         if (path.size() < 2) return null;
@@ -1604,7 +1622,20 @@ final class Shell implements Views.Listener, Ui.Actions {
         return name.isEmpty() ? null : path.get(0) + "/" + name;
     }
 
-    /** "Use another version" from a notice: the versions of the applet's repository, in Hacklet. */
+    /** A gitlab.com link's project, everything before `/-/`, as `gitlab:group/project`; null for fewer than two parts. */
+    private static String gitlabProjectOf(Uri uri) {
+        List<String> project = new ArrayList<>();
+        for (String part : uri.getPathSegments()) {
+            if (part.equals("-")) break;
+            project.add(part);
+        }
+        if (project.size() < 2) return null;
+        String last = project.get(project.size() - 1);
+        if (last.endsWith(".git")) project.set(project.size() - 1, last.substring(0, last.length() - 4));
+        return "gitlab:" + String.join("/", project);
+    }
+
+    /** "Use another version" from a notice: the versions of the applet's repository, in Moksha. */
     private void changeVersion(JSONObject entry) {
         if (settingsApp == null) {
             openSettings(MainActivity.SETTINGS_VERSION, entry.optString("appletId"));
@@ -1632,11 +1663,29 @@ final class Shell implements Views.Listener, Ui.Actions {
     }
 
     @Override public void addFromRepository(String input) {
-        try { flowEvent(Bridge.event("addFromRepository").put("input", input)); }
+        try { flowEvent(Bridge.event("addFromRepository").put("input", input)
+            .put("credentials", Fetcher.credentials())); }
         catch (JSONException ignored) { /* Unreachable for string values. */ }
     }
 
     @Override public void pickFile() { owner.pickAppletFile(); }
+
+    @Override public void pickFolder() { owner.pickAppletFolder(); }
+
+    /** A zip or folder with several applets: which one to review. `cancelled` runs when the user picks none. */
+    void chooseApplet(List<String> labels, java.util.function.IntConsumer chosen, Runnable cancelled) {
+        android.content.Context context = settingsApp != null ? settingsApp.context() : Brand.themed(activity);
+        boolean[] picked = {false};
+        List<Sheets.Item> items = new ArrayList<>();
+        for (int i = 0; i < labels.size(); i++) {
+            int index = i;
+            items.add(new Sheets.Item(R.drawable.ns_file, labels.get(i), false, () -> {
+                picked[0] = true;
+                chosen.accept(index);
+            }));
+        }
+        Sheets.actions(context, "Choose an applet", items).setOnDismissListener(d -> { if (!picked[0]) cancelled.run(); });
+    }
 
     @Override public void chooseCandidate(String id, String version) {
         try { flowEvent(Bridge.event("chooseCandidate").put("appletId", id).put("version", version == null ? JSONObject.NULL : version)); }
@@ -1654,7 +1703,8 @@ final class Shell implements Views.Listener, Ui.Actions {
 
     @Override public void checkUpdates(String id, boolean manual) {
         try {
-            JSONObject event = Bridge.event("checkUpdates").put("appletId", id == null ? JSONObject.NULL : id).put("manual", manual);
+            JSONObject event = Bridge.event("checkUpdates").put("appletId", id == null ? JSONObject.NULL : id).put("manual", manual)
+                .put("credentials", Fetcher.credentials());
             if (manual) flowEvent(event);
             else owner.send(event);
         }
@@ -1880,7 +1930,7 @@ final class Shell implements Views.Listener, Ui.Actions {
         String from = gecko ? "WebView" : "GeckoView", target = gecko ? "GeckoView" : "Android WebView";
         String title = feature == EngineFeatures.Feature.SEPARATE_SIGN_IN
             ? "A separate sign-in needs GeckoView on this phone" : feature.title + " doesn't work in " + from;
-        MaterialAlertDialogBuilder builder = new MaterialAlertDialogBuilder(activity).setTitle(title)
+        MaterialAlertDialogBuilder builder = hacklet.nirvana.computer.settings.Brand.dialog(activity).setTitle(title)
             .setMessage("Run " + name + " in " + target + " instead? You will need to sign in to its websites again.");
         com.google.android.material.checkbox.MaterialCheckBox quiet = null;
         if (offerQuiet) {
@@ -1917,7 +1967,7 @@ final class Shell implements Views.Listener, Ui.Actions {
 
     /**
      * Android 13+ asks the user first. When Android refuses for good, or notifications are off
-     * for the whole app, Hacklet points to Android's notification settings.
+     * for the whole app, Moksha points to Android's notification settings.
      */
     @Override public void setNotificationsOn(String appletId, boolean on, java.util.function.Consumer<Boolean> result) {
         Notifications notifications = HackletApp.runtime(activity).notifications;
@@ -1938,11 +1988,11 @@ final class Shell implements Views.Listener, Ui.Actions {
         if (!androidx.core.app.NotificationManagerCompat.from(activity).areNotificationsEnabled()) showNotificationSettings(entry.optString("name"));
     }
 
-    /** The launcher label (Hacklet, or Hacklet Dev), as Android's own settings show it. */
+    /** The launcher label (Moksha, or Moksha Dev), as Android's own settings show it. */
     private String appName() { return activity.getString(R.string.app_name); }
 
     private void showNotificationSettings(String name) {
-        show(new MaterialAlertDialogBuilder(activity)
+        show(hacklet.nirvana.computer.settings.Brand.dialog(activity)
             .setTitle("Android blocks notifications from " + appName())
             .setMessage("Allow them for " + appName() + " in Android's settings, so " + name + " can notify you.")
             .setPositiveButton("Open settings", (d, w) -> openSettings(
@@ -2091,7 +2141,7 @@ final class Shell implements Views.Listener, Ui.Actions {
         state.edit().remove(profileKey(appletId)).remove(profileNameKey(appletId)).putStringSet(DELETE_PROFILES, pending).apply();
     }
 
-    /** A removed or erased applet's Hacklet choices go with it. */
+    /** A removed or erased applet's Moksha choices go with it. */
     static void forgetApplet(android.content.Context context, String appletId) {
         forgetProfile(context, appletId);
         android.content.SharedPreferences.Editor edit = state(context).edit()
@@ -2180,7 +2230,7 @@ final class Shell implements Views.Listener, Ui.Actions {
     }
 
     // -----------------------------------------------------------------------------------------
-    // The Hacklet button and menu
+    // The Moksha button and menu
 
     /** Top end, 6 dp from the edges, inside the website bar's free end while a website shows. */
     private FrameLayout.LayoutParams menuLayout() {

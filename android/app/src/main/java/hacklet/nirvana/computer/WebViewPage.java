@@ -787,7 +787,7 @@ final class WebViewPage implements WebsitePage {
         }
 
         /**
-         * A hidden context's dialog shows as Hacklet's own dialog over the applet UI, and the website
+         * A hidden context's dialog shows as Moksha's own dialog over the applet UI, and the website
          * stays hidden. The shown website, its popup and the applet's own page keep WebView's dialogs.
          */
         private boolean hiddenDialog(String kind, String message, String defaultValue, JsResult result) {

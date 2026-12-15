@@ -123,7 +123,7 @@ final class Downloads {
         boolean web = "https".equalsIgnoreCase(scheme) || "http".equalsIgnoreCase(scheme);
         boolean blob = "blob".equalsIgnoreCase(scheme);
         if ((!web && !blob && !"data".equalsIgnoreCase(scheme)) || (blob && page.tab.channel() == null)) {
-            Toast.makeText(activity, "This download isn't supported in Hacklet", Toast.LENGTH_SHORT).show();
+            Toast.makeText(activity, "This download isn't supported in Moksha", Toast.LENGTH_SHORT).show();
             return;
         }
         // A data: or blob: URL names no file: a Content-Disposition with a file name can, and so can
@@ -166,7 +166,7 @@ final class Downloads {
         if (counted.downloads++ == 0) { start.run(); return; }
         if (question != null) question.dismiss();
         boolean[] started = { false };
-        android.app.Dialog dialog = new MaterialAlertDialogBuilder(activity)
+        android.app.Dialog dialog = hacklet.nirvana.computer.settings.Brand.dialog(activity)
             .setTitle("Download another file?")
             .setMessage(Shell.linkTitle(from) + " wants to download " + (name == null ? "a file" : name) + ".")
             .setPositiveButton("Download", (d, w) -> { started[0] = true; start.run(); })
@@ -184,7 +184,7 @@ final class Downloads {
      * DownloadManager sends the Cookie header to every host a redirect reaches. Fetching the file in
      * the shell would scope cookies per host; until then this is a known limit. API 26 to 28 would
      * need a storage permission for the public Downloads folder, so there the file goes to
-     * Hacklet's own Downloads folder.
+     * Moksha's own Downloads folder.
      */
     boolean startDownload(Views.Page page, String url, String userAgent, String mimeType, String name) {
         android.app.DownloadManager.Request request = new android.app.DownloadManager.Request(Uri.parse(url))
@@ -421,7 +421,7 @@ final class Downloads {
     // Writing to Downloads
 
     /**
-     * Android 10+ writes to the public Downloads folder; 8 and 9 to Hacklet's own, as
+     * Android 10+ writes to the public Downloads folder; 8 and 9 to Moksha's own, as
      * `startDownload` does. Copies `in` in 64 KiB pieces; `length` is the expected size, or -1.
      * Runs off the UI thread.
      */
@@ -458,7 +458,7 @@ final class Downloads {
     }
 
     /**
-     * Before Android 10 the file goes to Hacklet's own folder, where nothing renames a repeated
+     * Before Android 10 the file goes to Moksha's own folder, where nothing renames a repeated
      * name: `name (1).ext`, `name (2).ext` and so on keep an earlier file of the same name.
      */
     private static File freeFile(File folder, String name) {

@@ -1,4 +1,4 @@
-# Builds, checks and signs the Hacklet app. A push to main, or a manual run on main, releases
+# Builds, checks and signs the Moksha app. A push to main, or a manual run on main, releases
 # versionName unless this repository already has the tag v<versionName>: it publishes the release
 # APK, the Android App Bundle, the developer APK, the native debug symbols, their checksums and the
 # build provenance attestation bundle as a GitHub release of this repository, tagged
@@ -60,7 +60,7 @@ jobs:
             echo "release=false" >> "$GITHUB_OUTPUT"
             echo "build=true" >> "$GITHUB_OUTPUT"
           elif [ -n "$(gh api "repos/$REPOSITORY/git/matching-refs/tags/$TAG" --jq ".[] | select(.ref == \"refs/tags/$TAG\") | .ref")" ]; then
-            echo "::notice::Tag $TAG exists; Hacklet ${TAG#v} is released already."
+            echo "::notice::Tag $TAG exists; Moksha ${TAG#v} is released already."
             echo "release=false" >> "$GITHUB_OUTPUT"
             echo "build=false" >> "$GITHUB_OUTPUT"
           else
@@ -175,7 +175,7 @@ jobs:
             KEY_ALIAS=dry-run
             echo "::add-mask::$KEYSTORE_PASSWORD"
             keytool -genkeypair -keystore "$keystore" -storetype PKCS12 -keyalg RSA -keysize 4096 -validity 30 \
-              -alias "$KEY_ALIAS" -dname "CN=Hacklet dry run" -storepass "$KEYSTORE_PASSWORD" -keypass "$KEY_PASSWORD"
+              -alias "$KEY_ALIAS" -dname "CN=Moksha dry run" -storepass "$KEYSTORE_PASSWORD" -keypass "$KEY_PASSWORD"
           fi
           {
             echo "HACKLET_KEYSTORE_FILE=$keystore"
@@ -183,7 +183,12 @@ jobs:
             echo "HACKLET_KEY_ALIAS=$KEY_ALIAS"
             echo "HACKLET_KEY_PASSWORD=$KEY_PASSWORD"
           } >> "$GITHUB_ENV"
+      # OAuth client IDs for "Sign in with a code". They are public, so they are repository
+      # variables, not secrets; when unset, the app signs in with a pasted token only.
       - run: android/gradlew -p android :app:assembleRelease :app:bundleRelease :app:assembleDeveloper
+        env:
+          MOKSHA_GITHUB_CLIENT_ID: ${{ vars.MOKSHA_GITHUB_CLIENT_ID }}
+          MOKSHA_GITLAB_CLIENT_ID: ${{ vars.MOKSHA_GITLAB_CLIENT_ID }}
       # Both APKs must verify, and every LOAD segment of the native library must be aligned to
       # 16 KB, which Google Play requires.
       - name: Check the outputs
@@ -275,8 +280,8 @@ jobs:
           fi
           prerelease=()
           case "$VERSION" in *-*) prerelease=(--prerelease) ;; esac
-          gh release create "$TAG" --repo "$REPOSITORY" --draft --target "$GITHUB_SHA" --title "Hacklet $VERSION" \
-            --notes "Hacklet $VERSION. hacklet-$VERSION.apk is the app; hacklet-$VERSION-developer.apk is the debuggable build for applet builders (hacklet.nirvana.computer.dev). Check a file with: gh attestation verify <file> --owner nirvanacp --bundle hacklet-$VERSION.sigstore.json" \
+          gh release create "$TAG" --repo "$REPOSITORY" --draft --target "$GITHUB_SHA" --title "Moksha $VERSION" \
+            --notes "Moksha $VERSION. hacklet-$VERSION.apk is the app; hacklet-$VERSION-developer.apk is the debuggable build for applet builders (hacklet.nirvana.computer.dev). Check a file with: gh attestation verify <file> --owner nirvanacp --bundle hacklet-$VERSION.sigstore.json" \
             "${prerelease[@]}"
           gh release upload "$TAG" --repo "$REPOSITORY" out/*
       # Published last, so immutable releases lock the assets only once they are all attached.
@@ -295,7 +300,7 @@ jobs:
             echo "Tag $TAG already exists."
             exit 0
           fi
-          object="$(gh api "repos/$REPOSITORY/git/tags" -f tag="$TAG" -f message="Hacklet $VERSION" \
+          object="$(gh api "repos/$REPOSITORY/git/tags" -f tag="$TAG" -f message="Moksha $VERSION" \
             -f object="$GITHUB_SHA" -f type=commit --jq .sha)"
           gh api "repos/$REPOSITORY/git/refs" -f ref="refs/tags/$TAG" -f sha="$object" >/dev/null
           echo "Created tag $TAG on $GITHUB_SHA."

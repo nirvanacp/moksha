@@ -34,7 +34,7 @@ public final class Nav {
         DATA(Route.Name.Data, "Data", R.drawable.ns_database),
         FACTORY(Route.Name.Factory, "Factory", R.drawable.ns_branch),
         ASSISTANT(Route.Name.Assistant, "Assistant", R.drawable.ns_sparkle),
-        YOU(Route.Name.You, "You", R.drawable.ns_person);
+        YOU(Route.Name.You, "Settings", R.drawable.ns_settings);
 
         public final Route.Name home;
         public final String label;

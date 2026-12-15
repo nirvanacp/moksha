@@ -68,7 +68,7 @@ final class GeckoEngine {
             failing = null;
             for (Consumer<WebExtension> page : pages) page.accept(installed);
         }, error -> {
-            Log.e("Hacklet", "The GeckoView bridge did not install", error);
+            Log.e("Moksha", "The GeckoView bridge did not install", error);
             List<Runnable> pages = failing;
             waiting = null;
             failing = null;

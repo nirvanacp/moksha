@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-   Android 12 and later: Hacklet copies nothing to a cloud backup or to a new phone. Site sign-ins
+   Android 12 and later: Moksha copies nothing to a cloud backup or to a new phone. Site sign-ins
    should not move without the user choosing it, and service tokens are sealed with a Keystore key
    that stays on this phone. `allowBackup="false"` does not stop a device-to-device transfer.
 -->

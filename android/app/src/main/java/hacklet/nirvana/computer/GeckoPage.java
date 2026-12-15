@@ -927,7 +927,7 @@ final class GeckoPage implements WebsitePage {
             input.setText(field);
         }
         android.widget.EditText text = input;
-        MaterialAlertDialogBuilder builder = new MaterialAlertDialogBuilder(activity)
+        MaterialAlertDialogBuilder builder = hacklet.nirvana.computer.settings.Brand.dialog(activity)
             .setTitle(Ui.host(Views.origin(url == null ? "" : url)) + " says")
             .setMessage(message)
             .setPositiveButton(android.R.string.ok, (d, w) -> asking.answer(ok.apply(text == null ? null : text.getText().toString())));
@@ -975,7 +975,7 @@ final class GeckoPage implements WebsitePage {
         list.setChoiceMode(multiple ? android.widget.ListView.CHOICE_MODE_MULTIPLE
             : single ? android.widget.ListView.CHOICE_MODE_SINGLE : android.widget.ListView.CHOICE_MODE_NONE);
         for (int i = 0; i < rows.size(); i++) if (rows.get(i).selected && enabled.get(i)) list.setItemChecked(i, true);
-        MaterialAlertDialogBuilder builder = new MaterialAlertDialogBuilder(activity).setView(list);
+        MaterialAlertDialogBuilder builder = hacklet.nirvana.computer.settings.Brand.dialog(activity).setView(list);
         String title = prompt.title != null && !prompt.title.isEmpty() ? prompt.title : prompt.message;
         if (title != null && !title.isEmpty()) builder.setTitle(title);
         if (multiple) {
@@ -1030,7 +1030,7 @@ final class GeckoPage implements WebsitePage {
         int[] time = parseTime(type == GeckoSession.PromptDelegate.DateTimePrompt.Type.TIME ? value
             : value.indexOf('T') >= 0 ? value.substring(value.indexOf('T') + 1) : "");
         if (type == GeckoSession.PromptDelegate.DateTimePrompt.Type.TIME) { asking.show(timeDialog(asking, prompt, time, null)); return asking.result; }
-        android.app.DatePickerDialog picker = new android.app.DatePickerDialog(activity, (view, year, month, day) -> {
+        android.app.DatePickerDialog picker = new android.app.DatePickerDialog(hacklet.nirvana.computer.settings.Brand.themed(activity), (view, year, month, day) -> {
             int[] picked = { year, month, day };
             if (type == GeckoSession.PromptDelegate.DateTimePrompt.Type.DATETIME_LOCAL) asking.show(timeDialog(asking, prompt, time, picked));
             else if (type == GeckoSession.PromptDelegate.DateTimePrompt.Type.MONTH) asking.answer(prompt.confirm(String.format(java.util.Locale.ROOT, "%04d-%02d", year, month + 1)));
@@ -1048,7 +1048,7 @@ final class GeckoPage implements WebsitePage {
 
     /** The time picker; with `date`, it completes a local date and time. */
     private android.app.Dialog timeDialog(Asking asking, GeckoSession.PromptDelegate.DateTimePrompt prompt, int[] time, int[] date) {
-        android.app.TimePickerDialog picker = new android.app.TimePickerDialog(activity, (view, hour, minute) -> {
+        android.app.TimePickerDialog picker = new android.app.TimePickerDialog(hacklet.nirvana.computer.settings.Brand.themed(activity), (view, hour, minute) -> {
             String picked = String.format(java.util.Locale.ROOT, "%02d:%02d", hour, minute);
             asking.answer(prompt.confirm(date == null ? picked : formatDate(date) + "T" + picked));
         }, time[0], time[1], android.text.format.DateFormat.is24HourFormat(activity));
@@ -1102,7 +1102,7 @@ final class GeckoPage implements WebsitePage {
     }
 
     /**
-     * A hidden context's dialog shows as Hacklet's own dialog over the applet UI, and the website
+     * A hidden context's dialog shows as Moksha's own dialog over the applet UI, and the website
      * stays hidden, as in WebView. Returns null for any other page, which shows its own.
      */
     private GeckoResult<GeckoSession.PromptDelegate.PromptResponse> hiddenDialog(GeckoSession.PromptDelegate.BasePrompt prompt,
@@ -1230,8 +1230,8 @@ final class GeckoPage implements WebsitePage {
 
         /**
          * GeckoView asks for Android's permission before the website's own question. A hidden page is
-         * refused first, even for a permission Hacklet already holds, unless its location grant
-         * covers the request. One Hacklet holds is then granted; otherwise the shown website asks
+         * refused first, even for a permission Moksha already holds, unless its location grant
+         * covers the request. One Moksha holds is then granted; otherwise the shown website asks
          * through `SiteGrants`, whose question includes Android's request.
          */
         @Override public void onAndroidPermissionsRequest(GeckoSession s, String[] permissions, Callback callback) {

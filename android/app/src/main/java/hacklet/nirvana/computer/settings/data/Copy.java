@@ -12,10 +12,10 @@ public final class Copy {
     private Copy() {}
 
     public static final String ERASING = "Erasing data…";
-    public static final String INCOMPATIBLE = "Can't run on this Hacklet · needs an update";
-    public static final String PREVIEW_FOOTER = "Sample data. Hacklet doesn't report this yet.";
-    public static final String COMING_LATER = "Coming in a later update";
-    public static final String AFTER_SIGN_IN = "Available after sign-in ships";
+    public static final String INCOMPATIBLE = "Incompatible with this version of Moksha";
+    public static final String PREVIEW_FOOTER = "This preview uses sample data.";
+    public static final String COMING_LATER = "Not available yet";
+    public static final String AFTER_SIGN_IN = "Requires Git sign-in, which isn't available yet";
 
     /** What an error code means, in the PRD section 2 user copy, or null for an unknown code. */
     public static String error(String code) {
@@ -32,7 +32,7 @@ public final class Copy {
     }
 
     /** SERVICE_FAILURE caused by a newer servelet schema. */
-    public static String serviceNeedsUpdate() { return "This feature is temporarily unavailable and needs an update"; }
+    public static String serviceNeedsUpdate() { return "Update required to use this feature"; }
 
     /** A translated error with its code: "The website changed … (NOT_FOUND)". */
     public static String errorWithCode(String code) {
@@ -40,14 +40,15 @@ public final class Copy {
         return text == null ? code : text + " (" + code + ")";
     }
 
-    /** "Version 1.2.0 · from github.com/owner/name", from a launcher entry. */
+    /** "Version 1.2.0 · from github.com/owner/name" (or gitlab.com/…), from a launcher entry. */
     public static String versionLine(org.json.JSONObject entry) {
         String version = Ui.str(entry, "version");
         String from;
         switch (entry.optString("sourceKind")) {
             case "github": from = "from github.com/" + entry.optString("repository", Ui.sourceText(Ui.str(entry, "source"))); break;
+            case "gitlab": from = "from gitlab.com/" + entry.optString("repository", Ui.sourceText(Ui.str(entry, "source"))); break;
             case "file": from = "from a file"; break;
-            case "bundled": from = "bundled with Hacklet"; break;
+            case "bundled": from = "bundled with Moksha"; break;
             case "dev": from = "development build"; break;
             default: from = Ui.str(entry, "source") == null ? "" : "from " + Ui.sourceText(Ui.str(entry, "source"));
         }
@@ -65,10 +66,11 @@ public final class Copy {
 
     public static String size(long bytes) { return bytes < 0 ? "—" : Ui.size(bytes); }
 
-    /** Megabytes as the mockups show them: "12.6 MB", "184 MB". */
+    /** Megabytes as the mockups show them: "12.6 MB", "184 MB", and "7.3 GB" from a gigabyte up. */
     public static String megabytes(long bytes) {
         if (bytes < 0) return "—";
         double mb = bytes / (1024.0 * 1024.0);
+        if (mb >= 1024) return String.format(Locale.US, "%.1f GB", mb / 1024.0);
         if (mb >= 100) return Math.round(mb) + " MB";
         if (mb >= 1) return String.format(Locale.US, "%.1f MB", mb);
         return Ui.size(bytes);
@@ -78,6 +80,7 @@ public final class Copy {
     public static String spokenSize(long bytes) {
         if (bytes < 0) return "Size unknown";
         double mb = bytes / (1024.0 * 1024.0);
+        if (mb >= 1024) return String.format(Locale.US, "%.1f GB", mb / 1024.0);
         if (mb >= 1) return (mb >= 100 ? String.valueOf(Math.round(mb)) : String.format(Locale.US, "%.1f", mb)) + " megabytes";
         return Math.round(bytes / 1024.0) + " kilobytes";
     }

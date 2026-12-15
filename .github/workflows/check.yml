@@ -33,6 +33,19 @@ jobs:
           node-version: 24.15.0
       - run: npm install -g npm@11.14.1
       - run: npm run check:names
+      # The app and crate versions must agree. A pull request into main that changes versionName is
+      # a release: app-release.yml tags v<versionName> after the merge, so that tag must not exist
+      # yet and versionCode must rise.
+      - name: Check the versions
+        env:
+          BASE_REF: ${{ github.base_ref }}
+        run: |
+          if [ "$BASE_REF" = main ]; then
+            git fetch --quiet --depth=1 origin main
+            npm run app:version -- check --base FETCH_HEAD
+          else
+            npm run app:version -- check
+          fi
       - name: Choose the framework branch
         id: framework
         env:

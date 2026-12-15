@@ -2,12 +2,11 @@ package hacklet.nirvana.computer.settings;
 
 import android.app.Activity;
 import android.content.Context;
-import android.content.res.Configuration;
-import android.view.ContextThemeWrapper;
 import android.view.View;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import hacklet.nirvana.computer.R;
+import hacklet.nirvana.computer.settings.data.GitLive;
 import hacklet.nirvana.computer.settings.data.HostData;
 import hacklet.nirvana.computer.settings.data.Models.Applet;
 import hacklet.nirvana.computer.settings.data.Previews;
@@ -16,7 +15,7 @@ import hacklet.nirvana.computer.ui.Ui;
 import org.json.JSONObject;
 
 /**
- * Hacklet, the manager window's content. {@code Shell} creates one, adds {@link #root}
+ * Moksha, the manager window's content. {@code Shell} creates one, adds {@link #root}
  * to its frame, calls {@link #render()} when the host shows the launcher, {@link #refresh()}
  * when the host sends new launcher entries, {@link #back()} on Android Back, and
  * {@link #configurationChanged()} when the font scale may have changed.
@@ -61,16 +60,29 @@ public final class SettingsApp {
         root.addView(column, new FrameLayout.LayoutParams(-1, -1));
         nav = new Nav(content, route -> Screens.build(screen, route), this::changed);
         screen = new Screen(themed, activity, data, nav, ui, previews, flow);
+        GitLive.get().listen(this::liveChanged);
     }
 
-    /** The activity's theme with night mode forced off and the current font scale. */
+    /**
+     * Live Factory data arrived or a Git account changed: rebuild the visible screen, except a
+     * sign-in page, which would lose what the user is typing; it rebuilds when shown again.
+     */
+    private void liveChanged() {
+        if (!shown) return;
+        Route.Name top = nav.top().name;
+        // Also the add page while its field or filter has focus, so typing isn't lost to a rebuild.
+        if (top == Route.Name.SignIn || top == Route.Name.DeviceCode
+                || top == Route.Name.AddApplet && activity.getCurrentFocus() instanceof android.widget.EditText) {
+            changed();
+            return;
+        }
+        nav.refresh();
+    }
+
+    /** The activity's Material theme in the current Moksha theme, at the current font scale. */
     private Context themed() {
-        Configuration override = new Configuration(activity.getResources().getConfiguration());
-        override.uiMode = (override.uiMode & ~Configuration.UI_MODE_NIGHT_MASK) | Configuration.UI_MODE_NIGHT_NO;
-        fontScale = override.fontScale;
-        ContextThemeWrapper themed = new ContextThemeWrapper(activity, R.style.Theme_Hacklet);
-        themed.applyOverrideConfiguration(override);
-        return themed;
+        fontScale = activity.getResources().getConfiguration().fontScale;
+        return Brand.themed(activity);
     }
 
     public Nav nav() { return nav; }
@@ -140,6 +152,14 @@ public final class SettingsApp {
     /** The configuration changed: a new font scale rebuilds every screen with it. Night mode is ignored. */
     public void configurationChanged() {
         if (activity.getResources().getConfiguration().fontScale == fontScale) return;
+        rebuild();
+    }
+
+    /** Builds the tab bar and every screen again: after a font scale or Moksha theme change. */
+    public void rebuild() {
+        root.setBackgroundColor(Brand.PAGE);
+        content.setBackgroundColor(Brand.PAGE);
+        Brand.applySystemBars(activity);
         Context themed = themed();
         screen = new Screen(themed, activity, data, nav, ui, previews, flow);
         column.removeView(tabBar);
@@ -169,7 +189,8 @@ public final class SettingsApp {
 
     /** "Use another version" of an installed GitHub applet (a launcher entry). */
     public void changeVersion(JSONObject entry) {
-        AddScreens.changeVersion(screen, Ui.str(entry, "repository"), entry.optString("appletId"));
+        AddScreens.changeVersion(screen, Ui.repositoryInput(entry.optString("sourceKind"), Ui.str(entry, "repository")),
+            entry.optString("appletId"));
     }
 
     /** The Updates screen is on top, so an update check answers with a toast. */

@@ -1,5 +1,7 @@
 package hacklet.nirvana.computer.settings;
 
+import android.content.ClipData;
+import android.content.ClipboardManager;
 import android.content.Context;
 import android.content.res.ColorStateList;
 import android.graphics.Color;
@@ -85,7 +87,7 @@ public final class Controls {
 
     /** The full-width primary action: filled Cardinal, white text, optional leading icon. */
     public static MaterialButton primary(Context context, String label, int icon, Runnable click) {
-        return click(withIcon(context, base(context, label, Brand.ACCENT, Color.WHITE, 0, Brand.BUTTON_HEIGHT, Brand.Style.BUTTON), icon, Color.WHITE), click);
+        return click(withIcon(context, base(context, label, Brand.ACCENT, Brand.ON_ACCENT, 0, Brand.BUTTON_HEIGHT, Brand.Style.BUTTON), icon, Brand.ON_ACCENT), click);
     }
 
     public static MaterialButton primary(Context context, String label, Runnable click) { return primary(context, label, 0, click); }
@@ -113,7 +115,7 @@ public final class Controls {
 
     /** A destructive action: filled red. */
     public static MaterialButton danger(Context context, String label, Runnable click) {
-        return click(base(context, label, Brand.DANGER, Color.WHITE, 0, Brand.BUTTON_HEIGHT, Brand.Style.BUTTON), click);
+        return click(base(context, label, Brand.DANGER, Brand.ON_DANGER, 0, Brand.BUTTON_HEIGHT, Brand.Style.BUTTON), click);
     }
 
     /** A small tonal pill ("Copy", "Get", "Update"): 32 dp to the eye, 44 dp to the finger. */
@@ -131,7 +133,7 @@ public final class Controls {
 
     /** A small filled button, 40 dp, for the main action inside a card. */
     public static MaterialButton smallPrimary(Context context, String label, Runnable click) {
-        MaterialButton button = base(context, label, Brand.ACCENT, Color.WHITE, 0, Brand.BUTTON_SMALL_HEIGHT, Brand.Style.BUTTON_SMALL);
+        MaterialButton button = base(context, label, Brand.ACCENT, Brand.ON_ACCENT, 0, Brand.BUTTON_SMALL_HEIGHT, Brand.Style.BUTTON_SMALL);
         button.setMinHeight(Brand.dp(context, Brand.TOUCH));
         return click(button, click);
     }
@@ -241,7 +243,7 @@ public final class Controls {
     /** A radio row: a leading circle, title and subtitle; part of a single-choice group. */
     public static Kit.RowLayout radioRow(Context context, String title, String subtitle, boolean selected, boolean enabled, Runnable click) {
         View circle = new View(context);
-        GradientDrawable ring = Brand.oval(Color.WHITE);
+        GradientDrawable ring = Brand.oval(Brand.CARD);
         ring.setStroke(Brand.dp(context, selected ? 6 : 1.5f), selected ? Brand.ACCENT : (enabled ? Brand.MUTED : Brand.FAINT));
         circle.setBackground(ring);
         Kit.RowLayout row = new Kit.Row(context).leading(circle, 22).title(title).subtitle(subtitle)
@@ -267,7 +269,7 @@ public final class Controls {
             if (!state[0]) shape.setStroke(Brand.dp(context, 1.5f), enabled ? Brand.MUTED : Brand.FAINT);
             box.setBackground(shape);
             box.removeAllViews();
-            if (state[0]) box.addView(Brand.icon(context, R.drawable.ns_check, Color.WHITE), new FrameLayout.LayoutParams(Brand.dp(context, 16), Brand.dp(context, 16), Gravity.CENTER));
+            if (state[0]) box.addView(Brand.icon(context, R.drawable.ns_check, Brand.ON_ACCENT), new FrameLayout.LayoutParams(Brand.dp(context, 16), Brand.dp(context, 16), Gravity.CENTER));
         };
         paint.run();
         View leading = box;
@@ -401,7 +403,7 @@ public final class Controls {
         LinearLayout chip = Kit.horizontal(context);
         chip.setMinimumHeight(Brand.dp(context, Brand.TOUCH));
         int fill = selected ? Brand.INK : Brand.CARD;
-        int ink = selected ? Color.WHITE : Brand.INK;
+        int ink = selected ? Brand.CARD : Brand.INK;
         GradientDrawable shape = Brand.pill(fill);
         if (!selected) shape.setStroke(Math.max(1, Brand.dp(context, 1)), Brand.LINE);
         // Draw the 36 dp pill inside the 44 dp target.
@@ -421,7 +423,7 @@ public final class Controls {
         chip.addView(Brand.text(context, spec.label, Brand.Style.BUTTON_SMALL, ink));
         if (spec.count > 0) {
             // A plain count, as in "All 6": a red badge here would read as an alert.
-            TextView count = Brand.text(context, String.valueOf(spec.count), Brand.Style.BUTTON_SMALL, selected ? 0xCCFFFFFF : Brand.MUTED);
+            TextView count = Brand.text(context, String.valueOf(spec.count), Brand.Style.BUTTON_SMALL, selected ? Brand.alpha(Brand.CARD, 0.8f) : Brand.MUTED);
             count.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
             LinearLayout.LayoutParams layout = new LinearLayout.LayoutParams(-2, -2);
             layout.setMarginStart(Brand.dp(context, 5));
@@ -485,6 +487,35 @@ public final class Controls {
 
     // -----------------------------------------------------------------------------------------
     // Inputs
+
+    /** Read the clipboard only when the user presses the field's paste button. */
+    public static TextInputLayout repositoryField(Context context, String value, String helper, Consumer<String> change) {
+        TextInputLayout field = field(context, "Repository", value, helper, change);
+        field.setEndIconMode(TextInputLayout.END_ICON_CUSTOM);
+        field.setEndIconDrawable(R.drawable.ns_clipboard);
+        field.setEndIconTintList(ColorStateList.valueOf(Brand.ACCENT));
+        field.setEndIconContentDescription("Paste from clipboard");
+        field.setEndIconCheckable(false);
+        field.setErrorIconDrawable(null);
+        field.setEndIconOnClickListener(v -> {
+            ClipboardManager manager = context.getSystemService(ClipboardManager.class);
+            ClipData clip = manager == null ? null : manager.getPrimaryClip();
+            ClipData.Item item = clip == null || clip.getItemCount() == 0 ? null : clip.getItemAt(0);
+            CharSequence text = item == null ? null : item.getText();
+            if (text == null && item != null && item.getUri() != null) text = item.getUri().toString();
+            String pasted = text == null ? "" : text.toString().trim();
+            if (pasted.isEmpty()) {
+                android.widget.Toast.makeText(context, "Nothing to paste. Copy a repository link or name first.",
+                    android.widget.Toast.LENGTH_SHORT).show();
+                return;
+            }
+            field.setError(null);
+            EditText input = field.getEditText();
+            input.setText(pasted);
+            input.setSelection(input.length());
+        });
+        return field;
+    }
 
     /**
      * An outlined text field with a floating label and helper text. {@code change} gets every
@@ -591,7 +622,7 @@ public final class Controls {
         if (mic != null) bar.addView(Kit.iconButton(context, R.drawable.ns_mic, "Voice input", 0, mic));
         FrameLayout sendButton = new FrameLayout(context);
         sendButton.setBackground(Brand.pressable(context, Brand.oval(Brand.ACCENT), 20));
-        sendButton.addView(Brand.icon(context, R.drawable.ns_arrow_up, Color.WHITE), new FrameLayout.LayoutParams(Brand.dp(context, 20), Brand.dp(context, 20), Gravity.CENTER));
+        sendButton.addView(Brand.icon(context, R.drawable.ns_arrow_up, Brand.ON_ACCENT), new FrameLayout.LayoutParams(Brand.dp(context, 20), Brand.dp(context, 20), Gravity.CENTER));
         sendButton.setContentDescription("Send");
         sendButton.setOnClickListener(v -> {
             String text = field.getText().toString().trim();

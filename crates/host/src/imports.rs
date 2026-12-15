@@ -14,7 +14,7 @@ const REQUIRED_FILES: [&str; 1] = ["page.js"];
 /// A verified bundle's files, decoded, in `bundle.files` order.
 pub struct VerifiedFiles(pub Vec<(String, Vec<u8>)>);
 
-/// An applet built for another Hacklet. It is listed and cannot be launched.
+/// An applet built for another version of Moksha. It is listed and cannot be launched.
 pub struct IncompatibleBundle {
     pub id: String,
     pub name: String,
@@ -167,7 +167,7 @@ pub fn sha256_hex(data: &[u8]) -> String {
 pub fn parse_release(text: &str) -> Result<ReleaseRecord, String> {
     let record: ReleaseRecord = serde_json::from_str(text).map_err(|e| format!("Invalid release record: {e}"))?;
     if record.release_format != RELEASE_FORMAT {
-        return Err(format!("Release record format {} is not supported; this Hacklet reads format {RELEASE_FORMAT}", record.release_format));
+        return Err(format!("Release record format {} is not supported; this version of Moksha reads format {RELEASE_FORMAT}", record.release_format));
     }
     if !is_id(&record.applet_id) || record.bundle.file != format!("applet-{}.bundle.json", record.applet_id) {
         return Err("The release record names an invalid applet or bundle file".into());

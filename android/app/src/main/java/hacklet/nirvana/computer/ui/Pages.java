@@ -8,7 +8,7 @@ import java.util.List;
 import java.util.function.Supplier;
 
 /**
- * The stack of full-screen pages over Hacklet and the applet: the notices, service
+ * The stack of full-screen pages over Moksha and the applet: the notices, service
  * connections and "Create a new applet". Only the top page is shown. A live page is rebuilt when the host sends new launcher data, so it stays current.
  */
 public final class Pages {

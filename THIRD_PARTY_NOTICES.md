@@ -1,12 +1,12 @@
 # Third-party notices
 
-The Hacklet Android app (APK) includes the third-party software listed below. Each component is distributed under its own licence, named here by its SPDX identifier and linked to its source. This file lists what the release APK contains as of Hacklet 0.3.1. Hacklet itself is under the MIT licence, see [LICENSE](LICENSE).
+The Moksha Android app (APK) includes the third-party software listed below. Each component is distributed under its own licence, named here by its SPDX identifier and linked to its source. This file lists what the release APK contains as of Moksha 0.3.1. Moksha itself is under the MIT licence, see [LICENSE](LICENSE).
 
 ## GeckoView (Mozilla)
 
 - Component: `org.mozilla.geckoview:geckoview` 160.0.20261104181552, the optional website engine (`libxul.so`, `liblgpllibs.so` and the GeckoView Java classes).
 - Licence: [MPL-2.0](https://www.mozilla.org/MPL/2.0/). GeckoView also contains third-party code under other licences, among them LGPL-2.1 code in `liblgpllibs.so`. The complete list ships inside the engine and can be shown at `about:license` in a GeckoView page.
-- Source: the Firefox 160.0 source, at <https://archive.mozilla.org/pub/firefox/releases/160.0/source/> and <https://github.com/mozilla-firefox/firefox>. Binaries come from <https://maven.mozilla.org/maven2/org/mozilla/geckoview/geckoview/>. Hacklet does not modify GeckoView.
+- Source: the Firefox 160.0 source, at <https://archive.mozilla.org/pub/firefox/releases/160.0/source/> and <https://github.com/mozilla-firefox/firefox>. Binaries come from <https://maven.mozilla.org/maven2/org/mozilla/geckoview/geckoview/>. Moksha does not modify GeckoView.
 - GeckoView depends on the Google Play services client libraries listed under **Java and Kotlin libraries**, which are not open source.
 
 ## Rust crates
@@ -113,6 +113,10 @@ The release runtime classpath of the Android app, with versions as resolved by G
 
 | Library | Version | Licence | Source |
 | --- | --- | --- | --- |
+| `org.eclipse.jgit:org.eclipse.jgit` | 7.8.1.202611041320-r | [EDL-1.0 and included notices](android/app/src/main/assets/licenses/jgit.html) | <https://github.com/eclipse-jgit/jgit> |
+| `com.googlecode.javaewah:JavaEWAH` | 1.2.3 | Apache-2.0 | <https://github.com/lemire/javaewah> |
+| `org.slf4j:slf4j-api` | 2.0.18 | MIT | <https://www.slf4j.org/> |
+| `commons-codec:commons-codec` | 1.22.1 | Apache-2.0 | <https://commons.apache.org/proper/commons-codec/> |
 | `androidx.activity:activity` | 1.8.0 | Apache-2.0 | <https://android.googlesource.com/platform/frameworks/support> |
 | `androidx.annotation:annotation-experimental` | 1.6.0 | Apache-2.0 | <https://android.googlesource.com/platform/frameworks/support> |
 | `androidx.annotation:annotation-jvm` | 1.11.0 | Apache-2.0 | <https://android.googlesource.com/platform/frameworks/support> |
@@ -211,7 +215,7 @@ The Gradle BOM entries (`kotlin-bom`, `kotlinx-coroutines-bom`, `kotlinx-seriali
 
 ## Fonts
 
-The manager window (Hacklet) ships two typefaces as variable TrueType files in `res/font`, taken unmodified from <https://github.com/google/fonts>.
+The manager window (Moksha) ships two typefaces as variable TrueType files in `res/font`, taken unmodified from <https://github.com/google/fonts>.
 
 | Font | Files | Licence | Source |
 | --- | --- | --- | --- |

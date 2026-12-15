@@ -107,7 +107,7 @@ impl Host {
     /// `UserActionDone`, for up to `USER_ACTION_DEADLINE_MS`, since the user may be in a picker.
     pub fn begin_user_action(&mut self, view: &ViewRef, document_id: &str, request_id: u64, context: Option<ViewRef>, action: UserAction, now: u64) -> Result<(), ErrorBody> {
         if !self.limits.user_actions {
-            return Err(ErrorBody::new(ErrorCode::UnknownMethod, "User actions are not available in this Hacklet"));
+            return Err(ErrorBody::new(ErrorCode::UnknownMethod, "User actions are not available in this version of Moksha"));
         }
         action_problem(&action)?;
         if self.documents.pending_count(document_id) >= self.limits.pending_requests_max {
@@ -174,7 +174,7 @@ impl Host {
     /// the document is retired.
     pub fn page_files(&mut self, view: &ViewRef, document_id: &str, request_id: u64, call_id: String, ids: Vec<String>) -> Result<(), ErrorBody> {
         if !self.limits.user_actions {
-            return Err(ErrorBody::new(ErrorCode::UnknownMethod, "Attaching files is not available in this Hacklet"));
+            return Err(ErrorBody::new(ErrorCode::UnknownMethod, "Attaching files is not available in this version of Moksha"));
         }
         if ids.is_empty() || ids.len() > FILES_MAX {
             return Err(invalid(format!("page.files takes 1 to {FILES_MAX} file ids")));

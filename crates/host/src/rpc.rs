@@ -238,7 +238,7 @@ impl Host {
             Role::Foreground => None,
         };
         if protocol != compat::PROTOCOL {
-            let message = format!("The page speaks protocol {protocol}; this Hacklet speaks {}", compat::PROTOCOL);
+            let message = format!("The page speaks protocol {protocol}; this version of Moksha speaks {}", compat::PROTOCOL);
             self.post(&view, &HostMessage::Refused { error: ErrorBody::new(ErrorCode::ProtocolMismatch, &message) });
             if let Some(id) = context_id {
                 // Reported gone now, so the unbound-document deadline must not report it again.
@@ -715,7 +715,7 @@ impl Host {
             Call::ContextGrant { id, grant } => {
                 let Some(target) = self.context_view(applet_id, &id) else { return unknown_context(&id) };
                 if !self.limits.grants {
-                    return error(ErrorCode::UnknownMethod, "Grants are not available in this Hacklet");
+                    return error(ErrorCode::UnknownMethod, "Grants are not available in this version of Moksha");
                 }
                 // The user taps a revealed website itself, so it needs no grant.
                 if self.session(applet_id).is_some_and(|s| s.revealed.as_deref() == Some(id.as_str())) {
@@ -736,7 +736,7 @@ impl Host {
                     return unknown_context(&id);
                 }
                 if !self.limits.activity {
-                    return error(ErrorCode::UnknownMethod, "Holds are not available in this Hacklet");
+                    return error(ErrorCode::UnknownMethod, "Holds are not available in this version of Moksha");
                 }
                 // A hold starts a page that waits for its turn, as routers that select a tab by a hold
                 // expect. A discarded or lazy page waits: the hold applies once it starts or is restored.
@@ -748,7 +748,7 @@ impl Host {
             }
             Call::ContextActive { id } => {
                 if !self.limits.discard {
-                    return error(ErrorCode::UnknownMethod, "context.active is not available in this Hacklet");
+                    return error(ErrorCode::UnknownMethod, "context.active is not available in this version of Moksha");
                 }
                 if let Some(id) = &id
                     && self.context_view(applet_id, id).is_none()
@@ -972,7 +972,7 @@ impl Host {
     /// input from the applet would count as the user's gesture there.
     fn page_input(&mut self, view: &ViewRef, document_id: &str, request_id: u64, call_id: String, events: Vec<InputEvent>) -> Outcome {
         if !self.limits.trusted_input {
-            return error(ErrorCode::InputUnavailable, "Trusted input is not available in this Hacklet");
+            return error(ErrorCode::InputUnavailable, "Trusted input is not available in this version of Moksha");
         }
         if events.is_empty() || events.len() > INPUT_EVENTS_MAX {
             return error(ErrorCode::InvalidArgument, format!("page.input takes 1 to {INPUT_EVENTS_MAX} events"));

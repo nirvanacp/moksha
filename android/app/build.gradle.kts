@@ -32,6 +32,17 @@ val signingKeyAlias = signingValue("HACKLET_KEY_ALIAS", "hacklet.key.alias")
 val signingKeyPassword = signingValue("HACKLET_KEY_PASSWORD", "hacklet.key.password")
 val releaseSigned = listOf(signingKeystore, signingKeystorePassword, signingKeyAlias, signingKeyPassword).all { it != null }
 
+// OAuth application client IDs for "Sign in with a code" (device flow). Each comes from an
+// environment variable, a Gradle property or android/local.properties; without one, Moksha signs
+// in to that provider with a pasted token only. A client ID is public, never a secret.
+fun clientId(environment: String, property: String): String =
+    (providers.environmentVariable(environment).orNull?.takeIf { it.isNotBlank() }
+        ?: providers.gradleProperty(property).orNull?.takeIf { it.isNotBlank() }
+        ?: localSettings.getProperty(property)?.takeIf { it.isNotBlank() }
+        ?: "").trim().replace("\\", "").replace("\"", "")
+val githubClientId = clientId("MOKSHA_GITHUB_CLIENT_ID", "moksha.githubClientId")
+val gitlabClientId = clientId("MOKSHA_GITLAB_CLIENT_ID", "moksha.gitlabClientId")
+
 abstract class HackletBuild : DefaultTask() {
     @get:Input abstract val variant: Property<String>
     @get:Input abstract val nodeExecutable: Property<String>
@@ -76,7 +87,10 @@ android {
         versionName = "0.6.0"
         ndk { abiFilters += listOf("arm64-v8a", "x86_64") }
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        buildConfigField("String", "GITHUB_CLIENT_ID", "\"$githubClientId\"")
+        buildConfigField("String", "GITLAB_CLIENT_ID", "\"$gitlabClientId\"")
     }
+    buildFeatures { buildConfig = true }
     signingConfigs {
         if (releaseSigned) {
             create("release") {
@@ -115,7 +129,7 @@ android {
 
 val hackletBuild = tasks.register("hackletBuild") {
     group = "build"
-    description = "Build Hacklet assets and native libraries for all application variants."
+    description = "Build Moksha assets and native libraries for all application variants."
 }
 androidComponents {
     onVariants(selector().all()) { variant ->
@@ -159,6 +173,7 @@ androidComponents {
 }
 
 dependencies {
+    implementation(libs.jgit)
     implementation(libs.androidx.core)
     implementation(libs.androidx.webkit)
     implementation(libs.geckoview)

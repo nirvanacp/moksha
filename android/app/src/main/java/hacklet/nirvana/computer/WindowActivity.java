@@ -10,6 +10,7 @@ import android.os.Bundle;
 import android.webkit.ValueCallback;
 import android.window.OnBackInvokedCallback;
 import android.window.OnBackInvokedDispatcher;
+import hacklet.nirvana.computer.settings.Brand;
 import hacklet.nirvana.computer.ui.Connections;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
@@ -46,8 +47,24 @@ abstract class WindowActivity extends Activity implements Shell.Owner {
     abstract String window();
 
     /**
+     * The window takes the saved Moksha theme before any view exists, so its background, Material
+     * widgets and dialogs follow the chosen theme from the first frame, not the system's dark mode.
+     */
+    @Override protected void onCreate(Bundle savedInstanceState) {
+        Brand.init(this);
+        setTheme(Brand.style());
+        super.onCreate(savedInstanceState);
+        followSplash();
+    }
+
+    /** Android 13+ draws the next cold start's system splash in the chosen theme too. */
+    private void followSplash() {
+        if (Build.VERSION.SDK_INT >= 33) getSplashScreen().setSplashScreenTheme(Brand.splashStyle(this instanceof AppletActivity));
+    }
+
+    /**
      * Starts the runtime and builds this window's shell. Returns false when the window cannot
-     * run Hacklet; it then shows why and reports nothing.
+     * run Moksha; it then shows why and reports nothing.
      */
     boolean createWindow() {
         WebFeatures.startUp(this);
@@ -84,6 +101,8 @@ abstract class WindowActivity extends Activity implements Shell.Owner {
     @Override public void launcherShown() { runtime.launcherShown(); }
 
     @Override public void pickAppletFile() {}
+
+    @Override public void pickAppletFolder() {}
 
     @Override public void privacyChanged(String appletId) { if (registered) runtime.router.privacyChanged(appletId); }
 
@@ -156,6 +175,9 @@ abstract class WindowActivity extends Activity implements Shell.Owner {
 
     @Override protected void onResume() {
         super.onResume();
+        // The theme may have changed in another window while this one was away.
+        if (shell != null) shell.followTheme();
+        followSplash();
         if (registered && !picking) runtime.windowResumed(shell);
         picking = false;
     }
