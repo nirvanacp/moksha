@@ -26,7 +26,7 @@ Do not edit any `AGENTS.md` file unless the user explicitly asks you to update i
 
 | Path in the workspace | What it is | Layer |
 | --- | --- | --- |
-| `runtime/android/app/` | Java shell: activity, launcher, context WebViews, website bar, native Hacklet menu, service HTTPS client | Platform |
+| `runtime/android/app/` | Java shell: activity, launcher, context WebViews, website bar, native Hacklet menu, service HTTPS client. Its own `android/app/AGENTS.md` holds the rules for shell UI, such as themes | Platform |
 | `runtime/android/native/` | Rust crate `hacklet-host-android`: the JNI binding that builds `libhacklet_host.so`, with the Android event sink and logger | Platform |
 | `runtime/android/tools/` | The APK asset and native build pipeline (`build.mjs`), the service helpers and the benchmark | Platform |
 | `runtime/crates/host/` | Rust host crate `hacklet-host`, with no Android code: applets, contexts, documents, RPC, storage, services, compatibility, imports, and the `EventSink` and `Logger` traits a binding implements | Platform |
