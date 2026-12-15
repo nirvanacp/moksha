@@ -395,3 +395,7 @@ Match the returned `{saveId}` to `media.progress {saveId,received,total?}`, then
 ### Haptic feedback
 
 When `limits.haptics` is true, call `hacklet.haptics.tick({kind:"selection"})` on a selection, or choose `light` or `medium`. Never await it or depend on vibration to communicate an outcome. Android honors the system preference. The foreground RPC rejects other kinds with `INVALID_ARGUMENT`. The SDK treats feedback as best effort.
+
+### System bars
+
+With `limits.bars`, call `hacklet.shell.setBars({status:"#ffffff",navigation:"#ffffff",darkIcons:true})` when the theme changes. Use six hexadecimal digits after the hash. Invalid colors reject with `INVALID_ARGUMENT`. The shell restores its colors while a website or native page covers the applet and when the window leaves the foreground.

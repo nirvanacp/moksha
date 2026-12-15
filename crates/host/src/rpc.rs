@@ -12,7 +12,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json, value::RawValue};
 use std::collections::BTreeMap;
 
-const FOREGROUND_METHODS: [&str; 49] = [
+const FOREGROUND_METHODS: [&str; 50] = [
     "ui.ready",
     "storage.get",
     "storage.list",
@@ -55,6 +55,7 @@ const FOREGROUND_METHODS: [&str; 49] = [
     "media.save",
     "media.cancel",
     "haptics.tick",
+    "shell.setBars",
     "files.pick",
     "files.release",
     "downloads.save",
@@ -447,6 +448,12 @@ impl Host {
                     return error(ErrorCode::InvalidArgument, "Unknown feedback kind");
                 }
                 self.out.push(ShellCommand::HapticsTick { applet_id: applet_id.into(), kind });
+                ok()
+            }
+            Call::SetBars { status, navigation, dark_icons } => {
+                let color = |s: &str| s.len() == 7 && s.starts_with('#') && s.bytes().skip(1).all(|b| b.is_ascii_hexdigit());
+                if !color(&status) || !color(&navigation) { return error(ErrorCode::InvalidArgument, "Expected #rrggbb colors"); }
+                self.out.push(ShellCommand::SetBars { applet_id: applet_id.into(), status, navigation, dark_icons });
                 ok()
             }
             Call::UiReady {} => {

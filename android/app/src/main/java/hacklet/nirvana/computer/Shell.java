@@ -150,7 +150,21 @@ final class Shell implements Views.Listener, Ui.Actions {
         connections = new Connections(ui);
         notices = new Notices(ui, this::changeVersion);
 
-        root = new FrameLayout(activity);
+        // Edge-to-edge Android draws transparent bars over the inset margins.
+        root = new FrameLayout(activity) {
+            private final android.graphics.Paint paint = new android.graphics.Paint();
+            @Override protected void onDraw(android.graphics.Canvas canvas) {
+                super.onDraw(canvas);
+                if (!appletBars()) return;
+                paint.setColor(statusColor);
+                canvas.drawRect(0, 0, getWidth(), getPaddingTop(), paint);
+                paint.setColor(navigationColor);
+                canvas.drawRect(0, getHeight() - getPaddingBottom(), getWidth(), getHeight(), paint);
+                canvas.drawRect(0, getPaddingTop(), getPaddingLeft(), getHeight(), paint);
+                canvas.drawRect(getWidth() - getPaddingRight(), getPaddingTop(), getWidth(), getHeight(), paint);
+            }
+        };
+        root.setWillNotDraw(false);
         root.setBackgroundColor(tokens.surface);
         applyInsets(root);
 
@@ -209,14 +223,40 @@ final class Shell implements Views.Listener, Ui.Actions {
         root.addView(applet, new FrameLayout.LayoutParams(-1, -1));
         root.addView(ui.root(), new FrameLayout.LayoutParams(-1, -1));
 
+        ui.pages.onChanged = this::applySystemBars;
         activity.setContentView(root);
         applySystemBars();
     }
 
     /** The manager window keeps Hacklet' light bars; an applet window follows the appearance. */
+    private boolean hasBars, darkIcons;
+    private int statusColor, navigationColor;
+
+    void setBars(String status, String navigation, boolean dark) {
+        statusColor = Color.parseColor(status);
+        navigationColor = Color.parseColor(navigation);
+        darkIcons = dark;
+        hasBars = true;
+        applySystemBars();
+    }
+
+    private boolean appletBars() {
+        return hasBars && inFront && foregroundReady && !destroyed && foregroundPage() != null
+            && revealedPage == null && popup == null && customView == null && ui.pages.top() == null;
+    }
+
     private void applySystemBars() {
         if (settingsApp != null) Brand.applySystemBars(activity);
+        else if (appletBars()) tokens.applySystemBars(activity, statusColor, navigationColor, darkIcons);
         else tokens.applySystemBars(activity);
+        root.invalidate();
+    }
+
+    private void clearForeground() {
+        actions.clear();
+        hasBars = false;
+        foregroundReady = false;
+        applySystemBars();
     }
 
     /** Replaces the content with S27; used when the WebView lacks required features. */
@@ -334,7 +374,7 @@ final class Shell implements Views.Listener, Ui.Actions {
         downloads.drop(page);
         if (page == revealedPage) dropRevealed();
         else if (popup != null && popup.opener == page) closePopup();
-        if (page.isForeground()) actions.clear();
+        if (page.isForeground()) clearForeground();
         page.destroy();
     }
 
@@ -629,6 +669,7 @@ final class Shell implements Views.Listener, Ui.Actions {
      * that removes the website, before the next frame is drawn.
      */
     private void showForeground() {
+        applySystemBars();
         Views.Page page = foregroundPage();
         android.webkit.WebView web = web(page);
         if (web == null) return;
@@ -1102,7 +1143,7 @@ final class Shell implements Views.Listener, Ui.Actions {
         cancelPrompts();
         dropRevealed();
         owner.cancelInvalidFiles();
-        actions.clear();
+        clearForeground();
         for (Views.Page page : pages.values()) closeDialogs(page);
         for (Views.Page page : pages.values()) page.destroy();
         pages.clear();
@@ -1114,6 +1155,10 @@ final class Shell implements Views.Listener, Ui.Actions {
 
     @Override public void documentStarted(Views.Page page, String url) {
         if (pages.get(key(page.ref)) != page) return;
+        if (page.isForeground()) {
+            hasBars = false;
+            applySystemBars();
+        }
         closeDialogs(page);
         endGrant(page, false);
         page.windowUntil = 0;
@@ -1152,7 +1197,7 @@ final class Shell implements Views.Listener, Ui.Actions {
         downloads.drop(page);
         if (page == revealedPage) dropRevealed();
         else if (popup != null && popup.opener == page) closePopup();
-        if (page.isForeground()) actions.clear();
+        if (page.isForeground()) clearForeground();
         page.destroy();
         try { owner.send(Bridge.event("rendererGone").put("view", page.ref)); }
         catch (JSONException ignored) { /* Unreachable for these values. */ }
@@ -1161,6 +1206,7 @@ final class Shell implements Views.Listener, Ui.Actions {
     @Override public void showFullScreen(Requests.FullScreen screen) {
         closeCustomView();
         customView = screen;
+        applySystemBars();
         screen.view.setBackgroundColor(Color.BLACK);
         // The page's view leaves the revealed container, so this one records a real touch on the
         // full-screen website, which lets its own Share button share once.
@@ -1183,6 +1229,7 @@ final class Shell implements Views.Listener, Ui.Actions {
         root.removeView(customFrame);
         customFrame = null;
         customView = null;
+        applySystemBars();
         // The page's level comes back a moment later, so a resting page still runs the exit's
         // fullscreenchange, which pauses its video and takes its full-screen styles away.
         bar.postDelayed(() -> {
@@ -1797,6 +1844,7 @@ final class Shell implements Views.Listener, Ui.Actions {
 
     void frontChanged(boolean front) {
         inFront = front;
+        applySystemBars();
         if (DebugLog.any) DebugLog.log(appletId, "window.front", "front", front);
         bar.removeCallbacks(restSoon);
         bar.removeCallbacks(wakeAgain);

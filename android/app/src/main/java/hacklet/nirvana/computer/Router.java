@@ -171,6 +171,11 @@ final class Router {
                 if (shell != null) shell.hapticsTick(command.getString("kind"));
                 break;
             }
+            case "setBars": {
+                Shell shell = applet(command.getString("appletId"), type);
+                if (shell != null) shell.setBars(command.getString("status"), command.getString("navigation"), command.getBoolean("darkIcons"));
+                break;
+            }
             case "secretInfo":
                 UserActions.IO.execute(() -> {
                     JSONObject result = Secrets.info(runtime.app, command);

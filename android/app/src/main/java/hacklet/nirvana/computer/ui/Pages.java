@@ -28,6 +28,7 @@ public final class Pages {
     }
 
     public final FrameLayout root;
+    public Runnable onChanged;
     private final List<Entry> stack = new ArrayList<>();
 
     Pages(Context context) {
@@ -118,6 +119,7 @@ public final class Pages {
     }
 
     private void show() {
+        if (onChanged != null) onChanged.run();
         for (int i = 0; i < stack.size(); i++) stack.get(i).view.setVisibility(i == stack.size() - 1 ? View.VISIBLE : View.GONE);
         root.setVisibility(stack.isEmpty() ? View.GONE : View.VISIBLE);
         // A screen reader reads only the top page, not Home or the applet under it.
