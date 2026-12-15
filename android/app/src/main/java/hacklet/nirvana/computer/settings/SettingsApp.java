@@ -70,7 +70,9 @@ public final class SettingsApp {
     private void liveChanged() {
         if (!shown) return;
         Route.Name top = nav.top().name;
-        if (top == Route.Name.SignIn || top == Route.Name.DeviceCode) {
+        // Also the add page while its field or filter has focus, so typing isn't lost to a rebuild.
+        if (top == Route.Name.SignIn || top == Route.Name.DeviceCode
+                || top == Route.Name.AddApplet && activity.getCurrentFocus() instanceof android.widget.EditText) {
             changed();
             return;
         }
@@ -187,7 +189,8 @@ public final class SettingsApp {
 
     /** "Use another version" of an installed GitHub applet (a launcher entry). */
     public void changeVersion(JSONObject entry) {
-        AddScreens.changeVersion(screen, Ui.str(entry, "repository"), entry.optString("appletId"));
+        AddScreens.changeVersion(screen, Ui.repositoryInput(entry.optString("sourceKind"), Ui.str(entry, "repository")),
+            entry.optString("appletId"));
     }
 
     /** The Updates screen is on top, so an update check answers with a toast. */

@@ -65,6 +65,7 @@ public final class AppletPage {
             page.inset(Status.note(ctx.context, Status.Note.ERROR, "Withdrawn.",
                 "The publisher withdrew this version. Choose another under Version & channel."), 8);
         }
+        if (!applet.erasing) updateProblem(ctx, page, applet, 8);
 
         if (!applet.erasing) {
             View open = Controls.primary(ctx.context, "Open", R.drawable.ns_play, () -> ctx.actions.openApplet(applet.id));
@@ -107,6 +108,20 @@ public final class AppletPage {
         return page.root;
     }
 
+    /**
+     * Why the last update check couldn't check the applet, such as a signed-out account or a
+     * removed repository, with a sign-in button when signing in fixes it. Nothing when there's none.
+     */
+    static void updateProblem(Screen ctx, Kit.Page page, Applet applet, int top) {
+        if (applet.updateProblem == null) return;
+        page.inset(Status.note(ctx.context, Status.Note.WARN, "Couldn't check for updates.",
+            applet.updateProblem + " The installed version keeps working."), top);
+        if (!applet.updateProblem.contains("Sign in")) return;
+        String provider = applet.fromGitlab() ? "GitLab" : "GitHub";
+        page.inset(Controls.block(ctx.context, Controls.secondary(ctx.context, "Sign in to " + provider, R.drawable.ns_person,
+            () -> ctx.open(Nav.Tab.YOU, Route.of(Route.Name.SignIn).filter(provider))), 0), 8);
+    }
+
     /** "Version 0.4.0 · from github.com/owner/name". */
     private static String heroMeta(Applet applet) {
         return applet.entry != null ? Copy.versionLine(applet.entry) : applet.version;
@@ -118,8 +133,13 @@ public final class AppletPage {
         pills.setGravity(Gravity.CENTER);
         String channel = applet.channel != null ? applet.channel : Copy.channel(applet.sourceKind);
         if (applet.channelPreview && !ctx.previews.on()) channel = Copy.channel(applet.sourceKind);
-        Status.Tone tone = applet.dev() ? Status.Tone.PURPLE : applet.fromGithub() ? Status.Tone.GREEN : Status.Tone.GRAY;
+        Status.Tone tone = applet.dev() ? Status.Tone.PURPLE : applet.fromRepository() ? Status.Tone.GREEN : Status.Tone.GRAY;
         if (channel != null) pills.addView(Status.pill(ctx.context, channel, tone));
+        if (applet.privateRepo) {
+            LinearLayout.LayoutParams gap = new LinearLayout.LayoutParams(-2, -2);
+            gap.setMarginStart(Brand.dp(ctx.context, 6));
+            pills.addView(Status.iconPill(ctx.context, "Private", Status.Tone.GRAY, R.drawable.ns_lock), gap);
+        }
         return pills.getChildCount() == 0 ? null : pills;
     }
 
@@ -552,10 +572,11 @@ public final class AppletPage {
         }
         updates.add(new Kit.Row(ctx.context).tile(R.drawable.ns_refresh, Brand.TILE_UPDATES).title("Check for updates")
             .subtitle(Copy.lastChecked(ctx.data.updatesCheckedAt())).click(() -> ctx.actions.checkUpdates(applet.id, true)).build());
-        if (applet.fromGithub()) {
+        if (applet.fromRepository()) {
             updates.add(Kit.nav(ctx.context, R.drawable.ns_branch, Brand.TILE_FACTORY, "Install another version", null,
-                () -> AddScreens.changeVersion(ctx, applet.repository, applet.id)));
+                () -> AddScreens.changeVersion(ctx, Ui.repositoryInput(applet.sourceKind, applet.repository), applet.id)));
         }
+        updateProblem(ctx, page, applet, 16);
 
         if (ctx.previews.on() && applet.fromGithub()) {
             page.add(Kit.sectionPreview(ctx.context, "Channel"));
@@ -571,6 +592,7 @@ public final class AppletPage {
         Kit.Card provenance = page.card();
         if (applet.publisher != null) provenance.add(Kit.keyValue(ctx.context, "Publisher", applet.publisher, false));
         if (applet.repository != null) provenance.add(Kit.keyValue(ctx.context, "Repository", applet.repository, true));
+        if (applet.privateRepo) provenance.add(Kit.keyValue(ctx.context, "Visibility", "Private", false));
         if (applet.path != null && !".".equals(applet.path)) provenance.add(Kit.keyValue(ctx.context, "Folder", "/" + applet.path, true));
         if (applet.bundleSha256 != null) provenance.add(Kit.keyValue(ctx.context, "Files", "Checked · " + Copy.shortHash(applet.bundleSha256), false));
         if (provenance.getChildCount() == 0) provenance.add(Kit.keyValue(ctx.context, "Source", Ui.sourceText(applet.source), false));

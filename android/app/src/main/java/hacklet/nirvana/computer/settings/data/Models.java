@@ -25,7 +25,8 @@ public final class Models {
     /**
      * An installed applet. Wired from the host's launcher entry: id, name, accent, icon, version,
      * source, sourceKind, repository, path, publisher, origins, services, localServices, storage,
-     * installedAt, bundleSha256, incompatible, mismatches, notificationsDeclared, update and entry.
+     * installedAt, bundleSha256, incompatible, mismatches, notificationsDeclared, update, privateRepo,
+     * updateProblem and entry.
      * Preview (see {@code extrasPreview}): description, sizeBytes, lastUsed, needsSignIn,
      * verified, openIssues, openPulls and the prerelease, branch and PR channels.
      */
@@ -43,6 +44,10 @@ public final class Models {
         public JSONObject entry;
         /** The host is erasing this applet's data: it cannot be opened, installed or removed. */
         public boolean erasing;
+        /** Installed from a private GitHub or non-public GitLab repository. */
+        public boolean privateRepo;
+        /** Why the last update check could not check this applet, or null. The installed version keeps working. */
+        public String updateProblem;
 
         /** "Releases", "Pre-release", "Branch …", "PR #n", "Dev build", "File" or "Bundled". */
         public String channel;
@@ -60,6 +65,9 @@ public final class Models {
 
         public boolean dev() { return "dev".equals(sourceKind); }
         public boolean fromGithub() { return "github".equals(sourceKind); }
+        public boolean fromGitlab() { return "gitlab".equals(sourceKind); }
+        /** From a GitHub or GitLab repository, so it has versions and update checks. */
+        public boolean fromRepository() { return fromGithub() || fromGitlab(); }
         public boolean bundled() { return "bundled".equals(sourceKind); }
         public boolean hasUpdate() { return update != null && (update.version != null || update.withdrawn || update.incompatible != null); }
     }

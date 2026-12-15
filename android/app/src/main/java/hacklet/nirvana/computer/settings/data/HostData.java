@@ -173,7 +173,9 @@ public final class HostData implements Data {
         applet.source = Ui.str(entry, "source");
         applet.sourceKind = Ui.str(entry, "sourceKind");
         applet.repository = Ui.str(entry, "repository");
-        if (applet.repository == null && applet.fromGithub()) applet.repository = Ui.repositoryOf(applet.source);
+        if (applet.repository == null && applet.fromRepository()) applet.repository = Ui.repositoryOf(applet.source);
+        applet.privateRepo = entry.optBoolean("private");
+        applet.updateProblem = Ui.str(entry, "updateProblem");
         applet.path = Ui.str(entry, "path");
         applet.publisher = Ui.str(entry, "publisher");
         applet.bundleSha256 = Ui.str(entry, "bundleSha256");
@@ -548,6 +550,18 @@ public final class HostData implements Data {
         if (fullName == null) return null;
         for (Repo repo : repos()) if (repo.fullName.equalsIgnoreCase(fullName)) return repo;
         return null;
+    }
+
+    @Override public List<Repo> ownRepos() {
+        List<Repo> result = new ArrayList<>();
+        boolean waiting = false;
+        for (GitProvider provider : GitProvider.values()) {
+            if (!Accounts.has(provider)) continue;
+            List<Repo> own = liveRepos(provider);
+            if (own == null) waiting = true;
+            else result.addAll(own);
+        }
+        return waiting && result.isEmpty() ? null : result;
     }
 
     /** The account's own repositories, or null when the provider has no usable account or they aren't read yet. */

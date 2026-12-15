@@ -84,6 +84,8 @@ abstract class WindowActivity extends Activity implements Shell.Owner {
 
     @Override public void pickAppletFile() {}
 
+    @Override public void pickAppletFolder() {}
+
     @Override public void privacyChanged(String appletId) { if (registered) runtime.router.privacyChanged(appletId); }
 
     @Override public Connections.Store connections() { return runtime.services; }

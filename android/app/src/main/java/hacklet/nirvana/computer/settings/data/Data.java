@@ -106,6 +106,12 @@ public interface Data {
      */
     List<Repo> repos();
     Repo repo(String fullName);
+    /**
+     * The signed-in accounts' own repositories, private ones included, GitHub first: what Add
+     * applet lists under "Your repositories". Null while the first read is running; empty when
+     * signed out.
+     */
+    List<Repo> ownRepos();
     /** Adds an {@code owner/name} to Factory's list (pref {@code settings:repos}). */
     void addRepo(String fullName);
     void removeRepo(String fullName);
