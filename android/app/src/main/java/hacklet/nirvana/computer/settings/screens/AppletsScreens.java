@@ -41,7 +41,7 @@ public final class AppletsScreens {
         Kit.Page page = new Kit.Page(ctx.context, null);
         page.add(Kit.largeTitle(ctx.context, "Applets",
             Kit.iconButton(ctx.context, R.drawable.ns_search, "Search", 0, () -> ctx.push(Route.Name.Search)),
-            avatar(ctx)));
+            settingsButton(ctx)));
         List<Applet> applets = ctx.data.applets();
 
         page.inset(runtimeChip(ctx), 4);
@@ -65,14 +65,9 @@ public final class AppletsScreens {
         return page.root;
     }
 
-    /** The account avatar: initials when signed in (a preview in phase A), the person glyph otherwise. */
-    static View avatar(Screen ctx) {
-        String initials = null;
-        if (ctx.data.signedIn() && !ctx.data.accounts().isEmpty()) {
-            String name = ctx.data.accounts().get(0).name;
-            if (name != null) initials = Visuals.initials(name);
-        }
-        return Kit.avatar(ctx.context, initials, 32, "You", () -> ctx.open(Nav.Tab.YOU, Route.of(Route.Name.You)));
+    static View settingsButton(Screen ctx) {
+        return Kit.iconButton(ctx.context, R.drawable.ns_settings, "Settings", 0,
+            () -> ctx.open(Nav.Tab.YOU, Route.of(Route.Name.You)));
     }
 
     /** "Runtime healthy · Moksha 0.4.0", or amber "Needs attention" when an applet can't run or the host reported a problem. */

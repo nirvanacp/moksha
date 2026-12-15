@@ -33,7 +33,7 @@ import java.util.Locale;
 import java.util.Map;
 
 /**
- * The You tab (PRD 7.6): the profile, Runtime, Sites &amp; permissions, Home screen &amp; drawer,
+ * The Settings tab: Runtime, Sites &amp; permissions, Home screen &amp; drawer,
  * Developer options and About, plus the sign-in preview (Account, SignIn, DeviceCode). Sign-in is
  * not built yet, so the account screens are previews from {@code DemoData}: nothing on them sends
  * a host event or a network write; "signed in" is only the pref {@code settings:previewSignedIn}.
@@ -47,39 +47,16 @@ public final class YouScreens {
     private static final int UNLOCK_TAPS = 7;
 
     // -----------------------------------------------------------------------------------------
-    // You (tab root)
+    // Settings (tab root)
 
     public static View home(Screen ctx, Route route) {
-        ctx.title("You");
+        ctx.title("Settings");
         Kit.Page page = new Kit.Page(ctx.context, null);
-        page.add(Kit.largeTitle(ctx.context, "You",
+        page.add(Kit.largeTitle(ctx.context, "Settings",
             Kit.iconButton(ctx.context, R.drawable.ns_search, "Search", 0, () -> ctx.push(Route.Name.Search))));
         RuntimeInfo info = ctx.data.runtimeInfo();
 
-        List<Account> accounts = ctx.data.accounts();
-        if (ctx.data.signedIn() && !accounts.isEmpty()) {
-            Account account = accounts.get(0);
-            page.add(Kit.sectionPreview(ctx.context, "Account"));
-            List<View> tiles = new ArrayList<>();
-            for (Account each : accounts) {
-                tiles.add(Kit.accountTile(ctx.context, each.provider + (each.primary ? " · primary" : ""), each.handle, null));
-            }
-            page.inset(Kit.profile(ctx.context, account.initials, account.name, "Signed in on this phone", tiles,
-                () -> ctx.push(Route.Name.Account)), 0);
-        } else {
-            page.add(Kit.section(ctx.context, "Account"));
-            page.card().add(new Kit.Row(ctx.context).tile(R.drawable.ns_person, Brand.TILE_FACTORY).title("Sign in to Factory")
-                .subtitle("Optional · GitHub or GitLab").chevron().click(() -> ctx.push(Route.Name.SignIn)).build());
-        }
-
-        int installed = ctx.data.applets().size();
-        int repos = ctx.data.repos().size();
-        List<Visuals.Stat> stats = new ArrayList<>();
-        stats.add(new Visuals.Stat(R.drawable.ns_phone, Brand.TILE_UPDATES, "On this phone", Copy.count(installed, "applet", "applets"), null,
-            () -> ctx.open(Nav.Tab.APPLETS, Route.of(Route.Name.AllApplets))));
-        stats.add(new Visuals.Stat(R.drawable.ns_branch, Brand.TILE_SITES, "In Factory", Copy.count(repos, "repo", "repos"), null,
-            () -> ctx.open(Nav.Tab.FACTORY, Route.of(Route.Name.Factory))));
-        page.inset(Visuals.statGrid(ctx.context, stats), 12);
+        page.add(Kit.footer(ctx.context, "Moksha works without an account. These settings stay on this device."));
 
         page.add(Kit.section(ctx.context, "System"));
         Kit.Card system = page.card();
@@ -93,6 +70,11 @@ public final class YouScreens {
         for (Applet applet : ctx.data.applets()) if (applet.notificationsDeclared && ctx.actions.notificationsOn(applet.id)) notifying++;
         system.add(Kit.nav(ctx.context, R.drawable.ns_bell, Brand.TILE_NOTIFICATIONS, "Notifications",
             notifying == 0 ? "Off" : notifying + " on", () -> ctx.push(Route.of(Route.Name.Permissions).filter("notifications"))));
+
+        page.add(Kit.section(ctx.context, "Factory"));
+        page.card().add(Kit.nav(ctx.context, R.drawable.ns_branch, Brand.TILE_FACTORY, "Git accounts",
+            ctx.data.signedIn() ? "Connected · Preview" : "Optional · GitHub or GitLab",
+            () -> ctx.push(ctx.data.signedIn() ? Route.Name.Account : Route.Name.SignIn)));
 
         if (ctx.previews.developerOptions()) {
             page.add(Kit.section(ctx.context, "Developer"));
@@ -128,8 +110,8 @@ public final class YouScreens {
     // Account (preview)
 
     public static View account(Screen ctx, Route route) {
-        Kit.Page page = new Kit.Page(ctx.context, Kit.bar(ctx.context, ctx.backLabel(), ctx::back, "Account"));
-        ctx.title("Account");
+        Kit.Page page = new Kit.Page(ctx.context, Kit.bar(ctx.context, ctx.backLabel(), ctx::back, "Git accounts"));
+        ctx.title("Git accounts");
         if (!ctx.previews.on()) return comingLater(ctx, page, "Accounts arrive with sign-in.");
         List<Account> accounts = ctx.data.accounts();
         if (!ctx.data.signedIn() || accounts.isEmpty()) {

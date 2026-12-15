@@ -165,7 +165,7 @@ public final class FactoryScreens {
         Kit.Page page = new Kit.Page(ctx.context, null);
         page.add(Kit.largeTitle(ctx.context, "Factory",
             Kit.iconButton(ctx.context, R.drawable.ns_inbox, "Needs you", ctx.data.factoryBadge(), () -> ctx.push(Route.of(Route.Name.PullRequests))),
-            Kit.avatar(ctx.context, initials, 32, "Account", () -> ctx.open(Nav.Tab.YOU, Route.of(Route.Name.Account)))));
+            Kit.avatar(ctx.context, initials, 32, "Git accounts", () -> ctx.open(Nav.Tab.YOU, Route.of(Route.Name.Account)))));
         if (account != null) {
             page.inset(Controls.accountChip(ctx.context, initials, account.handle + " · " + account.provider,
                 () -> ctx.open(Nav.Tab.YOU, Route.of(Route.Name.Account))), 0);
@@ -237,7 +237,7 @@ public final class FactoryScreens {
         View banner = Visuals.emberBanner(ctx.context, R.drawable.ns_branch, "Sign in to Factory",
             "Manage your applet code: see your repositories, review pull requests, file issues and ship releases.", buttons, null);
         page.inset(banner, 16);
-        page.add(Kit.footer(ctx.context, "Optional, but recommended. Moksha asks only for the access it needs; you can sign out in Account."));
+        page.add(Kit.footer(ctx.context, "Optional, but recommended. Moksha asks only for the access it needs; you can sign out in Git accounts."));
 
         boolean previews = ctx.previews.on();
         page.add(Kit.section(ctx.context, "Public — no sign-in needed"));

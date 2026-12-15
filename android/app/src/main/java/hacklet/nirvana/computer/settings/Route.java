@@ -32,8 +32,8 @@ public final class Route {
         PullRequest("Pull request"), Issues("Issues"), Issue("Issue"),
         // Assistant tab
         Assistant("Assistant"), AssistantDraft("New issue"), AssistantFeature("Feature request"),
-        // You tab
-        You("You"), Account("Account"), SignIn("Sign in"), DeviceCode("Sign in"), Runtime("Runtime"),
+        // Settings tab
+        You("Settings"), Account("Git accounts"), SignIn("Sign in"), DeviceCode("Sign in"), Runtime("Runtime"),
         Permissions("Sites & permissions"), HomeDrawer("Home screen & drawer"), DeveloperOptions("Developer options"),
         About("About"), Welcome("Welcome");
 

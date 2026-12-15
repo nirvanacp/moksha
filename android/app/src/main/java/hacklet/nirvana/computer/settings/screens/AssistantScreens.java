@@ -64,7 +64,7 @@ public final class AssistantScreens {
     public static View home(Screen ctx, Route route) {
         ctx.title("Assistant");
         Kit.Page page = new Kit.Page(ctx.context, null);
-        page.add(Kit.largeTitle(ctx.context, "Assistant", AppletsScreens.avatar(ctx)));
+        page.add(Kit.largeTitle(ctx.context, "Assistant", AppletsScreens.settingsButton(ctx)));
         TextView intro = Brand.text(ctx.context, "Tell it what's wrong or what you want. It gathers the context, drafts an issue, "
             + "and opens it on GitHub for you to file in the right repository.", Brand.Style.BODY, Brand.MUTED);
         intro.setPadding(Brand.dp(ctx.context, 20), 0, Brand.dp(ctx.context, 20), Brand.dp(ctx.context, 6));

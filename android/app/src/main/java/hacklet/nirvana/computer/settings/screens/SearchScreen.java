@@ -45,12 +45,13 @@ public final class SearchScreen {
         new Entry("Diagnostics", "Data", "diagnostics health check troubleshoot", R.drawable.ns_stethoscope, Brand.TILE_LOGS, Nav.Tab.DATA, Route.Name.Diagnostics),
         new Entry("Factory", "Factory", "factory repository repo build pull request issue", R.drawable.ns_branch, Brand.TILE_FACTORY, Nav.Tab.FACTORY, Route.Name.Factory),
         new Entry("Assistant", "Assistant", "assistant help report feature idea", R.drawable.ns_sparkle, Brand.TILE_ASSISTANT, Nav.Tab.ASSISTANT, Route.Name.Assistant),
-        new Entry("Account", "You", "account sign in github login profile", R.drawable.ns_person, Brand.TILE_ABOUT, Nav.Tab.YOU, Route.Name.Account),
-        new Entry("Runtime", "You", "runtime hacklet engine webview gecko version health", R.drawable.ns_cpu, Brand.TILE_RUNTIME, Nav.Tab.YOU, Route.Name.Runtime),
-        new Entry("Permissions", "You", "permissions camera microphone location notifications privacy", R.drawable.ns_shield, Brand.TILE_SITES, Nav.Tab.YOU, Route.Name.Permissions),
-        new Entry("Home screen & drawer", "You", "home screen launcher drawer shortcut icon", R.drawable.ns_home_screen, Brand.TILE_APPLETS, Nav.Tab.YOU, Route.Name.HomeDrawer),
-        new Entry("Developer options", "You", "developer options previews advanced debug", R.drawable.ns_code, Brand.TILE_DEVELOPER, Nav.Tab.YOU, Route.Name.DeveloperOptions),
-        new Entry("About", "You", "about version licenses hacklet", R.drawable.ns_info, Brand.TILE_ABOUT, Nav.Tab.YOU, Route.Name.About),
+        new Entry("Settings", "Settings", "preferences configuration install warnings", R.drawable.ns_settings, Brand.TILE_RUNTIME, Nav.Tab.YOU, Route.Name.You),
+        new Entry("Git accounts", "Settings", "account sign in github login profile", R.drawable.ns_person, Brand.TILE_ABOUT, Nav.Tab.YOU, Route.Name.Account),
+        new Entry("Runtime", "Settings", "runtime moksha engine webview gecko version health", R.drawable.ns_cpu, Brand.TILE_RUNTIME, Nav.Tab.YOU, Route.Name.Runtime),
+        new Entry("Permissions", "Settings", "permissions camera microphone location notifications privacy", R.drawable.ns_shield, Brand.TILE_SITES, Nav.Tab.YOU, Route.Name.Permissions),
+        new Entry("Home screen & drawer", "Settings", "home screen launcher drawer shortcut icon", R.drawable.ns_home_screen, Brand.TILE_APPLETS, Nav.Tab.YOU, Route.Name.HomeDrawer),
+        new Entry("Developer options", "Settings", "developer options previews advanced debug", R.drawable.ns_code, Brand.TILE_DEVELOPER, Nav.Tab.YOU, Route.Name.DeveloperOptions),
+        new Entry("About", "Settings", "about version licenses moksha", R.drawable.ns_info, Brand.TILE_ABOUT, Nav.Tab.YOU, Route.Name.About),
     };
 
     /** A page of every installed applet, found as "Hacker News › Storage". */
