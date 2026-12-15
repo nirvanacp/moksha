@@ -1284,10 +1284,10 @@ fn default_input_refill_ms() -> u32 {
 }
 
 // Enable each capability only after its device check passes.
-const SECRETS_VERIFIED: bool = false;
+const SECRETS_VERIFIED: bool = true;
 const OUTBOUND_VERIFIED: bool = false;
-const MEDIA_SAVE_VERIFIED: bool = false;
-const FILE_TRANSFER_VERIFIED: bool = false;
+const MEDIA_SAVE_VERIFIED: bool = true;
+const FILE_TRANSFER_VERIFIED: bool = true;
 const CLIPBOARD_VERIFIED: bool = false;
 const HAPTICS_VERIFIED: bool = false;
 const BARS_VERIFIED: bool = false;
