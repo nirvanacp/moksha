@@ -20,6 +20,7 @@ import hacklet.nirvana.computer.settings.Status;
 import hacklet.nirvana.computer.settings.Visuals;
 import hacklet.nirvana.computer.settings.data.Models.Applet;
 import hacklet.nirvana.computer.ui.Ui;
+import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 import com.google.android.material.textfield.TextInputLayout;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -65,7 +66,7 @@ public final class AddScreens {
         final List<String[]> updates = new ArrayList<>();
 
         JSONObject review;
-        boolean answered, eraseOnReplace = true, separate = true;
+        boolean answered, awaitingTrust, eraseOnReplace = true, separate = true;
         /** How the accepted review changed the applet: "reinstall", "erase" (a replacement that erased the old data, so a new applet) or null. */
         String accepted;
         /** The applet whose new install asked for a separate sign-in, applied once it is installed. */
@@ -509,12 +510,37 @@ public final class AddScreens {
         Flow flow = ctx.flow;
         flow.review = command;
         flow.answered = false;
+        flow.awaitingTrust = !"blocked".equals(kind(command));
         flow.eraseOnReplace = true;
         flow.accepted = null;
         flow.separate = separateByDefault(ctx, command);
         ctx.nav.drop(Nav.Tab.APPLETS, route -> route.name == Route.Name.InstallReview || route.name == Route.Name.UpdateReview
             || route.name == Route.Name.InstallDone);
         step(ctx, Route.of("update".equals(kind(command)) ? Route.Name.UpdateReview : Route.Name.InstallReview));
+        if (flow.awaitingTrust) showTrustPolicy(ctx, command);
+    }
+
+    /** Consent applies to this review only. Continue never installs the build. */
+    private static void showTrustPolicy(Screen ctx, JSONObject review) {
+        String source = review.optString("sourceLabel");
+        String repo = Ui.repositoryOf(source);
+        String policy = repo == null
+            ? "Only install this applet if you trust its developers and the person who shared it with you."
+            : "Only install this applet if you trust the developers of " + repo + " on GitHub.";
+        Runnable cancel = () -> {
+            if (ctx.flow.review == review) answer(ctx, false);
+        };
+        new MaterialAlertDialogBuilder(ctx.context)
+            .setTitle("Before you install " + name(review))
+            .setMessage(policy + "\n\nAn applet can read private information and act as you on the websites you allow. "
+                + "Its developers may also receive data through connected services."
+                + "\n\nContinue to review this build’s access before deciding whether to install it.")
+            .setNegativeButton("Cancel", (dialog, which) -> cancel.run())
+            .setOnCancelListener(dialog -> cancel.run())
+            .setPositiveButton("Continue", (dialog, which) -> {
+                if (ctx.flow.review == review) ctx.flow.awaitingTrust = false;
+            })
+            .show();
     }
 
     /**
@@ -544,7 +570,7 @@ public final class AddScreens {
 
     static void answer(Screen ctx, boolean accept) {
         Flow flow = ctx.flow;
-        if (flow.answered || flow.review == null) return;
+        if (flow.answered || flow.review == null || (accept && flow.awaitingTrust)) return;
         flow.answered = true;
         JSONObject review = flow.review;
         String kind = kind(review);
