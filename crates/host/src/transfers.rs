@@ -30,7 +30,7 @@ fn unavailable() -> ErrorBody { ErrorBody::new(ErrorCode::FileUnavailable, "Tran
 
 impl Host {
     pub fn begin_transfer(&mut self, applet: &str, name: String, mime: String, size: usize, now: u64) -> Result<Value, ErrorBody> {
-        self.transfers.retain(|_, file| file.expires > now);
+        self.transfers.retain(|_, file| file.token.is_some() || file.expires > now);
         if self.transfers.contains_key(applet) { return Err(ErrorBody::new(ErrorCode::Conflict, "Transfer already open")); }
         if size > 16 * 1024 * 1024 || name.trim().is_empty() || name.len() > 180 || name.starts_with('.')
             || name.chars().any(|c| c.is_control() || matches!(c, '/' | '\\'))

@@ -1175,7 +1175,7 @@ impl Host {
     }
 
     fn tick(&mut self, now: u64) {
-        self.transfers.retain(|_, file| file.expires > now);
+        self.transfers.retain(|_, file| file.token.is_some() || file.expires > now);
         for op in self.documents.expired_ops(now) {
             if debug_log::on(&op.view.applet_id) {
                 debug_log::host(&op.view.applet_id, "request.deadline", json!({ "view": op.view.role, "ms": now.saturating_sub(op.started_ms) }));

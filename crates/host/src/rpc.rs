@@ -12,7 +12,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json, value::RawValue};
 use std::collections::BTreeMap;
 
-const FOREGROUND_METHODS: [&str; 50] = [
+const FOREGROUND_METHODS: [&str; 34] = [
     "ui.ready",
     "storage.get",
     "storage.list",
@@ -40,22 +40,6 @@ const FOREGROUND_METHODS: [&str; 50] = [
     "context.idle",
     "context.hold",
     "context.active",
-    "secrets.set",
-    "secrets.has",
-    "secrets.delete",
-    "outbound.confirmOrigin",
-    "outbound.request",
-    "outbound.cancel",
-    "browser.open",
-    "files.begin",
-    "files.chunk",
-    "files.cancel",
-    "files.save",
-    "files.share",
-    "media.save",
-    "media.cancel",
-    "haptics.tick",
-    "shell.setBars",
     "files.pick",
     "files.release",
     "downloads.save",
@@ -328,13 +312,24 @@ impl Host {
     }
 
     fn call(&mut self, view: &ViewRef, document_id: &str, request_id: u64, method: &str, params: Value, now: u64) -> Outcome {
-        let allowed: &[&str] = if view.role == Role::Foreground { &FOREGROUND_METHODS } else { &CONTEXT_METHODS };
-        if !allowed.contains(&method) {
-            let known = FOREGROUND_METHODS.contains(&method) || CONTEXT_METHODS.contains(&method);
-            return match known {
-                true => error(ErrorCode::InvalidArgument, format!("{method} is not available to this document")),
-                false => error(ErrorCode::UnknownMethod, format!("Unknown method {method}")),
-            };
+        // Device checks can exercise optional methods before the host advertises them.
+        let foreground = match method {
+            "secrets.set" | "secrets.has" | "secrets.delete" => self.debuggable || self.limits.secrets,
+            "outbound.confirmOrigin" | "outbound.request" | "outbound.cancel" => self.debuggable || self.limits.outbound,
+            "browser.open" => self.debuggable || self.limits.browser,
+            "files.begin" | "files.chunk" | "files.cancel" | "files.save" | "files.share" => self.debuggable || self.limits.file_transfer,
+            "media.save" | "media.cancel" => self.debuggable || self.limits.media_save,
+            "haptics.tick" => self.debuggable || self.limits.haptics,
+            "shell.setBars" => self.debuggable || self.limits.bars,
+            _ => FOREGROUND_METHODS.contains(&method),
+        };
+        let context = CONTEXT_METHODS.contains(&method);
+        if !foreground && !context {
+            return error(ErrorCode::UnknownMethod, format!("Unknown method {method}"));
+        }
+        let allowed = if view.role == Role::Foreground { foreground } else { context };
+        if !allowed {
+            return error(ErrorCode::InvalidArgument, format!("{method} is not available to this document"));
         }
         let params = if params.is_null() { json!({}) } else { params };
         let call = match serde_json::from_value::<Call>(json!({ "method": method, "params": params })) {
@@ -423,7 +418,7 @@ impl Host {
                     return error(ErrorCode::FileUnavailable, "File incomplete or expired");
                 };
                 let action = UserAction::DeliverFile { path: file.path.to_string_lossy().into_owned(), mime: file.mime.clone(),
-                    share: method == "files.share", remaining_ms: file.expires - now };
+                    share: method == "files.share", remaining_ms: USER_ACTION_DEADLINE_MS };
                 self.user_action(view, document_id, request_id, None, action, now)
             }
             Call::MediaSave { url, kind, name } => {

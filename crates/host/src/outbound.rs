@@ -93,7 +93,9 @@ impl Host {
         let provider = manifest.capabilities.outbound.iter().flatten().find(|p| p.id == request.id).ok_or_else(invalid)?;
         let route = request.path.split('?').next().unwrap_or_default();
         if !account(&request.account) || !provider.methods.contains(&request.method)
-            || !path(route) || !provider.paths.iter().any(|prefix| route.starts_with(prefix))
+            || !path(route) || !provider.paths.iter().any(|prefix| {
+                route.strip_prefix(prefix).is_some_and(|rest| prefix.ends_with('/') || rest.is_empty() || rest.starts_with('/'))
+            })
             || request.path.bytes().any(|b| !b.is_ascii_graphic() || matches!(b, b'#' | b'\\'))
             || (request.method == "GET" && request.body.is_some())
             || request.content_type.as_deref().is_some_and(|s| !matches!(s, "application/json" | "text/plain"))

@@ -52,7 +52,7 @@ final class GeneratedFiles {
                     throw failure;
                 }
                 grants.add(link);
-                main.postDelayed(() -> release(link), action.optLong("remainingMs"));
+                main.postDelayed(() -> release(link), 300_000);
                 answer.accept(UserActions.done(token, null, null, UserActions.object("opened", true)));
             } else {
                 this.token = token;
