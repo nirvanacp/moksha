@@ -313,7 +313,7 @@
         log(`not copied ${method} ${pathOf(url)}: over ${BODY_MAX}B`);
         return;
       }
-      const response = { url, method, status, body, capture };
+      const response = { url, method, status, body, sentAt, capture };
       if (early) {
         if (early.bytes + body.length > EARLY_MAX) {
           counts.full++;

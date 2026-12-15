@@ -206,9 +206,9 @@
     cancelLater(earlyTimer);
     for (const response of kept.entries) if (tapped(response.url)) dispatch(response);
   }
-  const deliver = (url, method, status, body, capture) => {
+  const deliver = (url, method, status, body, sentAt, capture) => {
     if (typeof body !== "string" || body.length > BODY_MAX) return;
-    const response = { url, method, status, body, capture };
+    const response = { url, method, status, body, sentAt, capture };
     if (earlyActive()) {
       if (early.bytes + body.length > EARLY_MAX) return;
       early.bytes += body.length;
@@ -246,6 +246,7 @@
         const request = call(mapGet, opened, self);
         if (request && wanted(request.url)) {
           const send = ++request.send;
+          const sentAt = now();
           const requestBody = capture(request.url, args[0]);
           call(addListener, self, "loadend", () => {
             try {
@@ -255,8 +256,8 @@
               const url = call(xhrUrl, self) || request.url;
               if (!wanted(url)) return;
               const body = xhrBody(self);
-              if (typeof body === "string") later(() => { try { deliver(url, request.method, status, body, requestBody); } catch (error) { fail("an XHR copy failed", error); } }, 0);
-              else if (body) call(then, body, text => deliver(url, request.method, status, text, requestBody), () => { /* Not copied. */ });
+              if (typeof body === "string") later(() => { try { deliver(url, request.method, status, body, sentAt, requestBody); } catch (error) { fail("an XHR copy failed", error); } }, 0);
+              else if (body) call(then, body, text => deliver(url, request.method, status, text, sentAt, requestBody), () => { /* Not copied. */ });
             } catch (error) { fail("an XHR copy failed", error); }
           }, { once: true });
         }
@@ -283,21 +284,22 @@
   // reading stops (cancelling only that branch) once it passes BODY_MAX.
   try {
     window.fetch = wrap(window.fetch, (target, self, args) => {
+      const sentAt = now();
       let request;
-      try { request = new NativeRequest(...args); }
+      try { request = new NativeRequest(args[0], args[1]); }
       catch (error) { return reject(error); }
       const url = call(urlOf, request);
       const method = call(methodOf, request);
       const requestBody = capture(url, undefined, request);
       const result = apply(target, self, [request]);
       try {
-        if (wanted(url)) call(then, result, response => copyFetch(response, url, method, requestBody), () => { /* The page sees the same failure. */ });
+        if (wanted(url)) call(then, result, response => copyFetch(response, url, method, sentAt, requestBody), () => { /* The page sees the same failure. */ });
       } catch (error) { fail("a fetch copy failed", error); }
       return result;
     });
   } catch (error) { fail("fetch not wrapped", error); }
 
-  function copyFetch(response, url, method, requestBody) {
+  function copyFetch(response, url, method, sentAt, requestBody) {
     try {
       const type = call(responseType, response);
       if (type === "opaque" || type === "opaqueredirect") return;
@@ -306,9 +308,9 @@
       const headers = call(responseHeaders, response);
       if (!copyable(call(headersGet, headers, "content-type"), call(headersGet, headers, "content-length"))) return;
       const status = call(responseStatus, response);
-      if (call(responseBody, response) === null) { deliver(finalUrl, method, status, "", requestBody); return; }
+      if (call(responseBody, response) === null) { deliver(finalUrl, method, status, "", sentAt, requestBody); return; }
       const copy = call(responseClone, response);
-      readCapped(call(responseBody, copy), text => deliver(finalUrl, method, status, text, requestBody));
+      readCapped(call(responseBody, copy), text => deliver(finalUrl, method, status, text, sentAt, requestBody));
     } catch (error) { fail("a fetch copy failed", error); }
   }
 
