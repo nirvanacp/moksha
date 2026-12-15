@@ -78,14 +78,37 @@ public final class Brand {
     }
 
     /**
-     * {@code base} with the Moksha Material theme and night mode set by the current theme (not the
-     * system), so Material widgets and dialogs built from it match the Brand palette.
+     * The Material style of the current theme (res/values/themes.xml), for an activity's
+     * {@code setTheme} and for themed contexts. It follows the chosen theme, never the system.
+     */
+    public static int style() {
+        switch (theme()) {
+            case LIGHT: return R.style.Theme_Hacklet_Light;
+            case DIMMED: return R.style.Theme_Hacklet_Dimmed;
+            case DARK: return R.style.Theme_Hacklet_Dark;
+            default: return R.style.Theme_Hacklet_Solarized;
+        }
+    }
+
+    /** The Android 12+ system splash style of the current theme; {@code applet} hides the app icon. */
+    public static int splashStyle(boolean applet) {
+        switch (theme()) {
+            case LIGHT: return applet ? R.style.Splash_Hacklet_Applet_Light : R.style.Splash_Hacklet_Light;
+            case DIMMED: return applet ? R.style.Splash_Hacklet_Applet_Dimmed : R.style.Splash_Hacklet_Dimmed;
+            case DARK: return applet ? R.style.Splash_Hacklet_Applet_Dark : R.style.Splash_Hacklet_Dark;
+            default: return applet ? R.style.Splash_Hacklet_Applet_Solarized : R.style.Splash_Hacklet_Solarized;
+        }
+    }
+
+    /**
+     * {@code base} with the Material style and night mode of the current theme (not the system), so
+     * Material widgets, dialogs, sheets and pickers built from it match the Brand palette.
      */
     public static Context themed(Context base) {
         android.content.res.Configuration override = new android.content.res.Configuration(base.getResources().getConfiguration());
         override.uiMode = (override.uiMode & ~android.content.res.Configuration.UI_MODE_NIGHT_MASK)
             | (dark() ? android.content.res.Configuration.UI_MODE_NIGHT_YES : android.content.res.Configuration.UI_MODE_NIGHT_NO);
-        android.view.ContextThemeWrapper themed = new android.view.ContextThemeWrapper(base, hacklet.nirvana.computer.R.style.Theme_Hacklet);
+        android.view.ContextThemeWrapper themed = new android.view.ContextThemeWrapper(base, style());
         themed.applyOverrideConfiguration(override);
         return themed;
     }
@@ -129,6 +152,10 @@ public final class Brand {
     public static int BRICK;
     /** Destructive rows and buttons. */
     public static int DANGER;
+    /** Text and glyphs on {@link #DANGER}. */
+    public static int ON_DANGER;
+    /** Code blocks: a dark box in every theme, and its text and copy glyph. */
+    public static int CODE_BG, CODE_FG;
     /** Switches when on. */
     public static int SWITCH_ON;
     /** The ember mark, top to bottom (or 135 degrees on banners). Same in every theme. */
@@ -201,7 +228,8 @@ public final class Brand {
         TAB_BAR = alpha(dark ? PAGE : CARD, 0.96f);
         SKELETON = dark ? blend(INK, CARD, 0.08f) : blend(INK, PAGE, 0.06f);
         if (dark) {
-            BRICK = 0xFFE5655C; DANGER = 0xFFFF7A6E; SWITCH_ON = 0xFF3FA392;
+            BRICK = 0xFFE5655C; DANGER = 0xFFFF7A6E; ON_DANGER = 0xFF2A0A07; SWITCH_ON = 0xFF3FA392;
+            CODE_BG = FIELD; CODE_FG = INK;
             DOT_GREEN = 0xFF4CC2A9; DOT_RED = 0xFFFF6F63; DOT_AMBER = 0xFFF2B84B; DOT_GRAY = FAINT; DOT_BLUE = 0xFF86A5F2;
             tones(0xFF7FD3BF, 0xFFFF9C91, 0xFFF3C877, 0xFFA3BDF7, 0xFFE6A6C8, 0.16f);
             NOTE_INFO_FG = 0xFFCAD7F7; NOTE_WARN_FG = 0xFFF6DDA8; NOTE_ERROR_FG = 0xFFFFC7C0;
@@ -210,7 +238,8 @@ public final class Brand {
             TILE_ABOUT = 0xFFB4AAA4; TILE_SITES = 0xFF6CC9A8; TILE_NOTIFICATIONS = 0xFFFF8A7E; TILE_FACTORY = 0xFFE4DAD3;
             TILE_ASSISTANT = 0xFFE6A6C8; TILE_LOGS = 0xFFF2A07A; TILE_RUNTIME = 0xFFAEB5C4; TILE_DEVELOPER = 0xFFF2C46B;
         } else {
-            BRICK = 0xFFB0372F; DANGER = 0xFFB3261E; SWITCH_ON = 0xFF175E54;
+            BRICK = 0xFFB0372F; DANGER = 0xFFB3261E; ON_DANGER = 0xFFFFFFFF; SWITCH_ON = 0xFF175E54;
+            CODE_BG = INK; CODE_FG = next == Theme.LIGHT ? 0xFFF1F1F3 : 0xFFF3EDE6;
             DOT_GREEN = 0xFF1F7A6B; DOT_RED = 0xFFB3261E; DOT_AMBER = 0xFFD29A3C; DOT_GRAY = 0xFF978A8F; DOT_BLUE = 0xFF3F64B5;
             PILL_GREEN_BG = 0xFFE3EEEB; PILL_GREEN_FG = 0xFF175E54; PILL_RED_BG = 0xFFF7E4E2; PILL_RED_FG = 0xFF8C2A22;
             PILL_AMBER_BG = 0xFFF8EEDC; PILL_AMBER_FG = 0xFF7A4A0C; PILL_BLUE_BG = 0xFFE6ECF6; PILL_BLUE_FG = 0xFF2F4F8F;

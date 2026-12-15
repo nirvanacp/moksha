@@ -96,7 +96,7 @@ public final class WebsiteBar extends LinearLayout {
         button.setText("Done");
         button.setAllCaps(false);
         button.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 15);
-        button.setBackgroundTintList(ColorStateList.valueOf(android.graphics.Color.WHITE));
+        button.setBackgroundTintList(ColorStateList.valueOf(t.onChrome));
         button.setTextColor(t.chrome);
         button.setCornerRadius(t.dp(20));
         button.setInsetTop(t.dp(4));

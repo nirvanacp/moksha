@@ -1446,8 +1446,12 @@ final class Shell implements Views.Listener, Ui.Actions {
         for (Views.Page page : pages.values()) page.tab.configurationChanged();
         if (popup != null) popup.tab.configurationChanged();
         if (settingsApp != null) settingsApp.configurationChanged();
-        // Colors follow the Moksha theme, not the system: restyle only when another window changed it.
-        if (tokens.surface != Brand.PAGE || tokens.primary != Brand.ACCENT) restyle();
+        followTheme();
+    }
+
+    /** Colors follow the Moksha theme, not the system: restyle when another window changed it. */
+    void followTheme() {
+        if (tokens.theme != Brand.theme()) restyle();
     }
 
     /** The person picked another Moksha theme in Settings: every native view takes its colors. */
@@ -1457,8 +1461,8 @@ final class Shell implements Views.Listener, Ui.Actions {
     }
 
     private void restyle() {
-        // The theme still holds the old appearance's colors; apply it again so they resolve for the new one.
-        activity.getTheme().applyStyle(R.style.Theme_Hacklet, true);
+        // The activity's Material theme takes the new Moksha theme, so widgets and dialogs built from it match.
+        activity.getTheme().applyStyle(Brand.style(), true);
         tokens = new Tokens(activity);
         ui.tokens = tokens;
         root.setBackgroundColor(settingsApp != null ? Brand.PAGE : tokens.surface);
@@ -1611,7 +1615,7 @@ final class Shell implements Views.Listener, Ui.Actions {
 
     /** A zip or folder with several applets: which one to review. `cancelled` runs when the user picks none. */
     void chooseApplet(List<String> labels, java.util.function.IntConsumer chosen, Runnable cancelled) {
-        android.content.Context context = settingsApp != null ? settingsApp.context() : activity;
+        android.content.Context context = settingsApp != null ? settingsApp.context() : Brand.themed(activity);
         boolean[] picked = {false};
         List<Sheets.Item> items = new ArrayList<>();
         for (int i = 0; i < labels.size(); i++) {

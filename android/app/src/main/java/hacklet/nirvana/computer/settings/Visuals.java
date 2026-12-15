@@ -593,10 +593,10 @@ public final class Visuals {
     /** A dark code block with a copy button. */
     public static FrameLayout codeBlock(Context context, String code, String copyLabel) {
         FrameLayout block = new FrameLayout(context);
-        block.setBackground(Brand.rounded(context, Brand.dark() ? Brand.FIELD : Brand.INK, 12));
+        block.setBackground(Brand.rounded(context, Brand.CODE_BG, 12));
         android.widget.HorizontalScrollView scroll = new android.widget.HorizontalScrollView(context);
         scroll.setHorizontalScrollBarEnabled(false);
-        TextView text = Brand.text(context, code, Brand.Style.MONO, Brand.dark() ? Brand.INK : 0xFFF3EDE6);
+        TextView text = Brand.text(context, code, Brand.Style.MONO, Brand.CODE_FG);
         text.setTextIsSelectable(true);
         int pad = Brand.dp(context, 14);
         text.setPadding(pad, pad, pad, pad);
@@ -607,8 +607,8 @@ public final class Visuals {
         block.addView(scroll, scrollLayout);
         if (copyLabel != null) {
             FrameLayout copy = Kit.iconButton(context, R.drawable.ns_copy, "Copy " + copyLabel, 0, () -> Kit.copy(context, copyLabel, code));
-            ((FrameLayout) copy.getChildAt(0)).setBackground(Brand.pressable(context, Brand.oval(0x26FFFFFF), 20));
-            ((ImageView) ((FrameLayout) copy.getChildAt(0)).getChildAt(0)).setImageTintList(android.content.res.ColorStateList.valueOf(Color.WHITE));
+            ((FrameLayout) copy.getChildAt(0)).setBackground(Brand.pressable(context, Brand.oval(Brand.alpha(Brand.CODE_FG, 0.15f)), 20));
+            ((ImageView) ((FrameLayout) copy.getChildAt(0)).getChildAt(0)).setImageTintList(android.content.res.ColorStateList.valueOf(Brand.CODE_FG));
             FrameLayout.LayoutParams layout = new FrameLayout.LayoutParams(-2, -2, Gravity.TOP | Gravity.END);
             layout.setMargins(0, Brand.dp(context, 4), Brand.dp(context, 4), 0);
             block.addView(copy, layout);

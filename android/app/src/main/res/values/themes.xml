@@ -1,40 +1,155 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Material 3, following the system appearance, in the fixed Moksha scheme. -->
-    <style name="Theme.Hacklet" parent="Theme.Material3.DayNight.NoActionBar">
-        <item name="colorPrimary">@color/hacklet_primary</item>
-        <item name="colorOnPrimary">@color/hacklet_on_primary</item>
-        <item name="colorPrimaryContainer">@color/hacklet_primary_container</item>
-        <item name="colorOnPrimaryContainer">@color/hacklet_on_primary_container</item>
-        <item name="colorSecondary">@color/hacklet_secondary</item>
-        <item name="colorOnSecondary">@color/hacklet_on_secondary</item>
-        <item name="colorSecondaryContainer">@color/hacklet_secondary_container</item>
-        <item name="colorOnSecondaryContainer">@color/hacklet_on_secondary_container</item>
-        <item name="colorTertiary">@color/hacklet_tertiary</item>
-        <item name="colorOnTertiary">@color/hacklet_on_tertiary</item>
-        <item name="colorError">@color/hacklet_error</item>
-        <item name="colorOnError">@color/hacklet_on_error</item>
-        <item name="colorErrorContainer">@color/hacklet_error_container</item>
-        <item name="colorOnErrorContainer">@color/hacklet_on_error_container</item>
-        <item name="colorSurface">@color/hacklet_surface</item>
-        <item name="colorOnSurface">@color/hacklet_on_surface</item>
-        <item name="colorSurfaceVariant">@color/hacklet_surface_variant</item>
-        <item name="colorOnSurfaceVariant">@color/hacklet_on_surface_variant</item>
-        <item name="colorSurfaceContainerLowest">@color/hacklet_surface_container_lowest</item>
-        <item name="colorSurfaceContainerLow">@color/hacklet_surface_container_low</item>
-        <item name="colorSurfaceContainer">@color/hacklet_surface_container</item>
-        <item name="colorSurfaceContainerHigh">@color/hacklet_surface_container_high</item>
-        <item name="colorSurfaceContainerHighest">@color/hacklet_surface_container_highest</item>
-        <item name="colorOutline">@color/hacklet_outline</item>
-        <item name="colorOutlineVariant">@color/hacklet_outline_variant</item>
-        <item name="colorSurfaceInverse">@color/hacklet_inverse_surface</item>
-        <item name="colorOnSurfaceInverse">@color/hacklet_inverse_on_surface</item>
-        <item name="colorPrimaryInverse">@color/hacklet_inverse_primary</item>
-        <item name="android:colorBackground">@color/hacklet_surface</item>
-        <item name="android:windowBackground">@color/hacklet_surface</item>
-        <item name="android:statusBarColor">@color/hacklet_surface</item>
-        <item name="android:navigationBarColor">@color/hacklet_surface</item>
+    <!-- Material 3 in each of the four Moksha themes, so Material widgets, dialogs, sheets, pickers and
+         the window background match the palette in settings/Brand.java. Brand.style() picks one by the
+         chosen theme, never by the system's dark mode: keep these values in step with Brand. -->
+    <style name="Theme.Hacklet.Solarized" parent="Theme.Material3.Light.NoActionBar">
+        <item name="colorPrimary">#5e1a14</item>
+        <item name="colorOnPrimary">#ffffff</item>
+        <item name="colorPrimaryContainer">#f3e9e7</item>
+        <item name="colorOnPrimaryContainer">#5e1a14</item>
+        <item name="colorSecondary">#5e5157</item>
+        <item name="colorOnSecondary">#ffffff</item>
+        <item name="colorSecondaryContainer">#f3e9e7</item>
+        <item name="colorOnSecondaryContainer">#5e1a14</item>
+        <item name="colorTertiary">#7a4a0c</item>
+        <item name="colorOnTertiary">#ffffff</item>
+        <item name="colorError">#b3261e</item>
+        <item name="colorOnError">#ffffff</item>
+        <item name="colorErrorContainer">#f7e4e2</item>
+        <item name="colorOnErrorContainer">#8c2a22</item>
+        <item name="colorSurface">#fbf7ef</item>
+        <item name="colorOnSurface">#1e1419</item>
+        <item name="colorSurfaceVariant">#f0ebe4</item>
+        <item name="colorOnSurfaceVariant">#5e5157</item>
+        <item name="colorSurfaceContainerLowest">#ffffff</item>
+        <item name="colorSurfaceContainerLow">#ffffff</item>
+        <item name="colorSurfaceContainer">#fbf7ef</item>
+        <item name="colorSurfaceContainerHigh">#ffffff</item>
+        <item name="colorSurfaceContainerHighest">#f0ebe4</item>
+        <item name="colorOutline">#978a8f</item>
+        <item name="colorOutlineVariant">#e7e2e4</item>
+        <item name="colorSurfaceInverse">#1e1419</item>
+        <item name="colorOnSurfaceInverse">#fbf7ef</item>
+        <item name="colorPrimaryInverse">#efa37f</item>
+        <item name="colorAccent">#5e1a14</item>
+        <item name="android:colorBackground">#fbf7ef</item>
+        <item name="android:windowBackground">#fbf7ef</item>
+        <item name="android:statusBarColor">#fbf7ef</item>
+        <item name="android:navigationBarColor">#fbf7ef</item>
     </style>
+
+    <style name="Theme.Hacklet.Light" parent="Theme.Material3.Light.NoActionBar">
+        <item name="colorPrimary">#6b1e16</item>
+        <item name="colorOnPrimary">#ffffff</item>
+        <item name="colorPrimaryContainer">#f2ebea</item>
+        <item name="colorOnPrimaryContainer">#6b1e16</item>
+        <item name="colorSecondary">#5d5d66</item>
+        <item name="colorOnSecondary">#ffffff</item>
+        <item name="colorSecondaryContainer">#f2ebea</item>
+        <item name="colorOnSecondaryContainer">#6b1e16</item>
+        <item name="colorTertiary">#7a4a0c</item>
+        <item name="colorOnTertiary">#ffffff</item>
+        <item name="colorError">#b3261e</item>
+        <item name="colorOnError">#ffffff</item>
+        <item name="colorErrorContainer">#f7e4e2</item>
+        <item name="colorOnErrorContainer">#8c2a22</item>
+        <item name="colorSurface">#f4f4f6</item>
+        <item name="colorOnSurface">#111114</item>
+        <item name="colorSurfaceVariant">#eeeef1</item>
+        <item name="colorOnSurfaceVariant">#5d5d66</item>
+        <item name="colorSurfaceContainerLowest">#ffffff</item>
+        <item name="colorSurfaceContainerLow">#ffffff</item>
+        <item name="colorSurfaceContainer">#f4f4f6</item>
+        <item name="colorSurfaceContainerHigh">#ffffff</item>
+        <item name="colorSurfaceContainerHighest">#eeeef1</item>
+        <item name="colorOutline">#9c9ca5</item>
+        <item name="colorOutlineVariant">#e6e6ea</item>
+        <item name="colorSurfaceInverse">#111114</item>
+        <item name="colorOnSurfaceInverse">#f4f4f6</item>
+        <item name="colorPrimaryInverse">#efa37f</item>
+        <item name="colorAccent">#6b1e16</item>
+        <item name="android:colorBackground">#f4f4f6</item>
+        <item name="android:windowBackground">#f4f4f6</item>
+        <item name="android:statusBarColor">#f4f4f6</item>
+        <item name="android:navigationBarColor">#f4f4f6</item>
+    </style>
+
+    <style name="Theme.Hacklet.Dimmed" parent="Theme.Material3.Dark.NoActionBar">
+        <item name="colorPrimary">#efa37f</item>
+        <item name="colorOnPrimary">#2a120a</item>
+        <item name="colorPrimaryContainer">#3a2a25</item>
+        <item name="colorOnPrimaryContainer">#f4b898</item>
+        <item name="colorSecondary">#9da3ae</item>
+        <item name="colorOnSecondary">#15181d</item>
+        <item name="colorSecondaryContainer">#3a2a25</item>
+        <item name="colorOnSecondaryContainer">#f4b898</item>
+        <item name="colorTertiary">#f3c877</item>
+        <item name="colorOnTertiary">#3d2a00</item>
+        <item name="colorError">#ff7a6e</item>
+        <item name="colorOnError">#2a0a07</item>
+        <item name="colorErrorContainer">#4a2523</item>
+        <item name="colorOnErrorContainer">#ff9c91</item>
+        <item name="colorSurface">#15181d</item>
+        <item name="colorOnSurface">#e9eaed</item>
+        <item name="colorSurfaceVariant">#262b33</item>
+        <item name="colorOnSurfaceVariant">#9da3ae</item>
+        <item name="colorSurfaceContainerLowest">#0f1115</item>
+        <item name="colorSurfaceContainerLow">#1e2228</item>
+        <item name="colorSurfaceContainer">#1e2228</item>
+        <item name="colorSurfaceContainerHigh">#252a31</item>
+        <item name="colorSurfaceContainerHighest">#2d323a</item>
+        <item name="colorOutline">#6a707b</item>
+        <item name="colorOutlineVariant">#2d323a</item>
+        <item name="colorSurfaceInverse">#e9eaed</item>
+        <item name="colorOnSurfaceInverse">#15181d</item>
+        <item name="colorPrimaryInverse">#5e1a14</item>
+        <item name="colorAccent">#efa37f</item>
+        <item name="android:colorBackground">#15181d</item>
+        <item name="android:windowBackground">#15181d</item>
+        <item name="android:statusBarColor">#15181d</item>
+        <item name="android:navigationBarColor">#15181d</item>
+    </style>
+
+    <style name="Theme.Hacklet.Dark" parent="Theme.Material3.Dark.NoActionBar">
+        <item name="colorPrimary">#efa37f</item>
+        <item name="colorOnPrimary">#2a120a</item>
+        <item name="colorPrimaryContainer">#352824</item>
+        <item name="colorOnPrimaryContainer">#f4b898</item>
+        <item name="colorSecondary">#a1a1aa</item>
+        <item name="colorOnSecondary">#000000</item>
+        <item name="colorSecondaryContainer">#352824</item>
+        <item name="colorOnSecondaryContainer">#f4b898</item>
+        <item name="colorTertiary">#f3c877</item>
+        <item name="colorOnTertiary">#3d2a00</item>
+        <item name="colorError">#ff7a6e</item>
+        <item name="colorOnError">#2a0a07</item>
+        <item name="colorErrorContainer">#372727</item>
+        <item name="colorOnErrorContainer">#ff9c91</item>
+        <item name="colorSurface">#000000</item>
+        <item name="colorOnSurface">#f4f4f5</item>
+        <item name="colorSurfaceVariant">#1a1a1d</item>
+        <item name="colorOnSurfaceVariant">#a1a1aa</item>
+        <item name="colorSurfaceContainerLowest">#000000</item>
+        <item name="colorSurfaceContainerLow">#111113</item>
+        <item name="colorSurfaceContainer">#111113</item>
+        <item name="colorSurfaceContainerHigh">#1a1a1d</item>
+        <item name="colorSurfaceContainerHighest">#232327</item>
+        <item name="colorOutline">#686870</item>
+        <item name="colorOutlineVariant">#232327</item>
+        <item name="colorSurfaceInverse">#f4f4f5</item>
+        <item name="colorOnSurfaceInverse">#000000</item>
+        <item name="colorPrimaryInverse">#5e1a14</item>
+        <item name="colorAccent">#efa37f</item>
+        <item name="android:colorBackground">#000000</item>
+        <item name="android:windowBackground">#000000</item>
+        <item name="android:statusBarColor">#000000</item>
+        <item name="android:navigationBarColor">#000000</item>
+    </style>
+
+    <!-- The manifest's theme, before the saved Moksha theme is known: Solarized, the default.
+         Every window switches to Brand.style() before it builds a view. -->
+    <style name="Theme.Hacklet" parent="Theme.Hacklet.Solarized" />
 
     <!-- Applet windows. Moksha's own splash shows the applet's icon, name and color. -->
     <style name="Theme.Hacklet.Applet" parent="Theme.Hacklet" />
