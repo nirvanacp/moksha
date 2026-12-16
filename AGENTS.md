@@ -1,8 +1,8 @@
 # AGENTS.md
 
-## What Hacklet is
+## What Moksha is
 
-Hacklet is an Android app that runs user-built applets. An applet is a native-feeling web UI, built with any web framework, over one or more live website sessions. Hacklet keeps the websites' sessions, history and behavior; the applet owns the screens, data and rules the user asked for, and pages the applet does not customize appear as the website itself in the same session.
+Moksha is an Android app that runs user-built applets, built with the Hacklet framework. An applet is a native-feeling web UI, built with any web framework, over one or more live website sessions. Moksha keeps the websites' sessions, history and behavior; the applet owns the screens, data and rules the user asked for, and pages the applet does not customize appear as the website itself in the same session.
 
 ## Instruction sets
 
@@ -26,7 +26,7 @@ Do not edit any `AGENTS.md` file unless the user explicitly asks you to update i
 
 | Path in the workspace | What it is | Layer |
 | --- | --- | --- |
-| `runtime/android/app/` | Java shell: activity, launcher, context WebViews, website bar, native Hacklet menu, service HTTPS client. Its own `android/app/AGENTS.md` holds the rules for shell UI, such as themes | Platform |
+| `runtime/android/app/` | Java shell: activity, launcher, context WebViews, website bar, native Moksha menu, service HTTPS client. Its own `android/app/AGENTS.md` holds the rules for shell UI, such as themes | Platform |
 | `runtime/android/native/` | Rust crate `hacklet-host-android`: the JNI binding that builds `libhacklet_host.so`, with the Android event sink and logger | Platform |
 | `runtime/android/tools/` | The APK asset and native build pipeline (`build.mjs`), the service helpers and the benchmark | Platform |
 | `runtime/crates/host/` | Rust host crate `hacklet-host`, with no Android code: applets, contexts, documents, RPC, storage, services, compatibility, imports, and the `EventSink` and `Logger` traits a binding implements | Platform |
@@ -136,15 +136,15 @@ Use the `unslop` skill whenever you write an explanation in your response. Prefe
 
 ## Devices
 
-Several threads and agents can work at the same time, each on its own applet, feature or worktree. A device holds one Hacklet install with its installed applets, signed-in sessions, backend port forwards and screen, so two agents on one device overwrite each other's installs and taps. These rules apply to every task that installs on, drives, reads from or forwards ports to an Android device, in both layers.
+Several threads and agents can work at the same time, each on its own applet, feature or worktree. A device holds one Moksha install with its installed applets, signed-in sessions, backend port forwards and screen, so two agents on one device overwrite each other's installs and taps. These rules apply to every task that installs on, drives, reads from or forwards ports to an Android device, in both layers.
 
 ### One emulator per thread
 
 - Each thread uses its own emulator for the whole task, and only that one. An emulator is in use when it is booted and not open in your own thread's Device panel. Treat it as another thread's, or the developer's, even when it looks idle. Never install on it, uninstall from it, type into it, take screenshots of it, forward ports to it or close it.
 - To get an emulator, call `device_list`, pick an Android emulator with `booted: false` and `physical: false`, and open it with `device_open`. If your thread already has one open (`open` in `device_list`), or your workspace reference names one, reuse it.
 - When every emulator is in use, create a new one instead of sharing: a new AVD named `Hacklet_Verify_API_37_<n>`, using the next free `<n>`, with the system image and device profile of `Hacklet_Verify_API_37`: `"$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd -n Hacklet_Verify_API_37_<n> -k "system-images;android-37.0;google_apis_playstore;arm64-v8a" -d medium_phone`. Then open it with `device_open`. Never delete an AVD you did not create in this task, except through **Emulator cleanup**.
-- Find your emulator's adb serial, such as `emulator-5556`, from `adb devices` and `adb -s <serial> emu avd name`. Pass it to every device command: `adb -s <serial>`, `hacklet applet ... --device <serial>` (with `--application hacklet.nirvana.computer.dev` for the developer build), `enter-secret.mjs --device <serial>`. Never run `adb` without `-s` or rely on a default device. `android/gradlew :app:installDebug` installs on every connected device unless `ANDROID_SERIAL` is set, so run it as `ANDROID_SERIAL=<serial> android/gradlew -p android :app:installDebug`.
-- A new emulator starts empty. Install the Hacklet debug build and the applets the task needs, and sign in with the test accounts skill when a journey needs an account. Never copy sessions or data from another thread's emulator.
+- Find your emulator's adb serial, such as `emulator-5556`, from `adb devices` and `adb -s <serial> emu avd name`. Pass it to every device command: `adb -s <serial>`, `hacklet applet ... --device <serial>` (with `--application computer.nirvana.moksha.dev` for the developer build), `enter-secret.mjs --device <serial>`. Never run `adb` without `-s` or rely on a default device. `android/gradlew :app:installDebug` installs on every connected device unless `ANDROID_SERIAL` is set, so run it as `ANDROID_SERIAL=<serial> android/gradlew -p android :app:installDebug`.
+- A new emulator starts empty. Install the Moksha debug build and the applets the task needs, and sign in with the test accounts skill when a journey needs an account. Never copy sessions or data from another thread's emulator.
 - Applet backends run on the computer with ports reserved per applet, so one backend serves every emulator. Agents still start backends only when the user asks. Never stop, restart or reconfigure a backend that another thread may be using; when the task needs that, ask first.
 - Record the AVD name and serial in workspace references and handoffs (see **Worktree handoffs**). Give each delegated agent that drives a device its own emulator, or pass yours only when you will not use it until the agent finishes. Two agents never drive one emulator at the same time.
 - When the task ends, close the emulator with `device_close` unless the user is still using it or asked to keep it open, so another thread can use it.
