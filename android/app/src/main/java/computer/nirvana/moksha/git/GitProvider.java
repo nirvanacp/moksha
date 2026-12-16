@@ -47,7 +47,7 @@ public enum GitProvider {
     public final String tokensUrl;
     /** The page listing authorized OAuth applications (device sign-in), where they revoke Moksha. */
     public final String applicationsUrl;
-    /** The username JGit sends with the token over HTTPS: {@code x-access-token} or {@code oauth2}. */
+    /** The username Git requests send with the token over HTTPS: {@code x-access-token} or {@code oauth2}. */
     public final String gitUsername;
     private final Pattern tokenShape;
     private final List<String> hosts;

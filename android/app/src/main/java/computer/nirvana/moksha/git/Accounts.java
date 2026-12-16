@@ -45,7 +45,7 @@ import org.json.JSONObject;
  * }</pre>
  *
  * <p>Send a provider's token only to a host it owns: check {@link #forUrl} (or
- * {@link GitProvider#ownsHost}) for every request, redirects included. For JGit over HTTPS use
+ * {@link GitProvider#ownsHost}) for every request, redirects included. For Git over HTTPS use
  * {@link GitProvider#gitUsername} as the username and the token as the password. Pass anything
  * that may hold a token (exceptions, URLs, headers) through {@link #redact} before logging or
  * showing it.
