@@ -76,6 +76,8 @@ Each release on the [Moksha releases page](https://github.com/nirvanacp/runtime/
 | `moksha-<version>.sigstore.json` | The build provenance attestation of the two APKs and the App Bundle |
 | `SHA256SUMS` | The checksums of the files above |
 
+Releases up to 0.6.0 name the same files `hacklet-<version>…`. Only the file names changed: the package names `hacklet.nirvana.computer` and `hacklet.nirvana.computer.dev` and the signing key stay the same, so a newer Moksha installs over an older one and keeps its applets and sign-ins.
+
 Check the files you downloaded, then install over `adb` or by opening the APK on the phone:
 
 ```sh
