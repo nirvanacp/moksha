@@ -96,8 +96,8 @@ android {
         applicationId = providers.gradleProperty("moksha.applicationId").getOrElse("computer.nirvana.moksha")
         minSdk = 26
         targetSdk = 37
-        versionCode = 7
-        versionName = "0.7.0"
+        versionCode = 8
+        versionName = "0.7.1"
         ndk { abiFilters += listOf("arm64-v8a", "x86_64") }
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         buildConfigField("String", "GITHUB_CLIENT_ID", "\"$githubClientId\"")

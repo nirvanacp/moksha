@@ -115,7 +115,7 @@ dependencies = [
 
 [[package]]
 name = "hacklet-contracts"
-version = "0.7.0"
+version = "0.7.1"
 dependencies = [
  "serde",
  "serde_json",
@@ -124,7 +124,7 @@ dependencies = [
 
 [[package]]
 name = "hacklet-host"
-version = "0.7.0"
+version = "0.7.1"
 dependencies = [
  "hacklet-contracts",
  "hacklet-servelet-runtime",
@@ -136,7 +136,7 @@ dependencies = [
 
 [[package]]
 name = "hacklet-host-android"
-version = "0.7.0"
+version = "0.7.1"
 dependencies = [
  "hacklet-host",
  "jni",
@@ -144,7 +144,7 @@ dependencies = [
 
 [[package]]
 name = "hacklet-servelet-runtime"
-version = "0.7.0"
+version = "0.7.1"
 dependencies = [
  "base64",
  "getrandom",
