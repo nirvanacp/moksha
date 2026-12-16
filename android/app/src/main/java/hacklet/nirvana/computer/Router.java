@@ -163,6 +163,25 @@ final class Router {
             case "reload": { Shell shell = view(command, type); if (shell != null) shell.reload(command.getJSONObject("view")); break; }
             case "postMessage": { Shell shell = view(command, type); if (shell != null) shell.postMessage(command.getJSONObject("view"), command.getString("payload")); break; }
             case "input": { Shell shell = view(command, type); if (shell != null) shell.input(command.getJSONObject("view"), command.getLong("token"), command.getJSONArray("events")); break; }
+            case "sendOutbound": Outbound.start(runtime, command); break;
+            case "cancelOutbound": Outbound.cancel(command.getLong("requestId")); break;
+            case "cancelMedia": Gallery.cancel(command.getLong("saveId")); break;
+            case "hapticsTick": {
+                Shell shell = applet(command.getString("appletId"), type);
+                if (shell != null) shell.hapticsTick(command.getString("kind"));
+                break;
+            }
+            case "setBars": {
+                Shell shell = applet(command.getString("appletId"), type);
+                if (shell != null) shell.setBars(command.getString("status"), command.getString("navigation"), command.getBoolean("darkIcons"));
+                break;
+            }
+            case "secretInfo":
+                UserActions.IO.execute(() -> {
+                    JSONObject result = Secrets.info(runtime.app, command);
+                    new android.os.Handler(android.os.Looper.getMainLooper()).post(() -> runtime.send(result));
+                });
+                break;
             case "userAction": {
                 Shell shell = applet(command.getString("appletId"), type);
                 if (shell != null) shell.userAction(command.getLong("token"), command.optJSONObject("view"), command.getJSONObject("action"));
@@ -217,6 +236,7 @@ final class Router {
             case "wake": runtime.wake(command.getLong("delayMs")); break;
             case "forgetApplet": {
                 String id = command.getString("appletId");
+                UserActions.IO.execute(() -> Secrets.erase(runtime.app, id));
                 runtime.services.forget(id);
                 runtime.shortcuts.forget(id);
                 runtime.notifications.forget(id);

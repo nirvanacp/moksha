@@ -312,13 +312,24 @@ impl Host {
     }
 
     fn call(&mut self, view: &ViewRef, document_id: &str, request_id: u64, method: &str, params: Value, now: u64) -> Outcome {
-        let allowed: &[&str] = if view.role == Role::Foreground { &FOREGROUND_METHODS } else { &CONTEXT_METHODS };
-        if !allowed.contains(&method) {
-            let known = FOREGROUND_METHODS.contains(&method) || CONTEXT_METHODS.contains(&method);
-            return match known {
-                true => error(ErrorCode::InvalidArgument, format!("{method} is not available to this document")),
-                false => error(ErrorCode::UnknownMethod, format!("Unknown method {method}")),
-            };
+        // Device checks can exercise optional methods before the host advertises them.
+        let foreground = match method {
+            "secrets.set" | "secrets.has" | "secrets.delete" => self.debuggable || self.limits.secrets,
+            "outbound.confirmOrigin" | "outbound.request" | "outbound.cancel" => self.debuggable || self.limits.outbound,
+            "browser.open" => self.debuggable || self.limits.browser,
+            "files.begin" | "files.chunk" | "files.cancel" | "files.save" | "files.share" => self.debuggable || self.limits.file_transfer,
+            "media.save" | "media.cancel" => self.debuggable || self.limits.media_save,
+            "haptics.tick" => self.debuggable || self.limits.haptics,
+            "shell.setBars" => self.debuggable || self.limits.bars,
+            _ => FOREGROUND_METHODS.contains(&method),
+        };
+        let context = CONTEXT_METHODS.contains(&method);
+        if !foreground && !context {
+            return error(ErrorCode::UnknownMethod, format!("Unknown method {method}"));
+        }
+        let allowed = if view.role == Role::Foreground { foreground } else { context };
+        if !allowed {
+            return error(ErrorCode::InvalidArgument, format!("{method} is not available to this document"));
         }
         let params = if params.is_null() { json!({}) } else { params };
         let call = match serde_json::from_value::<Call>(json!({ "method": method, "params": params })) {
@@ -341,6 +352,105 @@ impl Host {
             host.documents.begin_op(op)
         };
         match call {
+            Call::SecretsSet { name, account, outbound, origin } => {
+                let Some(p) = manifest.capabilities.outbound.iter().flatten().find(|p| p.id == outbound) else {
+                    return error(ErrorCode::ConfigurationRequired, "Unknown provider");
+                };
+                let target = match (&p.origin, origin) {
+                    (Some(fixed), None) => fixed.clone(),
+                    (None, Some(s)) if crate::outbound::destination(&s, &manifest.origins) => s,
+                    _ => return error(ErrorCode::InvalidArgument, "Invalid destination"),
+                };
+                if !crate::outbound::account(&account) || !p.headers.values().any(|v| v.contains(&format!("{{secret:{name}}}")))
+                    || !manifest.capabilities.secrets.as_ref().is_some_and(|s| s.names.contains(&name))
+                {
+                    return error(ErrorCode::InvalidArgument, "Invalid secret binding");
+                }
+                self.user_action(view, document_id, request_id, None, UserAction::SetSecret {
+                    applet: manifest.name, label: p.label.clone(), account, outbound, origin: target, name: Some(name),
+                }, now)
+            }
+            Call::SecretsHas { name, account, outbound } | Call::SecretsDelete { name, account, outbound } => {
+                let Some(p) = manifest.capabilities.outbound.iter().flatten().find(|p| p.id == outbound) else {
+                    return error(ErrorCode::ConfigurationRequired, "Unknown provider");
+                };
+                if !crate::outbound::account(&account) || !manifest.capabilities.secrets.as_ref().is_some_and(|s| s.names.contains(&name)) {
+                    return error(ErrorCode::InvalidArgument, "Invalid secret binding");
+                }
+                if pending(self) { return error(ErrorCode::QuotaExceeded, "Too many pending requests"); }
+                let token = begin(self);
+                self.out.push(ShellCommand::SecretInfo { applet_id: applet_id.into(), token, account, outbound, name,
+                    origin: p.origin.clone(), delete: method == "secrets.delete" });
+                Outcome::Later
+            }
+            Call::ConfirmOrigin { id, account, origin } => {
+                let Some(p) = manifest.capabilities.outbound.iter().flatten().find(|p| p.id == id && p.user_origin == Some(true)) else {
+                    return error(ErrorCode::ConfigurationRequired, "Unknown custom provider");
+                };
+                if !crate::outbound::account(&account) || !crate::outbound::destination(&origin, &manifest.origins) {
+                    return error(ErrorCode::InvalidArgument, "Invalid destination");
+                }
+                self.user_action(view, document_id, request_id, None, UserAction::SetSecret {
+                    applet: manifest.name, label: p.label.clone(), account, outbound: id, origin, name: None,
+                }, now)
+            }
+            Call::OutboundRequest(request) => Outcome::Now(self.start_outbound(&manifest, request)),
+            Call::OutboundCancel { request_id } => {
+                if self.outbound.get(&request_id).is_some_and(|f| f.applet == applet_id) { self.cancel_request(request_id); }
+                ok()
+            }
+            Call::BrowserOpen { url } => {
+                let Ok(target) = url::Url::parse(&url) else { return error(ErrorCode::InvalidArgument, "Invalid browser URL") };
+                let origin = target.origin().ascii_serialization();
+                if manifest.origins.contains(&origin) || target.host_str().is_some_and(|s| s.ends_with('.')) {
+                    return error(ErrorCode::InvalidArgument, "Expected an outside origin");
+                }
+                self.user_action(view, document_id, request_id, None, UserAction::BrowserOpen { url: target.into() }, now)
+            }
+            Call::FilesBegin { name, mime, size } => Outcome::Now(self.begin_transfer(applet_id, name, mime, size, now)),
+            Call::FilesChunk { transfer_id, seq, data } => Outcome::Now(self.append_transfer(applet_id, transfer_id, seq, &data, now)),
+            Call::FilesCancel { transfer_id } => {
+                if self.transfers.get(applet_id).is_some_and(|file| file.id == transfer_id) { self.transfers.remove(applet_id); }
+                ok()
+            }
+            Call::FilesSave { transfer_id } | Call::FilesShare { transfer_id } => {
+                let Some(file) = self.transfers.get(applet_id).filter(|f| f.ready(transfer_id, now)) else {
+                    return error(ErrorCode::FileUnavailable, "File incomplete or expired");
+                };
+                let action = UserAction::DeliverFile { path: file.path.to_string_lossy().into_owned(), mime: file.mime.clone(),
+                    share: method == "files.share", remaining_ms: USER_ACTION_DEADLINE_MS };
+                self.user_action(view, document_id, request_id, None, action, now)
+            }
+            Call::MediaSave { url, kind, name } => {
+                let Ok(target) = url::Url::parse(&url) else { return error(ErrorCode::InvalidArgument, "Invalid media URL") };
+                if !matches!(kind.as_str(), "image" | "video") || !target.username().is_empty() || target.password().is_some()
+                    || target.scheme() != "https" || target.fragment().is_some() || name.len() > 512 {
+                    return error(ErrorCode::InvalidArgument, "Invalid media parameters");
+                }
+                if !manifest.capabilities.media_save.as_ref().is_some_and(|m| m.origins.contains(&target.origin().ascii_serialization())) {
+                    return error(ErrorCode::OriginNotDeclared, "Media origin not declared");
+                }
+                self.user_action(view, document_id, request_id, None, UserAction::SaveMedia { url: target.into(), media_kind: kind, name }, now)
+            }
+            Call::MediaCancel { save_id } => {
+                if self.media.get(&save_id).is_some_and(|owner| owner == applet_id) {
+                    self.out.push(ShellCommand::CancelMedia { save_id });
+                }
+                ok()
+            }
+            Call::HapticsTick { kind } => {
+                if !matches!(kind.as_str(), "light" | "medium" | "selection") {
+                    return error(ErrorCode::InvalidArgument, "Unknown feedback kind");
+                }
+                self.out.push(ShellCommand::HapticsTick { applet_id: applet_id.into(), kind });
+                ok()
+            }
+            Call::SetBars { status, navigation, dark_icons } => {
+                let color = |s: &str| s.len() == 7 && s.starts_with('#') && s.bytes().skip(1).all(|b| b.is_ascii_hexdigit());
+                if !color(&status) || !color(&navigation) { return error(ErrorCode::InvalidArgument, "Expected #rrggbb colors"); }
+                self.out.push(ShellCommand::SetBars { applet_id: applet_id.into(), status, navigation, dark_icons });
+                ok()
+            }
             Call::UiReady {} => {
                 if let Some(session) = self.session_mut(applet_id).filter(|s| !s.foreground_shown) {
                     session.foreground_shown = true;
@@ -569,7 +679,10 @@ impl Host {
             Call::WatchSubscribe { context, id, spec, when, persist, ordered, windowed } => {
                 Outcome::Now(self.watch_subscribe(applet_id, context, id, spec, when, crate::watches::WatchOptions { persist, ordered, windowed }, now))
             }
-            Call::StoreForget { context } => Outcome::Now(self.store_forget(applet_id, context)),
+            Call::StoreForget { context } => {
+                self.cancel_outbound(applet_id, None);
+                Outcome::Now(self.store_forget(applet_id, context))
+            }
             Call::WatchUnsubscribe { context, id } => Outcome::Now(self.watch_unsubscribe(applet_id, context, id, now)),
             Call::PageResult { call_id, ok, value, error } => self.page_result(applet_id, document_id, call_id, ok, value, error),
             Call::PageProgress { call_id, state, completed_steps } => self.page_progress(applet_id, document_id, call_id, state, completed_steps),

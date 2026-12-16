@@ -506,14 +506,19 @@ public final class Tokens {
     /** Dark status and navigation bar icons in light mode, light ones in dark mode. */
     @SuppressWarnings("deprecation")
     public void applySystemBars(Activity activity) {
-        activity.getWindow().setStatusBarColor(surface);
-        activity.getWindow().setNavigationBarColor(surface);
+        applySystemBars(activity, surface, surface, !dark);
+    }
+
+    @SuppressWarnings("deprecation")
+    public void applySystemBars(Activity activity, int status, int navigation, boolean darkIcons) {
+        activity.getWindow().setStatusBarColor(status);
+        activity.getWindow().setNavigationBarColor(navigation);
         if (Build.VERSION.SDK_INT >= 30) {
             WindowInsetsController controller = activity.getWindow().getInsetsController();
             if (controller == null) return;
             int light = WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS | WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS;
-            controller.setSystemBarsAppearance(dark ? 0 : light, light);
-        } else if (!dark) {
+            controller.setSystemBarsAppearance(darkIcons ? light : 0, light);
+        } else if (darkIcons) {
             activity.getWindow().getDecorView().setSystemUiVisibility(
                 View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
         } else {

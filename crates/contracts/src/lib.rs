@@ -123,6 +123,8 @@ pub struct DeviceInfo {
 #[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(tag = "type", rename_all = "camelCase", rename_all_fields = "camelCase")]
 pub enum ShellEvent {
+    MediaResult { save_id: u64, received: Option<u64>, total: Option<u64>, reason: Option<String> },
+    OutboundResult { request_id: u64, data: Option<String>, status: Option<u16>, reason: Option<String> },
     /// Sent once per process, before any window's events. `files_dir` is the app's private
     /// files directory; `debuggable` is true on a debug build, the only build that accepts
     /// development imports.
@@ -384,6 +386,10 @@ pub struct LogEntry {
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(tag = "kind", rename_all = "camelCase", rename_all_fields = "camelCase")]
 pub enum UserAction {
+    SaveMedia { url: String, media_kind: String, name: String },
+    DeliverFile { path: String, mime: String, share: bool, remaining_ms: u64 },
+    BrowserOpen { url: String },
+    SetSecret { applet: String, label: String, account: String, outbound: String, origin: String, name: Option<String> },
     /// Opens Android's file picker. `accept` holds MIME types or `.ext` suffixes.
     PickFiles { accept: Vec<String>, multiple: bool },
     /// Saves `url` (https or `data:`) to Downloads, with the cookies of the command's `view`.
@@ -514,6 +520,12 @@ pub enum ActivityLevel {
 #[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(tag = "type", rename_all = "camelCase", rename_all_fields = "camelCase")]
 pub enum ShellCommand {
+    SetBars { applet_id: String, status: String, navigation: String, dark_icons: bool },
+    HapticsTick { applet_id: String, kind: String },
+    CancelMedia { save_id: u64 },
+    SendOutbound { applet_id: String, request_id: u64, request: Box<OutboundRequest>, provider: Box<OutboundProvider>, sites: Vec<String> },
+    CancelOutbound { request_id: u64 },
+    SecretInfo { applet_id: String, token: u64, account: String, outbound: String, name: String, origin: Option<String>, delete: bool },
     /// `updates_checked_at` is when the last update check of every applet ran, in ms since the
     /// epoch; 0 when none has.
     ShowLauncher {
@@ -1073,11 +1085,45 @@ impl Context {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Capabilities {
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub media_save: Option<MediaOrigins>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub storage: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub services: Option<Vec<ServiceDeclaration>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub notifications: Option<NotificationDeclaration>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub secrets: Option<SecretNames>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub outbound: Option<Vec<OutboundProvider>>,
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct MediaOrigins {
+    pub origins: Vec<String>,
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct SecretNames {
+    pub names: Vec<String>,
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct OutboundProvider {
+    pub id: String,
+    pub label: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub origin: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub user_origin: Option<bool>,
+    pub methods: Vec<String>,
+    pub paths: Vec<String>,
+    pub headers: std::collections::BTreeMap<String, String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub stream: Option<bool>,
 }
 
 /// `capabilities.notifications`: `{}` lets the foreground notify; `service` and `path` add a
@@ -1332,6 +1378,22 @@ pub struct Limits {
     /// for a foreground whose hello declared `client.discard`. Absent in an older Hacklet.
     #[serde(default)]
     pub discard: bool,
+    #[serde(default)]
+    pub secrets: bool,
+    #[serde(default)]
+    pub outbound: bool,
+    #[serde(default)]
+    pub media_save: bool,
+    #[serde(default)]
+    pub file_transfer: bool,
+    #[serde(default)]
+    pub clipboard: bool,
+    #[serde(default)]
+    pub haptics: bool,
+    #[serde(default)]
+    pub bars: bool,
+    #[serde(default)]
+    pub browser: bool,
 }
 
 fn default_input_burst() -> u32 {
@@ -1341,6 +1403,18 @@ fn default_input_burst() -> u32 {
 fn default_input_refill_ms() -> u32 {
     1_000
 }
+
+// Enable each capability only after its device check passes.
+const SECRETS_VERIFIED: bool = true;
+const OUTBOUND_VERIFIED: bool = false;
+const MEDIA_SAVE_VERIFIED: bool = true;
+const FILE_TRANSFER_VERIFIED: bool = true;
+const CLIPBOARD_VERIFIED: bool = false;
+const HAPTICS_VERIFIED: bool = false;
+const BARS_VERIFIED: bool = false;
+// Android 11 developer build, 2026-12-15: a tap opened a Chrome Custom
+// Tab without a resolved default, and Back returned to the source screen.
+const BROWSER_VERIFIED: bool = true;
 
 impl Default for Limits {
     fn default() -> Self {
@@ -1369,6 +1443,14 @@ impl Default for Limits {
             debug_log: false,
             in_page_navigation: true,
             discard: true,
+            secrets: SECRETS_VERIFIED,
+            outbound: OUTBOUND_VERIFIED,
+            media_save: MEDIA_SAVE_VERIFIED,
+            file_transfer: FILE_TRANSFER_VERIFIED,
+            clipboard: CLIPBOARD_VERIFIED,
+            haptics: HAPTICS_VERIFIED,
+            bars: BARS_VERIFIED,
+            browser: BROWSER_VERIFIED,
         }
     }
 }
@@ -1488,10 +1570,54 @@ pub enum EmitKind {
     Status,
 }
 
+#[derive(Clone, Debug, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct OutboundRequest {
+    pub id: String,
+    pub account: String,
+    pub method: String,
+    pub path: String,
+    pub body: Option<String>,
+    pub content_type: Option<String>,
+    pub accept: Option<String>,
+}
+
 /// A request's method and parameters, decoded from `method` and `params` of `DocumentMessage::Request`.
 #[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(tag = "method", content = "params", rename_all_fields = "camelCase")]
 pub enum Call {
+    #[serde(rename = "shell.setBars")]
+    SetBars { status: String, navigation: String, dark_icons: bool },
+    #[serde(rename = "haptics.tick")]
+    HapticsTick { kind: String },
+    #[serde(rename = "media.save")]
+    MediaSave { url: String, kind: String, name: String },
+    #[serde(rename = "media.cancel")]
+    MediaCancel { save_id: u64 },
+    #[serde(rename = "files.begin")]
+    FilesBegin { name: String, mime: String, size: usize },
+    #[serde(rename = "files.chunk")]
+    FilesChunk { transfer_id: u64, seq: usize, data: String },
+    #[serde(rename = "files.cancel")]
+    FilesCancel { transfer_id: u64 },
+    #[serde(rename = "files.save")]
+    FilesSave { transfer_id: u64 },
+    #[serde(rename = "files.share")]
+    FilesShare { transfer_id: u64 },
+    #[serde(rename = "browser.open")]
+    BrowserOpen { url: String },
+    #[serde(rename = "outbound.confirmOrigin")]
+    ConfirmOrigin { id: String, account: String, origin: String },
+    #[serde(rename = "outbound.request")]
+    OutboundRequest(OutboundRequest),
+    #[serde(rename = "outbound.cancel")]
+    OutboundCancel { request_id: u64 },
+    #[serde(rename = "secrets.set")]
+    SecretsSet { name: String, account: String, outbound: String, origin: Option<String> },
+    #[serde(rename = "secrets.has")]
+    SecretsHas { name: String, account: String, outbound: String },
+    #[serde(rename = "secrets.delete")]
+    SecretsDelete { name: String, account: String, outbound: String },
     #[serde(rename = "ui.ready")]
     UiReady {},
     #[serde(rename = "storage.get")]

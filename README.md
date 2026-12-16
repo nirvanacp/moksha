@@ -361,3 +361,43 @@ The instructions are written for coding agents and read just as well for people.
 ## Licence
 
 MIT, see [LICENSE](LICENSE).
+
+## Optional foreground capabilities
+
+Check each flag on `hacklet.limits` before offering its control. `secrets`, `outbound`, `mediaSave`, `fileTransfer`, `clipboard`, `haptics`, `bars`, `browser` default to false, including when absent. These flags are reserved pending device verification. New optional wrappers return `{ ok: false, reason: "unavailable" }` for `UNKNOWN_METHOD` after launch. Older hosts reject unfamiliar manifest keys before launch.
+
+### Native secret entry
+
+Wait for `limits.secrets`. Declare `capabilities.secrets: { names: ["key"] }` with up to 16 unique names matching `[a-z][a-z0-9-]{0,31}`. A provider header must reference the name. Pass `{name, account, outbound}` to `hacklet.secrets.has` for `{present}` or `.delete` for `{deleted}`. Use the verified account partition, 1–64 ASCII letters, digits, underscores or hyphens. Call `hacklet.secrets.set` with that binding from a fresh tap, adding `origin` only for a custom provider. Native entry returns `{status: "saved" | "cancelled"}`. There is no read operation. Delete explicitly on account erase. Cache eviction preserves keys. Invalid bindings, unknown providers and storage errors reject with `INVALID_ARGUMENT`, `CONFIGURATION_REQUIRED` and `STORAGE_FAILURE` respectively.
+
+### Provider requests
+
+Wait for `limits.outbound`. Declare `capabilities.outbound: [{id:"provider", label:"Provider", origin:"https://api.example.org", methods:["POST"], paths:["/v1/"], headers:{Authorization:"Bearer {secret:key}"}, stream:true}]`. IDs follow secret naming rules. Use one declared placeholder per header at most. The provider receives the key, so choose one you trust. Replace origin with `userOrigin:true` for custom destinations. Confirm them through native key entry or, without keys, `hacklet.outbound.confirmOrigin({id, account, origin})` on a tap.
+
+Subscribe with `hacklet.outbound.onChunk`, `.onDone` and `.onError` before `.request({id,account,method,path,contentType?,accept?,body?})`. Each listener returns an unsubscribe function. Send a string body with POST. Content types are application/json or text/plain. Accept also allows text/event-stream. The 256 KiB message budget includes JSON framing. Five concurrent requests per applet, 120 seconds each, 4 MiB of UTF-8 response data. Only public HTTPS outside site domains is allowed. No redirects, cookies or compressed bodies.
+
+Match `{requestId}` to `outbound.chunk {requestId,seq,data}` starting at zero, then `outbound.done {requestId,status}` or `outbound.error {requestId,reason,status?}`. Reasons are unavailable, not-confirmed, refused-destination, too-large, timeout, cancelled, network or http. Invalid calls reject before a request starts. On account loss call `.cancel({requestId})` for each request and clear caches. Changing account on the next request also cancels prior work.
+
+### Outside links
+
+When `limits.browser` is true, call `hacklet.browser.open({url})` once from a tap. Pass an HTTP or HTTPS URL outside the declared site origins, without credentials. Prefer HTTPS. Invalid URLs reject with `INVALID_ARGUMENT` and a missing tap with `USER_ACTION_REQUIRED`. Android looks for a generic browser with Custom Tabs, preferring the default when available. Otherwise it tries a regular browser window. The browser uses its own sign-in. Expect `{opened:true}` or `{ok:false,reason:"unavailable"}`. Offer Copy Link or Share when no browser opens the link.
+
+### Generated files
+
+Check `limits.fileTransfer`. Prepare one file per applet with `hacklet.files.begin({name,mime,size})` for `{transferId}`. Use a plain filename and JSON, plain text, Markdown, CSV or PNG up to 16 MiB. Await each `files.chunk({transferId,seq,data})` in order from zero. Encode fewer than 192 KiB per chunk as base64, allowing for the 256 KiB message including JSON. Cancel with `files.cancel({transferId})`. Transfers expire after five minutes.
+
+From a fresh tap call either `files.save({transferId})` for the system picker and `{saved}` or `files.share({transferId})` for `{opened:true}`. Opening the chooser does not prove delivery. Its temporary read grant ends when the file expires or the applet retires. A second transfer conflicts, invalid chunks reject with `INVALID_ARGUMENT` and incomplete or expired files with `FILE_UNAVAILABLE`.
+
+### Gallery saves
+
+On Android 10 or newer check `limits.mediaSave` and declare `capabilities.mediaSave: {origins:["https://media.example.org"]}` with up to eight distinct HTTPS origins. Verify that the selected URL works without credentials. Subscribe with `hacklet.media.onProgress`, `.onSaved` and `.onFailed` before calling `hacklet.media.save({url,kind,name})` from a tap. One image (JPEG, PNG, GIF, WebP up to 32 MiB) or video (MP4 up to 512 MiB) per tap. Use kind `image` or `video`. Undeclared origins reject with `ORIGIN_NOT_DECLARED`.
+
+Match the returned `{saveId}` to `media.progress {saveId,received,total?}`, then `media.saved {saveId}` or `media.failed {saveId,reason}`. Reasons include network, http, type, too-large, storage and cancelled. Cancel via `hacklet.media.cancel({saveId})`. Only saved confirms publication. The older Downloads action confirms a start only.
+
+### Haptic feedback
+
+When `limits.haptics` is true, call `hacklet.haptics.tick({kind:"selection"})` on a selection, or choose `light` or `medium`. Never await it or depend on vibration to communicate an outcome. Android honors the system preference. The foreground RPC rejects other kinds with `INVALID_ARGUMENT`. The SDK treats feedback as best effort.
+
+### System bars
+
+With `limits.bars`, call `hacklet.shell.setBars({status:"#ffffff",navigation:"#ffffff",darkIcons:true})` when the theme changes. Use six hexadecimal digits after the hash. Invalid colors reject with `INVALID_ARGUMENT`. The shell restores its colors while a website or native page covers the applet and when the window leaves the foreground.

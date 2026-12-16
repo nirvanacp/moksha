@@ -67,6 +67,7 @@ final class UserActions {
     }
 
     private final Activity activity;
+    private final GeneratedFiles generated;
     private final Shell shell;
     private final Shell.Owner owner;
     private final Handler main = new Handler(Looper.getMainLooper());
@@ -77,6 +78,7 @@ final class UserActions {
 
     UserActions(Activity activity, Shell shell, Shell.Owner owner) {
         this.activity = activity;
+        generated = new GeneratedFiles((WindowActivity) activity, this::answer);
         this.shell = shell;
         this.owner = owner;
     }
@@ -116,9 +118,27 @@ final class UserActions {
         if (!consumeTap()) { answer(done(token, "USER_ACTION_REQUIRED", "The action needs a fresh tap on the applet", null)); return; }
         if (DebugLog.any) DebugLog.log(appletId, "user.action", "kind", kind, "context", view == null ? null : view.optString("role"));
         switch (kind) {
+            case "setSecret": if (prompt != null && prompt.isShowing()) prompt.cancel(); prompt = Secrets.prompt(activity, appletId, action, token, this::answer); break;
+            case "deliverFile": generated.deliver(action, token); break;
+            case "saveMedia":
+                if (Build.VERSION.SDK_INT < 29) {
+                    JSONObject unavailable = object("ok", false);
+                    try { unavailable.put("reason", "unavailable"); } catch (JSONException ignored) { }
+                    answer(done(token, null, null, unavailable));
+                } else {
+                    answer(done(token, null, null, object("saveId", token)));
+                    Gallery.start(activity.getContentResolver(), token, action, this::answer);
+                }
+                break;
             case "pickFiles": pick(token, strings(action.optJSONArray("accept")), action.optBoolean("multiple")); break;
             case "save": save(token, view, action.optString("url"), action.isNull("filename") ? null : action.optString("filename", null)); break;
             case "share": share(token, text(action, "title"), text(action, "text"), text(action, "url")); break;
+            case "browserOpen":
+                boolean opened = browser(action.optString("url"));
+                JSONObject result = opened ? object("opened", true) : object("ok", false);
+                if (!opened) try { result.put("reason", "unavailable"); } catch (JSONException ignored) { }
+                answer(done(token, null, null, result));
+                break;
             case "openExternal": openExternal(token, action.optString("url")); break;
             case "grant": answer(shell.grant(token, view, action.optString("grant"))); break;
             case "enableNotifications":
@@ -245,10 +265,41 @@ final class UserActions {
         answer(done(token, null, null, object("shown", true)));
     }
 
-    /**
-     * App links open in their app. An `https` URL opens only in an app that is not a browser, since a
-     * browser would only show the website again; Android 10 and earlier cannot tell, so it answers NOT_FOUND.
-     */
+    /** Restrict the handoff to generic browsers, even for a verified app link. */
+    private boolean browser(String url) {
+        try {
+            android.content.pm.PackageManager pm = activity.getPackageManager();
+            Uri uri = Uri.parse(url);
+            Intent neutral = new Intent(Intent.ACTION_VIEW, Uri.parse(uri.getScheme() + "://example.invalid/"))
+                .addCategory(Intent.CATEGORY_BROWSABLE);
+            int flags = android.content.pm.PackageManager.MATCH_DEFAULT_ONLY;
+            android.content.pm.ResolveInfo preferred = pm.resolveActivity(neutral, flags);
+            List<String> browsers = new ArrayList<>();
+            for (android.content.pm.ResolveInfo candidate : pm.queryIntentActivities(neutral, flags | android.content.pm.PackageManager.GET_RESOLVED_FILTER)) {
+                if (candidate.activityInfo == null || candidate.filter == null
+                        || candidate.filter.countDataAuthorities() != 0 || candidate.filter.countDataPaths() != 0) continue;
+                String pkg = candidate.activityInfo.packageName;
+                if (browsers.contains(pkg)) continue;
+                if (preferred != null && preferred.activityInfo != null && pkg.equals(preferred.activityInfo.packageName))
+                    browsers.add(0, pkg);
+                else browsers.add(pkg);
+            }
+            Intent view = new Intent(Intent.ACTION_VIEW, uri).addCategory(Intent.CATEGORY_BROWSABLE);
+            for (String pkg : browsers) {
+                Intent service = new Intent("android.support.customtabs.action.CustomTabsService").setPackage(pkg);
+                if (pm.resolveService(service, 0) == null) continue;
+                android.os.Bundle extras = new android.os.Bundle();
+                extras.putBinder("android.support.customtabs.extra.SESSION", null);
+                extras.putInt("android.support.customtabs.extra.TOOLBAR_COLOR", shell.browserToolbarColor());
+                if (shell.handOff(new Intent(view).setPackage(pkg).putExtras(extras))) return true;
+            }
+            for (String pkg : browsers) {
+                if (shell.handOff(new Intent(view).setPackage(pkg))) return true;
+            }
+        } catch (RuntimeException ignored) { return false; }
+        return false;
+    }
+
     private void openExternal(long token, String url) {
         Intent intent;
         if ("https".equalsIgnoreCase(Uri.parse(url).getScheme())) {
@@ -280,7 +331,14 @@ final class UserActions {
     }
 
     /** The applet UI is gone: its picked files go with it. */
-    void clear() { files.clear(); }
+    private android.app.AlertDialog prompt;
+
+    void clear() {
+        generated.clear();
+        files.clear();
+        if (prompt != null && prompt.isShowing()) prompt.cancel();
+        prompt = null;
+    }
 
     /** Streams a picked file to the applet UI for `<img>` or `<video>`; unknown ids answer 404. Runs on WebView's request thread. */
     WebResourceResponse preview(String id) {
@@ -432,7 +490,7 @@ final class UserActions {
     /** Sent after the command batch under way, since the host is still handling the event that sent it. */
     private void answer(JSONObject event) { main.post(() -> owner.send(event)); }
 
-    private static JSONObject object(String key, Object value) {
+    static JSONObject object(String key, Object value) {
         try { return new JSONObject().put(key, value); }
         catch (JSONException error) { throw new IllegalStateException(error); }
     }

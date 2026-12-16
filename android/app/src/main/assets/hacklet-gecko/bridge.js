@@ -210,6 +210,69 @@
       for (const tap of taps) if (matching(tap, url)) return true;
       return false;
     };
+    const query = Document.prototype.querySelector;
+    const protectedFields = 'input[type=password i],[autocomplete~="current-password" i],[autocomplete~="new-password" i],[autocomplete~="one-time-code" i],[autocomplete*="cc-" i]';
+    const call = (fn, self, ...args) => Reflect.apply(fn, self, args);
+    const NativeURL = URL;
+    const NativeDecoder = TextDecoder;
+    const decode = TextDecoder.prototype.decode;
+    const headersGet = Headers.prototype.get;
+    const getReader = ReadableStream.prototype.getReader;
+    const readChunk = ReadableStreamDefaultReader.prototype.read;
+    const cancelReader = ReadableStreamDefaultReader.prototype.cancel;
+    const then = Promise.prototype.then;
+    const safeDocument = () => !call(query, document, protectedFields);
+    const pathname = Object.getOwnPropertyDescriptor(NativeURL.prototype, "pathname").get;
+    const unescapePath = decodeURIComponent;
+    const exec = RegExp.prototype.exec;
+    const sensitive = /sign[-_]?in|sign[-_]?up|log[-_]?in|log[-_]?on|logout|onboarding|account|pass(word|code|key)|verif|auth|session|credential|recovery|challenge|security|token|otp|2fa|mfa|payment|billing|checkout|wallet|credit[-_]?card|card[-_]?details|subscription/i;
+    const safePath = url => {
+      const path = unescapePath(call(pathname, new NativeURL(url)));
+      return !call(exec, sensitive, path) && !call(exec, /%[a-f0-9]{2}/i, path);
+    };
+    const encoder = new TextEncoder();
+    const encode = TextEncoder.prototype.encode;
+    const requestLimit = 65536;
+    const requestClone = Request.prototype.clone;
+    const requestGet = name => Object.getOwnPropertyDescriptor(Request.prototype, name).get;
+    const bodyOf = requestGet("body");
+    const headersOf = requestGet("headers");
+    const urlOf = requestGet("url");
+    const methodOf = requestGet("method");
+    const wantsBody = url => {
+      for (const t of taps) if (t.requestBody && matching(t, url)) return true;
+      return false;
+    };
+    // Check at send and again at delivery. Never carry a body across a redirect.
+    function capture(url, body, input) {
+      try {
+        if (!wantsBody(url) || !safePath(url) || !safeDocument()) return;
+        if (typeof body === "string") {
+          if (body.length <= requestLimit && call(encode, encoder, body).length <= requestLimit) return { url, body };
+          return;
+        }
+        if (!input || !call(bodyOf, input)) return;
+        const type = call(headersGet, call(headersOf, input), "content-type") || "";
+        if (!call(exec, /^(text\/|application\/(json|x-www-form-urlencoded)\b)/i, type)) return;
+        const reader = call(getReader, call(bodyOf, call(requestClone, input)));
+        const slot = { url, body: undefined };
+        void (async () => {
+          try {
+            const decoder = new NativeDecoder("utf-8", { fatal: true });
+            let bytes = 0, text = "";
+            while (true) {
+              const result = await call(readChunk, reader);
+              const chunk = result.wrappedJSObject || result;
+              if (chunk.done) { slot.body = text + call(decode, decoder); break; }
+              bytes += chunk.value.byteLength;
+              if (bytes > requestLimit) { call(then, call(cancelReader, reader), undefined, () => {}); break; }
+              text += call(decode, decoder, chunk.value, { stream: true });
+            }
+          } catch { /* An unreadable request gives no evidence. */ }
+        })();
+        return slot;
+      } catch { /* Never interfere with the original request. */ }
+    }
     const wanted = url => typeof url === "string" && url !== "" && (early !== null || matches(url));
 
     function handlerFailed(error) {
@@ -220,7 +283,11 @@
       for (const tap of [...taps]) {
         if (!taps.has(tap) || !matching(tap, response.url)) continue;
         try {
-          const result = tap.handler({ ...response });
+          const { capture: request, ...copy } = response;
+          if (tap.requestBody && request?.url === response.url && typeof request.body === "string" && safePath(response.url) && safeDocument()) {
+            copy.requestBody = request.body;
+          }
+          const result = tap.handler(copy);
           if (result && typeof result.then === "function") result.then(undefined, handlerFailed);
         } catch (error) {
           handlerFailed(error);
@@ -239,14 +306,14 @@
       }
       log(`early window ended (${why}): ${taps.size} taps; ${summary()}`);
     }
-    const deliver = (url, method, status, body, sentAt) => {
+    const deliver = (url, method, status, body, sentAt, capture) => {
       if (typeof body !== "string") { counts.skipped++; return; }
       if (body.length > BODY_MAX) {
         counts.large++;
         log(`not copied ${method} ${pathOf(url)}: over ${BODY_MAX}B`);
         return;
       }
-      const response = { url, method, status, body };
+      const response = { url, method, status, body, sentAt, capture };
       if (early) {
         if (early.bytes + body.length > EARLY_MAX) {
           counts.full++;
@@ -263,7 +330,7 @@
       log(`#${counts.delivered} delivered ${method} ${pathOf(url)} ${status} ${body.length}B, sent ${Date.now() - sentAt}ms ago`);
       dispatch(response);
     };
-    wrapPage(wanted, deliver, counts, BODY_MAX);
+    wrapPage(wanted, deliver, counts, BODY_MAX, capture, urlOf, methodOf);
 
     // The rule in force: the agent's while the website is hidden, none while it is shown.
     function applyRule() {
@@ -299,10 +366,10 @@
     window.addEventListener("pagehide", () => log(`document left: ${summary()}`));
 
     const api = {
-      tap(patterns, handler) {
+      tap(patterns, handler, options) {
         const list = Array.isArray(patterns) ? patterns.filter(pattern => typeof pattern === "string" && pattern !== "") : [];
         if (typeof handler !== "function" || !list.length) return () => {};
-        const tap = { patterns: list, handler };
+        const tap = { patterns: list, handler, requestBody: options?.requestBody === true };
         taps.add(tap);
         return () => { taps.delete(tap); };
       },
@@ -324,7 +391,7 @@
   // their errors included; a failure of the copy never reaches the page. Exported functions are
   // native to the page: their `toString` reads as native code and they take the inner function's
   // name; their `length` is set to the original's.
-  function wrapPage(wanted, deliver, counts, bodyMax) {
+  function wrapPage(wanted, deliver, counts, bodyMax, capture, urlOf, methodOf) {
     const page = window.wrappedJSObject;
     const stringify = page.JSON.stringify;
     const pageJSON = page.JSON;
@@ -378,12 +445,12 @@
             if (type === "arraybuffer") text = new TextDecoder("utf-8").decode(value);
             else {
               value.text().then(
-                body => deliver(url, request.method, status, body, request.sentAt),
+                body => deliver(url, request.method, status, body, request.sentAt, request.capture),
                 error => failed("an XHR blob copy", error));
               return;
             }
           }
-          deliver(url, request.method, status, text, request.sentAt);
+          deliver(url, request.method, status, text, request.sentAt, request.capture);
         } catch (error) {
           failed("an XHR copy", error);
         }
@@ -397,6 +464,7 @@
           const request = opened.get(this);
           if (request) {
             request.copy = wanted(request.url);
+            request.capture = capture(request.url, arguments[0]);
             request.sentAt = Date.now();
             if (request.copy && !listening.has(this)) {
               // One listener per request object, for every send on it: it reads the current send.
@@ -445,7 +513,7 @@
       };
       next();
     };
-    const copyFetch = (response, method, requestUrl, sentAt) => {
+    const copyFetch = (response, method, requestUrl, sentAt, requestBody) => {
       try {
         const url = response.url || requestUrl;
         if (!wanted(url)) return;
@@ -456,10 +524,10 @@
         if (binary(contentType) || String(contentType || "").toLowerCase().includes("text/event-stream")) { counts.skipped++; return; }
         const status = response.status;
         const body = response.clone().body;
-        if (!body) { deliver(url, method, status, "", sentAt); return; }
+        if (!body) { deliver(url, method, status, "", sentAt, requestBody); return; }
         readBody(body, (text, tooLarge) => {
           if (tooLarge) counts.large++;
-          else deliver(url, method, status, text, sentAt);
+          else deliver(url, method, status, text, sentAt, requestBody);
         });
       } catch (error) {
         failed("a fetch copy", error);
@@ -467,24 +535,25 @@
     };
     try {
       const originalFetch = page.fetch;
+      const PageRequest = page.Request;
+      const reject = page.Promise.reject;
+      const PagePromise = page.Promise;
       install(page, "fetch", function fetch(input, init) {
         const sentAt = Date.now();
-        const result = Reflect.apply(originalFetch, page, arguments);
+        // Construct in the page realm so Web IDL reads the real init dictionary once.
+        let request;
+        try { request = new PageRequest(input, init); }
+        catch (error) { return Reflect.apply(reject, PagePromise, [error]); }
+        const native = xray(request);
+        const url = Reflect.apply(urlOf, native, []);
+        const method = Reflect.apply(methodOf, native, []);
+        const requestBody = capture(url, undefined, native);
+        const result = Reflect.apply(originalFetch, page, [request]);
         try {
-          let url;
-          let method = "GET";
-          if (typeof input === "string") url = absolute(input);
-          else if (input && typeof input.url === "string" && typeof input.method === "string") {
-            // A Request.
-            url = input.url;
-            method = input.method;
-          } else url = absolute(input);
-          if (init && init.method !== undefined && init.method !== null) method = String(init.method);
-          method = method.toUpperCase();
           if (wanted(url)) {
             const promise = xray(result);
             (typeof promise.then === "function" ? promise : result).then(
-              response => copyFetch(response, method, url, sentAt),
+              response => copyFetch(response, method, url, sentAt, requestBody),
               () => { counts.aborted++; });
           }
         } catch (error) {

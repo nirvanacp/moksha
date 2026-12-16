@@ -13,6 +13,7 @@ mod gitlab;
 mod host;
 mod imports;
 mod journal;
+mod outbound;
 mod projection;
 mod remote;
 mod rpc;
@@ -24,6 +25,7 @@ mod source;
 mod storage;
 mod storage_worker;
 mod store;
+mod transfers;
 mod watches;
 mod writer;
 

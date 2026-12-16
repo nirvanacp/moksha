@@ -45,6 +45,9 @@ pub fn verify(payload: &str) -> Result<Verified, ErrorBody> {
             mismatches,
         })),
         Compatibility::Current => {
+            if header.manifest.rest.get("capabilities").is_some_and(|v| v.get("outbound").is_some()) {
+                crate::outbound::check_raw_headers(payload).map_err(|_| invalid("Invalid outbound headers".into()))?;
+            }
             let bundle = parse_bundle(&envelope)?;
             let has = |path: &str| files.0.iter().any(|(p, _)| p == path);
             if let Some(missing) = REQUIRED_FILES.iter().copied().chain([bundle.manifest.foreground.entry.as_str()]).find(|path| !has(path)) {
@@ -101,6 +104,7 @@ pub(crate) fn parse_bundle(envelope: &ImportEnvelope) -> Result<Bundle, ErrorBod
     let invalid = |message: String| ErrorBody::new(ErrorCode::InvalidArgument, message);
     let value = serde_json::to_value(&envelope.bundle).map_err(|e| invalid(e.to_string()))?;
     let bundle: Bundle = serde_json::from_value(value).map_err(|e| invalid(format!("Invalid bundle: {e}")))?;
+    crate::outbound::validate(&bundle.manifest).map_err(|e| invalid(e.into()))?;
     let contexts = &bundle.manifest.contexts;
     if contexts.is_empty() {
         return Err(invalid("manifest.contexts must have at least one entry".into()));
@@ -186,7 +190,7 @@ fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|b| format!("{b:02x}")).collect()
 }
 
-fn base64_decode(input: &str) -> Option<Vec<u8>> {
+pub(crate) fn base64_decode(input: &str) -> Option<Vec<u8>> {
     let input = input.trim_end_matches('=').as_bytes();
     let mut output = Vec::with_capacity(input.len() * 3 / 4);
     let (mut buffer, mut bits) = (0u32, 0u32);
