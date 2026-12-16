@@ -199,17 +199,17 @@ async function drawerEntries(applets) {
       `    <color name="${name}_bg">${manifest.shell.accent ?? "#5F6368"}</color>`);
     aliases.push([
       `        <activity-alias`,
-      `            android:name="hacklet.nirvana.computer.alias.${name}"`,
+      `            android:name="computer.nirvana.moksha.alias.${name}"`,
       `            android:enabled="true"`,
       `            android:exported="true"`,
       `            android:icon="@mipmap/${name}"`,
       `            android:label="@string/${name}_label"`,
-      `            android:targetActivity="hacklet.nirvana.computer.AppletEntryActivity">`,
+      `            android:targetActivity="computer.nirvana.moksha.AppletEntryActivity">`,
       `            <intent-filter>`,
       `                <action android:name="android.intent.action.MAIN" />`,
       `                <category android:name="android.intent.category.LAUNCHER" />`,
       `            </intent-filter>`,
-      `            <meta-data android:name="hacklet.nirvana.computer.APPLET_ID" android:value="${escapeXml(manifest.id)}" />`,
+      `            <meta-data android:name="computer.nirvana.moksha.APPLET_ID" android:value="${escapeXml(manifest.id)}" />`,
       `        </activity-alias>`].join("\n"));
     console.log(`${manifest.id}: app drawer entry`);
   }

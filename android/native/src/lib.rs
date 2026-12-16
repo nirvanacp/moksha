@@ -8,7 +8,7 @@ use jni::{
 use std::sync::Arc;
 
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_hacklet_nirvana_computer_NativeBridge_dispatch<'local>(
+pub extern "system" fn Java_computer_nirvana_moksha_NativeBridge_dispatch<'local>(
     mut unowned: EnvUnowned<'local>,
     _class: JClass<'local>,
     event: JString<'local>,
@@ -20,7 +20,7 @@ pub extern "system" fn Java_hacklet_nirvana_computer_NativeBridge_dispatch<'loca
 
 /// Starts the worker threads once per process. Returns "ok" or an error message.
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_hacklet_nirvana_computer_NativeBridge_configureStorage<'local>(
+pub extern "system" fn Java_computer_nirvana_moksha_NativeBridge_configureStorage<'local>(
     mut unowned: EnvUnowned<'local>,
     class: JClass<'local>,
     directory: JString<'local>,

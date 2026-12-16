@@ -43,13 +43,13 @@ An applet can:
 ```
 
 - **Contexts** are the live website sessions an applet declares, one or more. Each is an Android WebView (or GeckoView, chosen per applet) with its own history, loading the real website with your cookies. A context stays hidden while the applet shows its own screen for the page, and appears in place when it doesn't.
-- **The page agent** is Hacklet code that runs inside every page on the applet's declared origins, before the website's scripts. The UI asks it to read the page into keyed JSON records, either with a JSON read specification or with readers in the applet's own page module. A watch sends the records once, then only what changes. The page agent also runs inputs on the page: click, fill, type, select, submit and more. It refuses password, one-time-code and payment fields.
+- **The page agent** is Moksha code that runs inside every page on the applet's declared origins, before the website's scripts. The UI asks it to read the page into keyed JSON records, either with a JSON read specification or with readers in the applet's own page module. A watch sends the records once, then only what changes. The page agent also runs inputs on the page: click, fill, type, select, submit and more. It refuses password, one-time-code and payment fields.
 - **The applet UI** is a web app in its own WebView, built with any web framework. React bindings are included. For each page it decides whether to show its own screen or the website; the router helper makes that choice from a route table unless the applet sets its own rules.
 - **The host** is a Rust core that every message passes through. It counts each page load as a separate document, so an answer from a page the user has already left is dropped instead of shown. It owns the applet's storage, the deadlines and the limits.
 - **The shell** is the Android app in Java. It creates the windows and WebViews, the Moksha menu and the website bar, and handles Back, downloads, file uploads, permission prompts, sharing and notifications.
 - **Servelets** are an applet's optional backend: a small Go service with a SQLite database, compiled to WebAssembly and run by Moksha on the phone. There is no server to host and no account to create. Moksha keeps one database per servelet id, shared by the applets that bundle the same build of it, and tells the servelet which applet sent each request.
 
-Website HTML never reaches the applet UI. The UI only sees the records a reader chose to extract. The website's own scripts never get Hacklet's message channel, and page code can't reach the applet's storage or services.
+Website HTML never reaches the applet UI. The UI only sees the records a reader chose to extract. The website's own scripts never get Moksha's message channel, and page code can't reach the applet's storage or services.
 
 ## The projects
 
@@ -69,22 +69,24 @@ Each release on the [Moksha releases page](https://github.com/nirvanacp/runtime/
 
 | File | What it is |
 | --- | --- |
-| `hacklet-<version>.apk` | The app, `hacklet.nirvana.computer` |
-| `hacklet-<version>-developer.apk` | Moksha Dev, `hacklet.nirvana.computer.dev`: the same app and bundled applets, debuggable, and it accepts development installs from the applet tools. It installs beside the app. Install it to build applets |
-| `hacklet-<version>.aab` | The Android App Bundle of the app, for app stores |
-| `hacklet-<version>-native-symbols.zip` | The unstripped native libraries, for reading crash reports |
-| `hacklet-<version>.sigstore.json` | The build provenance attestation of the two APKs and the App Bundle |
+| `moksha-<version>.apk` | The app, `computer.nirvana.moksha` |
+| `moksha-<version>-developer.apk` | Moksha Dev, `computer.nirvana.moksha.dev`: the same app and bundled applets, debuggable, and it accepts development installs from the applet tools. It installs beside the app. Install it to build applets |
+| `moksha-<version>.aab` | The Android App Bundle of the app, for app stores |
+| `moksha-<version>-native-symbols.zip` | The unstripped native libraries, for reading crash reports |
+| `moksha-<version>.sigstore.json` | The build provenance attestation of the two APKs and the App Bundle |
 | `SHA256SUMS` | The checksums of the files above |
+
+Moksha 0.7.0 is a new Android app. Releases up to 0.6.0 were the Hacklet app, `hacklet.nirvana.computer`, with files named `hacklet-<version>…` and a different signing key. Moksha installs beside it and does not take over its applets, data or sign-ins: install your applets in Moksha again, sign in again, then uninstall the Hacklet app.
 
 Check the files you downloaded, then install over `adb` or by opening the APK on the phone:
 
 ```sh
 shasum -a 256 --check --ignore-missing SHA256SUMS
-gh attestation verify hacklet-<version>.apk --owner nirvanacp --bundle hacklet-<version>.sigstore.json
-adb -s <serial> install hacklet-<version>.apk
+gh attestation verify moksha-<version>.apk --owner nirvanacp --bundle moksha-<version>.sigstore.json
+adb -s <serial> install moksha-<version>.apk
 ```
 
-The attestation bundle on the release lets anyone with the GitHub CLI check that a file was built by the Moksha release workflow. The attestations are also stored in this repository, so `gh attestation verify hacklet-<version>.apk --repo nirvanacp/runtime` works without `--bundle`.
+The attestation bundle on the release lets anyone with the GitHub CLI check that a file was built by the Moksha release workflow. The attestations are also stored in this repository, so `gh attestation verify moksha-<version>.apk --repo nirvanacp/runtime` works without `--bundle`.
 
 A version with a `-`, such as `0.5.0-beta.1`, is published as a prerelease. Moksha runs on Android 8.0 (API 26) and later.
 
@@ -126,14 +128,14 @@ Moksha needs Android 8.0 (API 26) or later. Pick the APK from the [Moksha releas
 
 | You want to | Install | Package |
 | --- | --- | --- |
-| Use applets, or test released applets as users get them | `hacklet-0.6.0.apk` | `hacklet.nirvana.computer` |
-| Build applets and install your own builds over `adb` | `hacklet-0.6.0-developer.apk` (Moksha Dev) | `hacklet.nirvana.computer.dev` |
+| Use applets, or test released applets as users get them | `moksha-0.7.0.apk` | `computer.nirvana.moksha` |
+| Build applets and install your own builds over `adb` | `moksha-0.7.0-developer.apk` (Moksha Dev) | `computer.nirvana.moksha.dev` |
 
 The two install side by side, each with its own applets and data. Install with `adb -s <serial> install <file>`, or open the APK on the phone and allow installs from that source.
 
 ### Developer installs
 
-Moksha Dev, and debug builds from source, accept applets from your computer. The regular app refuses them. The commands come from the `hacklet` package. Each needs `--device <serial>` (from `adb devices`) and, for Moksha Dev, `--application hacklet.nirvana.computer.dev`:
+Moksha Dev, and debug builds from source, accept applets from your computer. The regular app refuses them. The commands come from the `hacklet` package. Each needs `--device <serial>` (from `adb devices`) and, for Moksha Dev, `--application computer.nirvana.moksha.dev`:
 
 | Command | What it does |
 | --- | --- |
@@ -205,7 +207,7 @@ cd my-applet
 npm install
 npm run check                              # manifest, compatibility, TypeScript and page module
 npm run build                              # writes dist/ with the bundle
-npx hacklet applet dev install . --device emulator-5554 --application hacklet.nirvana.computer.dev
+npx hacklet applet dev install . --device emulator-5554 --application computer.nirvana.moksha.dev
 ```
 
 `dev install` sends the last build to Moksha Dev, which imports it and answers with a receipt. The new applet carries the instructions for coding agents in `hacklet/`; give an agent `hacklet/AGENTS.md` and a request in your own words:
@@ -261,18 +263,18 @@ android/gradlew -p android :app:assembleDeveloper   # app-developer.apk, Moksha 
 
 | Build type | Application id | Bundled applets | Development installs |
 | --- | --- | --- | --- |
-| `debug` | `hacklet.nirvana.computer` | Built from source, or the pinned release when the source is missing | Accepted |
-| `release` | `hacklet.nirvana.computer` | Pinned published releases only | Refused |
-| `developer` | `hacklet.nirvana.computer.dev`, version name ending in `-dev`, label "Moksha Dev" | The same pinned releases as `release` | Accepted |
+| `debug` | `computer.nirvana.moksha` | Built from source, or the pinned release when the source is missing | Accepted |
+| `release` | `computer.nirvana.moksha` | Pinned published releases only | Refused |
+| `developer` | `computer.nirvana.moksha.dev`, version name ending in `-dev`, label "Moksha Dev" | The same pinned releases as `release` | Accepted |
 
 `release` and `developer` are signed with the key that four values name. Each comes from an environment variable, otherwise from the Gradle property after it, for example in `~/.gradle/gradle.properties`:
 
 | Environment variable | Gradle property |
 | --- | --- |
-| `HACKLET_KEYSTORE_FILE` | `hacklet.keystore.file` |
-| `HACKLET_KEYSTORE_PASSWORD` | `hacklet.keystore.password` |
-| `HACKLET_KEY_ALIAS` | `hacklet.key.alias` |
-| `HACKLET_KEY_PASSWORD` | `hacklet.key.password` |
+| `MOKSHA_KEYSTORE_FILE` | `moksha.keystore.file` |
+| `MOKSHA_KEYSTORE_PASSWORD` | `moksha.keystore.password` |
+| `MOKSHA_KEY_ALIAS` | `moksha.key.alias` |
+| `MOKSHA_KEY_PASSWORD` | `moksha.key.password` |
 
 Without all four, `release` is unsigned and `developer` is signed with the debug key, so it still installs.
 
