@@ -85,7 +85,7 @@ Get the APKs from the [releases page](https://github.com/nirvanacp/moksha/releas
 
 ## Status
 
-Works today, on Android emulators and a physical Samsung phone:
+Works today, on Android emulators and Android phones:
 
 - the runtime: manifest schema 6, bundle format 3, document protocol 3, page control API 1;
 - one or more website contexts per applet, on WebView or GeckoView;
