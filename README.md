@@ -53,19 +53,19 @@ Website HTML never reaches the applet UI. The UI only sees the records a reader 
 
 ## The projects
 
-Moksha is split into sibling repositories that sit side by side in one workspace folder. The folder itself is not a repository.
+This repository is the Moksha workspace: a clone of it holds the framework as a git submodule, and the applet repositories you work on are cloned into its untracked `applets/` folder.
 
-| Project | Location in the workspace | What it is |
+| Project | Location | What it is |
 | --- | --- | --- |
-| Runtime | `runtime/`, this repository | Everything that runs applets on a device. Today that is the Moksha Android app: the Java shell, the Rust host, the servelet runtime and the APK build |
-| [Hacklet](https://github.com/nirvanacp/hacklet) | `hacklet/` | The framework applets and servelets are built with: the `hacklet` npm package (the SDK, the contracts and the `hacklet applet` and `hacklet servelet` commands), the Go servelet library, and the instructions coding agents follow |
-| Applets | `applets/` | A plain folder of applet repositories, at any depth, such as the [examples](#example-applets). An applet's servelet lives in its own repository, under `servelets/<id>/` |
+| Moksha | this repository | Everything that runs applets on a device. Today that is the Moksha Android app: the Java shell, the Rust host, the servelet runtime and the APK build |
+| [Hacklet](https://github.com/nirvanacp/hacklet) | `hacklet/`, a git submodule | The framework applets and servelets are built with: the `hacklet` npm package (the SDK, the contracts and the `hacklet applet` and `hacklet servelet` commands), the Go servelet library, and the instructions coding agents follow |
+| Applets | `applets/<owner>/<repository>/` | Applet repositories, each its own clone and untracked here, such as the [examples](#example-applets). A repository holds one applet at its root, or several in folders at any depth. An applet's servelet lives in its repository, under `servelets/<id>/` beside its `applet.json`. `applets/example.com/` is the reference applet, tracked here |
 
 If you want to build an app, you only need the `hacklet` package and the Moksha Dev build. You don't need this repository, and you don't need to read any Java or Rust.
 
 ## Download
 
-Each release on the [Moksha releases page](https://github.com/nirvanacp/runtime/releases) holds:
+Each release on the [Moksha releases page](https://github.com/nirvanacp/moksha/releases) holds:
 
 | File | What it is |
 | --- | --- |
@@ -86,7 +86,7 @@ gh attestation verify moksha-<version>.apk --owner nirvanacp --bundle moksha-<ve
 adb -s <serial> install moksha-<version>.apk
 ```
 
-The attestation bundle on the release lets anyone with the GitHub CLI check that a file was built by the Moksha release workflow. The attestations are also stored in this repository, so `gh attestation verify moksha-<version>.apk --repo nirvanacp/runtime` works without `--bundle`.
+The attestation bundle on the release lets anyone with the GitHub CLI check that a file was built by the Moksha release workflow. The attestations are also stored in this repository, so `gh attestation verify moksha-<version>.apk --repo nirvanacp/moksha` works without `--bundle`.
 
 A version with a `-`, such as `0.5.0-beta.1`, is published as a prerelease. Moksha runs on Android 8.0 (API 26) and later.
 
@@ -124,7 +124,7 @@ Moksha opens the applet's websites in its contexts, hidden while the applet show
 
 ### Installing the APK
 
-Moksha needs Android 8.0 (API 26) or later. Pick the APK from the [Moksha releases page](https://github.com/nirvanacp/runtime/releases) by what you do:
+Moksha needs Android 8.0 (API 26) or later. Pick the APK from the [Moksha releases page](https://github.com/nirvanacp/moksha/releases) by what you do:
 
 | You want to | Install | Package |
 | --- | --- | --- |
@@ -227,19 +227,16 @@ Requirements:
 
 `android/tools/build.mjs` checks each version and prints the install command for a missing one.
 
-A debug build builds the bundled applets from their source, so it needs the whole workspace. Clone the repositories side by side in an empty folder:
+A debug build builds the bundled applets from their source, so it needs the applet repositories too. Clone Moksha, set it up, and clone each applet repository into `applets/<owner>/<repository>` ([applets/README.md](applets/README.md) lists them):
 
 ```sh
-git clone -b develop https://github.com/nirvanacp/hacklet.git hacklet
-git clone -b develop https://github.com/nirvanacp/runtime.git runtime
-mkdir applets
-git -C applets clone -b develop https://github.com/nirvana-applets/hacker-news.git   # and any other applet
+git clone -b develop https://github.com/nirvanacp/moksha.git
+cd moksha
+npm run setup                  # the hacklet/ submodule, its dependencies, applets/ and the git hooks
+git clone -b develop https://github.com/nirvana-applets/hacker-news.git applets/nirvana-applets/hacker-news   # and any other applet
 
-(cd hacklet && npm ci && npm run typecheck)
-node hacklet/scripts/link-framework.mjs applets/hacker-news   # each applet builds against the framework checkout
-
-cd runtime
 npm ci
+npm run typecheck
 npm run workspace -- check     # Hacklet and the applets are where hacklet.workspace.json says
 npm run check:packages
 npm run build                  # native library, packages and bundled applets
@@ -248,12 +245,12 @@ npm run build                  # native library, packages and bundled applets
 ANDROID_SERIAL=emulator-5554 android/gradlew -p android :app:installDebug
 ```
 
-A selected applet missing from the applets folder is taken from its pinned release instead. A release-type build takes every bundled applet from its pinned published release, so it needs this repository and the framework at the tag `hacklet-v<version>`, where `<version>` is `hacklet.version` in `hacklet.workspace.json`, but no applet source:
+A selected applet missing from the applets folder is taken from its pinned release instead. A release-type build takes every bundled applet from its pinned published release, so it needs this repository and the framework submodule, but no applet source:
 
 ```sh
-git clone -b hacklet-v<version> https://github.com/nirvanacp/hacklet.git hacklet   # hacklet.version in runtime/hacklet.workspace.json
+git clone --recurse-submodules -b main https://github.com/nirvanacp/moksha.git
+cd moksha
 (cd hacklet && npm ci)
-cd runtime
 npm ci
 android/gradlew -p android :app:assembleRelease     # app-release.apk; :app:bundleRelease writes the .aab
 android/gradlew -p android :app:assembleDeveloper   # app-developer.apk, Moksha Dev
@@ -280,13 +277,13 @@ Without all four, `release` is unsigned and `developer` is signed with the debug
 
 ### Releases
 
-A merge to `main` runs [app-release.yml](.github/workflows/app-release.yml), which releases `versionName` from `android/app/build.gradle.kts` unless this repository already has the tag `v<versionName>`. It checks this repository out to `runtime/` and the framework, at the tag `hacklet-v<version>` for the `hacklet.version` in `hacklet.workspace.json`, to `hacklet/` beside it, runs the checks, builds `assembleRelease`, `bundleRelease` and `assembleDeveloper`, signs them with the key in the repository's secrets, makes the build provenance attestations, and publishes the files listed under [download](#download) as a GitHub release of this repository, tagged `v<versionName>` on the released commit. A merge that leaves `versionName` unchanged releases nothing. Running the workflow by hand on `main` releases the same way; from another branch it is a dry run: it signs with a throwaway key and keeps the files as a workflow artifact.
+A merge to `main` runs [app-release.yml](.github/workflows/app-release.yml), which releases `versionName` from `android/app/build.gradle.kts` unless this repository already has the tag `v<versionName>`. It checks this repository out with the framework submodule, fails unless the submodule pins the framework release tag `hacklet-v<version>`, runs the checks, builds `assembleRelease`, `bundleRelease` and `assembleDeveloper`, signs them with the key in the repository's secrets, makes the build provenance attestations, and publishes the files listed under [download](#download) as a GitHub release of this repository, tagged `v<versionName>` on the released commit. A merge that leaves `versionName` unchanged releases nothing. Running the workflow by hand on `main` releases the same way; from another branch it is a dry run: it signs with a throwaway key and keeps the files as a workflow artifact.
 
 `main` is the source of truth for the Moksha version: a release, its tag `v<versionName>` and its GitHub release exist only for a commit merged to `main`. Pushes to `develop` and other branches run checks only. `npm run app:version` shows `versionName`, `versionCode`, the crate version in `Cargo.toml` and the `package.json` version. To release a new version, run `npm run app:version -- set <x.y.z>` on a branch, which sets them all and raises `versionCode` by one, then merge it through `develop` into `main`. The check on pull requests fails when the crate version and `versionName` differ, and, for a pull request into `main` that changes `versionName`, when the tag `v<versionName>` exists already or `versionCode` did not rise.
 
 ### Applets in the app
 
-A debug or developer build accepts `hacklet applet dev install` over `adb`. A release build refuses it. Release builds install the applets bundled into the APK and the applets people add from **Add applet** in the Moksha menu, from a public GitHub repository or a downloaded bundle file. Moksha shows each build's origins and capabilities for review before installing it, and offers updates from the same source. In an applet repository, CI rebuilds every tagged version and publishes the release only when the rebuild matches the committed build; the [publishing guide](https://github.com/nirvanacp/hacklet/blob/develop/factory/applets/guides/publishing.md) covers versions, tags and the reusable workflows, which live in the Hacklet repository.
+A debug or developer build accepts `hacklet applet dev install` over `adb`. A release build refuses it. Release builds install the applets bundled into the APK and the applets people add from **Add applet** in the Moksha menu, from a public GitHub repository or a downloaded bundle file. A repository may hold one applet at its root or several in folders at any depth; a link to a folder (`/tree/<branch>/<folder>`) offers the applets in it or below it, and a link to a file offers the applet that holds it. Moksha shows each build's origins and capabilities for review before installing it, and offers updates from the same source. In an applet repository, CI rebuilds every tagged version and publishes the release only when the rebuild matches the committed build; the [publishing guide](https://github.com/nirvanacp/hacklet/blob/develop/factory/applets/guides/publishing.md) covers versions, tags and the reusable workflows, which live in the Hacklet repository.
 
 `hacklet.packages.json` lists the applets bundled into the APK, by applet id: the `id` in the applet's `applet.json`, wherever its repository sits in the applets folder. An entry such as `{ "id": "hn-bookmarks", "drawer": true }` also gives that applet its own icon in the Android app drawer, drawn from the manifest's `shell.icon` and accent color. An entry's `release` object pins the applet's published GitHub release:
 
@@ -299,7 +296,9 @@ A release or developer build bundles only pinned releases, and fails when a sele
 
 ## Workspace
 
-`hacklet.workspace.json` says where the framework checkout and the applets folder are, and which `hacklet` version the app builds with (`hacklet.version`; the release workflow checks out the tag `hacklet-v<version>`, and `npm run check:packages` warns when the checkout has another version). Each `directory` is relative to this repository or absolute; the defaults are the siblings `../hacklet` and `../applets`. `npm run workspace -- <command>` reads it:
+The framework is the git submodule `hacklet/`: Moksha records the framework commit it builds with. `develop` may pin any framework commit on a branch of the framework repository; `main` pins a release, the tag `hacklet-v<version>`, and the checks on pull requests into `main` and the release workflow fail otherwise. `npm run setup` checks the submodule out and sets `submodule.recurse`, so `git pull` and `git switch` keep it at the pin. To move the pin, check out another commit in `hacklet/` and commit `hacklet` here.
+
+`hacklet.workspace.json` says where the framework checkout and the applets folder are. Each `directory` is relative to this repository or absolute; the defaults are `hacklet` and `applets`. In a linked worktree, whose own `applets/` holds no repository, the default is the main checkout's `applets/`. `npm run workspace -- <command>` reads it:
 
 | Command | What it does |
 | --- | --- |
@@ -308,8 +307,11 @@ A release or developer build bundles only pinned releases, and fails when a sele
 | `repositories` | Prints this repository, the framework checkout and every git repository in the applets folder |
 | `check` | Fails with what to fix when the framework checkout or the applets folder is missing, or two applets share an id |
 | `typecheck` | Builds and typechecks the `hacklet` package in the framework checkout (also `npm run typecheck`) |
+| `pin [--release]` | Prints the framework commit the submodule pins and its `hacklet` version; with `--release`, fails unless that commit is the tag `hacklet-v<version>` |
 
-The framework is its own npm workspace with its own lockfile; this repository has no npm dependencies of its own and imports the `hacklet` package's tools from the framework checkout. Each applet repository installs the framework from the checkout with `node hacklet/scripts/link-framework.mjs <applet repository>`, which packs `hacklet/packages/hacklet` and installs it into the applet's `node_modules` without saving. A debug build of Moksha runs it by itself for each bundled applet when the framework files changed since the last run. `hacklet applet publish` refuses a `hacklet` package that differs from the applet's committed lockfile, so a local framework never reaches a release.
+`npm run check:example` checks and builds the reference applet `applets/example.com` against the framework submodule.
+
+The framework is its own npm workspace with its own lockfile; Moksha has no npm dependencies of its own and imports the `hacklet` package's tools from the framework checkout. Each applet repository installs the framework from the checkout with `node hacklet/scripts/link-framework.mjs <applet repository>`, which packs `hacklet/packages/hacklet` and installs it into the applet's `node_modules` without saving. A debug build of Moksha runs it by itself for each bundled applet when the framework files changed since the last run. `hacklet applet publish` refuses a `hacklet` package that differs from the applet's committed lockfile, so a local framework never reaches a release.
 
 ## Repository map
 
@@ -321,9 +323,10 @@ The framework is its own npm workspace with its own lockfile; this repository ha
 | `crates/host/` | `hacklet-host`, the portable Rust host with no Android code: applets, contexts, documents, messages, storage, services, compatibility, installs. A platform binding implements its `EventSink` and `Logger` traits |
 | `crates/contracts/` | `hacklet-contracts`: shell events and commands, document messages, manifest and bundle types, limits, error codes |
 | `crates/servelet-runtime/` | `hacklet-servelet-runtime`: runs a servelet's WebAssembly module over its SQLite database, with fuel, time and memory limits. `servelet-run` runs one on the computer |
-| `tools/` | The workspace finder, the package checks, the name check and the git hooks |
-| `workspace/AGENTS.md` | The instructions for the workspace folder; copy it there |
-| `hacklet.workspace.json` | Where the framework checkout and the applets folder are, and the `hacklet` version the app builds with |
+| `tools/` | The setup, the workspace finder, the package checks, the name check, the reference applet check and the git hooks |
+| `hacklet/` | The framework, a git submodule pinned to the commit Moksha builds with |
+| `applets/` | Untracked applet repositories; only [applets/README.md](applets/README.md) and the reference applet `applets/example.com/` are tracked |
+| `hacklet.workspace.json` | Where the framework checkout and the applets folder are |
 | `hacklet.packages.json` | The applets bundled into the APK |
 
 Other device runtimes are meant to sit beside `android/`, sharing `crates/`.
@@ -358,7 +361,7 @@ Work in this workspace falls into three layers, each with its own instructions:
 | Applets | An applet's page module, screens, rules and data | `hacklet/factory/applets/AGENTS.md` |
 | Servelets | An applet's Go backend | `hacklet/factory/servelets/AGENTS.md` |
 
-The instructions are written for coding agents and read just as well for people. [AGENTS.md](AGENTS.md) holds the rules for every repository of the workspace; copy [workspace/AGENTS.md](workspace/AGENTS.md) into the workspace folder so an agent started there finds it. They cover the workspace repositories, worktrees, branch names (`feat/…`, `fix/…`, `docs/…`), the commit format `feat/(<area>): message`, and the checks to run before committing. Pull requests go to `develop`, where [check.yml](.github/workflows/check.yml) runs `npm run check:names`, the typecheck, the package checks and the Rust build, lints and tests. Run `sh tools/git-hooks/install.sh` once after cloning, and again after cloning another applet repository, to install the branch name hooks in every repository of the workspace.
+The instructions are written for coding agents and read just as well for people. [AGENTS.md](AGENTS.md) holds the rules for every repository of the workspace, so an agent started in the Moksha root finds it. They cover the workspace repositories, worktrees, branch names (`feat/…`, `fix/…`, `docs/…`), the commit format `feat/(<area>): message`, and the checks to run before committing. Pull requests go to `develop`, where [check.yml](.github/workflows/check.yml) runs `npm run check:names`, the typecheck, the package checks, the reference applet check and the Rust build, lints and tests. `npm run setup` installs the branch name hooks in every repository of the workspace; run it again after cloning another applet repository.
 
 ## Licence
 

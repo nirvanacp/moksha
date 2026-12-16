@@ -9,7 +9,9 @@ use hacklet_contracts::{Credentials, Provider};
 use serde_json::Value;
 
 /// A repository input: the provider, the repository's full name (`owner/name` on GitHub,
-/// `group/…/project` on GitLab), and an optional branch and folder or release tag.
+/// `group/…/project` on GitLab), and an optional branch and folder or release tag. `path` is a
+/// folder relative to the repository root: Moksha offers the applets in it or below it, or the
+/// applet that holds it (`github::link_offers`).
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Target {
     pub provider: Provider,
@@ -24,7 +26,9 @@ const UNSUPPORTED: &str = "Only GitHub and GitLab repositories are supported.";
 /// Accepts `owner/name` (GitHub), `github:owner/name`, `gitlab:group/…/project`, the https and
 /// `git@host:path` forms of github.com and gitlab.com, a trailing `.git`, GitHub `/tree/<branch>[/<path>]`
 /// and `/releases/tag/<tag>`, and GitLab `/-/tree/<branch>[/<path>]` and `/-/releases/<tag>`.
-/// A link to a file, issue or pull request names its repository. Other hosts are refused.
+/// A link to a file (`/blob/<branch>/<path>`) names the folder that holds it, on the repository's
+/// usual channel, so it offers the applet the file belongs to. A link to an issue or pull request
+/// names its repository. Other hosts are refused.
 pub fn parse_input(input: &str) -> Result<Target, String> {
     let bad = || format!("{} is not a repository. Enter owner/name, or a GitHub or GitLab link.", input.trim());
     let trimmed = input.trim().trim_end_matches('/');
@@ -52,7 +56,8 @@ pub fn parse_input(input: &str) -> Result<Target, String> {
                     target.path = (!path.is_empty()).then(|| path.join("/"));
                 }
                 ["releases", "tag", tag @ ..] if !tag.is_empty() => target.tag = Some(tag.join("/")),
-                // Issues, pull requests, files and other pages: the repository they belong to.
+                ["blob", _branch, file @ ..] => target.path = folder_of(file),
+                // Issues, pull requests and other pages: the repository they belong to.
                 _ => {}
             }
         }
@@ -74,11 +79,18 @@ pub fn parse_input(input: &str) -> Result<Target, String> {
                     target.path = (!path.is_empty()).then(|| path.join("/"));
                 }
                 ["releases", tag @ ..] if !tag.is_empty() => target.tag = Some(tag.join("/")),
+                ["blob", _branch, file @ ..] => target.path = folder_of(file),
                 _ => {}
             }
         }
     }
     Ok(target)
+}
+
+/// The folder that holds a linked file, or None for a file at the repository root.
+fn folder_of(file: &[&str]) -> Option<String> {
+    let (_, folders) = file.split_last()?;
+    (!folders.is_empty()).then(|| folders.join("/"))
 }
 
 /// The provider an input names, and the rest of it after the host.
@@ -236,6 +248,9 @@ mod tests {
         let tree = parsed("https://github.com/o/r/tree/dev/applets/one");
         assert_eq!((tree.branch.as_deref(), tree.path.as_deref()), (Some("dev"), Some("applets/one")));
         assert_eq!(parsed("https://github.com/o/r/releases/tag/one/v1.0.0").tag.as_deref(), Some("one/v1.0.0"));
+        let file = parsed("https://github.com/o/r/blob/main/apps/social/x/src/page.ts");
+        assert_eq!((file.branch.as_deref(), file.path.as_deref()), (None, Some("apps/social/x/src")));
+        assert_eq!(parsed("https://github.com/o/r/blob/main/apps/notes/applet.json").path.as_deref(), Some("apps/notes"));
     }
 
     #[test]
@@ -257,6 +272,8 @@ mod tests {
         assert_eq!((tree.branch.as_deref(), tree.path.as_deref()), (Some("dev"), Some("applets/one")));
         assert_eq!(parsed("https://gitlab.com/group/project/-/tree/main").path, None);
         assert_eq!(parsed("https://gitlab.com/group/project/-/releases/v1.2.0").tag.as_deref(), Some("v1.2.0"));
+        let file = parsed("https://gitlab.com/group/project/-/blob/main/apps/notes/README.md");
+        assert_eq!((file.branch.as_deref(), file.path.as_deref()), (None, Some("apps/notes")));
     }
 
     #[test]

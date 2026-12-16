@@ -1,11 +1,11 @@
-// Measures Hacklet on one Android device: CPU and memory of the app and its renderer
+// Measures Moksha on one Android device: CPU and memory of the app and its renderer
 // processes, and the time from launch to an applet's first data. Prints one JSON line.
 //
 // Scenarios:
 //   idle     samples for --seconds while nobody touches the device.
 //   journey  samples for --seconds while the operator, or another script, drives the device.
 //            Start the journey right after the script prints "sampling".
-//   cold     force-stops Hacklet, opens the applet with the intent its home-screen shortcut uses
+//   cold     force-stops Moksha, opens the applet with the intent its home-screen shortcut uses
 //            (a debug build, whose entry activity is exported),
 //            and waits (up to --seconds) for the shell's first page.emit to the applet's screens.
 //            Needs `adb -s <serial> shell setprop debug.hacklet.perf.trace 1` before it runs.

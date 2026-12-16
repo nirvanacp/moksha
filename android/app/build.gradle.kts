@@ -6,14 +6,27 @@ plugins {
 
 val workspaceRoot = rootProject.layout.projectDirectory.dir("..").asFile
 // The framework checkout and the applets folder named in hacklet.workspace.json, each relative to the
-// runtime root or absolute; by default the runtime's siblings ../hacklet and ../applets.
+// Moksha root or absolute; by default the submodule hacklet/ and the untracked applets/. A linked
+// worktree whose own applets/ holds no repository uses the main checkout's, as tools/workspace.mjs does.
 val workspaceConfig = workspaceRoot.resolve("hacklet.workspace.json").let { file ->
     if (file.exists()) groovy.json.JsonSlurper().parse(file) as Map<*, *> else emptyMap<Any, Any>()
 }
 fun workspaceDirectory(name: String, default: String): File =
     workspaceRoot.resolve(((workspaceConfig[name] as Map<*, *>?)?.get("directory") as String?) ?: default)
-val hackletDirectory = workspaceDirectory("hacklet", "../hacklet")
-val appletsDirectory = workspaceDirectory("applets", "../applets")
+val mainCheckout: File? = workspaceRoot.resolve(".git").takeIf { it.isFile }?.readText()?.let { text ->
+    Regex("""^gitdir: (.+)[\\/]\.git[\\/]worktrees[\\/][^\\/]+\s*$""", RegexOption.MULTILINE).find(text)
+        ?.groupValues?.get(1)?.let { workspaceRoot.resolve(it) }
+}
+val skippedDirectories = setOf("node_modules", "dist", "build", "published", "hacklet", "let", "legacy", "servelets", "target")
+fun holdsRepository(directory: File, depth: Int = 0): Boolean =
+    directory.resolve(".git").exists() || depth < 6 && (directory.listFiles() ?: emptyArray()).any {
+        it.isDirectory && !it.name.startsWith(".") && it.name !in skippedDirectories && holdsRepository(it, depth + 1)
+    }
+val hackletDirectory = workspaceDirectory("hacklet", "hacklet")
+val appletsDirectory = workspaceDirectory("applets", "applets").let { directory ->
+    if (mainCheckout != null && directory == workspaceRoot.resolve("applets") && !holdsRepository(directory))
+        mainCheckout.resolve("applets") else directory
+}
 val localSettings = Properties().apply {
     val file = rootProject.file("local.properties")
     if (file.exists()) file.inputStream().use { load(it) }
@@ -83,8 +96,8 @@ android {
         applicationId = providers.gradleProperty("moksha.applicationId").getOrElse("computer.nirvana.moksha")
         minSdk = 26
         targetSdk = 37
-        versionCode = 7
-        versionName = "0.7.0"
+        versionCode = 8
+        versionName = "0.7.1"
         ndk { abiFilters += listOf("arm64-v8a", "x86_64") }
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         buildConfigField("String", "GITHUB_CLIENT_ID", "\"$githubClientId\"")
@@ -173,7 +186,6 @@ androidComponents {
 }
 
 dependencies {
-    implementation(libs.jgit)
     implementation(libs.androidx.core)
     implementation(libs.androidx.webkit)
     implementation(libs.geckoview)

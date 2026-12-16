@@ -113,10 +113,6 @@ The release runtime classpath of the Android app, with versions as resolved by G
 
 | Library | Version | Licence | Source |
 | --- | --- | --- | --- |
-| `org.eclipse.jgit:org.eclipse.jgit` | 7.8.1.202611041320-r | [EDL-1.0 and included notices](android/app/src/main/assets/licenses/jgit.html) | <https://github.com/eclipse-jgit/jgit> |
-| `com.googlecode.javaewah:JavaEWAH` | 1.2.3 | Apache-2.0 | <https://github.com/lemire/javaewah> |
-| `org.slf4j:slf4j-api` | 2.0.18 | MIT | <https://www.slf4j.org/> |
-| `commons-codec:commons-codec` | 1.22.1 | Apache-2.0 | <https://commons.apache.org/proper/commons-codec/> |
 | `androidx.activity:activity` | 1.8.0 | Apache-2.0 | <https://android.googlesource.com/platform/frameworks/support> |
 | `androidx.annotation:annotation-experimental` | 1.6.0 | Apache-2.0 | <https://android.googlesource.com/platform/frameworks/support> |
 | `androidx.annotation:annotation-jvm` | 1.11.0 | Apache-2.0 | <https://android.googlesource.com/platform/frameworks/support> |

@@ -135,8 +135,6 @@ async function checkWorkspace() {
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   try {
     const { framework, passed, incompatible } = await checkWorkspace();
-    const { hackletVersion } = readWorkspace();
-    if (hackletVersion && hackletVersion !== framework) console.warn(`warning: hacklet.workspace.json names hacklet ${hackletVersion}, which release builds check out; the framework checkout has ${framework}.`);
     for (const applet of incompatible) console.warn(`warning: selected applet needs an update and cannot be built: ${applet}`);
     console.log(`Package checks passed: compat tables agree, hacklet ${framework} in the framework checkout, selected applets ready: ${passed.join(', ') || 'none'}. Device qualification is recorded separately.`);
   } catch (error) {

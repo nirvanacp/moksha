@@ -4,24 +4,24 @@ import android.content.Context;
 import android.util.Log;
 import computer.nirvana.moksha.git.Accounts;
 import computer.nirvana.moksha.git.GitProvider;
+import java.io.DataInputStream;
 import java.io.IOException;
-import java.util.Collection;
+import java.io.InputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.nio.charset.StandardCharsets;
+import java.util.Base64;
+import java.util.Locale;
 import java.util.Map;
 import java.util.TreeMap;
 import java.util.function.Consumer;
 import java.util.regex.Pattern;
-import org.eclipse.jgit.api.Git;
-import org.eclipse.jgit.api.LsRemoteCommand;
-import org.eclipse.jgit.api.errors.GitAPIException;
-import org.eclipse.jgit.api.errors.TransportException;
-import org.eclipse.jgit.lib.Constants;
-import org.eclipse.jgit.lib.Ref;
-import org.eclipse.jgit.transport.UsernamePasswordCredentialsProvider;
 
 /**
- * Read GitHub and GitLab refs without a checkout or a system Git executable. Public repositories
- * need no account; with {@code credential} the signed-in account's token goes, as the password
- * over HTTPS, to the provider's own host only.
+ * Read GitHub and GitLab refs without a checkout or a system Git executable: the ref advertisement
+ * of Git's smart HTTP protocol, as {@code git ls-remote} reads it. Public repositories need no
+ * account; with {@code credential} the signed-in account's token goes, as the password over HTTPS,
+ * to the provider's own host only.
  */
 public final class GitRemote {
     private GitRemote() {}
@@ -58,55 +58,129 @@ public final class GitRemote {
         String token = credential ? Accounts.token(provider) : null;
         try {
             return list(provider, name, token);
-        } catch (TransportException error) {
-            if (!unauthorized(error)) throw failed(error);
+        } catch (Unauthorized error) {
             if (token == null) throw new IOException("Sign in to " + provider.label + " to read this repository.");
             String retry = Accounts.retryToken(provider, token);
             if (retry == null) throw new NotAuthorized(provider.label + " no longer gives access. Sign in again.");
             try {
                 return list(provider, name, retry);
-            } catch (TransportException again) {
-                if (unauthorized(again)) {
-                    Accounts.markNeedsSignIn(provider);
-                    throw new NotAuthorized(provider.label + " no longer gives access. Sign in again.");
-                }
-                throw failed(again);
-            } catch (GitAPIException | RuntimeException | LinkageError again) {
+            } catch (Unauthorized again) {
+                Accounts.markNeedsSignIn(provider);
+                throw new NotAuthorized(provider.label + " no longer gives access. Sign in again.");
+            } catch (IOException | RuntimeException again) {
                 throw failed(again);
             }
-        } catch (GitAPIException | RuntimeException | LinkageError error) {
+        } catch (IOException | RuntimeException error) {
             throw failed(error);
         }
     }
 
-    private static Refs list(GitProvider provider, String name, String token) throws GitAPIException {
-        LsRemoteCommand command = Git.lsRemoteRepository().setRemote(provider.webBase + "/" + name + ".git").setTimeout(20);
-        if (token != null) command.setCredentialsProvider(new UsernamePasswordCredentialsProvider(provider.gitUsername, token));
-        Collection<Ref> found = command.call();
-        Refs refs = new Refs();
-        for (Ref ref : found) {
-            if (ref.getObjectId() == null) continue;
-            String key = ref.getName();
-            if (key.equals(Constants.HEAD) && ref.isSymbolic() && ref.getTarget().getName().startsWith(Constants.R_HEADS)) {
-                refs.defaultBranch = ref.getTarget().getName().substring(Constants.R_HEADS.length());
-            } else if (key.startsWith(Constants.R_HEADS)) {
-                refs.branches.put(key.substring(Constants.R_HEADS.length()), ref.getObjectId().name());
-            } else if (key.startsWith(Constants.R_TAGS)) {
-                refs.tags.put(key.substring(Constants.R_TAGS.length()), ref.getObjectId().name());
+    /** The provider answered 401 or 403: the repository needs a token, or refused the one sent. */
+    private static final class Unauthorized extends IOException {
+        Unauthorized(int status) { super("HTTP " + status); }
+    }
+
+    private static final int TIMEOUT_MS = 20_000;
+    private static final int MAX_REDIRECTS = 3;
+    /** An advertisement larger than this is not read: refs of even very large repositories fit. */
+    private static final int MAX_BYTES = 16 << 20;
+    private static final String HEADS = "refs/heads/";
+    private static final String TAGS = "refs/tags/";
+
+    private static Refs list(GitProvider provider, String name, String token) throws IOException {
+        String address = provider.webBase + "/" + name + ".git/info/refs?service=git-upload-pack";
+        for (int hop = 0; ; hop++) {
+            URL url = new URL(address);
+            if (!"https".equals(url.getProtocol()) || !provider.ownsHost(url.getHost())) {
+                throw new IOException("Refusing a Git request outside " + provider.label);
             }
+            HttpURLConnection connection = (HttpURLConnection) url.openConnection();
+            try {
+                connection.setInstanceFollowRedirects(false);
+                connection.setConnectTimeout(TIMEOUT_MS);
+                connection.setReadTimeout(TIMEOUT_MS);
+                connection.setRequestProperty("User-Agent", "git/2.0 (Moksha)");
+                connection.setRequestProperty("Accept", "application/x-git-upload-pack-advertisement");
+                if (token != null) {
+                    String pair = provider.gitUsername + ":" + token;
+                    connection.setRequestProperty("Authorization",
+                            "Basic " + Base64.getEncoder().encodeToString(pair.getBytes(StandardCharsets.UTF_8)));
+                }
+                int status = connection.getResponseCode();
+                if (status == 401 || status == 403) throw new Unauthorized(status);
+                if (status >= 300 && status < 400) {
+                    String location = connection.getHeaderField("Location");
+                    if (location == null || hop >= MAX_REDIRECTS) throw new IOException("HTTP " + status);
+                    address = new URL(url, location).toString();
+                    continue;
+                }
+                if (status != 200) throw new IOException("HTTP " + status);
+                String type = connection.getContentType();
+                if (type == null || !type.startsWith("application/x-git-upload-pack-advertisement")) {
+                    throw new IOException("Not a Git smart HTTP answer: " + type);
+                }
+                try (InputStream body = connection.getInputStream()) {
+                    return parse(body);
+                }
+            } finally {
+                connection.disconnect();
+            }
+        }
+    }
+
+    /** Parse a protocol v0 ref advertisement: pkt-lines of {@code <id> <ref>}, capabilities after a NUL on the first. */
+    static Refs parse(InputStream body) throws IOException {
+        DataInputStream in = new DataInputStream(body);
+        Refs refs = new Refs();
+        String line = packet(in);
+        if (line != null && line.startsWith("# service=")) {
+            while (packet(in) != null) {} // the rest of the service section, up to its flush
+            line = packet(in);
+        }
+        int read = 0;
+        boolean first = true;
+        for (; line != null; line = packet(in)) {
+            read += line.length();
+            if (read > MAX_BYTES) throw new IOException("Ref advertisement too large");
+            if (line.endsWith("\n")) line = line.substring(0, line.length() - 1);
+            if (first) {
+                first = false;
+                int nul = line.indexOf('\0');
+                if (nul >= 0) {
+                    for (String capability : line.substring(nul + 1).split(" ")) {
+                        if (capability.startsWith("symref=HEAD:" + HEADS)) {
+                            refs.defaultBranch = capability.substring(("symref=HEAD:" + HEADS).length());
+                        }
+                    }
+                    line = line.substring(0, nul);
+                }
+            }
+            int space = line.indexOf(' ');
+            if (space != 40 && space != 64) throw new IOException("Malformed ref line");
+            String id = line.substring(0, space).toLowerCase(Locale.ROOT);
+            String ref = line.substring(space + 1);
+            if (ref.endsWith("^{}")) continue; // a peeled tag, or the stand-in line of an empty repository
+            if (ref.startsWith(HEADS)) refs.branches.put(ref.substring(HEADS.length()), id);
+            else if (ref.startsWith(TAGS)) refs.tags.put(ref.substring(TAGS.length()), id);
         }
         return refs;
     }
 
-    /** JGit reports a refused token as "not authorized" or "Authentication is required". */
-    private static boolean unauthorized(Throwable error) {
-        for (Throwable cause = error; cause != null; cause = cause.getCause()) {
-            String message = cause.getMessage();
-            if (message == null) continue;
-            String lower = message.toLowerCase(java.util.Locale.ROOT);
-            if (lower.contains("not authorized") || lower.contains("authentication is required") || lower.contains("401")) return true;
+    /** One pkt-line's text, or null for a flush packet. */
+    private static String packet(DataInputStream in) throws IOException {
+        byte[] head = new byte[4];
+        in.readFully(head);
+        int length;
+        try {
+            length = Integer.parseInt(new String(head, StandardCharsets.US_ASCII), 16);
+        } catch (NumberFormatException error) {
+            throw new IOException("Malformed pkt-line");
         }
-        return false;
+        if (length == 0) return null;
+        if (length < 4 || length > 65520) throw new IOException("Malformed pkt-line");
+        byte[] data = new byte[length - 4];
+        in.readFully(data);
+        return new String(data, StandardCharsets.UTF_8);
     }
 
     private static IOException failed(Throwable error) {

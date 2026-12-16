@@ -1386,7 +1386,7 @@ public final class YouScreens {
                 + "Applets can read data on websites you allow and send it to connected services. Check each applet's access before installing it.\n\n"
                 + "Moksha contacts GitHub to list branches and tags, download applets and check for updates. You can review reports on GitHub before submitting them.")));
         legal.add(Kit.nav(ctx.context, R.drawable.ns_file, Brand.TILE_ABOUT, "Open-source licences", null, () -> textSheet(ctx, "Open-source licences",
-            "Moksha uses Eclipse JGit (EDL 1.0), AndroidX, Material Components for Android and Android System WebView (Apache License 2.0), GeckoView (Mozilla Public License 2.0), "
+            "Moksha uses AndroidX, Material Components for Android and Android System WebView (Apache License 2.0), GeckoView (Mozilla Public License 2.0), "
                 + "and Rust crates under the MIT and Apache 2.0 licences.")));
 
         List<Applet> bundled = new ArrayList<>();

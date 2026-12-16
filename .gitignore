@@ -1,11 +1,40 @@
-/target/
-/node_modules/
+# The Moksha root tracks only the entries named below. Anything else at the root stays local:
+# .developer/, .evidence/, out/, local tools and notes.
+/*
+!/.github/
+!/.gitignore
+!/.gitmodules
+!/.greptile/
+!/.nvmrc
+!/AGENTS.md
+!/Cargo.lock
+!/Cargo.toml
+!/LICENSE
+!/PRIVACY.md
+!/README.md
+!/THIRD_PARTY_NOTICES.md
+!/android/
+!/crates/
+!/hacklet
+!/hacklet.packages.json
+!/hacklet.workspace.json
+!/package-lock.json
+!/package.json
+!/rust-toolchain.toml
+!/tools/
+
+# applets/ holds applet and servelet repositories cloned as <owner>/<repository>; each is its own
+# repository. Only its README and the example.com reference applet are part of Moksha.
+!/applets/
+/applets/*
+!/applets/README.md
+!/applets/example.com/
+
 **/node_modules/
 .DS_Store
 **/*.env
 
-# Build output anywhere in the workspace, including folders left by checkouts
-# from before the framework moved to let/ (packages/core/dist, packages/sdk/dist)
+# Build output anywhere in the repository
 dist/
 build/
 .gradle/
@@ -16,4 +45,3 @@ build/
 *.aab
 .build-lock
 .build-stamp
-/packages/applet-tools/kit/

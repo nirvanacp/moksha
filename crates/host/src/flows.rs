@@ -67,6 +67,8 @@ pub struct Flow {
     problems: BTreeMap<String, String>,
     /// The providers the shell holds a token for.
     credentials: Credentials,
+    /// The branch's file list was cut short, so applets may be missing from it.
+    tree_cut: bool,
 }
 
 /// A storage job erasing an applet's data, and what follows once the data is gone. The job
@@ -186,6 +188,7 @@ impl Flow {
             failed: BTreeMap::new(),
             problems: BTreeMap::new(),
             credentials: Credentials::default(),
+            tree_cut: false,
         }
     }
 
@@ -284,14 +287,14 @@ fn newer(a: &str, b: &str) -> bool {
 }
 
 /// A release asset record that names the repository, tag, applet and version the provider listed
-/// it under, and the expected path when one is given.
+/// it under, at an applet path `offered` accepts.
 ///
 /// The record's `source` must name the repository the release came from: on GitHub its repository
 /// id; on GitLab its project id and, since a GitLab project id alone is a small number any
 /// publisher's record could carry, also its `path_with_namespace` (case ignored). A record with a
 /// `provider` must name the provider it was found on; one without names either. A record without
 /// a `source` is never a repository candidate; it installs only as a file the user picked.
-fn release_candidate(repository: &Repository, release: &Release, record: ReleaseRecord, path: Option<&str>) -> Option<Candidate> {
+fn release_candidate(repository: &Repository, release: &Release, record: ReleaseRecord, offered: impl Fn(&str) -> bool) -> Option<Candidate> {
     let origin = record.source.as_ref()?;
     let same_repository = match repository.provider {
         Provider::Github => origin.repository.id == repository.id,
@@ -302,7 +305,7 @@ fn release_candidate(repository: &Repository, release: &Release, record: Release
         && origin.tag == release.tag
         && record.applet_id == release.applet_id
         && record.version == release.version
-        && path.is_none_or(|p| p == origin.path);
+        && offered(&origin.path);
     if !valid {
         return None;
     }
@@ -654,7 +657,8 @@ impl Host {
                 let Ok(record) = imports::parse_release(&got) else { return Ok(()) };
                 let flow = self.flow_mut()?;
                 let repository = flow.repository.as_ref().ok_or("No repository")?;
-                let found = release_candidate(repository, &release, record, flow.target.path.as_deref());
+                let link = flow.target.path.as_deref();
+                let found = release_candidate(repository, &release, record, |path| github::link_offers(link, path));
                 flow.candidates.extend(found);
                 Ok(())
             }
@@ -682,9 +686,15 @@ impl Host {
                         gitlab::tree(entries)
                     }
                 };
-                let path = self.flow_mut()?.target.path.clone();
+                let flow = self.flow_mut()?;
+                let link = flow.target.path.clone();
+                // A tree cut short may miss applets; when it shows none, say why instead of "none".
+                flow.tree_cut = match repository.provider {
+                    Provider::Github => github::tree_truncated(&tree),
+                    Provider::Gitlab => page >= gitlab::MAX_TREE_PAGES,
+                };
                 let records = github::parse_tree(&tree);
-                for (applet_path, record_path) in records.into_iter().filter(|(p, _)| path.as_ref().is_none_or(|w| w == p)) {
+                for (applet_path, record_path) in records.into_iter().filter(|(p, _)| github::link_offers(link.as_deref(), p)) {
                     let step = Step::BranchRecord { commit: commit.clone(), applet_path };
                     self.request(repository.raw_url(&commit, &record_path), step, API, false)?;
                 }
@@ -763,8 +773,15 @@ impl Host {
     fn show_candidates(&mut self) -> Result<(), String> {
         let flow = self.flow.as_mut().ok_or("The applet operation ended")?;
         let repository = flow.repository.as_ref().ok_or("No repository")?;
+        if flow.candidates.is_empty() && flow.tree_cut {
+            return Err(format!(
+                "{} has too many files for Moksha to find its applets. Add a link to the applet's folder, or to one of its releases.",
+                repository.full_name
+            ));
+        }
         if flow.candidates.is_empty() {
-            return Err(format!("{} has no published applets", repository.full_name));
+            let place = flow.target.path.as_deref().map_or(String::new(), |path| format!(" in {path}"));
+            return Err(format!("{} has no published applets{place}", repository.full_name));
         }
         flow.candidates.sort_by(|a, b| {
             let version = |c: &Candidate| semver::Version::parse(&c.record.version);
@@ -1513,7 +1530,7 @@ impl Host {
         let repository = Repository::from(&remote);
         let candidate = imports::parse_release(got)
             .ok()
-            .and_then(|record| release_candidate(&repository, &release, record, Some(&remote.path)));
+            .and_then(|record| release_candidate(&repository, &release, record, |path| path == remote.path));
         match candidate {
             Some(candidate) if candidate.compatible => self.offer(applet_id, Some(candidate), withdrawn, incompatible),
             Some(candidate) => {
@@ -1821,21 +1838,21 @@ mod tests {
     #[test]
     fn a_gitlab_record_must_name_the_project_id_and_path() {
         let repository = gitlab_repository();
-        let found = release_candidate(&repository, &release(), record(Some(Provider::Gitlab), 7, "Group/Sub/Project"), None);
+        let found = release_candidate(&repository, &release(), record(Some(Provider::Gitlab), 7, "Group/Sub/Project"), |_| true);
         let source = found.expect("matches").source;
         assert!(matches!(source, Source::Gitlab { project_id: 7, private: true, .. }));
-        assert!(release_candidate(&repository, &release(), record(None, 7, "group/sub/project"), None).is_some());
+        assert!(release_candidate(&repository, &release(), record(None, 7, "group/sub/project"), |_| true).is_some());
         // Another publisher's project with the same id number on GitHub, or another path.
-        assert!(release_candidate(&repository, &release(), record(Some(Provider::Github), 7, "group/sub/project"), None).is_none());
-        assert!(release_candidate(&repository, &release(), record(None, 7, "other/project"), None).is_none());
-        assert!(release_candidate(&repository, &release(), record(None, 8, "group/sub/project"), None).is_none());
+        assert!(release_candidate(&repository, &release(), record(Some(Provider::Github), 7, "group/sub/project"), |_| true).is_none());
+        assert!(release_candidate(&repository, &release(), record(None, 7, "other/project"), |_| true).is_none());
+        assert!(release_candidate(&repository, &release(), record(None, 8, "group/sub/project"), |_| true).is_none());
     }
 
     #[test]
     fn a_github_record_must_not_name_gitlab() {
         let repository = Repository { provider: Provider::Github, id: 7, full_name: "owner/repo".into(), ..gitlab_repository() };
-        assert!(release_candidate(&repository, &release(), record(None, 7, "owner/old-name"), None).is_some());
-        assert!(release_candidate(&repository, &release(), record(Some(Provider::Gitlab), 7, "owner/repo"), None).is_none());
+        assert!(release_candidate(&repository, &release(), record(None, 7, "owner/old-name"), |_| true).is_some());
+        assert!(release_candidate(&repository, &release(), record(Some(Provider::Gitlab), 7, "owner/repo"), |_| true).is_none());
     }
 
     #[test]
