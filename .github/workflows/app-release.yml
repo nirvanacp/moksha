@@ -154,7 +154,7 @@ jobs:
       - run: npm run typecheck
       - run: npm run check:packages
       # A release signs with the repository's release key; a dry run with a key made here.
-      # Gradle reads the four HACKLET_* variables; secrets are masked and never echoed.
+      # Gradle reads the four MOKSHA_* variables; secrets are masked and never echoed.
       - name: Prepare the signing key
         env:
           KEYSTORE_BASE64: ${{ secrets.MOKSHA_KEYSTORE_BASE64 }}
