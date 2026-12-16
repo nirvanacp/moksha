@@ -1,0 +1,87 @@
+# Contributing to Moksha
+
+This guide is for people who change the platform: the Android app, the Rust host, the servelet runtime, the `hacklet` package or the workspace tooling. If you want to build an applet, start from the [Hacklet quick start](https://github.com/nirvanacp/hacklet#quick-start) instead. You don't need this repository for that.
+
+## Three kinds of work
+
+Every change in the workspace belongs to one of three layers. Each layer has an instruction file, written for coding agents and just as useful for people:
+
+| Layer | What you change | Rules |
+| --- | --- | --- |
+| Platform | `android/`, `crates/`, `tools/` here, and everything in `hacklet/` | [AGENTS.md](AGENTS.md) |
+| Applets | An applet's page module, screens, rules and stored data | `hacklet/factory/applets/AGENTS.md` |
+| Servelets | An applet's Go backend | `hacklet/factory/servelets/AGENTS.md` |
+
+[AGENTS.md](AGENTS.md) applies to every task in every repository of the workspace. Read it once before your first pull request. It is long because it also governs agents, but the parts a person needs are the repository map, **Workspace repositories**, **Branch names** and **Version control**.
+
+## Set up the workspace
+
+You need Node 24.15.0, npm 11.14.1, Rust 1.94.0 with `cargo-ndk` 4.1.2, the Android SDK with NDK 28.2.13676358 and `ANDROID_HOME` set, and Go 1.24 or later. [docs/building.md](docs/building.md#requirements) lists them with the files that pin them.
+
+```sh
+git clone -b develop https://github.com/nirvanacp/moksha.git
+cd moksha
+npm run setup                 # checks out hacklet/, installs its dependencies, creates applets/, installs the git hooks
+npm ci
+
+# Applets listed in hacklet.packages.json are bundled into the APK. A debug build
+# builds each one from source when its repository is in applets/:
+git clone -b develop https://github.com/nirvana-applets/hacker-news.git applets/nirvana-applets/hacker-news
+npm run setup                 # again, so the new clones get the branch name hooks
+
+npm run workspace -- check    # confirms hacklet/ and applets/ are in place
+npm run build                 # native library, packages and bundled applets
+ANDROID_SERIAL=emulator-5554 android/gradlew -p android :app:installDebug
+```
+
+You end up with one folder holding several git repositories:
+
+```
+moksha/                      nirvanacp/moksha
+├── hacklet/                 nirvanacp/hacklet, a submodule pinned to one commit
+└── applets/
+    ├── example.com/         the reference applet, tracked by Moksha
+    └── <owner>/<repo>/      each applet repository, its own clone, ignored by Moksha
+```
+
+Each repository has its own history, remote and pull requests. Run git for one of them with `git -C <path>`, and commit each file in the repository that contains it. A change under `hacklet/` is a framework commit: push it there first, then record the new pin in Moksha with `git add hacklet`.
+
+## Find your way around the code
+
+Follow one watch, the most common thing an applet does, from the screen to the website and back:
+
+1. The applet UI calls `hacklet.context("primary").watch(...)`. The client lives in `hacklet/packages/hacklet/src/sdk/client/` and sends the call over the bridge in `src/sdk/bridge.ts`.
+2. The Java shell receives it. `android/app/src/main/java/computer/nirvana/moksha/Bridge.java` passes every shell event to the Rust host through `NativeBridge.java` and the JNI binding in `android/native/src/lib.rs`.
+3. The host turns events into commands. Start at `crates/host/src/host.rs`, then `rpc.rs` (method dispatch), `documents.rs` (which page load is current) and `watches.rs` (opening the watch in every document of the context).
+4. `Router.java` runs the host's commands on the right window. The page call reaches the website's WebView (`WebViewPage.java` or `GeckoPage.java`).
+5. Inside the website, the page agent (`hacklet/packages/hacklet/src/sdk/page/agent.ts`) reads the page into records with the applet's page module and sends them back the same way. The host drops any reply from a document the user already left.
+
+Types that both sides must agree on live twice: in TypeScript in `hacklet/packages/hacklet/src/contracts/` and in Rust in `crates/contracts/`. `npm run check:packages` fails when the compatibility tables drift apart.
+
+Servelets take a separate path. `crates/host/src/servelets.rs` manages their databases and membership, and `crates/servelet-runtime/` runs the WebAssembly module over SQLite. `cargo run -p hacklet-servelet-runtime --bin servelet-run` runs one on your computer.
+
+## Checks
+
+Run the checks for what you changed before you commit. CI runs the same ones on every pull request.
+
+| You changed | Run, from the Moksha root unless noted |
+| --- | --- |
+| `crates/contracts`, `crates/host`, `android/native` | `cargo build --workspace`, `cargo clippy --workspace -- -D warnings`, `cargo test --workspace` |
+| `crates/servelet-runtime` | `cargo test -p hacklet-servelet-runtime` and the clippy line above |
+| `hacklet/` | In `hacklet/`: `npm run check:names`, `npm run typecheck`, `npm test` |
+| `android/app` | `android/gradlew -p android :app:assembleDebug` |
+| Anything | `npm run workspace -- check`, `npm run typecheck`, `npm run check:packages`, `npm run check:names`, `npm run check:example` |
+
+A change that alters what applet or servelet authors can do also updates the matching guide in `hacklet/factory/` in the same change.
+
+## Branches, commits and pull requests
+
+- Branch names are `<type>/<name>`, where the type is `feat`, `fix`, `proto`, `chore`, `docs` or `backup`, for example `fix/session-restore`. The git hooks refuse other names. Use the same branch name in every repository one task touches.
+- Commit messages read `feat/(<area>): short message`, such as `feat/(host): drop replies from stale documents`.
+- Pull requests go to `develop` in each repository. When a Moksha pull request needs a Hacklet one, say so in its description ("Needs nirvanacp/hacklet#9").
+- Leave versions alone. The maintainers choose the app, crate, package and contract versions.
+- Only maintainers merge, and only maintainers release. A merge to `main` releases the app (see [docs/building.md](docs/building.md#releases)).
+
+## Testing on a device
+
+Use an emulator. An Android 8.0 or later image works; the team tests on API 37 Google Play images. Pass the serial to every command (`adb -s <serial>`, `--device <serial>`, `ANDROID_SERIAL=<serial>` for Gradle), because Gradle installs on every connected device otherwise. Debug builds and Moksha Dev let desktop Chrome inspect every WebView from `chrome://inspect`, which is the fastest way to see what a page module sees.

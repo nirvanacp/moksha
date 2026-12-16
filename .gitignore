@@ -9,12 +9,14 @@
 !/AGENTS.md
 !/Cargo.lock
 !/Cargo.toml
+!/CONTRIBUTING.md
 !/LICENSE
 !/PRIVACY.md
 !/README.md
 !/THIRD_PARTY_NOTICES.md
 !/android/
 !/crates/
+!/docs/
 !/hacklet
 !/hacklet.packages.json
 !/hacklet.workspace.json
