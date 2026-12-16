@@ -26,10 +26,10 @@ val configuredNode = localSettings.getProperty("hacklet.node", "node")
 fun signingValue(environment: String, property: String): String? =
     providers.environmentVariable(environment).orNull?.takeIf { it.isNotBlank() }
         ?: providers.gradleProperty(property).orNull?.takeIf { it.isNotBlank() }
-val signingKeystore = signingValue("HACKLET_KEYSTORE_FILE", "hacklet.keystore.file")
-val signingKeystorePassword = signingValue("HACKLET_KEYSTORE_PASSWORD", "hacklet.keystore.password")
-val signingKeyAlias = signingValue("HACKLET_KEY_ALIAS", "hacklet.key.alias")
-val signingKeyPassword = signingValue("HACKLET_KEY_PASSWORD", "hacklet.key.password")
+val signingKeystore = signingValue("MOKSHA_KEYSTORE_FILE", "moksha.keystore.file")
+val signingKeystorePassword = signingValue("MOKSHA_KEYSTORE_PASSWORD", "moksha.keystore.password")
+val signingKeyAlias = signingValue("MOKSHA_KEY_ALIAS", "moksha.key.alias")
+val signingKeyPassword = signingValue("MOKSHA_KEY_PASSWORD", "moksha.key.password")
 val releaseSigned = listOf(signingKeystore, signingKeystorePassword, signingKeyAlias, signingKeyPassword).all { it != null }
 
 // OAuth application client IDs for "Sign in with a code" (device flow). Each comes from an
@@ -75,12 +75,12 @@ abstract class HackletBuild : DefaultTask() {
 }
 
 android {
-    namespace = "hacklet.nirvana.computer"
+    namespace = "computer.nirvana.moksha"
     compileSdk = 37
     buildToolsVersion = "36.0.0"
     ndkVersion = "28.2.13676358"
     defaultConfig {
-        applicationId = providers.gradleProperty("hacklet.applicationId").getOrElse("hacklet.nirvana.computer")
+        applicationId = providers.gradleProperty("moksha.applicationId").getOrElse("computer.nirvana.moksha")
         minSdk = 26
         targetSdk = 37
         versionCode = 6
@@ -124,7 +124,7 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
     // Preserve the original Compose starter without compiling it into the Java host.
-    sourceSets.getByName("main").java.setSrcDirs(listOf("src/main/java/hacklet/nirvana/computer"))
+    sourceSets.getByName("main").java.setSrcDirs(listOf("src/main/java/computer/nirvana/moksha"))
 }
 
 val hackletBuild = tasks.register("hackletBuild") {

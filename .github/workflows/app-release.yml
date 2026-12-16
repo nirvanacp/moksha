@@ -157,15 +157,15 @@ jobs:
       # Gradle reads the four HACKLET_* variables; secrets are masked and never echoed.
       - name: Prepare the signing key
         env:
-          KEYSTORE_BASE64: ${{ secrets.HACKLET_KEYSTORE_BASE64 }}
-          KEYSTORE_PASSWORD: ${{ secrets.HACKLET_KEYSTORE_PASSWORD }}
-          KEY_ALIAS: ${{ secrets.HACKLET_KEY_ALIAS }}
-          KEY_PASSWORD: ${{ secrets.HACKLET_KEY_PASSWORD }}
+          KEYSTORE_BASE64: ${{ secrets.MOKSHA_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.MOKSHA_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.MOKSHA_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.MOKSHA_KEY_PASSWORD }}
         run: |
           keystore="$RUNNER_TEMP/release.jks"
           if [ "$RELEASE" = "true" ]; then
             if [ -z "$KEYSTORE_BASE64" ] || [ -z "$KEYSTORE_PASSWORD" ] || [ -z "$KEY_ALIAS" ] || [ -z "$KEY_PASSWORD" ]; then
-              echo "::error::Add the secrets HACKLET_KEYSTORE_BASE64, HACKLET_KEYSTORE_PASSWORD, HACKLET_KEY_ALIAS and HACKLET_KEY_PASSWORD."
+              echo "::error::Add the secrets MOKSHA_KEYSTORE_BASE64, MOKSHA_KEYSTORE_PASSWORD, MOKSHA_KEY_ALIAS and MOKSHA_KEY_PASSWORD."
               exit 1
             fi
             printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$keystore"
@@ -178,10 +178,10 @@ jobs:
               -alias "$KEY_ALIAS" -dname "CN=Moksha dry run" -storepass "$KEYSTORE_PASSWORD" -keypass "$KEY_PASSWORD"
           fi
           {
-            echo "HACKLET_KEYSTORE_FILE=$keystore"
-            echo "HACKLET_KEYSTORE_PASSWORD=$KEYSTORE_PASSWORD"
-            echo "HACKLET_KEY_ALIAS=$KEY_ALIAS"
-            echo "HACKLET_KEY_PASSWORD=$KEY_PASSWORD"
+            echo "MOKSHA_KEYSTORE_FILE=$keystore"
+            echo "MOKSHA_KEYSTORE_PASSWORD=$KEYSTORE_PASSWORD"
+            echo "MOKSHA_KEY_ALIAS=$KEY_ALIAS"
+            echo "MOKSHA_KEY_PASSWORD=$KEY_PASSWORD"
           } >> "$GITHUB_ENV"
       # OAuth client IDs for "Sign in with a code". They are public, so they are repository
       # variables, not secrets; when unset, the app signs in with a pasted token only.
@@ -281,7 +281,7 @@ jobs:
           prerelease=()
           case "$VERSION" in *-*) prerelease=(--prerelease) ;; esac
           gh release create "$TAG" --repo "$REPOSITORY" --draft --target "$GITHUB_SHA" --title "Moksha $VERSION" \
-            --notes "Moksha $VERSION. moksha-$VERSION.apk is the app; moksha-$VERSION-developer.apk is the debuggable build for applet builders (hacklet.nirvana.computer.dev). Check a file with: gh attestation verify <file> --owner nirvanacp --bundle moksha-$VERSION.sigstore.json" \
+            --notes "Moksha $VERSION. moksha-$VERSION.apk is the app; moksha-$VERSION-developer.apk is the debuggable build for applet builders (computer.nirvana.moksha.dev). Check a file with: gh attestation verify <file> --owner nirvanacp --bundle moksha-$VERSION.sigstore.json" \
             "${prerelease[@]}"
           gh release upload "$TAG" --repo "$REPOSITORY" out/*
       # Published last, so immutable releases lock the assets only once they are all attached.

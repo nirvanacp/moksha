@@ -23,8 +23,8 @@ import path from 'node:path';
 
 const usage = 'Usage: node android/tools/bench.mjs --device <serial> --applet <id> --scenario idle|cold|journey --seconds <n> [--label <text>] [--package <name>]';
 const SCENARIOS = ['idle', 'cold', 'journey'];
-const ENTRY_ACTIVITY = 'hacklet.nirvana.computer.AppletEntryActivity';
-const OPEN_APPLET = 'hacklet.nirvana.computer.OPEN_APPLET';
+const ENTRY_ACTIVITY = 'computer.nirvana.moksha.AppletEntryActivity';
+const OPEN_APPLET = 'computer.nirvana.moksha.OPEN_APPLET';
 const FIRST_EMIT = /firstEmit (\S+)/;
 const TRACE_EVENTS_MAX = 500;
 
@@ -36,7 +36,7 @@ function fail(message) {
 
 function parse(argv) {
   if (argv.length === 0) fail('No arguments.');
-  const options = { package: 'hacklet.nirvana.computer', label: '' };
+  const options = { package: 'computer.nirvana.moksha', label: '' };
   for (let i = 0; i < argv.length; i += 2) {
     const name = argv[i]?.replace(/^--/, '');
     const value = argv[i + 1];
