@@ -87,6 +87,9 @@ pub fn action_problem(action: &UserAction) -> Result<(), ErrorBody> {
                 return Err(invalid("share.open takes an http or https url"));
             }
         }
+        UserAction::BrowserOpen { url } => {
+            if !web_url(url) { return Err(invalid("Expected HTTP or HTTPS without credentials")); }
+        }
         UserAction::OpenExternal { url } => {
             let scheme = url.split_once(':').map(|(s, _)| s.to_ascii_lowercase());
             let allowed = scheme.as_deref().is_some_and(|s| EXTERNAL_SCHEMES.contains(&s));
@@ -94,7 +97,7 @@ pub fn action_problem(action: &UserAction) -> Result<(), ErrorBody> {
                 return Err(invalid("links.openExternal takes a mailto, tel, sms, smsto, geo, intent or https URL"));
             }
         }
-        UserAction::Grant { .. } | UserAction::EnableNotifications => {}
+        UserAction::SaveMedia { .. } | UserAction::DeliverFile { .. } | UserAction::SetSecret { .. } | UserAction::Grant { .. } | UserAction::EnableNotifications => {}
     }
     Ok(())
 }
@@ -104,7 +107,7 @@ impl Host {
     /// `UserActionDone`, for up to `USER_ACTION_DEADLINE_MS`, since the user may be in a picker.
     pub fn begin_user_action(&mut self, view: &ViewRef, document_id: &str, request_id: u64, context: Option<ViewRef>, action: UserAction, now: u64) -> Result<(), ErrorBody> {
         if !self.limits.user_actions {
-            return Err(ErrorBody::new(ErrorCode::UnknownMethod, "User actions are not available in this Hacklet"));
+            return Err(ErrorBody::new(ErrorCode::UnknownMethod, "User actions are not available in this version of Moksha"));
         }
         action_problem(&action)?;
         if self.documents.pending_count(document_id) >= self.limits.pending_requests_max {
@@ -117,6 +120,12 @@ impl Host {
         {
             session.files.picks.push(token);
         }
+        if matches!(action, UserAction::SaveMedia { .. }) { self.media.insert(token, view.applet_id.clone()); }
+        if matches!(action, UserAction::DeliverFile { .. })
+            && let Some(file) = self.transfers.get_mut(&view.applet_id)
+        {
+            file.token = Some(token);
+        }
         self.out.push(ShellCommand::UserAction { applet_id: view.applet_id.clone(), token, view: context, action });
         Ok(())
     }
@@ -125,6 +134,8 @@ impl Host {
     pub fn user_action_done(&mut self, token: u64, succeeded: bool, code: Option<ErrorCode>, message: Option<String>, result: Option<Value>) {
         let mut result = result.unwrap_or_else(|| json!({}));
         let waiting = self.documents.has_op(token);
+        if !succeeded || !waiting || result.get("ok") == Some(&Value::Bool(false)) { self.media.remove(&token); }
+        self.transfers.retain(|_, file| file.token != Some(token));
         let picker = self.contexts.sessions.values_mut().find(|s| s.files.picks.contains(&token));
         let applet_id = picker.as_ref().map(|s| s.applet_id.clone());
         if let Some(session) = picker {
@@ -163,7 +174,7 @@ impl Host {
     /// the document is retired.
     pub fn page_files(&mut self, view: &ViewRef, document_id: &str, request_id: u64, call_id: String, ids: Vec<String>) -> Result<(), ErrorBody> {
         if !self.limits.user_actions {
-            return Err(ErrorBody::new(ErrorCode::UnknownMethod, "Attaching files is not available in this Hacklet"));
+            return Err(ErrorBody::new(ErrorCode::UnknownMethod, "Attaching files is not available in this version of Moksha"));
         }
         if ids.is_empty() || ids.len() > FILES_MAX {
             return Err(invalid(format!("page.files takes 1 to {FILES_MAX} file ids")));

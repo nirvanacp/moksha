@@ -13,9 +13,18 @@
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <!-- Android 8 and 9 save an exported debug log to the public Downloads folder only with it (Shell.saveDebugLog). -->
     <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="28" />
-    <!-- WorkManager declares it for foreground work, which Hacklet never starts. -->
+    <!-- WorkManager declares it for foreground work, which Moksha never starts. -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" tools:node="remove" />
     <uses-feature android:name="android.hardware.camera" android:required="false" />
+
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <category android:name="android.intent.category.BROWSABLE" />
+            <data android:scheme="https" />
+        </intent>
+        <intent><action android:name="android.support.customtabs.action.CustomTabsService" /></intent>
+    </queries>
 
     <application
         android:name=".HackletApp"
@@ -39,7 +48,7 @@
 
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
-            <!-- Applet bundles shared from other apps, or opened by their .bundle.json name. Hacklet does not
+            <!-- Applet bundles shared from other apps, or opened by their .bundle.json name. Moksha does not
                  offer to open every JSON file. The host reviews every bundle before installing. -->
             <intent-filter>
                 <action android:name="android.intent.action.SEND" />
@@ -48,7 +57,7 @@
 
                 <data android:mimeType="application/json" />
             </intent-filter>
-            <!-- Website links shared from other apps open in the applet that declares the site. Hacklet
+            <!-- Website links shared from other apps open in the applet that declares the site. Moksha
                  does not register as a browser for VIEW http(s) links. -->
             <intent-filter>
                 <action android:name="android.intent.action.SEND" />

@@ -3,11 +3,11 @@ plugins {
 }
 
 android {
-    namespace = "hacklet.nirvana.computer.spike.geckobridge"
+    namespace = "computer.nirvana.moksha.spike.geckobridge"
     compileSdk = 37
     buildToolsVersion = "36.0.0"
     defaultConfig {
-        applicationId = "hacklet.nirvana.computer.spike.geckobridge"
+        applicationId = "computer.nirvana.moksha.spike.geckobridge"
         minSdk = 26
         targetSdk = 37
         versionCode = 1

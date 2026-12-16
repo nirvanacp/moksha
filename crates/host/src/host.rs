@@ -41,6 +41,9 @@ const TRIM_COMPLETE_RETIRE_MS: u64 = 60_000;
 
 #[derive(Default)]
 pub struct Host {
+    pub media: HashMap<u64, String>,
+    pub transfers: HashMap<String, crate::transfers::Transfer>,
+    pub outbound: HashMap<u64, crate::outbound::Flight>,
     pub files_dir: Option<PathBuf>,
     /// The app's cache directory, where shared debug logs go.
     pub cache_dir: Option<PathBuf>,
@@ -56,8 +59,8 @@ pub struct Host {
     /// The running add, review or update flow.
     pub flow: Option<Flow>,
     pub updates: Updates,
-    /// Epoch seconds until which GitHub API calls are refused.
-    pub rate_reset_s: u64,
+    /// Epoch seconds until which each provider's API calls are refused.
+    pub rate_reset_s: HashMap<Provider, u64>,
     pub next_request: u64,
     /// Storage jobs erasing an applet's data, by job id, with the install or removal that waits for them.
     pub deletions: HashMap<u64, Deletion>,
@@ -100,6 +103,25 @@ impl Host {
     pub fn dispatch(&mut self, event: ShellEvent) -> Result<Vec<ShellCommand>, String> {
         let now = mono_ms();
         match event {
+            ShellEvent::MediaResult { save_id, received, total, reason } => {
+                if let Some(owner) = self.media.get(&save_id).cloned() {
+                    let mut data = json!({ "saveId": save_id });
+                    if let Some(received) = received {
+                        data["received"] = json!(received);
+                        if let Some(total) = total { data["total"] = json!(total); }
+                        self.foreground_event(&owner, "media.progress", data);
+                    } else {
+                        self.media.remove(&save_id);
+                        if let Some(reason) = reason {
+                            data["reason"] = json!(reason);
+                            self.foreground_event(&owner, "media.failed", data);
+                        } else {
+                            self.foreground_event(&owner, "media.saved", data);
+                        }
+                    }
+                }
+            }
+            ShellEvent::OutboundResult { request_id, data, status, reason } => self.outbound_result(request_id, data, status, reason),
             ShellEvent::Attach { files_dir, cache_dir, debuggable, activity_off, light_off, store_off, device } => {
                 self.end_flow();
                 self.contexts = Contexts::default();
@@ -108,6 +130,9 @@ impl Host {
                 debug_log::configure(Path::new(&files_dir), Path::new(&cache_dir), &device);
                 self.device = device;
                 self.files_dir = Some(files_dir.into());
+                self.transfers.clear();
+                let _ = std::fs::remove_dir_all(Path::new(&cache_dir).join("generated-files"));
+                let _ = std::fs::remove_dir_all(Path::new(&cache_dir).join("shared-exports"));
                 self.cache_dir = Some(cache_dir.into());
                 self.debuggable = debuggable;
                 self.activity_off = activity_off;
@@ -201,11 +226,11 @@ impl Host {
             ShellEvent::Tick => self.tick(now),
             ShellEvent::TrimMemory { level } => self.trim_memory(level),
             event @ ShellEvent::FetchCompleted { .. } => self.fetch_completed(event),
-            ShellEvent::AddFromRepository { input } => self.add_from_repository(&input),
+            ShellEvent::AddFromRepository { input, credentials } => self.add_from_repository(&input, credentials),
             ShellEvent::ReviewFile { path, release } => self.review_file(&path, release.as_deref()),
             ShellEvent::ChooseCandidate { applet_id, version } => self.choose_candidate(&applet_id, version.as_deref()),
             ShellEvent::ReviewDecision { review_id, accept, replace } => self.review_decision(&review_id, accept, replace),
-            ShellEvent::CheckUpdates { applet_id, manual } => self.check_updates(applet_id, manual),
+            ShellEvent::CheckUpdates { applet_id, manual, credentials } => self.check_updates(applet_id, manual, credentials),
             ShellEvent::CancelFlow => self.cancel_flow(),
             ShellEvent::RemoveApplet { applet_id } => {
                 Self::forget_log(&applet_id);
@@ -499,13 +524,13 @@ impl Host {
     fn open_url(&mut self, url: &str, chosen: Option<String>, external: bool) {
         // A link from an applet's page explains itself there.
         let window = self.contexts.resumed_window.clone();
-        let info = |message: String| ShellCommand::ShowInfo { applet_id: window.clone(), title: "Hacklet".into(), message };
+        let info = |message: String| ShellCommand::ShowInfo { applet_id: window.clone(), title: "Moksha".into(), message };
         let Some(parsed) = url::Url::parse(url.trim()).ok().filter(|u| matches!(u.scheme(), "http" | "https")) else {
-            return self.out.push(info("Hacklet opens only website links".into()));
+            return self.out.push(info("Moksha opens only website links".into()));
         };
-        // Hacklet blocks cleartext traffic, so an http page could not load.
+        // Moksha blocks cleartext traffic, so an http page could not load.
         if parsed.scheme() == "http" {
-            return self.out.push(info("Hacklet opens only secure https links".into()));
+            return self.out.push(info("Moksha opens only secure https links".into()));
         }
         let origin = parsed.origin().ascii_serialization();
         let url = parsed.to_string();
@@ -531,7 +556,7 @@ impl Host {
     fn window_requested(&mut self, view: ViewRef, url: &str) {
         let Role::Context(_) = &view.role else { return };
         let Some((_, manifest)) = self.active_manifest(&view.applet_id).filter(|_| self.context_view_matches(&view)) else { return };
-        // An http window is dropped: Hacklet blocks cleartext traffic.
+        // An http window is dropped: Moksha blocks cleartext traffic.
         let Some(origin) = url::Url::parse(url).ok().filter(|u| u.scheme() == "https").map(|u| u.origin().ascii_serialization()) else {
             return;
         };
@@ -583,7 +608,7 @@ impl Host {
                     applet_id: window,
                     kind: StatusKind::Incompatible,
                     details: incompatible_details(&entry),
-                    applet: Some(entry),
+                    applet: Some(Box::new(entry)),
                 }),
                 None => self.out.push(ShellCommand::ShowError { applet_id: window, message: format!("Applet {applet_id} is not installed") }),
             };
@@ -649,9 +674,20 @@ impl Host {
         }
     }
 
+    fn stop_media(&mut self, applet: &str) {
+        self.media.retain(|&id, owner| {
+            if owner != applet { return true; }
+            self.out.push(ShellCommand::CancelMedia { save_id: id });
+            false
+        });
+    }
+
     /// Destroys the applet's views. Documents receive `retired` first. Its queued servelet
     /// requests are skipped, and a servelet no other open applet uses stops.
     pub fn retire_session(&mut self, applet_id: &str) {
+        self.stop_media(applet_id);
+        self.transfers.remove(applet_id);
+        self.cancel_outbound(applet_id, None);
         let Some(session) = self.contexts.sessions.remove(applet_id) else { return };
         crate::servelets::drop_applet(applet_id);
         self.forget_dirty(applet_id, None);
@@ -792,7 +828,7 @@ impl Host {
         let Some(session) = self.session(applet_id) else { return };
         let (revision, revealed) = (session.revision, session.revealed.clone());
         match action {
-            // "Open Hacklet" leaves the applet as it is.
+            // "Open Moksha" leaves the applet as it is.
             MenuAction::Home => self.out.push(ShellCommand::OpenManager),
             // An applet whose window is in the background (separate sign-in turned on from the
             // manager) starts fresh when its window resumes, so it never runs unsuspended unseen.
@@ -1048,7 +1084,7 @@ impl Host {
         self.out.push(ShellCommand::ShowStatus {
             applet_id: Some(view.applet_id.clone()),
             kind: StatusKind::RendererLost,
-            applet: entry,
+            applet: entry.map(Box::new),
             details: "The pages stopped. Reload opens the applet again where it was.".into(),
         });
     }
@@ -1057,6 +1093,9 @@ impl Host {
     /// are dropped. Each open call of a retired context document fails with `CONTEXT_REPLACED` and
     /// how far it got. Calls a retired foreground document asked for are only forgotten.
     pub fn retire_document(&mut self, view: &ViewRef) {
+        if view.role == Role::Foreground { self.stop_media(&view.applet_id); }
+        if view.role == Role::Foreground { self.transfers.remove(&view.applet_id); }
+        if view.role == Role::Foreground { self.cancel_outbound(&view.applet_id, None); }
         let Some(document_id) = self.documents.retire(view) else { return };
         let message = HostMessage::Event { document_id: document_id.clone(), name: "retired".into(), data: json!({}) };
         self.post(view, &message);
@@ -1136,6 +1175,7 @@ impl Host {
     }
 
     fn tick(&mut self, now: u64) {
+        self.transfers.retain(|_, file| file.token.is_some() || file.expires > now);
         for op in self.documents.expired_ops(now) {
             if debug_log::on(&op.view.applet_id) {
                 debug_log::host(&op.view.applet_id, "request.deadline", json!({ "view": op.view.role, "ms": now.saturating_sub(op.started_ms) }));
@@ -1236,20 +1276,20 @@ impl Host {
         }
         if let Some(entry) = incompatible {
             let details = match entry.direction {
-                Some(Direction::Newer) => "Needs a newer Hacklet",
+                Some(Direction::Newer) => "Needs a newer version of Moksha",
                 _ => "Needs update",
             };
             let window = on_screen.then(|| applet_id.to_string());
-            self.out.push(ShellCommand::ShowStatus { applet_id: window, kind: StatusKind::ImportReceived, details: details.into(), applet: Some(entry) });
+            self.out.push(ShellCommand::ShowStatus { applet_id: window, kind: StatusKind::ImportReceived, details: details.into(), applet: Some(Box::new(entry)) });
         }
     }
 }
 
 /// The status sheet's text for an applet that cannot start: each mismatch, then what to do.
 fn incompatible_details(entry: &LauncherEntry) -> String {
-    let lines: Vec<String> = entry.mismatches.iter().map(|m| format!("{}: applet {}, Hacklet {}", m.field, m.applet, m.host)).collect();
+    let lines: Vec<String> = entry.mismatches.iter().map(|m| format!("{}: applet {}, Moksha {}", m.field, m.applet, m.host)).collect();
     let advice = match entry.direction {
-        Some(Direction::Newer) => "Update Hacklet to open this applet.",
+        Some(Direction::Newer) => "Update Moksha to open this applet.",
         _ => "Update the applet to the current SDK, then run: hacklet applet build <dir> && hacklet applet dev install <dir>",
     };
     format!("{}\n{advice}", lines.join("\n"))

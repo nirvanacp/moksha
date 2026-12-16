@@ -9,10 +9,13 @@ mod fetch;
 mod files;
 mod flows;
 mod github;
+mod gitlab;
 mod host;
 mod imports;
 mod journal;
+mod outbound;
 mod projection;
+mod remote;
 mod rpc;
 mod semver;
 mod servelets;
@@ -22,6 +25,7 @@ mod source;
 mod storage;
 mod storage_worker;
 mod store;
+mod transfers;
 mod watches;
 mod writer;
 
@@ -68,7 +72,7 @@ pub fn dispatch(input: &str) -> String {
                     let _ = catch_unwind(AssertUnwindSafe(|| host.dispatch(attach)));
                 }
             });
-            vec![ShellCommand::ShowError { applet_id: None, message: "Native host failed. Restart Hacklet.".into() }]
+            vec![ShellCommand::ShowError { applet_id: None, message: "Native host failed. Restart Moksha.".into() }]
         }
     };
     serde_json::to_string(&commands)

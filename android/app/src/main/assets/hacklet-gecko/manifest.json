@@ -1,9 +1,9 @@
 {
   "manifest_version": 2,
-  "name": "Hacklet",
+  "name": "Moksha",
   "version": "1.2",
   "description": "Gives a Hacklet page agent the bridge it has in WebView.",
-  "browser_specific_settings": { "gecko": { "id": "gecko@hacklet.nirvana.computer" } },
+  "browser_specific_settings": { "gecko": { "id": "gecko@computer.nirvana.moksha" } },
   "background": { "scripts": ["background.js"] },
   "content_scripts": [
     { "matches": ["http://*/*", "https://*/*"], "js": ["bridge.js"], "run_at": "document_start", "all_frames": false }

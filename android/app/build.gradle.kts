@@ -26,11 +26,22 @@ val configuredNode = localSettings.getProperty("hacklet.node", "node")
 fun signingValue(environment: String, property: String): String? =
     providers.environmentVariable(environment).orNull?.takeIf { it.isNotBlank() }
         ?: providers.gradleProperty(property).orNull?.takeIf { it.isNotBlank() }
-val signingKeystore = signingValue("HACKLET_KEYSTORE_FILE", "hacklet.keystore.file")
-val signingKeystorePassword = signingValue("HACKLET_KEYSTORE_PASSWORD", "hacklet.keystore.password")
-val signingKeyAlias = signingValue("HACKLET_KEY_ALIAS", "hacklet.key.alias")
-val signingKeyPassword = signingValue("HACKLET_KEY_PASSWORD", "hacklet.key.password")
+val signingKeystore = signingValue("MOKSHA_KEYSTORE_FILE", "moksha.keystore.file")
+val signingKeystorePassword = signingValue("MOKSHA_KEYSTORE_PASSWORD", "moksha.keystore.password")
+val signingKeyAlias = signingValue("MOKSHA_KEY_ALIAS", "moksha.key.alias")
+val signingKeyPassword = signingValue("MOKSHA_KEY_PASSWORD", "moksha.key.password")
 val releaseSigned = listOf(signingKeystore, signingKeystorePassword, signingKeyAlias, signingKeyPassword).all { it != null }
+
+// OAuth application client IDs for "Sign in with a code" (device flow). Each comes from an
+// environment variable, a Gradle property or android/local.properties; without one, Moksha signs
+// in to that provider with a pasted token only. A client ID is public, never a secret.
+fun clientId(environment: String, property: String): String =
+    (providers.environmentVariable(environment).orNull?.takeIf { it.isNotBlank() }
+        ?: providers.gradleProperty(property).orNull?.takeIf { it.isNotBlank() }
+        ?: localSettings.getProperty(property)?.takeIf { it.isNotBlank() }
+        ?: "").trim().replace("\\", "").replace("\"", "")
+val githubClientId = clientId("MOKSHA_GITHUB_CLIENT_ID", "moksha.githubClientId")
+val gitlabClientId = clientId("MOKSHA_GITLAB_CLIENT_ID", "moksha.gitlabClientId")
 
 abstract class HackletBuild : DefaultTask() {
     @get:Input abstract val variant: Property<String>
@@ -64,19 +75,22 @@ abstract class HackletBuild : DefaultTask() {
 }
 
 android {
-    namespace = "hacklet.nirvana.computer"
+    namespace = "computer.nirvana.moksha"
     compileSdk = 37
     buildToolsVersion = "36.0.0"
     ndkVersion = "28.2.13676358"
     defaultConfig {
-        applicationId = providers.gradleProperty("hacklet.applicationId").getOrElse("hacklet.nirvana.computer")
+        applicationId = providers.gradleProperty("moksha.applicationId").getOrElse("computer.nirvana.moksha")
         minSdk = 26
         targetSdk = 37
-        versionCode = 6
-        versionName = "0.6.0"
+        versionCode = 7
+        versionName = "0.7.0"
         ndk { abiFilters += listOf("arm64-v8a", "x86_64") }
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        buildConfigField("String", "GITHUB_CLIENT_ID", "\"$githubClientId\"")
+        buildConfigField("String", "GITLAB_CLIENT_ID", "\"$gitlabClientId\"")
     }
+    buildFeatures { buildConfig = true }
     signingConfigs {
         if (releaseSigned) {
             create("release") {
@@ -110,12 +124,12 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
     // Preserve the original Compose starter without compiling it into the Java host.
-    sourceSets.getByName("main").java.setSrcDirs(listOf("src/main/java/hacklet/nirvana/computer"))
+    sourceSets.getByName("main").java.setSrcDirs(listOf("src/main/java/computer/nirvana/moksha"))
 }
 
 val hackletBuild = tasks.register("hackletBuild") {
     group = "build"
-    description = "Build Hacklet assets and native libraries for all application variants."
+    description = "Build Moksha assets and native libraries for all application variants."
 }
 androidComponents {
     onVariants(selector().all()) { variant ->
@@ -159,6 +173,7 @@ androidComponents {
 }
 
 dependencies {
+    implementation(libs.jgit)
     implementation(libs.androidx.core)
     implementation(libs.androidx.webkit)
     implementation(libs.geckoview)
