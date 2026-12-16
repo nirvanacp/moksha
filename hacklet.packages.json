@@ -6,8 +6,8 @@
       "drawer": true,
       "release": {
         "repository": "nirvana-applets/hacker-news",
-        "tag": "v0.5.0",
-        "sha256": "4f3dc22e083dbfad895c08253b467c803a3560989fcd2094937cf386a0e0db71"
+        "tag": "v0.6.0",
+        "sha256": "49dd6c47234cc3d207d9ab4a9e6358ce39a10a3dc8bff7a974150a88f18e6a28"
       }
     }
   ]
