@@ -25,7 +25,8 @@ const HISTORY = [/(^|\/)\.changelog\//];
 const FORMER_REPOSITORY = /(?<![@\w])nirvanacp\/let(?![\w-])/;
 const FORMER_REPOSITORY_HISTORY = [...HISTORY, /(^|\/)published\//, /(^|\/)legacy\//, /(^|\/)package-lock\.json$/, /(^|\/)\.specs\/(?!current\.md$)/];
 
-const result = spawnSync('git', ['-C', root, 'grep', '--untracked', '-n', '-I', '-i', '-E', PATTERN, '--', '.', ':(exclude)tools/check-names.mjs'], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
+// npm run setup sets submodule.recurse, which git grep --untracked refuses; hacklet/ runs its own check.
+const result = spawnSync('git', ['-C', root, '-c', 'submodule.recurse=false', 'grep', '--untracked', '-n', '-I', '-i', '-E', PATTERN, '--', '.', ':(exclude)tools/check-names.mjs'], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
 if (result.error || result.status > 1) {
   console.error(`git grep failed: ${result.error?.message ?? result.stderr}`);
   process.exit(2);
