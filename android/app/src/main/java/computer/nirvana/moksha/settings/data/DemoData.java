@@ -535,7 +535,7 @@ public final class DemoData {
         upvote.environment.add(new String[] {"Applet", "hn-bookmarks 0.4.0"});
         upvote.environment.add(new String[] {"Moksha", "0.4.0"});
         upvote.environment.add(new String[] {"WebView", "156"});
-        upvote.environment.add(new String[] {"Device", "Pixel 8"});
+        upvote.environment.add(new String[] {"Device", "Android phone"});
         upvote.environment.add(new String[] {"Android", "15"});
         upvote.attachments.add(new String[] {"logs-hn-1402.zip", "340 KB"});
         upvote.attachments.add(new String[] {"screenshot.png", "212 KB"});
