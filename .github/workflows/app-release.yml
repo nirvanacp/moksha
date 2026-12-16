@@ -6,10 +6,10 @@
 # A manual run from another branch is a dry run: it signs with a key generated in the job and
 # uploads the files as a workflow artifact only.
 #
-# The job builds a workspace like a developer's: this repository in runtime/ and the framework
-# beside it in hacklet/, where hacklet.workspace.json looks by default, at the hacklet version that
-# file names. Release builds bundle the published applet releases hacklet.packages.json pins, so no
-# applets folder is needed.
+# The job builds a clone like a developer's, with the framework at the commit the hacklet/ submodule
+# pins. A release requires that pin to be the framework release tag hacklet-v<version>. Release
+# builds bundle the published applet releases hacklet.packages.json pins, so no applet repositories
+# are needed.
 name: App release
 
 on:
@@ -79,41 +79,11 @@ jobs:
     env:
       NDK_VERSION: 28.2.13676358
       RELEASE: ${{ needs.plan.outputs.release }}
-    defaults:
-      run:
-        working-directory: runtime
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          path: runtime
+          submodules: true
           persist-credentials: false
-      # The runtime records no framework commit: hacklet.workspace.json names the hacklet package
-      # version the app builds with, and the framework is checked out at its tag hacklet-v<version>.
-      - name: Read the framework version
-        id: framework
-        run: |
-          version="$(node -p 'require("./hacklet.workspace.json").hacklet?.version ?? ""')"
-          if [ -z "$version" ]; then
-            echo "::error::hacklet.workspace.json names no hacklet.version."
-            exit 1
-          fi
-          echo "hacklet $version"
-          echo "version=$version" >> "$GITHUB_OUTPUT"
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          repository: nirvanacp/hacklet
-          ref: hacklet-v${{ steps.framework.outputs.version }}
-          path: hacklet
-          persist-credentials: false
-      - name: Check the framework version
-        env:
-          VERSION: ${{ steps.framework.outputs.version }}
-        run: |
-          package="$(node -p 'require("../hacklet/packages/hacklet/package.json").version')"
-          if [ "$package" != "$VERSION" ]; then
-            echo "::error::The tag hacklet-v$VERSION holds hacklet $package; hacklet.workspace.json names $VERSION."
-            exit 1
-          fi
       - name: Read the app version
         id: version
         run: |
@@ -128,6 +98,15 @@ jobs:
         with:
           node-version: 24.15.0
       - run: npm install -g npm@11.14.1
+      # A release builds with a released framework: the submodule must pin hacklet-v<version>. A dry
+      # run reports a different pin and goes on.
+      - name: Check the framework pin
+        run: |
+          if [ "$RELEASE" = "true" ]; then
+            npm run workspace -- pin --release
+          else
+            npm run workspace -- pin --release || echo "::warning::The framework pin is not a release tag; a release from this commit would stop here."
+          fi
       - uses: actions/setup-java@77dd5b2ce225ea11469928ac317850245a74ae78 # v6.2.0
         with:
           distribution: temurin
@@ -224,7 +203,7 @@ jobs:
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: moksha-${{ steps.version.outputs.version }}
-          path: runtime/out/
+          path: out/
           if-no-files-found: error
           retention-days: 7
 

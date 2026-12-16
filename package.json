@@ -1,5 +1,5 @@
 {
-  "name": "hacklet-runtime",
+  "name": "moksha",
   "version": "0.7.0",
   "license": "MIT",
   "private": true,
@@ -9,9 +9,11 @@
   },
   "packageManager": "npm@11.14.1",
   "scripts": {
+    "setup": "node tools/setup.mjs",
     "typecheck": "node tools/workspace.mjs typecheck",
     "check:packages": "node tools/check-packages.mjs",
     "check:names": "node tools/check-names.mjs",
+    "check:example": "node tools/example.mjs",
     "workspace": "node tools/workspace.mjs",
     "build": "node android/tools/build.mjs --stage all --variant debug",
     "app:version": "node tools/version.mjs"

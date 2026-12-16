@@ -1,8 +1,9 @@
-# Checks a pull request into develop or main: the names check, then the platform checks of a
-# workspace like a developer's, with this repository in runtime/ and the framework beside it in
-# hacklet/. The framework comes from the branch of the same name in nirvanacp/hacklet when one
-# exists, so paired pull requests are checked together, and from its develop branch otherwise. No
-# applets folder is needed: check:packages checks the pinned releases of hacklet.packages.json.
+# Checks a pull request into develop or main: the names check, then the platform checks of a clone
+# like a developer's, with the framework at the commit the hacklet/ submodule pins. A pull request
+# that needs a framework change pins that framework commit, so both are checked together. Into main,
+# the pin must be the framework release tag hacklet-v<version>. No applet repositories are needed:
+# check:packages checks the pinned releases of hacklet.packages.json, and check:example builds the
+# tracked reference applet applets/example.com.
 name: Check
 
 on:
@@ -20,13 +21,10 @@ jobs:
   check:
     name: Check
     runs-on: ubuntu-24.04
-    defaults:
-      run:
-        working-directory: runtime
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          path: runtime
+          submodules: true
           persist-credentials: false
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
@@ -46,24 +44,9 @@ jobs:
           else
             npm run app:version -- check
           fi
-      - name: Choose the framework branch
-        id: framework
-        env:
-          HEAD_REF: ${{ github.head_ref }}
-        run: |
-          if git ls-remote --exit-code --heads https://github.com/nirvanacp/hacklet "refs/heads/$HEAD_REF" > /dev/null; then
-            ref="$HEAD_REF"
-          else
-            ref=develop
-          fi
-          echo "Framework branch: $ref"
-          echo "ref=$ref" >> "$GITHUB_OUTPUT"
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          repository: nirvanacp/hacklet
-          ref: ${{ steps.framework.outputs.ref }}
-          path: hacklet
-          persist-credentials: false
+      - name: Check the framework pin
+        if: ${{ github.base_ref == 'main' }}
+        run: npm run workspace -- pin --release
       # rust-toolchain.toml names the Rust version, its components and targets.
       - name: Install Rust
         run: |
@@ -74,6 +57,7 @@ jobs:
         working-directory: hacklet
       - run: npm run typecheck
       - run: npm run check:packages
+      - run: npm run check:example
       - run: cargo build --workspace --locked
       - run: cargo clippy --workspace --locked -- -D warnings
       - run: cargo test --workspace --locked

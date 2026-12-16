@@ -1,9 +1,8 @@
 {
   "hacklet": {
-    "directory": "../hacklet",
-    "version": "0.0.4"
+    "directory": "hacklet"
   },
   "applets": {
-    "directory": "../applets"
+    "directory": "applets"
   }
 }

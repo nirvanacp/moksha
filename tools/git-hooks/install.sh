@@ -1,10 +1,10 @@
 #!/bin/sh
-# Installs the branch name hooks in every repository of the workspace. Run once per clone, and
-# again after cloning another applet repository:
+# Installs the branch name hooks in every repository of the workspace. npm run setup runs it; run
+# it again after cloning another applet repository:
 #   sh tools/git-hooks/install.sh
 #
-# reference-transaction and pre-push, with the branch name rule they share, go into the runtime,
-# the framework checkout and every git repository in the applets folder, as hacklet.workspace.json names
+# reference-transaction and pre-push, with the branch name rule they share, go into the Moksha
+# repository, the framework submodule and every git repository in the applets folder, as hacklet.workspace.json names
 # them (node tools/workspace.mjs repositories). Worktrees share their repository's hooks, so they
 # need no install of their own. Existing hooks of the same name are replaced.
 
