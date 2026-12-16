@@ -4,6 +4,7 @@
 // and build. The build goes to applets/example.com/dist, also ignored.
 //   npm run check:example
 import { spawnSync } from 'node:child_process';
+import { rmSync } from 'node:fs';
 import path from 'node:path';
 import { checkLayout, ensureFramework, root } from './workspace.mjs';
 
@@ -18,6 +19,8 @@ function hacklet(hackletDirectory, args) {
 try {
   const { hackletDirectory } = checkLayout({ requireApplets: false });
   await ensureFramework(example);
+  // The kit is written fresh on every run; export refuses a folder that holds the last one.
+  rmSync(path.join(example, 'hacklet'), { recursive: true, force: true });
   hacklet(hackletDirectory, ['applet', 'kit', 'export', '--out', 'hacklet']);
   hacklet(hackletDirectory, ['applet', 'check', '.']);
   hacklet(hackletDirectory, ['applet', 'build', '.']);
