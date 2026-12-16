@@ -189,7 +189,7 @@ pub enum ShellEvent {
     },
     /// Shows the manager's list.
     Home,
-    /// A Hacklet menu choice in an applet window.
+    /// A Moksha menu choice in an applet window.
     Menu {
         #[serde(default)]
         applet_id: Option<String>,
@@ -461,7 +461,7 @@ pub const SHARE_TEXT_MAX: usize = 4_000;
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub enum MenuAction {
-    /// "Open Hacklet": brings the manager forward and leaves the applet as it is.
+    /// "Open Moksha": brings the manager forward and leaves the applet as it is.
     Home,
     Reload,
     ViewWebsite,

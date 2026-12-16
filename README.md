@@ -43,13 +43,13 @@ An applet can:
 ```
 
 - **Contexts** are the live website sessions an applet declares, one or more. Each is an Android WebView (or GeckoView, chosen per applet) with its own history, loading the real website with your cookies. A context stays hidden while the applet shows its own screen for the page, and appears in place when it doesn't.
-- **The page agent** is Hacklet code that runs inside every page on the applet's declared origins, before the website's scripts. The UI asks it to read the page into keyed JSON records, either with a JSON read specification or with readers in the applet's own page module. A watch sends the records once, then only what changes. The page agent also runs inputs on the page: click, fill, type, select, submit and more. It refuses password, one-time-code and payment fields.
+- **The page agent** is Moksha code that runs inside every page on the applet's declared origins, before the website's scripts. The UI asks it to read the page into keyed JSON records, either with a JSON read specification or with readers in the applet's own page module. A watch sends the records once, then only what changes. The page agent also runs inputs on the page: click, fill, type, select, submit and more. It refuses password, one-time-code and payment fields.
 - **The applet UI** is a web app in its own WebView, built with any web framework. React bindings are included. For each page it decides whether to show its own screen or the website; the router helper makes that choice from a route table unless the applet sets its own rules.
 - **The host** is a Rust core that every message passes through. It counts each page load as a separate document, so an answer from a page the user has already left is dropped instead of shown. It owns the applet's storage, the deadlines and the limits.
 - **The shell** is the Android app in Java. It creates the windows and WebViews, the Moksha menu and the website bar, and handles Back, downloads, file uploads, permission prompts, sharing and notifications.
 - **Servelets** are an applet's optional backend: a small Go service with a SQLite database, compiled to WebAssembly and run by Moksha on the phone. There is no server to host and no account to create. Moksha keeps one database per servelet id, shared by the applets that bundle the same build of it, and tells the servelet which applet sent each request.
 
-Website HTML never reaches the applet UI. The UI only sees the records a reader chose to extract. The website's own scripts never get Hacklet's message channel, and page code can't reach the applet's storage or services.
+Website HTML never reaches the applet UI. The UI only sees the records a reader chose to extract. The website's own scripts never get Moksha's message channel, and page code can't reach the applet's storage or services.
 
 ## The projects
 
