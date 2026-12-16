@@ -69,22 +69,22 @@ Each release on the [Moksha releases page](https://github.com/nirvanacp/runtime/
 
 | File | What it is |
 | --- | --- |
-| `hacklet-<version>.apk` | The app, `hacklet.nirvana.computer` |
-| `hacklet-<version>-developer.apk` | Moksha Dev, `hacklet.nirvana.computer.dev`: the same app and bundled applets, debuggable, and it accepts development installs from the applet tools. It installs beside the app. Install it to build applets |
-| `hacklet-<version>.aab` | The Android App Bundle of the app, for app stores |
-| `hacklet-<version>-native-symbols.zip` | The unstripped native libraries, for reading crash reports |
-| `hacklet-<version>.sigstore.json` | The build provenance attestation of the two APKs and the App Bundle |
+| `moksha-<version>.apk` | The app, `hacklet.nirvana.computer` |
+| `moksha-<version>-developer.apk` | Moksha Dev, `hacklet.nirvana.computer.dev`: the same app and bundled applets, debuggable, and it accepts development installs from the applet tools. It installs beside the app. Install it to build applets |
+| `moksha-<version>.aab` | The Android App Bundle of the app, for app stores |
+| `moksha-<version>-native-symbols.zip` | The unstripped native libraries, for reading crash reports |
+| `moksha-<version>.sigstore.json` | The build provenance attestation of the two APKs and the App Bundle |
 | `SHA256SUMS` | The checksums of the files above |
 
 Check the files you downloaded, then install over `adb` or by opening the APK on the phone:
 
 ```sh
 shasum -a 256 --check --ignore-missing SHA256SUMS
-gh attestation verify hacklet-<version>.apk --owner nirvanacp --bundle hacklet-<version>.sigstore.json
-adb -s <serial> install hacklet-<version>.apk
+gh attestation verify moksha-<version>.apk --owner nirvanacp --bundle moksha-<version>.sigstore.json
+adb -s <serial> install moksha-<version>.apk
 ```
 
-The attestation bundle on the release lets anyone with the GitHub CLI check that a file was built by the Moksha release workflow. The attestations are also stored in this repository, so `gh attestation verify hacklet-<version>.apk --repo nirvanacp/runtime` works without `--bundle`.
+The attestation bundle on the release lets anyone with the GitHub CLI check that a file was built by the Moksha release workflow. The attestations are also stored in this repository, so `gh attestation verify moksha-<version>.apk --repo nirvanacp/runtime` works without `--bundle`.
 
 A version with a `-`, such as `0.5.0-beta.1`, is published as a prerelease. Moksha runs on Android 8.0 (API 26) and later.
 

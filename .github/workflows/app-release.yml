@@ -213,17 +213,17 @@ jobs:
           VERSION: ${{ steps.version.outputs.version }}
         run: |
           mkdir -p out symbols/arm64-v8a symbols/x86_64
-          cp android/app/build/outputs/apk/release/app-release.apk "out/hacklet-$VERSION.apk"
-          cp android/app/build/outputs/bundle/release/app-release.aab "out/hacklet-$VERSION.aab"
-          cp android/app/build/outputs/apk/developer/app-developer.apk "out/hacklet-$VERSION-developer.apk"
+          cp android/app/build/outputs/apk/release/app-release.apk "out/moksha-$VERSION.apk"
+          cp android/app/build/outputs/bundle/release/app-release.aab "out/moksha-$VERSION.aab"
+          cp android/app/build/outputs/apk/developer/app-developer.apk "out/moksha-$VERSION-developer.apk"
           # The unstripped libraries cargo ndk built; release and developer share this build.
           cp target/hacklet/release/cargo/aarch64-linux-android/release/libhacklet_host.so symbols/arm64-v8a/
           cp target/hacklet/release/cargo/x86_64-linux-android/release/libhacklet_host.so symbols/x86_64/
-          (cd symbols && zip -q -r "../out/hacklet-$VERSION-native-symbols.zip" arm64-v8a x86_64)
-          (cd out && sha256sum hacklet-* > SHA256SUMS && cat SHA256SUMS)
+          (cd symbols && zip -q -r "../out/moksha-$VERSION-native-symbols.zip" arm64-v8a x86_64)
+          (cd out && sha256sum moksha-* > SHA256SUMS && cat SHA256SUMS)
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: hacklet-${{ steps.version.outputs.version }}
+          name: moksha-${{ steps.version.outputs.version }}
           path: runtime/out/
           if-no-files-found: error
           retention-days: 7
@@ -245,7 +245,7 @@ jobs:
     steps:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: hacklet-${{ needs.build.outputs.version }}
+          name: moksha-${{ needs.build.outputs.version }}
           path: out
       - name: Check the checksums
         working-directory: out
@@ -256,13 +256,13 @@ jobs:
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
           subject-path: |
-            out/hacklet-${{ needs.build.outputs.version }}.apk
-            out/hacklet-${{ needs.build.outputs.version }}.aab
-            out/hacklet-${{ needs.build.outputs.version }}-developer.apk
+            out/moksha-${{ needs.build.outputs.version }}.apk
+            out/moksha-${{ needs.build.outputs.version }}.aab
+            out/moksha-${{ needs.build.outputs.version }}-developer.apk
       - name: Add the attestation bundle
         env:
           BUNDLE: ${{ steps.attest.outputs.bundle-path }}
-        run: cp "$BUNDLE" "out/hacklet-$VERSION.sigstore.json"
+        run: cp "$BUNDLE" "out/moksha-$VERSION.sigstore.json"
       # A draft left by a failed run is replaced; a published release is kept as it is. The draft
       # targets the built commit, so publishing it creates the tag there and not on develop.
       - name: Create a draft release
@@ -281,7 +281,7 @@ jobs:
           prerelease=()
           case "$VERSION" in *-*) prerelease=(--prerelease) ;; esac
           gh release create "$TAG" --repo "$REPOSITORY" --draft --target "$GITHUB_SHA" --title "Moksha $VERSION" \
-            --notes "Moksha $VERSION. hacklet-$VERSION.apk is the app; hacklet-$VERSION-developer.apk is the debuggable build for applet builders (hacklet.nirvana.computer.dev). Check a file with: gh attestation verify <file> --owner nirvanacp --bundle hacklet-$VERSION.sigstore.json" \
+            --notes "Moksha $VERSION. moksha-$VERSION.apk is the app; moksha-$VERSION-developer.apk is the debuggable build for applet builders (hacklet.nirvana.computer.dev). Check a file with: gh attestation verify <file> --owner nirvanacp --bundle moksha-$VERSION.sigstore.json" \
             "${prerelease[@]}"
           gh release upload "$TAG" --repo "$REPOSITORY" out/*
       # Published last, so immutable releases lock the assets only once they are all attached.
