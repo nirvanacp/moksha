@@ -91,6 +91,10 @@ abstract class WindowActivity extends Activity implements Shell.Owner {
         if (registered) runtime.send(event);
     }
 
+    @Override public void sendDocumentMessage(JSONObject view, String payload) {
+        if (registered) runtime.sendDocumentMessage(view, payload);
+    }
+
     private void back() {
         if (shell.back()) return;
         if (!registered) { moveTaskToBack(true); return; }

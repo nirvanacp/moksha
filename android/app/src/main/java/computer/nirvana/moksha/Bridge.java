@@ -20,13 +20,25 @@ final class Bridge {
     }
 
     void send(JSONObject event) {
+        dispatch(event, null);
+    }
+
+    void sendDocumentMessage(JSONObject view, String payload) {
+        dispatch(view, payload);
+    }
+
+    /** With a separate payload the JSON contains just its view. Both paths run the same commands. */
+    private void dispatch(JSONObject envelope, String payload) {
         if (Looper.myLooper() != Looper.getMainLooper()) throw new IllegalStateException("UI thread required");
         JSONArray commands;
-        boolean trace = Perf.trace() && !"tick".equals(event.optString("type"));
+        String type = payload == null ? envelope.optString("type") : "documentMessage";
+        boolean trace = Perf.trace() && !"tick".equals(type);
         long start = android.os.SystemClock.uptimeMillis();
         Trace.beginSection("moksha.dispatch");
         try {
-            commands = new JSONArray(NativeBridge.dispatch(event.toString()));
+            commands = new JSONArray(payload == null
+                ? NativeBridge.dispatch(envelope.toString())
+                : NativeBridge.dispatchDocumentMessage(envelope.toString(), payload));
         } catch (JSONException | RuntimeException | LinkageError error) {
             router.showError(null, "Moksha host failed: " + error);
             return;
@@ -35,7 +47,7 @@ final class Bridge {
         }
         long dispatched = android.os.SystemClock.uptimeMillis();
         if (trace) {
-            Perf.log("event " + event.optString("type") + " " + event.optString("view")
+            Perf.log("event " + type + " " + (payload == null ? envelope.optString("view") : envelope)
                 + " host=" + (dispatched - start) + "ms commands=" + commands.length());
         }
         for (int i = 0; i < commands.length(); i++) {
@@ -50,6 +62,6 @@ final class Bridge {
             }
         }
         long ran = android.os.SystemClock.uptimeMillis();
-        if (trace && ran - dispatched > 4) Perf.log("commands " + event.optString("type") + " ran=" + (ran - dispatched) + "ms");
+        if (trace && ran - dispatched > 4) Perf.log("commands " + type + " ran=" + (ran - dispatched) + "ms");
     }
 }

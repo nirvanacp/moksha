@@ -40,5 +40,6 @@ public final class NativeBridge {
         } catch (InterruptedException error) { Thread.currentThread().interrupt(); }
     }
     public static native String dispatch(String eventJson);
+    public static native String dispatchDocumentMessage(String viewJson, String payload);
     public static native String configureStorage(String directory);
 }

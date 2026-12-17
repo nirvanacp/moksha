@@ -47,8 +47,17 @@ thread_local! {
 /// Handles one shell event, as JSON, and answers the JSON of the shell commands it produces. A
 /// failed event becomes a `showError` command; a panic resets the host, attached to the same files.
 pub fn dispatch(input: &str) -> String {
+    dispatch_with(|| serde_json::from_str(input))
+}
+
+/// The shell already has the payload as a string. Decode only the shell-owned view reference.
+pub fn dispatch_document_message(view_json: &str, payload: String) -> String {
+    dispatch_with(|| Ok(ShellEvent::DocumentMessage { view: serde_json::from_str(view_json)?, payload }))
+}
+
+fn dispatch_with(decode: impl FnOnce() -> serde_json::Result<ShellEvent>) -> String {
     let outcome = catch_unwind(AssertUnwindSafe(|| {
-        let event: ShellEvent = serde_json::from_str(input).map_err(|e| format!("Invalid shell event: {e}"))?;
+        let event = decode().map_err(|e| format!("Invalid shell event: {e}"))?;
         HOST.with(|host| host.borrow_mut().dispatch(event))
     }));
     let commands = match outcome {
