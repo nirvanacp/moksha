@@ -16,7 +16,7 @@ branch name '$1' breaks the Hacklet branch rule.
 Branch names are main, develop or <type>/<name>:
   <type>  feat    new features and capabilities
           fix     bug fixes
-          proto   prototypes and phase work, such as proto/phase-14
+          proto   prototypes, such as proto/settings-screens
           chore   tooling, configuration, guidance and maintenance
           docs    documents and records only
           backup  snapshots of another branch, such as backup/phase-8-3cc5c29

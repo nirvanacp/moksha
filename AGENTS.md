@@ -59,6 +59,7 @@ The Moksha root is the `nirvanacp/moksha` repository. The repositories of the wo
 - Clone a new applet repository into `applets/<owner>/<repository>`; Moksha finds its applets by their ids. Two applets with one id in the applets folder fail the build, so keep one of them.
 - Treat the workspace as one with one commit target per repository. Each file belongs to the repository that contains it; choose the commit target from each changed file's path. Files under `hacklet/` belong to the framework repository, even though the folder sits inside Moksha.
 - Run git for a repository with `git -C <path> ...` from the Moksha root, or from inside that repository. Never stage one repository's paths from another repository.
+- Move or rename a tracked file with `git mv`, not `mv`, so git records a rename and the file's history follows it. A move between repositories cannot keep history; use `mv` there and for untracked files.
 - A framework change is committed and pushed in `hacklet/` first. Moksha then records the new pin with `git add hacklet` in its own commit, in the same task when the platform change needs it. Moksha's `develop` may pin any framework commit that is on a branch of `nirvanacp/hacklet`; a release to `main` must pin the framework release tag `hacklet-v<version>` (see **Versions**).
 - A task that changes several repositories makes at least one commit in each. When a record in one repository describes a change in another, commit the change first and the record second, so the record can name the commit.
 - Use the same `feat/(_x): message` format in every repository, with that repository's own `git config user.email` as the author.
@@ -216,7 +217,7 @@ Every branch in every repository of the workspace is `main`, `develop` or `<type
 - `<type>` is one of:
   - `feat` for new features and capabilities;
   - `fix` for bug fixes;
-  - `proto` for prototypes and phase work, such as `proto/phase-14` (the developer instructions read the phase from this name);
+  - `proto` for prototypes, such as `proto/settings-screens`;
   - `chore` for tooling, configuration, guidance and other maintenance;
   - `docs` for documents and records only;
   - `backup` for snapshots of another branch, such as `backup/phase-8-3cc5c29`.
