@@ -51,7 +51,6 @@ final class Shell implements Views.Listener, Ui.Actions {
     /** The activity services the shell needs. */
     interface Owner {
         void send(JSONObject event);
-        void sendDocumentMessage(JSONObject view, String payload);
         void launcherShown();
         boolean chooseFiles(Requests.FileRequest request, java.util.function.BooleanSupplier valid);
         void cancelInvalidFiles();
@@ -1236,10 +1235,7 @@ final class Shell implements Views.Listener, Ui.Actions {
         if (pages.get(key(page.ref)) != page) return;
         boolean trace = Perf.trace();
         if (trace) android.os.Trace.beginSection("moksha.shell.documentMessage");
-        try {
-            if (Perf.relayWrap()) owner.send(Bridge.event("documentMessage").put("view", page.ref).put("payload", payload));
-            else owner.sendDocumentMessage(page.ref, payload);
-        }
+        try { owner.send(Bridge.event("documentMessage").put("view", page.ref).put("payload", payload)); }
         catch (JSONException ignored) { /* Unreachable for string values. */ }
         finally { if (trace) android.os.Trace.endSection(); }
     }

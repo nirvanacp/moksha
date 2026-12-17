@@ -112,10 +112,6 @@ final class MokshaRuntime implements NativeBridge.StorageResults {
         if (attached) bridge.send(event);
     }
 
-    void sendDocumentMessage(JSONObject view, String payload) {
-        if (attached) bridge.sendDocumentMessage(view, payload);
-    }
-
     /** Storage worker results, already on the UI thread. */
     @Override public void receive(String result) {
         try { send(Bridge.event("storageCompleted").put("payload", result)); }

@@ -1,6 +1,6 @@
-//! The JNI binding of the Android shell's `NativeBridge`: the native methods, and the event
+//! The JNI binding of the Android shell's `NativeBridge`: the two native methods, and the event
 //! sink and logger that call back into Java and logcat.
-use moksha_host::{EventSink, Level, Logger, dispatch, dispatch_document_message, start};
+use moksha_host::{EventSink, Level, Logger, dispatch, start};
 use jni::{
     EnvUnowned, JavaVM, jni_sig, jni_str,
     objects::{Global, JClass, JString, JValue},
@@ -15,20 +15,6 @@ pub extern "system" fn Java_computer_nirvana_moksha_NativeBridge_dispatch<'local
 ) -> JString<'local> {
     unowned
         .with_env(|env| -> jni::errors::Result<_> { JString::from_str(env, dispatch(&event.to_string())) })
-        .resolve::<jni::errors::ThrowRuntimeExAndDefault>()
-}
-
-#[unsafe(no_mangle)]
-pub extern "system" fn Java_computer_nirvana_moksha_NativeBridge_dispatchDocumentMessage<'local>(
-    mut unowned: EnvUnowned<'local>,
-    _class: JClass<'local>,
-    view: JString<'local>,
-    payload: JString<'local>,
-) -> JString<'local> {
-    unowned
-        .with_env(|env| -> jni::errors::Result<_> {
-            JString::from_str(env, dispatch_document_message(&view.to_string(), payload.to_string()))
-        })
         .resolve::<jni::errors::ThrowRuntimeExAndDefault>()
 }
 
