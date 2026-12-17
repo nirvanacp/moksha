@@ -7,6 +7,12 @@ description: Verify a platform change in the Moksha workspace - the order the co
 
 Run the checks for what you changed before committing, as **Testing and verification** in the Moksha `AGENTS.md` requires. Paths are relative to the Moksha root. [CONTRIBUTING.md](../../../CONTRIBUTING.md#checks) has the short form of the same checks.
 
+## Verification levels
+
+1. Component checks apply to each changed component before committing. Guidance changes run `npm run check:names` and `npm run workspace -- check`.
+2. Functional checks cover affected journeys when behavior reaches the device. Use the checklist prerequisites and report unverified cases.
+3. Release verification includes the full checklist, compatibility matrix and release builds. A skip is a gap, never a pass.
+
 ## Build order and checks
 
 Components build in this order. Verify a step with only the components already rebuilt.

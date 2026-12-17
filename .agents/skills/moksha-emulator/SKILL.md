@@ -45,7 +45,7 @@ Find your emulator's adb serial, such as `emulator-5556`, from `adb devices` and
 
 ## 4. Install what the task needs
 
-A new emulator starts empty. On your own emulator, install the Moksha debug build and the applets the task needs without asking. Sign in with a test accounts skill, when the workspace has one, if a journey needs an account. Never copy sessions or data from another thread's emulator.
+A new emulator starts empty. On your own emulator, install the Moksha debug build and the applets the task needs without asking. Leave sign-in to the user. Prefer an in-place upgrade and use an empty disposable emulator for clean-install checks. Never copy sessions or data from another thread's emulator.
 
 Ask first, with the question prompt tool, before a step that erases data, as **Installs and removals** in the Moksha `AGENTS.md` says: an uninstall or data clear of something that was on the device before the task, or a build signed with a different key over an installed one. An upgrade keeps an app's data and signed-in sessions only when the APK has the same application id and signing key; a debug-signed build over a release-signed one needs an uninstall, which loses them.
 
