@@ -16,7 +16,20 @@ function Diagnostics() {
   const hacklet = useHacklet();
   const [checking, setChecking] = useState(false);
   const [message, setMessage] = useState("");
-  if (!hacklet.limits.contextRestart) return null;
+  // With logging enabled, exercise the debuggable host before it advertises bar support.
+  const showBars = hacklet.limits.bars || hacklet.limits.debugLog;
+  if (!hacklet.limits.contextRestart && !showBars) return null;
+
+  async function setBars(light: boolean) {
+    try {
+      const result = await hacklet.shell.setBars(light
+        ? { status: "#fff3c4", navigation: "#c6f5ff", darkIcons: true }
+        : { status: "#112236", navigation: "#3d1d4a", darkIcons: false });
+      setMessage(result ? "System bars unavailable." : light ? "Light bars requested." : "Dark bars requested.");
+    } catch {
+      setMessage("Couldn't change the system bars.");
+    }
+  }
 
   async function restart() {
     setChecking(true);
@@ -35,7 +48,15 @@ function Diagnostics() {
   return (
     <details className="diagnostics">
       <summary>Diagnostics</summary>
-      <button type="button" disabled={checking} onClick={restart}>Restart website</button>
+      {hacklet.limits.contextRestart && (
+        <button type="button" disabled={checking} onClick={restart}>Restart website</button>
+      )}
+      {showBars && (
+        <>
+          <button type="button" onClick={() => setBars(true)}>Light bars</button>
+          <button type="button" onClick={() => setBars(false)}>Dark bars</button>
+        </>
+      )}
       <div role="status">{message}</div>
     </details>
   );
