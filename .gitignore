@@ -1,6 +1,7 @@
 # The Moksha root tracks only the entries named below. Anything else at the root stays local:
-# .developer/, .evidence/, out/, local tools and notes.
+# .developer/, .evidence/, out/, AGENTS.local.md, .skills/, local tools and notes.
 /*
+!/.agents/
 !/.github/
 !/.gitignore
 !/.gitmodules
