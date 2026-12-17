@@ -1,6 +1,6 @@
 //! Document messages: handshake, role authorization and method dispatch.
 use crate::{
-    contexts::{CallHandle, InputBudget, TurnValue, CALL_INPUTS_MAX, PACED_OPS},
+    contexts::{CallHandle, ContextView, InputBudget, TurnValue, CALL_INPUTS_MAX, PACED_OPS},
     debug_log,
     documents::PendingOp,
     host::Host,
@@ -599,7 +599,7 @@ impl Host {
                 }
                 if pending(self) { return error(ErrorCode::QuotaExceeded, "Too many pending requests"); }
                 let context = self.context_mut(applet_id, &id).unwrap();
-                context.restart_after_ms = now + 30_000;
+                context.restart_after_ms = now + ContextView::RESTART_INTERVAL_MS;
                 if !context.started() {
                     self.start_context(applet_id, &id, now);
                     return Outcome::Now(Ok(json!({ "ok": true, "restarted": false })));

@@ -431,10 +431,10 @@ final class WebViewPage implements WebsitePage {
         return true;
     }
 
-    boolean reloadOnly() {
+    boolean reloadOnly(boolean confirmed) {
         for (WebViewPage other : live) {
             if (!page.site.profile.equals(other.page.site.profile)) continue;
-            if (other.page.isForeground() || other.shown || other.page.fullScreen || other.page.opener != null
+            if (other.page.isForeground() || (other.shown && (other != this || !confirmed)) || other.page.fullScreen || other.page.opener != null
                     || other.page.probe.inDialog()) return true;
         }
         return false;

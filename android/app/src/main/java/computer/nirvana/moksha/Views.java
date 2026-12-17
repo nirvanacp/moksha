@@ -130,6 +130,8 @@ final class Views {
         WebsitePage tab;
         RendererProbe probe;
         android.app.Dialog reloadPrompt;
+        /** Applies only to this view's loss, never to siblings in the same renderer. */
+        boolean reloadRequested;
 
         /** The revealed context that opened this popup; null for the applet's own documents. */
         final Page opener;

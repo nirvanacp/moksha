@@ -172,7 +172,7 @@ final class Router {
             }
             case "showRendererReload": {
                 Shell shell = view(command, type);
-                if (shell != null) shell.showRendererReload(command.getJSONObject("view"));
+                if (shell != null) shell.showRendererReload(command.getJSONObject("view"), command.getBoolean("recoverable"));
                 break;
             }
             case "reload": { Shell shell = view(command, type); if (shell != null) shell.reload(command.getJSONObject("view")); break; }

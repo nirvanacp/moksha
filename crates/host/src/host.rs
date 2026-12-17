@@ -181,11 +181,11 @@ impl Host {
             ShellEvent::RendererProbed { view, token, responsive, reload_only } => {
                 self.renderer_probed(view, token, responsive, reload_only, now);
             }
-            ShellEvent::RendererGone { view } => {
+            ShellEvent::RendererGone { view, reload_requested } => {
                 if debug_log::on(&view.applet_id) {
                     debug_log::host(&view.applet_id, "renderer.gone", json!({ "view": view.role }));
                 }
-                self.renderer_gone(&view, now)
+                self.renderer_gone(&view, reload_requested, now)
             }
             ShellEvent::HistoryUnmoved { view } => self.history_unmoved(&view),
             ShellEvent::InputDone { view, token, ok, message } => self.input_done(&view, token, ok, message),
@@ -1046,6 +1046,13 @@ impl Host {
         );
     }
 
+    fn can_restore_renderer(&self, app: &str, id: &str) -> bool {
+        let Some(session) = self.session(app).filter(|s| s.discard) else { return false };
+        let origin = session.contexts.get(id).and_then(|c| applets::origin_of(&c.url));
+        origin.is_some_and(|origin| self.applets.current(app).is_some_and(|(_, m)|
+            m.origins.iter().any(|url| applets::origin_of(url).as_ref() == Some(&origin))))
+    }
+
     /// Only the shell can establish a hang. Never interrupt a visible website.
     fn renderer_unresponsive(&mut self, view: ViewRef, reload_only: bool) -> bool {
         let Role::Context(id) = &view.role else { return false };
@@ -1058,7 +1065,8 @@ impl Host {
             debug_log::host(&view.applet_id, "renderer.unresponsive", json!({ "view": view.role }));
         }
         if reload_only || !session.discard || session.revealed.as_ref() == Some(id) {
-            self.out.push(ShellCommand::ShowRendererReload { view });
+            let recoverable = self.can_restore_renderer(&view.applet_id, id);
+            self.out.push(ShellCommand::ShowRendererReload { view, recoverable });
             return false;
         }
         self.out.push(ShellCommand::TerminateRenderer { view });
@@ -1087,25 +1095,23 @@ impl Host {
         self.finish_op(token, Some(&view.applet_id), Ok(answer));
     }
 
-    /// The shell already removed a dead page. Recover a covered site independently
-    /// when the foreground supports discard and the last URL remains allowed.
-    fn renderer_gone(&mut self, view: &ViewRef, now: u64) {
+    /// A revealed site can recover in place only when the user chose Reload for this view.
+    fn renderer_gone(&mut self, view: &ViewRef, reload_requested: bool, now: u64) {
         if !self.is_live(&view.applet_id) {
             return;
         }
         if let Role::Context(id) = &view.role {
             let app = &view.applet_id;
-            let origin = self.session(app).and_then(|s| s.contexts.get(id)).and_then(|c| applets::origin_of(&c.url));
-            let allowed = origin.is_some_and(|origin| self.applets.current(app).is_some_and(|(_, m)|
-                m.origins.iter().any(|url| applets::origin_of(url).as_ref() == Some(&origin))));
-            if allowed && let Some(s) = self.session_mut(app) && s.discard && s.revealed.as_ref() != Some(id) {
+            if self.can_restore_renderer(app, id) && let Some(s) = self.session_mut(app)
+                && (reload_requested || s.revealed.as_ref() != Some(id)) {
                 s.renderer_losses.retain(|at| now.saturating_sub(*at) < 60_000);
                 // A shared renderer reports one loss per WebView.
                 if s.renderer_losses.last().is_none_or(|at| now.saturating_sub(*at) >= 1_000) {
                     s.renderer_losses.push(now);
                 }
                 if s.renderer_losses.len() < 3 {
-                    let needed = s.active.as_ref() == Some(id) || s.subscriptions.keys().any(|(c, _)| c == id);
+                    let revealed = s.revealed.as_ref() == Some(id);
+                    let needed = revealed || s.active.as_ref() == Some(id) || s.subscriptions.keys().any(|(c, _)| c == id);
                     s.held.retain(|(c, _), _| c != id);
                     for ((context, _), watch) in &mut s.subscriptions {
                         if context == id {
@@ -1117,6 +1123,7 @@ impl Host {
                     }
                     self.discard_context(app, id);
                     if let Some(c) = self.context_mut(app, id) {
+                        if reload_requested { c.restart_after_ms = now + ContextView::RESTART_INTERVAL_MS; }
                         c.last_view = None;
                         c.navigating_since = None;
                         c.can_go_back = false;
@@ -1125,6 +1132,7 @@ impl Host {
                         c.size = 1;
                     }
                     if needed { self.start_context(app, id, now); }
+                    if revealed { self.replay_reveal(app); }
                     return;
                 }
             }

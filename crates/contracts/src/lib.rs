@@ -212,7 +212,7 @@ pub enum ShellEvent {
         reload: bool,
     },
     /// `onRenderProcessGone`. Every view shares one renderer, so the shell reports each.
-    RendererGone { view: ViewRef },
+    RendererGone { view: ViewRef, #[serde(default)] reload_requested: bool },
     /// The page missed its checks. Some engines or shared renderers need a user decision.
     RendererUnresponsive { view: ViewRef, #[serde(default)] reload_only: bool },
     /// None when a dialog, navigation or page replacement interrupted the check.
@@ -582,7 +582,7 @@ pub enum ShellCommand {
     Reload { view: ViewRef },
     ProbeRenderer { view: ViewRef, token: u64 },
     TerminateRenderer { view: ViewRef },
-    ShowRendererReload { view: ViewRef },
+    ShowRendererReload { view: ViewRef, recoverable: bool },
     PostMessage { view: ViewRef, payload: String },
     /// The shell's `ServiceClient` looks up the stored credential for (`applet_id`, `service_id`).
     ServiceRequest {

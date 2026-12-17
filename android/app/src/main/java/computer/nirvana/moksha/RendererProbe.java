@@ -58,6 +58,7 @@ final class RendererProbe {
     private boolean paused() { return resting || dialog || destroyed; }
 
     private void reset() {
+        if (page.reloadPrompt != null) page.reloadPrompt.dismiss();
         main.removeCallbacks(tick);
         generation++;
         if (request != null) finish(null);
@@ -112,6 +113,7 @@ final class RendererProbe {
 
     /** An explicit retry always needs its own fresh proof, even with automatic checks off. */
     void restart(long token) {
+        if (page.reloadPrompt != null) page.reloadPrompt.dismiss();
         main.removeCallbacks(tick);
         pending = 0;
         reported = false;

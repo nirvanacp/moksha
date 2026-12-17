@@ -421,7 +421,7 @@ final class Shell implements Views.Listener, Ui.Actions {
     }
 
     private boolean reloadOnly(Views.Page page) {
-        return !(page.tab instanceof WebViewPage web) || web.reloadOnly();
+        return !(page.tab instanceof WebViewPage web) || web.reloadOnly(false);
     }
 
     @Override public void rendererUnresponsive(Views.Page page) {
@@ -442,18 +442,29 @@ final class Shell implements Views.Listener, Ui.Actions {
     void terminateRenderer(JSONObject ref) {
         Views.Page page = pages.get(key(ref));
         if (page == null || !page.isContext() || reloadOnly(page)) return;
+        terminateRenderer(page);
+    }
+
+    private void terminateRenderer(Views.Page page) {
         // WebView reports every affected view. Otherwise retire just this page without saving
         // state from a blocked renderer. Post the loss after the current command batch.
         if (!((WebViewPage) page.tab).terminateRenderer()) bar.post(() -> rendererGone(page));
     }
 
-    void showRendererReload(JSONObject ref) {
+    void showRendererReload(JSONObject ref, boolean recoverable) {
         Views.Page page = pages.get(key(ref));
         if (page == null || !page.isContext() || page.reloadPrompt != null) return;
         page.reloadPrompt = show(Brand.dialog(activity).setTitle("Website not responding")
             .setMessage("Reload the website or give it more time?")
             .setPositiveButton("Reload", (d, w) -> {
-                if (pages.get(key(ref)) == page) page.tab.reload();
+                if (pages.get(key(ref)) != page || page.reloadPrompt != d || !page.reloadPrompt.isShowing()) return;
+                // Consent covers only the stalled page. Recheck every other view at tap time.
+                if (recoverable && page.tab instanceof WebViewPage web && !web.reloadOnly(true)) {
+                    page.reloadRequested = true;
+                    terminateRenderer(page);
+                } else {
+                    page.tab.reload();
+                }
             })
             .setNegativeButton("Wait", null));
         page.reloadPrompt.setOnDismissListener(d -> {
@@ -1257,7 +1268,7 @@ final class Shell implements Views.Listener, Ui.Actions {
         else if (popup != null && popup.opener == page) closePopup();
         if (page.isForeground()) clearForeground();
         page.destroy();
-        try { owner.send(Bridge.event("rendererGone").put("view", page.ref)); }
+        try { owner.send(Bridge.event("rendererGone").put("view", page.ref).put("reloadRequested", page.reloadRequested)); }
         catch (JSONException ignored) { /* Unreachable for these values. */ }
     }
 

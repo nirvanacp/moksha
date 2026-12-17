@@ -59,6 +59,8 @@ pub struct ContextView {
 }
 
 impl ContextView {
+    pub const RESTART_INTERVAL_MS: u64 = 30_000;
+
     /// Whether the shell has this context's view. The others start once the first one's page commits.
     pub fn started(&self) -> bool {
         self.level.is_some()
