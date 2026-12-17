@@ -38,7 +38,8 @@ Signing:
 After a release:
 
 - Download the published files, check them with `shasum -a 256 --check SHA256SUMS`, and check the attestations with `gh attestation verify <file> --repo <owner/name>`.
-- Install the release APK on your thread's emulator (the `moksha-emulator` skill and **Devices** in the Moksha `AGENTS.md`), and open each bundled applet. Install the developer APK beside it and confirm `npx hacklet applet dev status --device <serial> --application computer.nirvana.moksha.dev` answers.
+- Install the developer APK on your thread's emulator (the `moksha-emulator` skill and **Devices** in the Moksha `AGENTS.md`), open each bundled applet and confirm `npx hacklet applet dev status --device <serial> --application computer.nirvana.moksha.dev` answers.
+- The release APK is the production app. Install and open it only when the developer explicitly names the production app in the current request. A request to verify a release is not enough. Otherwise report that the release APK was not checked on a device.
 - Run the standalone path from a clean folder outside every checkout, with the packages from npm and the developer APK from the release: the quick start in the framework README (`create --ci`, `check`, `build`, `dev install`, `dev status`), an applet with a servelet, and a release from a fresh GitHub repository.
 - Write a change record that names the tags, the versions and the checks.
 

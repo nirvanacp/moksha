@@ -35,8 +35,10 @@ npm run setup                 # again, so the new clones get the branch name hoo
 
 npm run workspace -- check    # confirms hacklet/ and applets/ are in place
 npm run build                 # native library, packages and bundled applets
-ANDROID_SERIAL=emulator-5554 android/gradlew -p android :app:installDebug
+ANDROID_SERIAL=emulator-5554 android/gradlew -p android :app:installDebug -Pmoksha.applicationId=computer.nirvana.moksha.dev
 ```
+
+The last option installs your build as Moksha Dev, `computer.nirvana.moksha.dev`. Without it a debug build has the id of the production app, `computer.nirvana.moksha`, and installs over it.
 
 You end up with one folder holding several git repositories:
 
@@ -91,5 +93,7 @@ A change that alters what applet or servelet authors can do also updates the mat
 - Only maintainers merge, and only maintainers release. A merge to `main` releases the app (see [docs/building.md](docs/building.md#releases)).
 
 ## Testing on a device
+
+Develop and test in Moksha Dev, and leave the production app alone. Pass `--application computer.nirvana.moksha.dev` to the applet tools, which target the production app without it.
 
 Use an emulator. An Android 8.0 or later image works; the team tests on API 37 Google Play images. Pass the serial to every command (`adb -s <serial>`, `--device <serial>`, `ANDROID_SERIAL=<serial>` for Gradle), because Gradle installs on every connected device otherwise. Debug builds and Moksha Dev let desktop Chrome inspect every WebView from `chrome://inspect`, which is the fastest way to see what a page module sees.

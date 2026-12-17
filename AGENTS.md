@@ -88,9 +88,18 @@ Do not use a skill from outside the workspace, such as one installed in a home d
 
 One emulator per thread for the task. Treat any booted emulator outside this thread's Device panel as occupied. Never touch another thread's emulator, copy sessions, or share simultaneous control with a delegate. Create one if necessary. Always target the serial (`adb -s <serial>`, `--device <serial>`, `ANDROID_SERIAL=<serial>` for Gradle). Never target a default device.
 
+### Moksha Dev and the production app
+
+Moksha installs as two separate apps with their own applets, data and sessions. These rules apply on emulators and phones.
+
+- **Moksha Dev**, `computer.nirvana.moksha.dev`. Do all applet and platform development, testing and verification here.
+- **Moksha**, `computer.nirvana.moksha`, is the production app. Never install, upgrade, open, drive, read, change or remove it or its applets unless the developer explicitly names the production app in the current request. Permission covers only the operation they named. A general request to install, test or verify means Moksha Dev.
+
+Some commands target the production app by default. Pass `--application computer.nirvana.moksha.dev` to every applet device command. Never install a `debug` build without changing its application id, because it has the id of the production app and installs over it. The `moksha-emulator` skill has the commands. When a check can only run on the production app, skip it and report the gap.
+
 ### Installs and removals
 
-Install and upgrade as needed on your emulator. Before erasing pre-existing data, including an uninstall, data clear or signing-key replacement, use the question tool. Name the device, affected apps/applets, old and new versions and loss of data and sessions. Wait for approval or report skipped. Remove and report temporary check installs unless asked to retain them. Close with `device_close` unless still in use or asked to keep it open. Never delete an AVD you did not create except under the emulator skill's limited verification cleanup cycle.
+Install and upgrade Moksha Dev and applets as needed on your emulator. Before erasing pre-existing data, including an uninstall, data clear or signing-key replacement, use the question tool. Name the device, affected apps/applets, old and new versions and loss of data and sessions. Wait for approval or report skipped. Remove and report temporary check installs unless asked to retain them. Close with `device_close` unless still in use or asked to keep it open. Never delete an AVD you did not create except under the emulator skill's limited verification cleanup cycle.
 
 Start computer backends only on request. Never interrupt or reconfigure a shared backend without asking.
 

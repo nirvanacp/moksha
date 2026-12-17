@@ -27,9 +27,11 @@ npm run workspace -- check     # Hacklet and the applets are where moksha.worksp
 npm run check:packages
 npm run build                  # native library, packages and bundled applets
 
-# Build the APK and install it on one device.
-ANDROID_SERIAL=emulator-5554 android/gradlew -p android :app:installDebug
+# Build the APK and install it on one device, as Moksha Dev.
+ANDROID_SERIAL=emulator-5554 android/gradlew -p android :app:installDebug -Pmoksha.applicationId=computer.nirvana.moksha.dev
 ```
+
+Without `-Pmoksha.applicationId=computer.nirvana.moksha.dev` the debug build has the id of the production app and installs over it.
 
 A bundled applet missing from the applets folder is taken from its pinned release instead.
 
@@ -50,7 +52,7 @@ android/gradlew -p android :app:assembleDeveloper   # app-developer.apk, Moksha 
 
 | Build type | Application id | Bundled applets | Development installs |
 | --- | --- | --- | --- |
-| `debug` | `computer.nirvana.moksha` | Built from source, or the pinned release when the source is missing | Accepted |
+| `debug` | `computer.nirvana.moksha`, or the id in `-Pmoksha.applicationId` | Built from source, or the pinned release when the source is missing | Accepted |
 | `release` | `computer.nirvana.moksha` | Pinned published releases only | Refused |
 | `developer` | `computer.nirvana.moksha.dev`, version name ending in `-dev`, label "Moksha Dev" | The same pinned releases as `release` | Accepted |
 
