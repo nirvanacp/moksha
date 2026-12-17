@@ -414,6 +414,52 @@ final class Shell implements Views.Listener, Ui.Actions {
         }));
     }
 
+    void probeRenderer(JSONObject ref, long token) {
+        Views.Page page = pages.get(key(ref));
+        if (page != null && page.probe != null) page.probe.restart(token);
+    }
+
+    private boolean reloadOnly(Views.Page page) {
+        return !(page.tab instanceof WebViewPage web) || web.reloadOnly();
+    }
+
+    @Override public void rendererUnresponsive(Views.Page page) {
+        if (pages.get(key(page.ref)) != page) return;
+        try {
+            owner.send(Bridge.event("rendererUnresponsive").put("view", page.ref).put("reloadOnly", reloadOnly(page)));
+        } catch (JSONException ignored) { /* Unreachable for these values. */ }
+    }
+
+    @Override public void rendererProbed(Views.Page page, long token, Boolean responsive) {
+        if (pages.get(key(page.ref)) != page) responsive = null;
+        try {
+            owner.send(Bridge.event("rendererProbed").put("view", page.ref).put("token", token)
+                .put("responsive", responsive).put("reloadOnly", responsive == null || reloadOnly(page)));
+        } catch (JSONException ignored) { /* Unreachable for these values. */ }
+    }
+
+    void terminateRenderer(JSONObject ref) {
+        Views.Page page = pages.get(key(ref));
+        if (page == null || !page.isContext() || reloadOnly(page)) return;
+        // WebView reports every affected view. Otherwise retire just this page without saving
+        // state from a blocked renderer. Post the loss after the current command batch.
+        if (!((WebViewPage) page.tab).terminateRenderer()) bar.post(() -> rendererGone(page));
+    }
+
+    void showRendererReload(JSONObject ref) {
+        Views.Page page = pages.get(key(ref));
+        if (page == null || !page.isContext() || page.reloadPrompt != null) return;
+        page.reloadPrompt = show(Brand.dialog(activity).setTitle("Website not responding")
+            .setMessage("Reload the website or give it more time?")
+            .setPositiveButton("Reload", (d, w) -> {
+                if (pages.get(key(ref)) == page) page.tab.reload();
+            })
+            .setNegativeButton("Wait", null));
+        page.reloadPrompt.setOnDismissListener(d -> {
+            if (page.reloadPrompt == d) page.reloadPrompt = null;
+        });
+    }
+
     void reload(JSONObject ref) {
         Views.Page page = pages.get(key(ref));
         if (page == null) return;
@@ -805,7 +851,7 @@ final class Shell implements Views.Listener, Ui.Actions {
 
     @Override public android.webkit.WebResourceResponse pickedFile(String id) { return actions.preview(id); }
 
-    /** A hidden page's JavaScript dialog: the page waits until `result` is answered. */
+    /** A context page's JavaScript dialog: the page waits until `result` is answered. */
     private static final class PendingDialog {
         final Views.Page page;
         final String kind, message, defaultValue;
@@ -855,6 +901,7 @@ final class Shell implements Views.Listener, Ui.Actions {
         PendingDialog dialog = dialogs.remove(token);
         if (dialog == null) return;
         if (dialog.shown != null) dialog.shown.dismiss();
+        dialog.page.probe.dialog(false);
         dialog.answer(accept, value);
         // Sent after the current command batch, since a destroyView that closes it runs inside one.
         bar.post(() -> {
@@ -865,6 +912,7 @@ final class Shell implements Views.Listener, Ui.Actions {
 
     /** The page navigated or is going away: its open dialogs are cancelled. */
     private void closeDialogs(Views.Page page) {
+        if (page.reloadPrompt != null) page.reloadPrompt.dismiss();
         List<Long> open = new ArrayList<>();
         for (Map.Entry<Long, PendingDialog> entry : dialogs.entrySet()) if (entry.getValue().page == page) open.add(entry.getKey());
         for (long token : open) closeDialog(token, false, null);
@@ -1443,13 +1491,14 @@ final class Shell implements Views.Listener, Ui.Actions {
     }
 
     /**
-     * A hidden page's JavaScript dialog shows at once as Moksha's own dialog over the applet UI.
+     * A context's JavaScript dialog pauses checks until the user answers.
      * The host only learns that it is open, so the page's calls stop using up their budget.
      */
     @Override public void jsDialog(Views.Page page, String kind, String message, String defaultValue, Requests.DialogResult result) {
         if (pages.get(key(page.ref)) != page) { result.cancel(); return; }
         long token = ++nextDialog;
         PendingDialog dialog = new PendingDialog(page, kind, message, defaultValue, result);
+        page.probe.dialog(true);
         dialogs.put(token, dialog);
         try { owner.send(Bridge.event("jsDialog").put("view", page.ref).put("token", token)); }
         catch (JSONException ignored) { /* Unreachable for these values. */ }

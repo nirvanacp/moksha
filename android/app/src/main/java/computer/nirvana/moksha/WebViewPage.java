@@ -30,6 +30,8 @@ import androidx.webkit.WebMessageCompat;
 import androidx.webkit.WebViewAssetLoader;
 import androidx.webkit.WebViewCompat;
 import androidx.webkit.WebViewFeature;
+import androidx.webkit.WebViewRenderProcess;
+import androidx.webkit.WebViewRenderProcessClient;
 import java.io.ByteArrayInputStream;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -174,6 +176,8 @@ final class WebViewPage implements WebsitePage {
     private int documents;
     private boolean destroyed;
     private boolean rendererLost;
+    // All windows on the UI thread share renderers by profile.
+    private static final java.util.Set<WebViewPage> live = Collections.newSetFromMap(new java.util.WeakHashMap<>());
     /** Actions waiting for the page `restore` opened from saved state to commit; null when none waits. */
     private java.util.List<Runnable> restoring;
     /** The level last applied; a new page is awake. */
@@ -200,6 +204,7 @@ final class WebViewPage implements WebsitePage {
         };
         // A WebView page always runs in a WebView profile.
         WebsiteSettings.apply(web, website, (WebViewSites) page.site);
+        live.add(this);
     }
 
     /** A foreground or context view. The bridge listener and start script apply on the page's origins only. */
@@ -230,11 +235,25 @@ final class WebViewPage implements WebsitePage {
         }
         tab.attach();
         if (page.isContext()) {
+            if (Perf.hangProbe() && WebFeatures.has(WebViewFeature.WEB_VIEW_RENDERER_CLIENT_BASIC_USAGE)) {
+                WebViewCompat.setWebViewRenderProcessClient(tab.web, new WebViewRenderProcessClient() {
+                    @Override public void onRenderProcessUnresponsive(WebView view, WebViewRenderProcess renderer) {
+                        page.probe.unresponsive();
+                    }
+
+                    @Override public void onRenderProcessResponsive(WebView view, WebViewRenderProcess renderer) {
+                        page.probe.responsive();
+                    }
+                });
+            }
             tab.web.setFocusable(false);
             tab.web.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
             if (WebFeatures.has(WebViewFeature.NAVIGATION_LISTENER)) {
                 WebViewCompat.addNavigationListener(tab.web, new NavigationListener() {
-                    @Override public void onNavigationStarted(Navigation navigation) { tab.moves++; }
+                    @Override public void onNavigationStarted(Navigation navigation) {
+                        tab.moves++;
+                        if (!navigation.isSameDocument()) page.probe.loading();
+                    }
 
                     @Override public void onNavigationCompleted(Navigation navigation) {
                         if (navigation.didCommit()) tab.completed = navigation;
@@ -267,6 +286,7 @@ final class WebViewPage implements WebsitePage {
     @Override public String url() { return web.getUrl(); }
 
     @Override public void load(String url) {
+        if (page.probe != null) page.probe.loading();
         routing++;
         web.loadUrl(url);
     }
@@ -396,7 +416,33 @@ final class WebViewPage implements WebsitePage {
         }, HISTORY_FALLBACK_MS));
     }
 
+    @Override public boolean ping(int id) {
+        if (destroyed || rendererLost) return false;
+        web.evaluateJavascript("1", value -> {
+            if ("1".equals(value)) page.probe.answer(id);
+        });
+        return true;
+    }
+
+    boolean reloadOnly() {
+        for (WebViewPage other : live) {
+            if (!page.site.profile.equals(other.page.site.profile)) continue;
+            if (other.page.isForeground() || other.shown || other.page.fullScreen || other.page.opener != null
+                    || other.page.probe.inDialog()) return true;
+        }
+        return false;
+    }
+
+    @SuppressLint("RequiresFeature")
+    boolean terminateRenderer() {
+        if (!WebFeatures.has(WebViewFeature.GET_WEB_VIEW_RENDERER)
+                || !WebFeatures.has(WebViewFeature.WEB_VIEW_RENDERER_TERMINATE)) return false;
+        WebViewRenderProcess renderer = WebViewCompat.getWebViewRenderProcess(web);
+        return renderer != null && renderer.terminate();
+    }
+
     @Override public void reload() {
+        if (page.probe != null) page.probe.loading();
         routing++;
         web.reload();
     }
@@ -439,6 +485,7 @@ final class WebViewPage implements WebsitePage {
      * images it held back load without a reload.
      */
     @Override public void setRevealed(boolean revealed) {
+        if (shown && !revealed && page.probe != null) page.probe.covered();
         shown = revealed;
         applyImages();
     }
@@ -447,6 +494,7 @@ final class WebViewPage implements WebsitePage {
     @Override public void setActivity(String level) {
         if (level.equals(this.level)) return;
         this.level = level;
+        if (page.probe != null) page.probe.resting("resting".equals(level));
         if ("resting".equals(level)) {
             web.setVisibility(View.INVISIBLE);
             web.onPause();
@@ -507,6 +555,7 @@ final class WebViewPage implements WebsitePage {
 
     @Override public void destroy() {
         destroyed = true;
+        live.remove(this);
         restoring = null;
         reply = null;
         if (!rendererLost) {
@@ -593,6 +642,7 @@ final class WebViewPage implements WebsitePage {
                 applyImages();
             }
             if (!page.isContext()) return;
+            page.probe.loading();
             startedSinceCommit = true;
             moves++;
             documents++;
@@ -771,27 +821,27 @@ final class WebViewPage implements WebsitePage {
         @Override public void onHideCustomView() { listener.hideFullScreen(); }
 
         @Override public boolean onJsAlert(WebView view, String url, String message, JsResult result) {
-            return hiddenDialog("alert", message, null, result);
+            return contextDialog("alert", message, null, result);
         }
 
         @Override public boolean onJsConfirm(WebView view, String url, String message, JsResult result) {
-            return hiddenDialog("confirm", message, null, result);
+            return contextDialog("confirm", message, null, result);
         }
 
         @Override public boolean onJsPrompt(WebView view, String url, String message, String defaultValue, JsPromptResult result) {
-            return hiddenDialog("prompt", message, defaultValue, result);
+            return contextDialog("prompt", message, defaultValue, result);
         }
 
         @Override public boolean onJsBeforeUnload(WebView view, String url, String message, JsResult result) {
-            return hiddenDialog("beforeunload", message, null, result);
+            return contextDialog("beforeunload", message, null, result);
         }
 
         /**
-         * A hidden context's dialog shows as Moksha's own dialog over the applet UI, and the website
-         * stays hidden. The shown website, its popup and the applet's own page keep WebView's dialogs.
+         * Use the shell dialog for contexts so checks pause until the user answers.
+         * Popups and the applet UI keep WebView's dialogs.
          */
-        private boolean hiddenDialog(String kind, String message, String defaultValue, JsResult result) {
-            if (!page.isContext() || page.isRevealed()) return false;
+        private boolean contextDialog(String kind, String message, String defaultValue, JsResult result) {
+            if (!page.isContext()) return false;
             listener.jsDialog(page, kind, message == null ? "" : message, defaultValue, new Requests.DialogResult() {
                 @Override public void confirm(String value) {
                     if (result instanceof JsPromptResult) ((JsPromptResult) result).confirm(value);

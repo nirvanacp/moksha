@@ -51,6 +51,9 @@
 
   port.onMessage.addListener(message => {
     switch (message.type) {
+      case "ping":
+        port.postMessage({ type: "pong", id: message.id });
+        return;
       case "start":
         if (started) return;
         started = true;
@@ -593,5 +596,5 @@
     return true;
   }
 
-  port.postMessage({ type: "hello" });
+  port.postMessage({ type: "hello", ping: true });
 })();

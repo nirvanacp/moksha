@@ -160,6 +160,21 @@ final class Router {
             case "loadUrl": { Shell shell = view(command, type); if (shell != null) shell.loadUrl(command.getJSONObject("view"), command.getString("url"), command.optString("mode", "push"), command.optBoolean("sameDocument", false), command.optString("linkHint", null)); break; }
             case "revealContext": { Shell shell = view(command, type); if (shell != null) shell.revealContext(command.getJSONObject("view"), command.getString("title")); break; }
             case "historyGo": { Shell shell = view(command, type); if (shell != null) shell.historyGo(command.getJSONObject("view"), command.getInt("delta")); break; }
+            case "probeRenderer": {
+                Shell shell = view(command, type);
+                if (shell != null) shell.probeRenderer(command.getJSONObject("view"), command.getLong("token"));
+                break;
+            }
+            case "terminateRenderer": {
+                Shell shell = view(command, type);
+                if (shell != null) shell.terminateRenderer(command.getJSONObject("view"));
+                break;
+            }
+            case "showRendererReload": {
+                Shell shell = view(command, type);
+                if (shell != null) shell.showRendererReload(command.getJSONObject("view"));
+                break;
+            }
             case "reload": { Shell shell = view(command, type); if (shell != null) shell.reload(command.getJSONObject("view")); break; }
             case "postMessage": { Shell shell = view(command, type); if (shell != null) shell.postMessage(command.getJSONObject("view"), command.getString("payload")); break; }
             case "input": { Shell shell = view(command, type); if (shell != null) shell.input(command.getJSONObject("view"), command.getLong("token"), command.getJSONArray("events")); break; }

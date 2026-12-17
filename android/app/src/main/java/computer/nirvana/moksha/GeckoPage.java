@@ -66,6 +66,8 @@ final class GeckoPage implements WebsitePage {
     private List<Runnable> waiting = new ArrayList<>();
     /** The current top-level document's port, whatever its origin; null between documents. */
     private WebExtension.Port port;
+    /** An installed extension can predate the probe even after an app upgrade. */
+    private boolean supportsPing;
     /** Whether `port`'s document is on a declared origin, so the agent runs there and may message. */
     private boolean bound;
     /** Whether the shell shows this page, as `setRevealed` last said; the bridge lifts its block while it is. */
@@ -339,6 +341,7 @@ final class GeckoPage implements WebsitePage {
 
     /** A killed session's restore is its reload. */
     @Override public void reload() {
+        if (page.probe != null) page.probe.loading();
         routing++;
         if (killed) revive();
         else session.reload();
@@ -353,6 +356,14 @@ final class GeckoPage implements WebsitePage {
         revive();
         if (history.index() > 0) expectedIndex = history.index() - 1;
         session.goBack();
+    }
+
+    @Override public boolean ping(int id) {
+        if (!supportsPing || port == null || destroyed) return false;
+        try {
+            port.postMessage(new JSONObject().put("type", "ping").put("id", id));
+            return true;
+        } catch (JSONException | IllegalStateException e) { return false; }
     }
 
     @Override public void post(String message) {
@@ -414,6 +425,7 @@ final class GeckoPage implements WebsitePage {
     @Override public void setActivity(String level) {
         if (level.equals(this.level)) return;
         this.level = level;
+        if (page.probe != null) page.probe.resting("resting".equals(level));
         if (!"resting".equals(level)) revive();
         session.setActive("awake".equals(level));
         view.setVisibility("awake".equals(level) ? View.VISIBLE : View.INVISIBLE);
@@ -559,6 +571,8 @@ final class GeckoPage implements WebsitePage {
         @Override public void onConnect(WebExtension.Port connected) {
             if (destroyed || !connected.sender.isTopLevel() || connected.sender.session != session) { connected.disconnect(); return; }
             port = connected;
+            supportsPing = false;
+            if (page.probe != null) page.probe.loading();
             // The bridge can connect before GeckoView reports the commit; the shell must see the new
             // document before the agent's first message, as WebView's onPageStarted guarantees.
             documentStarted(connected.sender.url);
@@ -571,6 +585,7 @@ final class GeckoPage implements WebsitePage {
                 @Override public void onDisconnect(WebExtension.Port from) {
                     if (from != port) return;
                     port = null;
+                    if (page.probe != null) page.probe.loading();
                     routeGone();
                 }
             });
@@ -580,9 +595,13 @@ final class GeckoPage implements WebsitePage {
     private void received(JSONObject message) {
         switch (message.optString("type")) {
             case "hello" -> {
+                supportsPing = message.optBoolean("ping");
                 if (!bound) return;
                 try { port.postMessage(new JSONObject().put("type", "start").put("revealed", revealed).put("code", startScript)); }
                 catch (JSONException ignored) { /* Unreachable for string values. */ }
+            }
+            case "pong" -> {
+                if (page.probe != null) page.probe.answer(message.optInt("id"));
             }
             case "message" -> {
                 if (!bound || !message.has("data")) return;
@@ -691,6 +710,7 @@ final class GeckoPage implements WebsitePage {
 
     private final class Progress implements GeckoSession.ProgressDelegate {
         @Override public void onPageStart(GeckoSession s, String location) {
+            if (page.probe != null) page.probe.loading();
             startedSinceCommit = true;
             startReported = false;
             moves++;
@@ -859,6 +879,7 @@ final class GeckoPage implements WebsitePage {
     private void closeDialog() {
         android.app.Dialog shown = dialog;
         dialog = null;
+        if (shown != null && page.probe != null) page.probe.dialog(false);
         if (shown != null) shown.dismiss();
     }
 
@@ -894,8 +915,12 @@ final class GeckoPage implements WebsitePage {
         void show(android.app.Dialog next) {
             current = next;
             dialog = next;
+            if (page.probe != null) page.probe.dialog(true);
             next.setOnDismissListener(d -> {
-                if (dialog == next) dialog = null;
+                if (dialog == next) {
+                    dialog = null;
+                    if (page.probe != null) page.probe.dialog(false);
+                }
                 if (current == next && !answered) answer(prompt.dismiss());
             });
             next.show();

@@ -38,6 +38,8 @@ final class Views {
         /** Starts another app for a tapped link. Returns false when no app can handle it. */
         boolean handOff(android.content.Intent intent);
         void rendererGone(Page page);
+        void rendererUnresponsive(Page page);
+        void rendererProbed(Page page, long token, Boolean responsive);
         void showFullScreen(Requests.FullScreen screen);
         /**
          * The page is about to use a feature `SitePolicy.mayUse` allowed. A hidden context's grant
@@ -76,7 +78,7 @@ final class Views {
         /** The page ran into a feature its engine lacks; the shell may offer the other engine. */
         void featureNeeded(Page page, EngineFeatures.Feature feature);
         /**
-         * A hidden context's page opened a JavaScript dialog (`alert`, `confirm`, `prompt` or
+         * A context's page opened a JavaScript dialog (`alert`, `confirm`, `prompt` or
          * `beforeunload`) and waits until `result` is answered. `defaultValue` is a prompt's, else null.
          */
         void jsDialog(Page page, String kind, String message, String defaultValue, Requests.DialogResult result);
@@ -126,6 +128,8 @@ final class Views {
         final Set<String> origins = new LinkedHashSet<>();
         /** The engine's page; set once by `Views` right after the record is made. */
         WebsitePage tab;
+        RendererProbe probe;
+        android.app.Dialog reloadPrompt;
 
         /** The revealed context that opened this popup; null for the applet's own documents. */
         final Page opener;
@@ -180,7 +184,10 @@ final class Views {
 
         void post(String payload) { tab.post(payload); }
 
-        void destroy() { tab.destroy(); }
+        void destroy() {
+            if (probe != null) probe.destroy();
+            tab.destroy();
+        }
     }
 
     private final Activity activity;
@@ -229,6 +236,7 @@ final class Views {
     Page document(JSONObject ref, Set<String> origins, String startScript, SiteData site) {
         Page page = new Page(ref, site);
         page.origins.addAll(origins);
+        if (page.isContext()) page.probe = new RendererProbe(page, listener);
         page.tab = site instanceof GeckoSites
             ? GeckoPage.document(activity, listener, page, startScript)
             : WebViewPage.document(activity, listener, page.isForeground() ? assets(ref.optString("appletId"), origins) : null, page, startScript);
