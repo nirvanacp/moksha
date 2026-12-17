@@ -102,13 +102,14 @@ Use physical devices only on explicit request in the current task. Ask with the 
 
 1. Settle branches before the first edit, including documents. Outline ordered steps for substantial work. Follow approved plans and resolve conflicts before proceeding. Commit each independently verifiable step by component before starting the next, with its checks and records. Records naming commits follow those commits.
 2. Commit requested changes by default unless the user declines or local preferences require confirmation. Verify expected checkout, branch, HEAD and diff before each commit. Stage only task changes by path.
-3. Use `<type>/(<area>): short message` with `feat`, `fix`, `docs`, `chore` or `build` and that repository's configured `user.email`.
-4. Keep the developer as the commit author and credit every coding harness that wrote part of the change as a co-author. End the message with one `Co-Authored-By: <harness or model name> <harness's noreply address>` trailer per harness, such as `Co-Authored-By: Claude <noreply@anthropic.com>` for Claude Code or `Co-Authored-By: Codex <noreply@openai.com>` for Codex. Use the trailer the harness supplies when it has one, otherwise add it yourself, including on amended commits. Never credit a harness that did not contribute.
-5. Report branches, commits, outstanding changes, blockers and verification gaps per repository.
-6. No cross-repository staging. Preserve pre-existing work.
-7. Keep task commits identifiable through handoffs and verify the outgoing range before publication.
-8. Keep commits local unless explicitly asked in the current request to push or open PRs. Babysitting authorizes pushing review fixes to the PR branches only.
-9. Never merge a PR, approve it for merging, enable auto-merge or delegate a merge. Never merge into, fast-forward, rebase or push `main`. Only the developer merges.
+3. **Commit message.** Write `<type>/(<area>): short message`, where the type is `feat`, `fix`, `docs`, `chore` or `build`.
+4. **Author.** The developer is always the author. Use the `user.name` and `user.email` from that repository's Git config and never override them.
+5. **Co-authors.** End the message with a `Co-Authored-By: <name> <email>` trailer for each AI coding harness that wrote part of the change, including the one you are running in. Use the trailer your harness supplies. If it supplies none, identify the harness yourself and use its name and its vendor's noreply address. Never copy a trailer from earlier commits or credit a harness that did not contribute. Keep valid trailers when amending.
+6. Report branches, commits, outstanding changes, blockers and verification gaps per repository.
+7. No cross-repository staging. Preserve pre-existing work.
+8. Keep task commits identifiable through handoffs and verify the outgoing range before publication.
+9. Keep commits local unless explicitly asked in the current request to push or open PRs. Babysitting authorizes pushing review fixes to the PR branches only.
+10. Never merge a PR, approve it for merging, enable auto-merge or delegate a merge. Never merge into, fast-forward, rebase or push `main`. Only the developer merges.
 
 ### Branches
 
