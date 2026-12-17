@@ -15,7 +15,8 @@ function fail(file, message) {
 }
 
 const root = read('AGENTS.md');
-const skills = new Set([...root.matchAll(/^\| `(moksha-[\w-]+)` \|/gm)].map(match => match[1]));
+const skillTable = root.split('## Skills\n')[1]?.split('\n## ')[0] ?? '';
+const skills = new Set([...skillTable.matchAll(/^\| `([\w-]+)` \|/gm)].map(match => match[1]));
 for (const name of skills) {
   if (!existsSync(`.agents/skills/${name}/SKILL.md`)) fail('AGENTS.md', `missing skill ${name}`);
 }
