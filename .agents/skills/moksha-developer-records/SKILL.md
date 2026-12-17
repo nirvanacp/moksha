@@ -9,7 +9,7 @@ description: Save and read the development records of platform work in the .deve
 
 ## Find or create the directory
 
-1. `npm run workspace -- records` (or `node tools/workspace.mjs records`) prints its path. In a worktree that has no `.developer/` of its own, that is the main checkout's directory. Never create a `.developer/` in a worktree.
+1. `npm run workspace -- records` (or `node tools/workspace.mjs records`) prints its path. In a worktree that has no `.developer/` of its own, that is the main checkout's directory. Do not create an independent directory in a linked worktree. If the resolved storage policy requires a paired Git worktree, follow it, resolve again and verify the path and branch before writing. Remove that worktree before the parent checkout.
 2. If the directory does not exist, create it with the folders you need. No setup step is required.
 3. If it holds an `AGENTS.md`, read it before writing. It says how the directory is kept: whether it is a git repository, and how its files are committed, branched and pushed. Without that file, save the files and run no git command in the directory.
 
@@ -50,7 +50,7 @@ A document in a category is saved at `<category>/YYYY-MM-DD/HHMMSS-<origin>-<nam
 
 Every change to platform code, configuration or guidance gets one record per logical change in `changelog/`, named `HHMMSS-<origin>-<project>-<change>.md`. A plan, report, research brief, review or doc on its own needs none.
 
-- Start the record when the change starts, update it as the change evolves, and finish it with the verification outcome before the task ends.
+- Capture decisions during work, then write and commit the record after the implementation commits and verification. Coordinate edits to shared architecture notes and TODOs with other writers.
 - Use a short title and four compact bullets: **Goal**; **Changes**; **Decisions**, with who decided and why, including rejected approaches that explain the result; and **Verification**, with what was checked, the outcome and the remaining limits.
 - Aim for 100 to 200 words. Link to the plan, the code or a report for detail.
 - Write the record after the commits it describes, so it can name them by repository and SHA.

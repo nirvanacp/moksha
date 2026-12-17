@@ -10,7 +10,7 @@ A git worktree belongs to one repository. A worktree of Moksha gets its own subm
 ## Moksha
 
 - Make a Moksha worktree with `git worktree add -b <branch> <path>`, then run `npm run setup` inside it, which checks out `hacklet/` at the pin and installs its dependencies.
-- The applet repositories and the development records directory `.developer/` stay in the main checkout. `npm run workspace -- records` prints the records directory from any worktree; never create a `.developer/` in a worktree, unless the directory's own `AGENTS.md` gives a procedure for it.
+- Applets and ordinary records default to the main checkout. Run `node tools/workspace.mjs records` and read the returned directory's instructions. Only pair a records worktree if that policy requires it. Resolve again and check its path and branch before writes. Remove any paired records worktree before removing Moksha. Use the main checkout's personal preferences when the worktree has none.
 - The branch name hooks are installed once per clone (`npm run setup`, or `sh tools/git-hooks/install.sh`). Every worktree of a repository uses that repository's hooks.
 
 ## The framework
