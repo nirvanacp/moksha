@@ -5,7 +5,7 @@ use crate::{
     gitlab,
     source::Remote,
 };
-use hacklet_contracts::{Credentials, Provider};
+use moksha_contracts::{Credentials, Provider};
 use serde_json::Value;
 
 /// A repository input: the provider, the repository's full name (`owner/name` on GitHub,

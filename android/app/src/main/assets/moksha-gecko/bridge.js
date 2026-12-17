@@ -1,4 +1,4 @@
-// The Hacklet bridge for a website document in GeckoView. It runs in the content-script world of
+// The Moksha bridge for a website document in GeckoView. It runs in the content-script world of
 // every top-level http(s) document, at document start, and connects a native port to the shell.
 // The shell answers with `start` only on the context's declared origins; only then does the page
 // agent (`page.js`) run, here, with `window.__hackletBridge` as WebView gives it. Website scripts
@@ -36,7 +36,7 @@
 //   ignored.
 (() => {
   if (window.top !== window) return;
-  const port = browser.runtime.connectNative("hacklet");
+  const port = browser.runtime.connectNative("moksha");
   const listeners = [];
   let started = false;
   const net = connectNet();
@@ -184,7 +184,7 @@
     let posted = NO_RULE;
     let broke = false;
 
-    const log = message => console.log("Hacklet net: " + message);
+    const log = message => console.log("Moksha net: " + message);
     const summary = () => Object.entries(counts).map(([name, count]) => `${name} ${count}`).join(", ");
     const pathOf = url => { try { return new URL(url).pathname; } catch (error) { return "?"; } };
 
@@ -199,7 +199,7 @@
         }
       });
     } catch (error) {
-      console.error("Hacklet net: no port to the background", error);
+      console.error("Moksha net: no port to the background", error);
     }
     const post = message => {
       try { if (netPort) netPort.postMessage(message); } catch (error) { /* The background is gone. */ }
@@ -277,7 +277,7 @@
 
     function handlerFailed(error) {
       counts.handlerErrors++;
-      console.error("Hacklet net: a tap handler failed", error);
+      console.error("Moksha net: a tap handler failed", error);
     }
     function dispatch(response) {
       for (const tap of [...taps]) {
@@ -412,7 +412,7 @@
     };
     const failed = (what, error) => {
       counts.failed++;
-      console.error("Hacklet net: " + what + " failed", error);
+      console.error("Moksha net: " + what + " failed", error);
     };
 
     try {
@@ -477,7 +477,7 @@
         return Reflect.apply(originalSend, this, arguments);
       }, originalSend);
     } catch (error) {
-      console.error("Hacklet net: XMLHttpRequest not wrapped", error);
+      console.error("Moksha net: XMLHttpRequest not wrapped", error);
     }
 
     // Reads a fetch response's clone, chunk by chunk, and gives up past `bodyMax` bytes, so a long
@@ -562,7 +562,7 @@
         return result;
       }, originalFetch);
     } catch (error) {
-      console.error("Hacklet net: fetch not wrapped", error);
+      console.error("Moksha net: fetch not wrapped", error);
     }
   }
 

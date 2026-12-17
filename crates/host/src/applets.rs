@@ -9,7 +9,7 @@ use crate::{
     servelets::LocalServelet,
     source::Source,
 };
-use hacklet_contracts::{
+use moksha_contracts::{
     AppletStatus, Bundle, BundleHeader, Channel, Compatibility, Direction, LauncherEntry, Manifest, Mismatch, ReleaseCapabilities,
     foreground_origin,
 };
@@ -408,11 +408,11 @@ fn read_index(path: &Path) -> (Vec<IndexEntry>, bool) {
         let bad = path.with_extension("json.bad");
         let kept = match fs::rename(path, &bad) {
             Ok(()) => {
-                eprintln!("hacklet-host: {} is not a list of applets; moved it to {}", path.display(), bad.display());
+                eprintln!("moksha-host: {} is not a list of applets; moved it to {}", path.display(), bad.display());
                 false
             }
             Err(error) => {
-                eprintln!("hacklet-host: {} is not a list of applets and cannot be moved: {error}", path.display());
+                eprintln!("moksha-host: {} is not a list of applets and cannot be moved: {error}", path.display());
                 true
             }
         };
@@ -430,11 +430,11 @@ fn read_index(path: &Path) -> (Vec<IndexEntry>, bool) {
             let id = value.get("appletId").and_then(|id| id.as_str()).unwrap_or("?").to_string();
             match serde_json::from_value::<IndexEntry>(value) {
                 Ok(entry) => {
-                    eprintln!("hacklet-host: index entry {id} has a source this version of Moksha cannot read; kept without it");
+                    eprintln!("moksha-host: index entry {id} has a source this version of Moksha cannot read; kept without it");
                     Some(entry)
                 }
                 Err(error) => {
-                    eprintln!("hacklet-host: skipped index entry {id}: {error}");
+                    eprintln!("moksha-host: skipped index entry {id}: {error}");
                     None
                 }
             }
@@ -576,8 +576,8 @@ fn local_servelet(directory: &Path, service_id: &str, hashes: &BTreeMap<&str, &s
     let declaration: serde_json::Value = serde_json::from_slice(&bytes).map_err(|e| format!("servelet.json is not JSON: {e}"))?;
     let text = |field: &str| declaration.get(field).and_then(|v| v.as_str());
     let abi = declaration.get("abi").and_then(|v| v.as_u64());
-    if abi != Some(u64::from(hacklet_servelet_runtime::ABI)) {
-        return Err(format!("it needs servelet ABI {}, and this version of Moksha runs ABI {}", abi.unwrap_or(0), hacklet_servelet_runtime::ABI));
+    if abi != Some(u64::from(moksha_servelet_runtime::ABI)) {
+        return Err(format!("it needs servelet ABI {}, and this version of Moksha runs ABI {}", abi.unwrap_or(0), moksha_servelet_runtime::ABI));
     }
     if text("engine") != Some("wasm") {
         return Err(format!("this version of Moksha cannot run the {} engine", text("engine").unwrap_or("unnamed")));

@@ -1,6 +1,6 @@
 ---
 name: moksha-emulator
-description: Get an Android emulator for this thread, find its adb serial, install Moksha and applets on it, and run the 3-day cleanup of the Hacklet verification AVDs. Use before any task that installs on, drives, reads from or forwards ports to an Android device, and when every emulator is in use.
+description: Get an Android emulator for this thread, find its adb serial, install Moksha and applets on it, and run the 3-day cleanup of the Moksha verification AVDs. Use before any task that installs on, drives, reads from or forwards ports to an Android device, and when every emulator is in use.
 ---
 
 # Emulators
@@ -9,12 +9,12 @@ The rules in **Devices** of the Moksha `AGENTS.md` always apply: one emulator pe
 
 ## 1. Run the cleanup when it is due
 
-Each emulator takes several gigabytes, so the Hacklet AVDs expire on a 3-day cycle: every 3 days the two most recently used ones stay and the rest are deleted. The cycle covers only `Hacklet_Verify_API_37` and `Hacklet_Verify_API_37_<n>`; never delete any other AVD, such as `Medium_Phone`.
+Each emulator takes several gigabytes, so the verification AVDs expire on a 3-day cycle: every 3 days the two most recently used ones stay and the rest are deleted. The cycle covers only `Moksha_Verify_API_37_<n>` and the AVDs made before the app was renamed, `Hacklet_Verify_API_37` and `Hacklet_Verify_API_37_<n>`; never delete any other AVD, such as `Medium_Phone`.
 
-1. Check the marker file `~/.android/avd/.hacklet-avd-cleanup`. When it exists and is less than 3 days old (`find ~/.android/avd/.hacklet-avd-cleanup -mtime -3` prints it), skip the cleanup.
-2. Otherwise rank the Hacklet AVDs by last use, newest first: `ls -t ~/.android/avd/Hacklet_Verify_API_37*.avd/userdata-qemu.img.qcow2`. The emulator writes this file while it runs; an AVD that has never booted has none and counts as the oldest.
+1. Check the marker file `~/.android/avd/.moksha-avd-cleanup`. When it exists and is less than 3 days old (`find ~/.android/avd/.moksha-avd-cleanup -mtime -3` prints it), skip the cleanup.
+2. Otherwise rank those AVDs by last use, newest first: `find ~/.android/avd -maxdepth 2 -name userdata-qemu.img.qcow2 \( -path "*/Moksha_Verify_API_37*" -o -path "*/Hacklet_Verify_API_37*" \) -exec ls -t {} +`. The emulator writes this file while it runs; an AVD that has never booted has none and counts as the oldest.
 3. Keep the first two. Delete each other one with `"$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" delete avd -n <name>`, unless it is booted: an AVD that `adb -s <serial> emu avd name` reports for a serial in `adb devices` belongs to a running thread and stays until the next cycle.
-4. `touch ~/.android/avd/.hacklet-avd-cleanup` to start the next 3-day cycle, and name the deleted AVDs in the response.
+4. `touch ~/.android/avd/.moksha-avd-cleanup` to start the next 3-day cycle, and name the deleted AVDs in the response.
 
 A deleted AVD loses its installs and signed-in sessions.
 
@@ -23,10 +23,10 @@ A deleted AVD loses its installs and signed-in sessions.
 - If your thread already has one open (`open` in `device_list`), or your workspace reference names one, reuse it.
 - Otherwise call `device_list`, pick an Android emulator with `booted: false` and `physical: false`, and open it with `device_open`.
 - An emulator is in use when it is booted and not open in your own thread's Device panel. Treat it as another thread's, or the developer's, even when it looks idle.
-- When every emulator is in use, create a new one instead of sharing: a new AVD named `Hacklet_Verify_API_37_<n>`, using the next free `<n>`, with the system image and device profile of `Hacklet_Verify_API_37`:
+- When every emulator is in use, create a new one instead of sharing: a new AVD named `Moksha_Verify_API_37_<n>`, using the next free `<n>` among the `Moksha_Verify_API_37_*` AVDs, with this system image and device profile:
 
   ```sh
-  "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd -n Hacklet_Verify_API_37_<n> -k "system-images;android-37.0;google_apis_playstore;arm64-v8a" -d medium_phone
+  "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd -n Moksha_Verify_API_37_<n> -k "system-images;android-37.0;google_apis_playstore;arm64-v8a" -d medium_phone
   ```
 
   Then open it with `device_open`.

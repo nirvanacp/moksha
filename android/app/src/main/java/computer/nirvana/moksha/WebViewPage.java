@@ -469,12 +469,12 @@ final class WebViewPage implements WebsitePage {
         if (web.getSettings().getBlockNetworkImage() != block) web.getSettings().setBlockNetworkImage(block);
     }
 
-    /** The network script (`assets/hacklet-webview/net.js`), read once. */
+    /** The network script (`assets/moksha-webview/net.js`), read once. */
     private static String netScript;
 
     private static synchronized String netScript(android.content.Context context) {
         if (netScript != null) return netScript;
-        try (java.io.InputStream in = context.getAssets().open("hacklet-webview/net.js")) {
+        try (java.io.InputStream in = context.getAssets().open("moksha-webview/net.js")) {
             java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
             byte[] chunk = new byte[16384];
             for (int n; (n = in.read(chunk)) > 0; ) out.write(chunk, 0, n);
@@ -635,7 +635,7 @@ final class WebViewPage implements WebsitePage {
                     } catch (android.security.KeyChainException | InterruptedException error) {
                         request.cancel();
                     }
-                }, "hacklet-client-cert").start();
+                }, "moksha-client-cert").start();
             }, request.getKeyTypes(), request.getPrincipals(), request.getHost(), request.getPort(), null);
         }
 

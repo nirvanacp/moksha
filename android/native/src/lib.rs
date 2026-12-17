@@ -1,6 +1,6 @@
 //! The JNI binding of the Android shell's `NativeBridge`: the two native methods, and the event
 //! sink and logger that call back into Java and logcat.
-use hacklet_host::{EventSink, Level, Logger, dispatch, start};
+use moksha_host::{EventSink, Level, Logger, dispatch, start};
 use jni::{
     EnvUnowned, JavaVM, jni_sig, jni_str,
     objects::{Global, JClass, JString, JValue},

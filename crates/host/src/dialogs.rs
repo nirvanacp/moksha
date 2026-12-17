@@ -2,7 +2,7 @@
 //! UI, and the website stays hidden. The page waits until the user answers, so the host only
 //! keeps the context's page calls from counting that time against their deadlines.
 use crate::host::Host;
-use hacklet_contracts::*;
+use moksha_contracts::*;
 
 /// The open dialog of one context. A context has at most one, since its page is blocked by it.
 pub struct OpenDialog {

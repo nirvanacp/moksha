@@ -3,8 +3,8 @@
 //! declaration and routes replies back to the requesting document. A local request carries the
 //! requesting applet's id as its `caller`, set here and never taken from the applet.
 use crate::servelets::{LocalServelet, ServeletJob};
-use hacklet_contracts::{ErrorBody, ErrorCode, Manifest, ShellCommand};
-use hacklet_servelet_runtime::Request;
+use moksha_contracts::{ErrorBody, ErrorCode, Manifest, ShellCommand};
+use moksha_servelet_runtime::Request;
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
 

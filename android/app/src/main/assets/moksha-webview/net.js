@@ -98,7 +98,7 @@
   const blobText = Blob.prototype.text;
   const byteLength = Object.getOwnPropertyDescriptor(ArrayBuffer.prototype, "byteLength").get;
 
-  const fail = (what, error) => { try { call(logError, console, "Hacklet net: " + what, error); } catch { /* Nothing to log to. */ } };
+  const fail = (what, error) => { try { call(logError, console, "Moksha net: " + what, error); } catch { /* Nothing to log to. */ } };
   const absolute = url => { try { return new NativeURL(String(url), location.href).href; } catch { return ""; } };
   const has = (text, part) => call(includes, text, part);
 

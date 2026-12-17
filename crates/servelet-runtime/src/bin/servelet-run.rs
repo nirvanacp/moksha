@@ -8,7 +8,7 @@ use std::path::Path;
 use std::process::ExitCode;
 use std::time::Instant;
 
-use hacklet_servelet_runtime::{Limits, Request, Servelet};
+use moksha_servelet_runtime::{Limits, Request, Servelet};
 use serde_json::Value;
 
 fn run(wasm: &str, database: &str, checks: &str) -> Result<bool, String> {

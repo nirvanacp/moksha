@@ -24,7 +24,7 @@ import computer.nirvana.moksha.settings.SettingsApp;
 import computer.nirvana.moksha.settings.Sheets;
 import computer.nirvana.moksha.ui.Connections;
 import computer.nirvana.moksha.ui.CreateApplet;
-import computer.nirvana.moksha.ui.HackletMenu;
+import computer.nirvana.moksha.ui.MokshaMenu;
 import computer.nirvana.moksha.ui.Notices;
 import computer.nirvana.moksha.ui.Splash;
 import computer.nirvana.moksha.ui.Tokens;
@@ -203,7 +203,7 @@ final class Shell implements Views.Listener, Ui.Actions {
         // A revealed context sits below the website bar, which grows with the font size; the Moksha button stays on top of both.
         website = new LinearLayout(activity);
         website.setOrientation(LinearLayout.VERTICAL);
-        bar = new WebsiteBar(activity, tokens, () -> { if (!closePopup()) owner.send(HackletRuntime.windowEvent("websiteDone", window)); });
+        bar = new WebsiteBar(activity, tokens, () -> { if (!closePopup()) owner.send(MokshaRuntime.windowEvent("websiteDone", window)); });
         bar.setOnUpdate(() -> { if (appletId != null) openSettings(MainActivity.SETTINGS_UPDATES, appletId); });
         bar.setVisibility(View.GONE);
         website.addView(bar, new LinearLayout.LayoutParams(-1, -2));
@@ -218,7 +218,7 @@ final class Shell implements Views.Listener, Ui.Actions {
         popupSheet.setVisibility(View.GONE);
         website.addView(popupSheet, new LinearLayout.LayoutParams(-1, 0, 1));
         applet.addView(website, new FrameLayout.LayoutParams(-1, -1));
-        menu = HackletMenu.button(tokens, this::openMenu);
+        menu = MokshaMenu.button(tokens, this::openMenu);
         applet.addView(menu, menuLayout());
         // An applet window shows its container from the start, under the splash, until the applet starts.
         applet.setVisibility(window == null ? View.GONE : View.VISIBLE);
@@ -520,7 +520,7 @@ final class Shell implements Views.Listener, Ui.Actions {
         bar.setReason(appletName, websiteChosen, entry != null && Ui.hasUpdate(entry));
         websiteChosen = false;
         bar.setVisibility(View.VISIBLE);
-        HackletMenu.tint(menu, tokens, true);
+        MokshaMenu.tint(menu, tokens, true);
         revealedPage = page;
         int height = website.getHeight();
         if (animated() && height > 0) {
@@ -593,7 +593,7 @@ final class Shell implements Views.Listener, Ui.Actions {
         if (revealedPage == null) {
             revealed.setVisibility(View.GONE);
             bar.setVisibility(View.GONE);
-            HackletMenu.tint(menu, tokens, false);
+            MokshaMenu.tint(menu, tokens, false);
         }
         showForeground();
         // The page stays awake under the applet until the host sends its next level.
@@ -648,7 +648,7 @@ final class Shell implements Views.Listener, Ui.Actions {
         revealedPage = null;
         revealed.setVisibility(View.GONE);
         bar.setVisibility(View.GONE);
-        HackletMenu.tint(menu, tokens, false);
+        MokshaMenu.tint(menu, tokens, false);
         showForeground();
     }
 
@@ -703,7 +703,7 @@ final class Shell implements Views.Listener, Ui.Actions {
             page.emitTraced = true;
             Perf.log("firstEmit " + ref.optString("appletId"));
         }
-        android.os.Trace.beginSection("hacklet.shell.postMessage");
+        android.os.Trace.beginSection("moksha.shell.postMessage");
         try { page.post(payload); }
         finally { android.os.Trace.endSection(); }
     }
@@ -1102,7 +1102,7 @@ final class Shell implements Views.Listener, Ui.Actions {
             bar.setUrl(revealedPage.tab.url());
         } else {
             bar.setVisibility(View.GONE);
-            HackletMenu.tint(menu, tokens, false);
+            MokshaMenu.tint(menu, tokens, false);
         }
         showForeground();
         return true;
@@ -1175,7 +1175,7 @@ final class Shell implements Views.Listener, Ui.Actions {
     @Override public void documentMessage(Views.Page page, String payload) {
         if (pages.get(key(page.ref)) != page) return;
         boolean trace = Perf.trace();
-        if (trace) android.os.Trace.beginSection("hacklet.shell.documentMessage");
+        if (trace) android.os.Trace.beginSection("moksha.shell.documentMessage");
         try { owner.send(Bridge.event("documentMessage").put("view", page.ref).put("payload", payload)); }
         catch (JSONException ignored) { /* Unreachable for string values. */ }
         finally { if (trace) android.os.Trace.endSection(); }
@@ -1274,7 +1274,7 @@ final class Shell implements Views.Listener, Ui.Actions {
             bar.setTitle(appletName);
             bar.setReason(appletName, true, false);
             bar.setVisibility(View.VISIBLE);
-            HackletMenu.tint(menu, tokens, true);
+            MokshaMenu.tint(menu, tokens, true);
         }
         bar.setUrl(popup.tab.url());
         showForeground();
@@ -1534,7 +1534,7 @@ final class Shell implements Views.Listener, Ui.Actions {
         popupSheet.setBackgroundColor(tokens.surface);
         splash.restyle(tokens);
         bar.restyle(tokens);
-        HackletMenu.tint(menu, tokens, revealedPage != null);
+        MokshaMenu.tint(menu, tokens, revealedPage != null);
         applySystemBars();
         ui.pages.rebuildAll();
     }
@@ -1662,7 +1662,7 @@ final class Shell implements Views.Listener, Ui.Actions {
 
     /** Sends an event that starts or continues a repository flow, whose pages come back here. */
     private void flowEvent(JSONObject event) {
-        HackletApp.runtime(activity).router.flowStarted(this);
+        MokshaApp.runtime(activity).router.flowStarted(this);
         owner.send(event);
     }
 
@@ -1727,7 +1727,7 @@ final class Shell implements Views.Listener, Ui.Actions {
     @Override public void websiteDataRemoved() { owner.send(Bridge.event("websiteDataRemoved")); }
 
     @Override public void menu(String action) {
-        try { owner.send(HackletRuntime.windowEvent("menu", window).put("action", action)); }
+        try { owner.send(MokshaRuntime.windowEvent("menu", window).put("action", action)); }
         catch (JSONException ignored) { /* Unreachable for string values. */ }
     }
 
@@ -1847,7 +1847,7 @@ final class Shell implements Views.Listener, Ui.Actions {
         if (GeckoEngine.ID.equals(engine)) state.edit().putString(engineKey(appletId), engine).putBoolean(geckoUsedKey(appletId), true).apply();
         else state.edit().remove(engineKey(appletId)).apply();
         forgetProfile(appletId);
-        try { owner.send(HackletRuntime.windowEvent("menu", appletId).put("action", "reload")); }
+        try { owner.send(MokshaRuntime.windowEvent("menu", appletId).put("action", "reload")); }
         catch (JSONException ignored) { /* Unreachable for string values. */ }
         ui.pages.refresh();
     }
@@ -1960,21 +1960,21 @@ final class Shell implements Views.Listener, Ui.Actions {
     }
 
     @Override public void addToHomeScreen(String appletId) {
-        HackletApp.runtime(activity).shortcuts.pin(activity, ui.entry(appletId),
+        MokshaApp.runtime(activity).shortcuts.pin(activity, ui.entry(appletId),
             () -> showInfo("Add to home screen", "Your launcher can't add icons. Open the applet from " + appName() + "."));
     }
 
     // -----------------------------------------------------------------------------------------
     // Notifications
 
-    @Override public boolean notificationsOn(String appletId) { return HackletApp.runtime(activity).notifications.on(appletId); }
+    @Override public boolean notificationsOn(String appletId) { return MokshaApp.runtime(activity).notifications.on(appletId); }
 
     /**
      * Android 13+ asks the user first. When Android refuses for good, or notifications are off
      * for the whole app, Moksha points to Android's notification settings.
      */
     @Override public void setNotificationsOn(String appletId, boolean on, java.util.function.Consumer<Boolean> result) {
-        Notifications notifications = HackletApp.runtime(activity).notifications;
+        Notifications notifications = MokshaApp.runtime(activity).notifications;
         JSONObject entry = ui.entry(appletId);
         if (!on || entry == null) { notifications.turnOff(appletId); result.accept(false); return; }
         if (Build.VERSION.SDK_INT < 33) { turnOnNotifications(entry, result); return; }
@@ -1987,7 +1987,7 @@ final class Shell implements Views.Listener, Ui.Actions {
     }
 
     private void turnOnNotifications(JSONObject entry, java.util.function.Consumer<Boolean> result) {
-        HackletApp.runtime(activity).notifications.turnOn(entry);
+        MokshaApp.runtime(activity).notifications.turnOn(entry);
         result.accept(true);
         if (!androidx.core.app.NotificationManagerCompat.from(activity).areNotificationsEnabled()) showNotificationSettings(entry.optString("name"));
     }
@@ -2035,7 +2035,7 @@ final class Shell implements Views.Listener, Ui.Actions {
         // Kept page values may show the other sign-in's account.
         appletEvent("websiteDataRemoved", appletId);
         // The applet restarts in its new sign-in wherever it runs; the host ignores this for an applet that is not running.
-        try { owner.send(HackletRuntime.windowEvent("menu", appletId).put("action", "reload")); }
+        try { owner.send(MokshaRuntime.windowEvent("menu", appletId).put("action", "reload")); }
         catch (JSONException ignored) { /* Unreachable for string values. */ }
         ui.pages.refresh();
     }
@@ -2059,7 +2059,7 @@ final class Shell implements Views.Listener, Ui.Actions {
     @Override public void setDebugLog(String appletId, boolean on) {
         if (on == DebugLog.on(appletId)) return;
         DebugLog.set(activity, appletId, on);
-        try { owner.send(HackletRuntime.windowEvent("menu", appletId).put("action", "reload")); }
+        try { owner.send(MokshaRuntime.windowEvent("menu", appletId).put("action", "reload")); }
         catch (JSONException ignored) { /* Unreachable for string values. */ }
         ui.pages.refresh();
     }
@@ -2083,7 +2083,7 @@ final class Shell implements Views.Listener, Ui.Actions {
     }
 
     private void exportToDownloads(String appletId) {
-        HackletApp.runtime(activity).router.saveNextExport(appletId);
+        MokshaApp.runtime(activity).router.saveNextExport(appletId);
         appletEvent("exportLog", appletId);
     }
 
@@ -2192,7 +2192,7 @@ final class Shell implements Views.Listener, Ui.Actions {
 
     @Override public void storageSize(java.util.function.LongConsumer result) { owner.storageSize(result); }
 
-    @Override public boolean inAppDrawer(String appletId) { return HackletApp.runtime(activity).drawer.has(appletId); }
+    @Override public boolean inAppDrawer(String appletId) { return MokshaApp.runtime(activity).drawer.has(appletId); }
 
     @Override public boolean pinnedToHome(String appletId) { return Shortcuts.pinned(activity, appletId); }
 
@@ -2246,10 +2246,10 @@ final class Shell implements Views.Listener, Ui.Actions {
     private void openMenu() {
         if (appletId == null) return;
         String url = revealedPage != null ? revealedUrl() : contextUrl();
-        HackletMenu.show(ui, appletName == null ? appletId : appletName, ui.entry(appletId), url, revealedPage != null, this::menuAction);
+        MokshaMenu.show(ui, appletName == null ? appletId : appletName, ui.entry(appletId), url, revealedPage != null, this::menuAction);
     }
 
-    private void menuAction(HackletMenu.Action action) {
+    private void menuAction(MokshaMenu.Action action) {
         switch (action) {
             case HOME: menu("home"); return;
             case RELOAD: menu("reload"); return;

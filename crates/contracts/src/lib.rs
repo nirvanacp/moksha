@@ -148,7 +148,7 @@ pub enum ShellEvent {
         #[serde(default)]
         device: DeviceInfo,
     },
-    /// The manager window (the Hacklet list) was created. It has none of an earlier flow's screens.
+    /// The manager window (the Moksha list) was created. It has none of an earlier flow's screens.
     ManagerAttached,
     /// A window resumed. `applet_id` names an applet window; None is the manager. An applet
     /// starts only when its own window resumes.
@@ -178,7 +178,7 @@ pub enum ShellEvent {
     /// An applet window was destroyed. `finished` is true when the user closed it, such as by
     /// swiping its Recents card away; the host then forgets where the applet was.
     AppletWindowClosed { applet_id: String, finished: bool },
-    /// A website link shared to Hacklet or typed in "Open a link". `applet_id` is set when the
+    /// A website link shared to Moksha or typed in "Open a link". `applet_id` is set when the
     /// user picked an applet from `ChooseApplet`. `external` is true for a link another app
     /// shared. The link opens in the applet's own window.
     OpenUrl {
@@ -498,7 +498,7 @@ pub enum LinkHint {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub enum StatusKind {
-    /// The applet was built for another Hacklet; it is listed and cannot be launched.
+    /// The applet was built for another Moksha; it is listed and cannot be launched.
     Incompatible,
     /// The shared renderer stopped; the applet was retired.
     RendererLost,
@@ -628,7 +628,7 @@ pub enum ShellCommand {
     StartAppletWindow { applet_id: String, url: Option<String> },
     /// Closes the applet's window and removes its Recents card.
     CloseAppletWindow { applet_id: String },
-    /// Brings the manager window (the Hacklet list) forward.
+    /// Brings the manager window (the Moksha list) forward.
     OpenManager,
     /// The shell drops what it can rebuild: decoded applet icons, each engine's in-memory page caches.
     TrimCaches,
@@ -856,7 +856,7 @@ pub enum SourceKind {
 /// An update found for a GitHub-sourced applet. `withdrawn` is set when the installed release no
 /// longer exists; `version` is then the release offered in its place, if any. `new_origins`,
 /// `new_services` and `gains_storage` are what the offered version asks for beyond the installed
-/// one. `incompatible` is the newest newer version, when it does not run on this Hacklet.
+/// one. `incompatible` is the newest newer version, when it does not run on this Moksha.
 #[derive(Clone, Debug, Default, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AppletUpdate {
@@ -998,7 +998,7 @@ pub struct CandidateVersion {
 // ---------------------------------------------------------------------------------------------
 // Compatibility
 
-/// `Outdated`: built for an older Hacklet. `Newer`: needs a newer Hacklet. `Mixed`: both.
+/// `Outdated`: built for an older Moksha. `Newer`: needs a newer Moksha. `Mixed`: both.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub enum Direction {
@@ -1359,7 +1359,7 @@ pub struct Limits {
     /// The foreground can let a hidden page use one website feature once (`context.grant`).
     #[serde(default)]
     pub grants: bool,
-    /// The host rests covered contexts and takes `context.hold`. Absent in an older Hacklet.
+    /// The host rests covered contexts and takes `context.hold`. Absent in an older Moksha.
     #[serde(default)]
     pub activity: bool,
     /// Input page calls one context takes at once before the host answers `RATE_LIMITED`.
@@ -1371,11 +1371,11 @@ pub struct Limits {
     /// The user turned this applet's debug log on: documents send their events with `debug.log`.
     #[serde(default)]
     pub debug_log: bool,
-    /// The shell routes a `context.navigate` with `sameDocument` inside the page. Absent in an older Hacklet.
+    /// The shell routes a `context.navigate` with `sameDocument` inside the page. Absent in an older Moksha.
     #[serde(default)]
     pub in_page_navigation: bool,
     /// The host may discard idle covered context pages and takes `context.active`. It discards only
-    /// for a foreground whose hello declared `client.discard`. Absent in an older Hacklet.
+    /// for a foreground whose hello declared `client.discard`. Absent in an older Moksha.
     #[serde(default)]
     pub discard: bool,
     #[serde(default)]
@@ -1660,7 +1660,7 @@ pub enum Call {
         /// The applet asks the page to route inside its document. The shell falls back to a load.
         #[serde(default)]
         same_document: bool,
-        /// Whether the page shows its own link to `url`. Optional; an older Hacklet ignores it.
+        /// Whether the page shows its own link to `url`. Optional; an older Moksha ignores it.
         #[serde(default)]
         link_hint: Option<LinkHint>,
     },

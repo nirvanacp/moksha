@@ -13,7 +13,7 @@ import android.net.Uri;
  * | Client certificates | yes | yes (`onRequestCertificate`) | no alert needed |
  * | Sign-in import | yes | no: no cookie writes | a development cookie import |
  * | Separate sign-in | only with WebView multi-profile | yes | Applet info row |
- * | Network tap (`netTap`) | yes: the document-start script `hacklet-webview/net.js` | yes: the extension's `bridge.js` | never lacking |
+ * | Network tap (`netTap`) | yes: the document-start script `moksha-webview/net.js` | yes: the extension's `bridge.js` | never lacking |
  * | Resource blocking (`netBlock`) | yes: `shouldInterceptRequest` and the image switch | yes: `webRequest` in `background.js` | never lacking |
  *
  * Both engines give a context's page agent `window.__hackletNet` with the same contract (`tap`,

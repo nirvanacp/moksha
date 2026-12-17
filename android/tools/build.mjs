@@ -4,7 +4,7 @@ import { access, copyFile, mkdir, readFile, rm, writeFile } from "node:fs/promis
 import path from "node:path";
 import { checkLayout, ensureFramework, importHacklet, root } from "../../tools/workspace.mjs";
 
-// The framework checkout that hacklet.workspace.json names; its hacklet package brings the contracts,
+// The framework checkout that moksha.workspace.json names; its hacklet package brings the contracts,
 // the SDK and the applet build tools.
 const { hackletDirectory } = checkLayout({ requireApplets: false });
 
@@ -37,12 +37,12 @@ if (!["check", "assets", "native", "all"].includes(stage) || !["debug", "release
 const published = variant !== "debug";
 const cargo = options.get("--cargo") || "cargo";
 const sdk = options.get("--sdk") || process.env.ANDROID_HOME || process.env.ANDROID_SDK_ROOT;
-const generated = path.join(root, "android/app/build/generated/hacklet", variant);
-const intermediates = path.join(root, "target/hacklet", variant);
+const generated = path.join(root, "android/app/build/generated/moksha", variant);
+const intermediates = path.join(root, "target/moksha", variant);
 // The manifest overlay with the drawer aliases; Gradle passes the location AGP chose.
 const manifestOverlay = path.resolve(options.get("--manifest") ?? path.join(generated, "manifest", "AndroidManifest.xml"));
 // Release and developer builds share one optimized Cargo build.
-const env = { CARGO_TARGET_DIR: path.join(root, "target/hacklet", published ? "release" : "debug", "cargo") };
+const env = { CARGO_TARGET_DIR: path.join(root, "target/moksha", published ? "release" : "debug", "cargo") };
 
 async function requireFile(filename, message) {
   try { await access(filename); } catch { throw new Error(message); }
@@ -50,7 +50,7 @@ async function requireFile(filename, message) {
 
 // Builds the framework's hacklet package: the contracts, then the SDK that applets bundle.
 async function check() {
-  if (process.versions.node !== "24.15.0") throw new Error("Use Node 24.15.0: nvm install && nvm use, or set hacklet.node in android/local.properties");
+  if (process.versions.node !== "24.15.0") throw new Error("Use Node 24.15.0: nvm install && nvm use, or set moksha.node in android/local.properties");
   for (const dependency of ["typescript", "esbuild"]) {
     await requireFile(path.join(hackletDirectory, "node_modules", dependency, "package.json"), `Missing the framework's npm dependencies. Run npm ci in ${hackletDirectory}.`);
   }
@@ -82,7 +82,7 @@ async function download(url) {
 // record's, the record is valid and names this applet and the pinned tag's version, and the
 // bundle's manifest names this applet.
 async function downloadRelease({ id, release }) {
-  const directory = path.join(root, "target/hacklet/releases", id, release.tag.replace(/[^A-Za-z0-9._-]/g, "_").replace(/^\./, "_"));
+  const directory = path.join(root, "target/moksha/releases", id, release.tag.replace(/[^A-Za-z0-9._-]/g, "_").replace(/^\./, "_"));
   const bundleFile = path.join(directory, `applet-${id}.bundle.json`);
   const recordFile = path.join(directory, `applet-${id}.release.json`);
   const cached = await Promise.all([readFile(bundleFile), readFile(recordFile)]).catch(() => null);
@@ -104,7 +104,7 @@ async function checkRelease(id, release, bundleBytes, recordBytes) {
   const { validateReleaseRecord } = await importHacklet("packages/hacklet/dist/contracts/index.js");
   const failure = `${id} release ${release.tag} from ${release.repository}`;
   const actual = sha256(bundleBytes);
-  if (actual !== release.sha256) throw new Error(`${failure}: the bundle's SHA-256 is ${actual}, but hacklet.packages.json pins ${release.sha256}`);
+  if (actual !== release.sha256) throw new Error(`${failure}: the bundle's SHA-256 is ${actual}, but moksha.packages.json pins ${release.sha256}`);
   let record, bundle;
   try { record = validateReleaseRecord(JSON.parse(recordBytes.toString("utf8"))); }
   catch (error) { throw new Error(`${failure}: invalid release record: ${error.message}`); }
@@ -153,7 +153,7 @@ async function assets() {
   await mkdir(path.join(output, "bundles"), { recursive: true });
   const applets = [];
   for (const entry of await readPackages()) {
-    if (published && !entry.release) throw new Error(`A ${variant} build needs a published release for ${entry.id}: add release to its hacklet.packages.json entry`);
+    if (published && !entry.release) throw new Error(`A ${variant} build needs a published release for ${entry.id}: add release to its moksha.packages.json entry`);
     requireSource(entry);
     const applet = await resolveApplet(entry);
     for (const file of [applet.bundleFile, applet.recordFile].filter(Boolean)) {
@@ -236,10 +236,10 @@ async function native() {
   await rm(output, { recursive: true, force: true });
   await mkdir(output, { recursive: true });
   run(cargo, ["ndk", "-t", "arm64-v8a", "-t", "x86_64", "--platform", "26", "-o", output,
-    "build", "--locked", "-p", "hacklet-host-android", ...(published ? ["--release"] : [])],
+    "build", "--locked", "-p", "moksha-host-android", ...(published ? ["--release"] : [])],
   { ...env, ANDROID_NDK_HOME: ndk, ANDROID_HOME: sdk });
   for (const abi of ["arm64-v8a", "x86_64"]) {
-    await requireFile(path.join(output, abi, "libhacklet_host.so"), `Native build did not produce ${abi}/libhacklet_host.so`);
+    await requireFile(path.join(output, abi, "libmoksha_host.so"), `Native build did not produce ${abi}/libmoksha_host.so`);
   }
 }
 

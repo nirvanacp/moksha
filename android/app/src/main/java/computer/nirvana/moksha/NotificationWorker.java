@@ -18,7 +18,7 @@ import org.json.JSONObject;
  * backend that answers with something else waits for the next run.
  */
 public final class NotificationWorker extends Worker {
-    private static final String TAG = "HackletNotifications";
+    private static final String TAG = "MokshaNotifications";
     static final String APPLET_ID = "appletId";
 
     public NotificationWorker(@NonNull Context context, @NonNull WorkerParameters parameters) {

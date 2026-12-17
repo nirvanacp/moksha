@@ -190,7 +190,7 @@ public final class GitRemote {
 
     /** The repository's refs on {@code provider}, read with the account's token when one is signed in. */
     public static void load(Context context, GitProvider provider, String name, Consumer<Refs> success, Consumer<String> failure) {
-        Fetcher fetcher = HackletApp.runtime(context).fetcher;
+        Fetcher fetcher = MokshaApp.runtime(context).fetcher;
         fetcher.background(() -> {
             try {
                 Refs result = read(provider, name, Accounts.has(provider));

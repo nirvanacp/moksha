@@ -29,7 +29,7 @@ import org.mozilla.geckoview.GeckoView;
 import org.mozilla.geckoview.WebExtension;
 
 /**
- * A website context in GeckoView. The built-in extension (`assets/hacklet-gecko/`) connects a
+ * A website context in GeckoView. The built-in extension (`assets/moksha-gecko/`) connects a
  * native port from each top-level document; on the context's declared origins the page sends the
  * start script through it, and the port carries the page agent's messages both ways, as WebView's
  * message listener does. Navigation reports match `WebViewPage`'s: `documentStarted` for a new
@@ -146,7 +146,7 @@ final class GeckoPage implements WebsitePage {
         session.setFocused(false);
         GeckoEngine.extension(activity, extension -> {
             if (destroyed) return;
-            session.getWebExtensionController().setMessageDelegate(extension, new Bridge(), "hacklet");
+            session.getWebExtensionController().setMessageDelegate(extension, new Bridge(), "moksha");
             List<Runnable> loads = waiting;
             waiting = null;
             for (Runnable load : loads) load.run();
@@ -483,7 +483,7 @@ final class GeckoPage implements WebsitePage {
         session.setActive("awake".equals(level));
         session.setFocused(page.isRevealed());
         GeckoEngine.extension(activity, extension -> {
-            if (!destroyed) session.getWebExtensionController().setMessageDelegate(extension, new Bridge(), "hacklet");
+            if (!destroyed) session.getWebExtensionController().setMessageDelegate(extension, new Bridge(), "moksha");
         }, () -> { if (!destroyed) listener.rendererGone(page); });
         if (saved != null) session.restoreState(saved);
         else if (url != null) session.loadUri(url);

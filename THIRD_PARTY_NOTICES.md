@@ -11,7 +11,7 @@ The Moksha Android app (APK) includes the third-party software listed below. Eac
 
 ## Rust crates
 
-The native host (`libhacklet_host.so`) is built from these crates for `aarch64-linux-android` and `x86_64-linux-android`. `libsqlite3-sys` compiles the bundled SQLite source, which is in the public domain (<https://sqlite.org/copyright.html>).
+The native host (`libmoksha_host.so`) is built from these crates for `aarch64-linux-android` and `x86_64-linux-android`. `libsqlite3-sys` compiles the bundled SQLite source, which is in the public domain (<https://sqlite.org/copyright.html>).
 
 | Crate | Version | Licence | Source |
 | --- | --- | --- | --- |

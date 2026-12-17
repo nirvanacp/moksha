@@ -1,5 +1,5 @@
 #!/bin/sh
-# Refuses to create a local branch whose name breaks the Hacklet branch name rule in
+# Refuses to create a local branch whose name breaks the Moksha branch name rule in
 # branch-name.sh. Git runs this hook for every reference update, including `git branch`,
 # `git switch -c`, `git checkout -b` and `git worktree add -b`, so a branch with a bad name
 # is refused before it exists. Updates to existing branches and deletions are never blocked.

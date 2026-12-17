@@ -1,4 +1,4 @@
-# Hacklet branch name rule, shared by the reference-transaction and pre-push hooks.
+# Moksha branch name rule, shared by the reference-transaction and pre-push hooks.
 #
 #   main, develop, or <type>/<name>
 #   <type>  feat | fix | proto | chore | docs | backup
@@ -11,7 +11,7 @@ branch_name_allowed() {
   case "$1" in sudo/*) return 0 ;; esac
   printf '%s\n' "$1" | grep -Eq '^(main|develop|(feat|fix|proto|chore|docs|backup)/[a-z0-9._-]+)$' && return 0
   cat >&2 <<EOF
-branch name '$1' breaks the Hacklet branch rule.
+branch name '$1' breaks the Moksha branch rule.
 
 Branch names are main, develop or <type>/<name>:
   <type>  feat    new features and capabilities

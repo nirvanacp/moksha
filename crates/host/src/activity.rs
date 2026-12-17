@@ -12,7 +12,7 @@ use crate::{
     debug_log,
     host::Host,
 };
-use hacklet_contracts::*;
+use moksha_contracts::*;
 use serde_json::json;
 
 /// A context stays awake this long after its document bound, for the page's own first work.

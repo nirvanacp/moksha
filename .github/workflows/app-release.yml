@@ -8,7 +8,7 @@
 #
 # The job builds a clone like a developer's, with the framework at the commit the hacklet/ submodule
 # pins. A release requires that pin to be the framework release tag hacklet-v<version>. Release
-# builds bundle the published applet releases hacklet.packages.json pins, so no applet repositories
+# builds bundle the published applet releases moksha.packages.json pins, so no applet repositories
 # are needed.
 name: App release
 
@@ -127,9 +127,9 @@ jobs:
       - run: npm ci --no-audit --no-fund
         working-directory: hacklet
       # The platform checks, in the order of the platform verification table.
-      - run: cargo build -p hacklet-contracts -p hacklet-host -p hacklet-host-android
-      - run: cargo clippy -p hacklet-host -p hacklet-host-android -p hacklet-servelet-runtime -- -D warnings
-      - run: cargo test -p hacklet-servelet-runtime
+      - run: cargo build -p moksha-contracts -p moksha-host -p moksha-host-android
+      - run: cargo clippy -p moksha-host -p moksha-host-android -p moksha-servelet-runtime -- -D warnings
+      - run: cargo test -p moksha-servelet-runtime
       - run: npm run typecheck
       - run: npm run check:packages
       # A release signs with the repository's release key; a dry run with a key made here.
@@ -178,8 +178,8 @@ jobs:
             "$apksigner" verify --print-certs "$apk"
             libs="$RUNNER_TEMP/libs/$(basename "$apk" .apk)"
             mkdir -p "$libs"
-            unzip -q -o "$apk" 'lib/*/libhacklet_host.so' -d "$libs"
-            for lib in "$libs"/lib/*/libhacklet_host.so; do
+            unzip -q -o "$apk" 'lib/*/libmoksha_host.so' -d "$libs"
+            for lib in "$libs"/lib/*/libmoksha_host.so; do
               misaligned="$("$readelf" -lW "$lib" | awk '$1 == "LOAD" && $NF != "0x4000"')"
               if [ -n "$misaligned" ]; then
                 echo "::error::$apk: ${lib#"$libs"/} has LOAD segments not aligned to 16 KB: $misaligned"
@@ -196,8 +196,8 @@ jobs:
           cp android/app/build/outputs/bundle/release/app-release.aab "out/moksha-$VERSION.aab"
           cp android/app/build/outputs/apk/developer/app-developer.apk "out/moksha-$VERSION-developer.apk"
           # The unstripped libraries cargo ndk built; release and developer share this build.
-          cp target/hacklet/release/cargo/aarch64-linux-android/release/libhacklet_host.so symbols/arm64-v8a/
-          cp target/hacklet/release/cargo/x86_64-linux-android/release/libhacklet_host.so symbols/x86_64/
+          cp target/moksha/release/cargo/aarch64-linux-android/release/libmoksha_host.so symbols/arm64-v8a/
+          cp target/moksha/release/cargo/x86_64-linux-android/release/libmoksha_host.so symbols/x86_64/
           (cd symbols && zip -q -r "../out/moksha-$VERSION-native-symbols.zip" arm64-v8a x86_64)
           (cd out && sha256sum moksha-* > SHA256SUMS && cat SHA256SUMS)
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

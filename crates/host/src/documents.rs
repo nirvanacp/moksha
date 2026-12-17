@@ -1,5 +1,5 @@
 //! Document registry: the current document per view, its generation, and pending operations.
-use hacklet_contracts::ViewRef;
+use moksha_contracts::ViewRef;
 use std::{
     collections::{HashMap, HashSet},
     sync::atomic::{AtomicU64, Ordering},

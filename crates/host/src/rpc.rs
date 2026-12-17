@@ -7,7 +7,7 @@ use crate::{
     servelets,
     services::{self, Route, ServiceCall},
 };
-use hacklet_contracts::*;
+use moksha_contracts::*;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json, value::RawValue};
 use std::collections::BTreeMap;
@@ -480,7 +480,7 @@ impl Host {
                 if let StorageOperation::Action { record, .. } = &operation
                     && let Some(session) = self.contexts.sessions.get_mut(applet_id)
                 {
-                    use hacklet_contracts::ActionTransition::*;
+                    use moksha_contracts::ActionTransition::*;
                     session.pending_grants.retain(|id, _| self.documents.has_op(*id));
                     session.grants.retain(|_, lease| lease == document_id);
                     match record.transition {

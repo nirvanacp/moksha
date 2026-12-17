@@ -19,8 +19,8 @@
 !/crates/
 !/docs/
 !/hacklet
-!/hacklet.packages.json
-!/hacklet.workspace.json
+!/moksha.packages.json
+!/moksha.workspace.json
 !/package-lock.json
 !/package.json
 !/rust-toolchain.toml

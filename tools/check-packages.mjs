@@ -3,7 +3,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { checkLayout, findApplets, importHacklet, readWorkspace, root } from './workspace.mjs';
 
-// The applet tools of the hacklet package in the framework checkout that hacklet.workspace.json names.
+// The applet tools of the hacklet package in the framework checkout that moksha.workspace.json names.
 const { readApplet, requireValue } = await importHacklet('packages/hacklet/tools/applet/manifest.mjs');
 const { appletCompat, formatMismatches } = await importHacklet('packages/hacklet/tools/applet/compat.mjs');
 const COMPAT_SOURCE = 'packages/hacklet/src/contracts/compat.ts';
@@ -63,7 +63,7 @@ function releaseEntry(release) {
 }
 
 /**
- * One `hacklet.packages.json` entry: an applet id, or `{ id, drawer, release }` where `drawer: true` gives the bundled applet an app drawer entry and
+ * One `moksha.packages.json` entry: an applet id, or `{ id, drawer, release }` where `drawer: true` gives the bundled applet an app drawer entry and
  * `release` names its published GitHub release. An entry without `release` is source only.
  */
 function selectionEntry(entry) {
@@ -75,12 +75,12 @@ function selectionEntry(entry) {
 }
 
 /**
- * The selected applets from `hacklet.packages.json`: each one's id, drawer choice and release, and
+ * The selected applets from `moksha.packages.json`: each one's id, drawer choice and release, and
  * `base`, the real path of the applet with that id in the applets folder that
- * `hacklet.workspace.json` names, or null when the folder has no such applet or is missing.
+ * `moksha.workspace.json` names, or null when the folder has no such applet or is missing.
  */
 async function readSelection(packagesIndex) {
-  const selection = JSON.parse(await readFile(path.join(root, 'hacklet.packages.json'), 'utf8'));
+  const selection = JSON.parse(await readFile(path.join(root, 'moksha.packages.json'), 'utf8'));
   requireValue(selection.schemaVersion === packagesIndex && Array.isArray(selection.applets), 'Invalid bundle selection');
   const entries = selection.applets.map(selectionEntry);
   requireValue(new Set(entries.map(e => e.id)).size === entries.length, 'Invalid bundle selection');
@@ -90,7 +90,7 @@ async function readSelection(packagesIndex) {
 
 /** Fails for a selected applet that has neither its source directory nor a published release. */
 export function requireSource({ id, release, base }) {
-  requireValue(base || release, `Selected applet ${id} is not in the applets folder ${readWorkspace().appletsDirectory} and names no published release. Clone its repository there, or pin its release in hacklet.packages.json.`);
+  requireValue(base || release, `Selected applet ${id} is not in the applets folder ${readWorkspace().appletsDirectory} and names no published release. Clone its repository there, or pin its release in moksha.packages.json.`);
 }
 
 /**

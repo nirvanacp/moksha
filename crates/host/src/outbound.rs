@@ -1,4 +1,4 @@
-use hacklet_contracts::*;
+use moksha_contracts::*;
 use std::collections::HashSet;
 
 fn key(s: &str) -> bool {

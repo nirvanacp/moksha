@@ -23,7 +23,7 @@ git clone -b develop https://github.com/nirvana-applets/hacker-news.git applets/
 
 npm ci
 npm run typecheck
-npm run workspace -- check     # Hacklet and the applets are where hacklet.workspace.json says
+npm run workspace -- check     # Hacklet and the applets are where moksha.workspace.json says
 npm run check:packages
 npm run build                  # native library, packages and bundled applets
 
@@ -69,14 +69,14 @@ Without all four, `release` is unsigned and `developer` is signed with the debug
 
 ## Bundled applets
 
-`hacklet.packages.json` lists the applets bundled into the APK, by the `id` in each applet's `applet.json`. An entry such as `{ "id": "hn-bookmarks", "drawer": true }` also gives that applet its own icon in the Android app drawer, drawn from the manifest's `shell.icon` and accent colour. The `release` object pins the applet's published GitHub release:
+`moksha.packages.json` lists the applets bundled into the APK, by the `id` in each applet's `applet.json`. An entry such as `{ "id": "hn-bookmarks", "drawer": true }` also gives that applet its own icon in the Android app drawer, drawn from the manifest's `shell.icon` and accent colour. The `release` object pins the applet's published GitHub release:
 
 ```json
 { "id": "hn-bookmarks", "drawer": true,
   "release": { "repository": "nirvana-applets/hacker-news", "tag": "v0.0.7", "sha256": "<SHA-256 of applet-hn-bookmarks.bundle.json>" } }
 ```
 
-A release or developer build fails when a selected applet has no `release` pin. It downloads `applet-<id>.bundle.json` and `applet-<id>.release.json` into `target/hacklet/releases/` and fails unless the bundle's SHA-256 matches the pin and the release record names the applet and the pinned version. A cached download that still passes these checks is reused, so a rebuild works offline. Two applets with one id in the applets folder fail the build.
+A release or developer build fails when a selected applet has no `release` pin. It downloads `applet-<id>.bundle.json` and `applet-<id>.release.json` into `target/moksha/releases/` and fails unless the bundle's SHA-256 matches the pin and the release record names the applet and the pinned version. A cached download that still passes these checks is reused, so a rebuild works offline. Two applets with one id in the applets folder fail the build.
 
 Release builds refuse `hacklet applet dev install`. They install the bundled applets and the ones people add from **Add applet**: a public GitHub repository (a link to a folder offers the applets below it, a link to a file the applet that holds it) or a downloaded bundle file. Moksha shows each build's origins and capabilities for review before installing it, and offers updates from the same source. The Hacklet [publishing guide](https://github.com/nirvanacp/hacklet/blob/develop/factory/applets/guides/publishing.md) covers how an applet repository releases.
 
@@ -90,7 +90,7 @@ Release builds refuse `hacklet applet dev install`. They install the bundled app
 
 The framework is the git submodule `hacklet/`, and Moksha records the framework commit it builds with. `develop` may pin any framework commit on a branch of the framework repository; `main` pins a release tag `hacklet-v<version>`. `npm run setup` checks the submodule out and sets `submodule.recurse`, so `git pull` and `git switch` keep it at the pin. To move the pin, check out another commit in `hacklet/` and commit `hacklet` here.
 
-`hacklet.workspace.json` says where the framework checkout and the applets folder are. Each `directory` is relative to this repository or absolute; the defaults are `hacklet` and `applets`. In a linked worktree whose own `applets/` holds no repository, the default is the main checkout's `applets/`. `npm run workspace -- <command>` reads it:
+`moksha.workspace.json` says where the framework checkout and the applets folder are. Each `directory` is relative to this repository or absolute; the defaults are `hacklet` and `applets`. In a linked worktree whose own `applets/` holds no repository, the default is the main checkout's `applets/`. `npm run workspace -- <command>` reads it:
 
 | Command | What it does |
 | --- | --- |

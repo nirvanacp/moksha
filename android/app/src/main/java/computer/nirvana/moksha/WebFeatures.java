@@ -27,7 +27,7 @@ public final class WebFeatures {
     static void startUp(Context context) {
         if (startUpAsked || Perf.webViewStartUpOff()) return;
         startUpAsked = true;
-        WebViewStartUpConfig config = new WebViewStartUpConfig.Builder(task -> new Thread(task, "hacklet-webview-start").start()).build();
+        WebViewStartUpConfig config = new WebViewStartUpConfig.Builder(task -> new Thread(task, "moksha-webview-start").start()).build();
         WebViewCompat.startUpWebView(context.getApplicationContext(), config, new WebViewOutcomeReceiver<WebViewStartUpResult, WebViewStartupException>() {
             @Override public void onResult(WebViewStartUpResult result) {
                 if (Perf.trace()) Perf.log("webviewStartUp mainThreadMs=" + result.getTotalTimeInUiThreadMillis());

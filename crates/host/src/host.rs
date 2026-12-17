@@ -7,7 +7,7 @@ use crate::{
     flows::{Deletion, Flow, Updates, erasing_message},
     storage_worker,
 };
-use hacklet_contracts::*;
+use moksha_contracts::*;
 use serde_json::{Value, json};
 use std::{
     collections::{BTreeMap, HashMap, HashSet},

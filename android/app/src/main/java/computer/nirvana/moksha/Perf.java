@@ -6,10 +6,10 @@ import java.util.HashMap;
 import java.util.Map;
 
 /**
- * Debug switches, read from `adb shell setprop debug.hacklet.<name> <value>` before the app starts.
+ * Debug switches, read from `adb shell setprop debug.moksha.<name> <value>` before the app starts.
  * Every switch is off when unset.
  *
- * perf.trace: 1 logs each host dispatch with its duration under the tag HackletPerf, marks the
+ * perf.trace: 1 logs each host dispatch with its duration under the tag MokshaPerf, marks the
  *             shell's message handling as trace sections, and logs `firstEmit <appletId>` when
  *             an applet's screens get their first watch value (`android/tools/bench.mjs` cold reads it).
  * activity:   off keeps every covered website awake, as before the host chose activity levels.
@@ -22,7 +22,7 @@ import java.util.Map;
 final class Perf {
     private Perf() {}
 
-    static final String TAG = "HackletPerf";
+    static final String TAG = "MokshaPerf";
     private static final Map<String, String> VALUES = new HashMap<>();
 
     /** Reads a switch once: the properties are set before the app starts, and a read reflects. */
@@ -33,7 +33,7 @@ final class Perf {
     private static String read(String name) {
         try {
             Object value = Class.forName("android.os.SystemProperties").getMethod("get", String.class)
-                .invoke(null, "debug.hacklet." + name);
+                .invoke(null, "debug.moksha." + name);
             return String.valueOf(value).trim();
         } catch (ReflectiveOperationException | RuntimeException error) {
             return "";

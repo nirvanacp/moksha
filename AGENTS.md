@@ -123,7 +123,7 @@ Use the push skill for each affected repository. Normally publish task branches 
 
 The developer controls every version that belongs to this project. Do not raise, lower or reset one on your own, even when a change seems to call for it. This includes:
 
-- the versions of the `hacklet` package and the Moksha crates (`hacklet`, `hacklet-contracts`, `hacklet-host`, `hacklet-host-android`, `hacklet-servelet-runtime`) and the dependency ranges that point at them;
+- the versions of the `hacklet` package and the Moksha crates (`moksha-contracts`, `moksha-host`, `moksha-host-android`, `moksha-servelet-runtime`) and the dependency ranges that point at them;
 - the release of the framework the `hacklet/` submodule pins on `main`, which must be the tag `hacklet-v<version>` (`npm run workspace -- pin --release` checks it), Moksha's own `package.json` version, and the `hacklet` package's `package.json` version. Applet versions are not platform versions: each applet's developer chooses them, and the applet repository's `AGENTS.md` holds the rule;
 - the Android `versionCode` and `versionName`;
 - format and protocol numbers such as the manifest `schemaVersion`, the bundle format, the kit version and the service envelope version;

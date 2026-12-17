@@ -4,13 +4,13 @@ import android.app.Application;
 import android.content.Context;
 
 /** The process: it holds the one runtime every Moksha window shares. */
-public final class HackletApp extends Application {
-    private HackletRuntime runtime;
+public final class MokshaApp extends Application {
+    private MokshaRuntime runtime;
 
     /** The process runtime, created on first use. Main thread only. */
-    static HackletRuntime runtime(Context context) {
-        HackletApp app = (HackletApp) context.getApplicationContext();
-        if (app.runtime == null) app.runtime = new HackletRuntime(app);
+    static MokshaRuntime runtime(Context context) {
+        MokshaApp app = (MokshaApp) context.getApplicationContext();
+        if (app.runtime == null) app.runtime = new MokshaRuntime(app);
         return app.runtime;
     }
 

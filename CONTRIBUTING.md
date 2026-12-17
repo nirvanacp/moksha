@@ -28,7 +28,7 @@ cd moksha
 npm run setup                 # checks out hacklet/, installs its dependencies, creates applets/, installs the git hooks
 npm ci
 
-# Applets listed in hacklet.packages.json are bundled into the APK. A debug build
+# Applets listed in moksha.packages.json are bundled into the APK. A debug build
 # builds each one from source when its repository is in applets/:
 git clone -b develop https://github.com/nirvana-applets/hacker-news.git applets/nirvana-applets/hacker-news
 npm run setup                 # again, so the new clones get the branch name hooks
@@ -64,7 +64,7 @@ Follow one watch, the most common thing an applet does, from the screen to the w
 
 Types that both sides must agree on live twice: in TypeScript in `hacklet/packages/hacklet/src/contracts/` and in Rust in `crates/contracts/`. `npm run check:packages` fails when the compatibility tables drift apart.
 
-Servelets take a separate path. `crates/host/src/servelets.rs` manages their databases and membership, and `crates/servelet-runtime/` runs the WebAssembly module over SQLite. `cargo run -p hacklet-servelet-runtime --bin servelet-run` runs one on your computer.
+Servelets take a separate path. `crates/host/src/servelets.rs` manages their databases and membership, and `crates/servelet-runtime/` runs the WebAssembly module over SQLite. `cargo run -p moksha-servelet-runtime --bin servelet-run` runs one on your computer.
 
 ## Checks
 
@@ -73,7 +73,7 @@ Run the checks for what you changed before you commit. CI runs the same ones on 
 | You changed | Run, from the Moksha root unless noted |
 | --- | --- |
 | `crates/contracts`, `crates/host`, `android/native` | `cargo build --workspace`, `cargo clippy --workspace -- -D warnings`, `cargo test --workspace` |
-| `crates/servelet-runtime` | `cargo test -p hacklet-servelet-runtime` and the clippy line above |
+| `crates/servelet-runtime` | `cargo test -p moksha-servelet-runtime` and the clippy line above |
 | Agent instructions, skills or kit | `npm run check:instructions` and the manual scenarios in the [verification skill](.agents/skills/moksha-verify-platform/SKILL.md#manual-instruction-scenarios) |
 | `hacklet/` | In `hacklet/`: `npm run check:names`, `npm run typecheck`, `npm test` |
 | `android/app` | `android/gradlew -p android :app:assembleDebug` |

@@ -1,5 +1,5 @@
 //! Generic durable documents. This module runs only on the single storage worker.
-use hacklet_contracts::*;
+use moksha_contracts::*;
 use rusqlite::{Connection, OptionalExtension, TransactionBehavior, params};
 use serde_json::{Value, json};
 use std::{

@@ -1,6 +1,6 @@
 //! State of the live applets' contexts: navigation, reveal, page calls and the Back slot.
 use crate::{dialogs::OpenDialog, files::FileHandles};
-use hacklet_contracts::ActivityLevel;
+use moksha_contracts::ActivityLevel;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::collections::{BTreeMap, HashMap};

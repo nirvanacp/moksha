@@ -24,7 +24,7 @@ final class Bridge {
         JSONArray commands;
         boolean trace = Perf.trace() && !"tick".equals(event.optString("type"));
         long start = android.os.SystemClock.uptimeMillis();
-        Trace.beginSection("hacklet.dispatch");
+        Trace.beginSection("moksha.dispatch");
         try {
             commands = new JSONArray(NativeBridge.dispatch(event.toString()));
         } catch (JSONException | RuntimeException | LinkageError error) {
@@ -40,7 +40,7 @@ final class Bridge {
         }
         for (int i = 0; i < commands.length(); i++) {
             JSONObject command = commands.optJSONObject(i);
-            Trace.beginSection("hacklet." + (command == null ? "command" : command.optString("type")));
+            Trace.beginSection("moksha." + (command == null ? "command" : command.optString("type")));
             try {
                 router.execute(command);
             } catch (JSONException | RuntimeException error) {

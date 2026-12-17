@@ -2,7 +2,7 @@
 # like a developer's, with the framework at the commit the hacklet/ submodule pins. A pull request
 # that needs a framework change pins that framework commit, so both are checked together. Into main,
 # the pin must be the framework release tag hacklet-v<version>. No applet repositories are needed:
-# check:packages checks the pinned releases of hacklet.packages.json, and check:example builds the
+# check:packages checks the pinned releases of moksha.packages.json, and check:example builds the
 # tracked reference applet applets/example.com.
 name: Check
 

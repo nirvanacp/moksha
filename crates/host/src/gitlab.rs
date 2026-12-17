@@ -5,7 +5,7 @@ use crate::{
     github::{Release, encode, release_applets},
     remote::Repository,
 };
-use hacklet_contracts::Provider;
+use moksha_contracts::Provider;
 use serde_json::{Value, json};
 
 const API: &str = "https://gitlab.com/api/v4";

@@ -20,7 +20,7 @@ A framework change in a Moksha worktree is made in that worktree's `hacklet/` su
 ## Applets
 
 - Make a worktree of the applet repository with `git -C applets/<owner>/<repository> worktree add -b <branch> <path>`.
-- To build it with a Moksha worktree, point that worktree's uncommitted `hacklet.workspace.json` at a folder that holds the applet worktree, with an absolute `applets.directory`.
+- To build it with a Moksha worktree, point that worktree's uncommitted `moksha.workspace.json` at a folder that holds the applet worktree, with an absolute `applets.directory`.
 - Never symlink or copy a repository's working tree in place of a worktree; that shares one working tree between agents or splits its history.
 
 ## Committing and removing

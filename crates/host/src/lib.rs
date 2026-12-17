@@ -29,7 +29,7 @@ mod transfers;
 mod watches;
 mod writer;
 
-use hacklet_contracts::{ShellCommand, ShellEvent};
+use moksha_contracts::{ShellCommand, ShellEvent};
 use host::Host;
 pub use sink::{EventSink, Level, Logger};
 use std::{
@@ -93,7 +93,7 @@ pub fn start(dir: &Path, sink: Arc<dyn EventSink>, logger: Arc<dyn Logger>) -> R
         }
         if !store::initialized() {
             // The host never changes its limits, so the default is the limit it uses.
-            store::start(dir.join("applets"), hacklet_contracts::Limits::default().document_ready_ms, sink.clone())?;
+            store::start(dir.join("applets"), moksha_contracts::Limits::default().document_ready_ms, sink.clone())?;
         }
         if !debug_log::delivers() {
             debug_log::set_delivery(sink);

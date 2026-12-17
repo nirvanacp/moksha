@@ -19,7 +19,7 @@
 //! the genuine module can update to another one and read every member's rows. Binding membership
 //! to the publisher closes this; until then a bundle may not use one servelet id twice.
 //!
-//! One worker thread, `hacklet-servelet`, owns every running servelet. It opens one at its first
+//! One worker thread, `moksha-servelet`, owns every running servelet. It opens one at its first
 //! request, compiles each module once, and answers a job with the JSON of a `ServiceResponse` or
 //! `ServiceFailed` shell event, which the shell relays back to `dispatch`, so a local reply
 //! finishes the operation the same way a remote one does.
@@ -34,8 +34,8 @@
 //! empty to the applet the old file belonged to. Only after the commit is the old file renamed to
 //! `data.sqlite3.merged`; a failed merge leaves it in place and is logged once with its reason.
 use crate::sink::{EventSink, Logger, deliver};
-use hacklet_contracts::{ErrorCode, ShellEvent};
-use hacklet_servelet_runtime::{Compiled, Failure, Level, Limits, Log, Request, Servelet};
+use moksha_contracts::{ErrorCode, ShellEvent};
+use moksha_servelet_runtime::{Compiled, Failure, Level, Limits, Log, Request, Servelet};
 use rusqlite::{Connection, TransactionBehavior};
 use std::{
     collections::{BTreeMap, BTreeSet},
@@ -158,7 +158,7 @@ pub fn start(root: PathBuf, sink: Arc<dyn EventSink>, logger: Arc<dyn Logger>) -
     }
     let (sender, receiver) = channel::<Message>();
     std::thread::Builder::new()
-        .name("hacklet-servelet".into())
+        .name("moksha-servelet".into())
         .spawn(move || {
             let mut worker = Worker {
                 root,

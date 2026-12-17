@@ -1,5 +1,5 @@
 //! Admission for ordered watch updates. Cursors belong to a subscription, never to a URL.
-use hacklet_contracts::EmitKind;
+use moksha_contracts::EmitKind;
 
 #[derive(Default)]
 pub struct Cursor {
@@ -105,7 +105,7 @@ impl Delivery {
 
 // A subscription owns a single, volatile entity table. Queued worker jobs hold
 // their own Arc so revocation cannot populate a replacement subscription.
-use hacklet_contracts::ShellEvent;
+use moksha_contracts::ShellEvent;
 use serde_json::{Value, Map};
 use std::sync::{Arc, Mutex};
 

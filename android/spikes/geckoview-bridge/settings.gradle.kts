@@ -1,4 +1,4 @@
-// Throwaway spike: does the Hacklet bridge work in GeckoView? Not part of the Hacklet build.
+// Throwaway spike: does the Hacklet bridge work in GeckoView? Not part of the Moksha build.
 pluginManagement {
     repositories {
         google()

@@ -1,5 +1,5 @@
 //! Classifies a bundle against the host's version table. Runs on import and on every load.
-use hacklet_contracts::{BundleHeader, Compatibility, Direction, Mismatch, compat};
+use moksha_contracts::{BundleHeader, Compatibility, Direction, Mismatch, compat};
 use serde_json::{Map, Value};
 
 /// A version that differs: the field, the applet's value (None when absent) and the host's.

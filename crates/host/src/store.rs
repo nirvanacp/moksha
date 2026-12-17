@@ -1,7 +1,7 @@
 //! The watch store: the last value of each subscribed watch stream, kept off the UI thread so a
 //! subscription can show it before the page has read anything.
 //!
-//! One thread, `hacklet-store`, owns every value. The UI thread only sends a watch message's
+//! One thread, `moksha-store`, owns every value. The UI thread only sends a watch message's
 //! bytes here; the thread parses them, applies snapshots and patches in stream order, and answers a lookup
 //! with a `StoreCached` shell event. A message it cannot place, because one before it never
 //! arrived, drops the value and sends `StoreResync`, so the host asks the page for a snapshot. A
@@ -26,7 +26,7 @@
 //! itself: it shows nothing.
 use crate::debug_log;
 use crate::sink::{EventSink, deliver};
-use hacklet_contracts::{EmitKind, ShellEvent};
+use moksha_contracts::{EmitKind, ShellEvent};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::{
@@ -144,7 +144,7 @@ pub fn start(root: PathBuf, empty_hold_ms: u64, sink: Arc<dyn EventSink>) -> Res
     }
     let (sender, receiver) = channel::<Message>();
     std::thread::Builder::new()
-        .name("hacklet-store".into())
+        .name("moksha-store".into())
         .spawn(move || {
             let mut store = Store { root, empty_hold_ms, values: HashMap::new(), loaded: HashSet::new(), clock: 0, started: Instant::now() };
             while let Some(message) = next(&receiver, store.next_write()) {
@@ -730,7 +730,7 @@ mod tests {
     use super::*;
 
     fn store() -> Store {
-        let root = std::env::temp_dir().join(format!("hacklet-store-test-{}-{}", std::process::id(), fnv(format!("{:?}", Instant::now()).as_bytes())));
+        let root = std::env::temp_dir().join(format!("moksha-store-test-{}-{}", std::process::id(), fnv(format!("{:?}", Instant::now()).as_bytes())));
         Store { root, empty_hold_ms: 100, values: HashMap::new(), loaded: HashSet::new(), clock: 0, started: Instant::now() }
     }
 

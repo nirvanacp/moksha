@@ -8,14 +8,14 @@
 //   cold     force-stops Moksha, opens the applet with the intent its home-screen shortcut uses
 //            (a debug build, whose entry activity is exported),
 //            and waits (up to --seconds) for the shell's first page.emit to the applet's screens.
-//            Needs `adb -s <serial> shell setprop debug.hacklet.perf.trace 1` before it runs.
+//            Needs `adb -s <serial> shell setprop debug.moksha.perf.trace 1` before it runs.
 //
 // CPU is the utime and stime of every thread (/proc/<pid>/task/*/stat) over the window, in ms
 // of CPU per second. PSS is TOTAL PSS from `dumpsys meminfo <pid>` at the end. Renderers are the
 // app's own child processes (`<package>:*`, such as WebView's sandboxed_process or GeckoView's
 // tab) and separately reported unverified WebView processes (`com.google.android.webview:sandboxed_process*`).
 // Only package-qualified children count towards cost. The script reads the
-// device log at start and reports the HackletPerf lines written during the window.
+// device log at start and reports the MokshaPerf lines written during the window.
 import { execFileSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import os from 'node:os';
@@ -103,9 +103,9 @@ function pss(pid) {
   return match ? Number(match[1]) : null;
 }
 
-/** HackletPerf lines of the device log, with their epoch milliseconds. */
+/** MokshaPerf lines of the device log, with their epoch milliseconds. */
 function traceLines() {
-  return shell('logcat -d -v epoch -s HackletPerf:I HackletBench:I').split('\n').flatMap(line => {
+  return shell('logcat -d -v epoch -s MokshaPerf:I MokshaBench:I').split('\n').flatMap(line => {
     const match = line.match(/^\s*(\d+)\.(\d{3})\s+\d+\s+\d+\s+\w\s+(\S+)\s*:\s?(.*)$/);
     return match ? [{ t: Number(match[1]) * 1000 + Number(match[2]), tag: match[3], message: match[4] }] : [];
   });
@@ -116,7 +116,7 @@ function launchApplet() {
   const intent = `am start -a ${OPEN_APPLET} -d hacklet-applet:${options.applet} -n ${options.package}/${ENTRY_ACTIVITY}`;
   let output;
   try {
-    output = shell(`log -t HackletBench launch; ${intent} 2>&1`);
+    output = shell(`log -t MokshaBench launch; ${intent} 2>&1`);
   } catch (error) {
     output = `${error.stdout ?? ''}${error.stderr ?? ''}` || error.message;
   }
@@ -130,7 +130,7 @@ async function main() {
   let start;
   let found;
   if (options.scenario === 'cold') {
-    if (shell('getprop debug.hacklet.perf.trace').trim() !== '1') throw new Error('cold needs: adb -s <serial> shell setprop debug.hacklet.perf.trace 1');
+    if (shell('getprop debug.moksha.perf.trace').trim() !== '1') throw new Error('cold needs: adb -s <serial> shell setprop debug.moksha.perf.trace 1');
     shell(`am force-stop ${options.package}`);
     launchApplet();
     const deadline = Date.now() + options.seconds * 1000;
@@ -138,7 +138,7 @@ async function main() {
     while (Date.now() < deadline) {
       await sleep(250);
       const lines = traceLines().filter(line => line.t > previous);
-      launch ??= lines.find(line => line.tag === 'HackletBench' && line.message === 'launch')?.t ?? null;
+      launch ??= lines.find(line => line.tag === 'MokshaBench' && line.message === 'launch')?.t ?? null;
       const emit = lines.find(line => FIRST_EMIT.exec(line.message)?.[1] === options.applet);
       if (launch !== null && emit) { coldMs = emit.t - launch; break; }
     }
@@ -146,8 +146,8 @@ async function main() {
     found = processes();
     if (!found.app) throw new Error(`${options.package} is not running.`);
     // Fresh processes start at zero CPU, so the window runs from the launch to this mark.
-    shell('log -t HackletBench end');
-    const end = traceLines().findLast(line => line.tag === 'HackletBench' && line.message === 'end')?.t;
+    shell('log -t MokshaBench end');
+    const end = traceLines().findLast(line => line.tag === 'MokshaBench' && line.message === 'end')?.t;
     start = { window: launch !== null && end ? (end - launch) / 1000 : null, ticks: new Map() };
   } else {
     found = processes();
@@ -161,7 +161,7 @@ async function main() {
   const end = sample([found.app, ...found.renderers.map(r => r.pid)]);
   const window = Math.max(start.window ?? end.uptime - start.uptime, 0.001);
   const cpu = pid => Math.round(((end.ticks.get(pid) ?? 0) - (start.ticks.get(pid) ?? 0)) * 1000 / tick / window * 10) / 10;
-  const trace = traceLines().filter(line => line.t > previous && line.tag === 'HackletPerf');
+  const trace = traceLines().filter(line => line.t > previous && line.tag === 'MokshaPerf');
   const result = {
     unattributedWebViewPids: found.unattributed,
     label: options.label,

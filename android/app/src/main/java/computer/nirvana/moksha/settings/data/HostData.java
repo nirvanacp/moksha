@@ -74,7 +74,7 @@ public final class HostData implements Data {
     private final GitLive git = GitLive.get();
     private final Handler main = new Handler(Looper.getMainLooper());
     private final ExecutorService io = Executors.newSingleThreadExecutor(runnable -> {
-        Thread thread = new Thread(runnable, "hacklet-settings-io");
+        Thread thread = new Thread(runnable, "moksha-settings-io");
         thread.setDaemon(true);
         return thread;
     });

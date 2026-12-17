@@ -15,7 +15,7 @@ use crate::{
     servelets::{self, ErasedServelet, LocalServelet},
     storage_worker,
 };
-use hacklet_contracts::*;
+use moksha_contracts::*;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::{
@@ -264,7 +264,7 @@ fn compatibility(record: &ReleaseRecord) -> (bool, Option<String>) {
 }
 
 /// A release record that needs a newer version of Moksha, so updating Moksha would let it install.
-fn needs_newer_hacklet(record: &ReleaseRecord) -> bool {
+fn needs_newer_moksha(record: &ReleaseRecord) -> bool {
     matches!(compat::evaluate_release(&record.compat), Compatibility::Incompatible { direction: Direction::Newer, .. })
 }
 
@@ -1534,7 +1534,7 @@ impl Host {
         match candidate {
             Some(candidate) if candidate.compatible => self.offer(applet_id, Some(candidate), withdrawn, incompatible),
             Some(candidate) => {
-                let incompatible = incompatible.or(needs_newer_hacklet(&candidate.record).then_some(candidate.record.version));
+                let incompatible = incompatible.or(needs_newer_moksha(&candidate.record).then_some(candidate.record.version));
                 self.check_next_release(applet_id, older, withdrawn, incompatible)
             }
             None => self.check_next_release(applet_id, older, withdrawn, incompatible),
@@ -1568,7 +1568,7 @@ impl Host {
         match candidate.compatible {
             true => self.offer(applet_id, Some(candidate), false, None),
             false => {
-                let incompatible = needs_newer_hacklet(&candidate.record).then_some(candidate.record.version);
+                let incompatible = needs_newer_moksha(&candidate.record).then_some(candidate.record.version);
                 self.offer(applet_id, None, false, incompatible)
             }
         }

@@ -13,7 +13,7 @@ import org.json.JSONObject;
  * results, the service client, the fetcher, shortcuts, notifications and drawer entries, the periodic tick and the import scan. Windows report
  * their lifecycle here; the router executes the host's commands on them.
  */
-final class HackletRuntime implements NativeBridge.StorageResults {
+final class MokshaRuntime implements NativeBridge.StorageResults {
     private static final long TICK_MS = 1000;
     private static final long BUNDLE_MAX_BYTES = 64L * 1024 * 1024;
     private static final long COOKIE_MAX_BYTES = 4L * 1024 * 1024;
@@ -36,7 +36,7 @@ final class HackletRuntime implements NativeBridge.StorageResults {
     private String setupError;
     private int resumedWindows;
 
-    HackletRuntime(Application app) {
+    MokshaRuntime(Application app) {
         this.app = app;
         debuggable = (app.getApplicationInfo().flags & ApplicationInfo.FLAG_DEBUGGABLE) != 0;
         files = new Files(app);

@@ -23,7 +23,7 @@ impl Default for Writer {
         let waiting: Arc<Mutex<Waiting>> = Arc::default();
         let (wake, woken) = mpsc::channel::<()>();
         let queue = waiting.clone();
-        let thread = std::thread::Builder::new().name("hacklet-writer".into()).spawn(move || {
+        let thread = std::thread::Builder::new().name("moksha-writer".into()).spawn(move || {
             while woken.recv().is_ok() {
                 while let Some((path, number, bytes)) = first(&queue) {
                     let _ = match &bytes {

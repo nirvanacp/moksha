@@ -7,15 +7,15 @@ Paths are relative to the [Moksha root](../../AGENTS.md).
 | Path | What it is | Layer |
 | --- | --- | --- |
 | `android/app/` | Java shell: activity, launcher, context WebViews, website bar, native Moksha menu, service HTTPS client. Its own `android/app/AGENTS.md` holds the rules for shell UI, such as themes | Platform |
-| `android/native/` | Rust crate `hacklet-host-android`: the JNI binding that builds `libhacklet_host.so`, with the Android event sink and logger | Platform |
+| `android/native/` | Rust crate `moksha-host-android`: the JNI binding that builds `libmoksha_host.so`, with the Android event sink and logger | Platform |
 | `android/tools/` | The APK asset and native build pipeline (`build.mjs`), the service helpers and the benchmark | Platform |
-| `crates/host/` | Rust host crate `hacklet-host`, with no Android code: applets, contexts, documents, RPC, storage, services, compatibility, imports, and the `EventSink` and `Logger` traits a binding implements | Platform |
-| `crates/servelet-runtime/` | `hacklet-servelet-runtime`: the servelet sandbox, a wasm interpreter with WASI shims and the SQLite bridge, used by the host and runnable on the computer | Platform |
-| `crates/contracts/` | `hacklet-contracts`: shell events and commands, document messages, manifest and bundle types, limits, error codes | Platform |
+| `crates/host/` | Rust host crate `moksha-host`, with no Android code: applets, contexts, documents, RPC, storage, services, compatibility, imports, and the `EventSink` and `Logger` traits a binding implements | Platform |
+| `crates/servelet-runtime/` | `moksha-servelet-runtime`: the servelet sandbox, a wasm interpreter with WASI shims and the SQLite bridge, used by the host and runnable on the computer | Platform |
+| `crates/contracts/` | `moksha-contracts`: shell events and commands, document messages, manifest and bundle types, limits, error codes | Platform |
 | `tools/` | The setup (`setup.mjs`), the workspace finder (`workspace.mjs`, which also finds the development records directory), the package index check, the name check (`check-names.mjs`), the reference applet check (`example.mjs`), the version tool (`version.mjs`) and the git hooks | Platform |
 | `.agents/skills/` | The shared platform skills, tracked in Moksha (see **Skills**) | Platform |
-| `hacklet.workspace.json` | Where the framework checkout and the applets folder are, relative to the Moksha root or absolute; by default `hacklet` and `applets`. `npm run workspace -- check` verifies the layout, `applets` lists the applets it finds, `pin` prints the framework commit the submodule pins | Platform |
-| `hacklet.packages.json` | Applets bundled into the APK, by applet id, with their pinned releases | Platform |
+| `moksha.workspace.json` | Where the framework checkout and the applets folder are, relative to the Moksha root or absolute; by default `hacklet` and `applets`. `npm run workspace -- check` verifies the layout, `applets` lists the applets it finds, `pin` prints the framework commit the submodule pins | Platform |
+| `moksha.packages.json` | Applets bundled into the APK, by applet id, with their pinned releases | Platform |
 | `hacklet/` | Git submodule: the framework repository `nirvanacp/hacklet`, at the commit Moksha builds with | Platform |
 | `hacklet/packages/hacklet/` | The `hacklet` npm package. `src/contracts/` (`hacklet/contracts`): manifest validation, route matching, presentation coordinator, compatibility table, protocol types including page control (locators, read specifications, operations), bundle format, error codes (TypeScript, no DOM). `src/sdk/` (`hacklet/sdk`): the framework-free client (`connect`, contexts, watches, storage, services), the page agent and page modules (`/page`), the data layer (`/data`), the router helper (`/router`) and React bindings (`/react`). `tools/applet/`: the `hacklet applet` commands: create, check (including compatibility), build with local servelets, device install, services, kit export. `tools/servelet/`: the `hacklet servelet` commands: create, build, check and run Go servelets | Platform |
 | `hacklet/go/servelet/` | The Go library servelets import | Platform |

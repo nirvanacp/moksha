@@ -4,7 +4,7 @@ import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 export const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const CONFIG = 'hacklet.workspace.json';
+const CONFIG = 'moksha.workspace.json';
 const DEFAULTS = { hacklet: 'hacklet', applets: 'applets' };
 // The development records directory: local to each developer and ignored by Moksha.
 const RECORDS = '.developer';
@@ -59,7 +59,7 @@ function holdsRepository(directory) {
 }
 
 /**
- * The framework checkout and the applets folder from `hacklet.workspace.json`. Each `directory` is
+ * The framework checkout and the applets folder from `moksha.workspace.json`. Each `directory` is
  * relative to the Moksha root or absolute; the defaults are the submodule `hacklet/` and the
  * untracked `applets/`. A linked worktree has no clones in its own `applets/`, so it uses the main
  * checkout's applets folder when its own holds no repository.

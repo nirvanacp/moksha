@@ -22,11 +22,11 @@ import org.json.JSONObject;
  * decides nothing about which applet runs: it only finds the window.
  */
 final class Router {
-    private static final String TAG = "HackletRouter";
+    private static final String TAG = "MokshaRouter";
     static final String OPEN_APPLET = "computer.nirvana.moksha.OPEN_APPLET";
     static final String APPLET_SCHEME = "hacklet-applet";
 
-    private final HackletRuntime runtime;
+    private final MokshaRuntime runtime;
     private Shell manager;
     private final Map<String, Shell> applets = new HashMap<>();
     /** Applets whose next exported debug log goes to Downloads. */
@@ -41,7 +41,7 @@ final class Router {
     private JSONArray entries = new JSONArray();
     private long updatesCheckedAt;
 
-    Router(HackletRuntime runtime) {
+    Router(MokshaRuntime runtime) {
         this.runtime = runtime;
     }
 
@@ -368,7 +368,7 @@ final class Router {
             catch (java.io.IOException | RuntimeException error) { Log.w(TAG, "Could not save the debug log of " + appletId, error); saved = null; }
             String message = saved == null ? "Couldn't save the debug log" : "Saved to Downloads as " + saved;
             main.post(() -> android.widget.Toast.makeText(runtime.app, message, android.widget.Toast.LENGTH_LONG).show());
-        }, "hacklet-save-log").start();
+        }, "moksha-save-log").start();
     }
 
     /** Copies the file into Downloads under its own name and returns the name it got there. */

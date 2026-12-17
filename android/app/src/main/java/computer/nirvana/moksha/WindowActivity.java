@@ -30,7 +30,7 @@ abstract class WindowActivity extends Activity implements Shell.Owner {
     /** Request codes 46100 to 46199 tell one permission request from the one before it. */
     private static final int PERMISSION_REQUESTS = 100;
 
-    HackletRuntime runtime;
+    MokshaRuntime runtime;
     Shell shell;
     GeneratedFiles export;
     private FileSelection selection;
@@ -72,7 +72,7 @@ abstract class WindowActivity extends Activity implements Shell.Owner {
             Shell.unsupported(this);
             return false;
         }
-        runtime = HackletApp.runtime(this);
+        runtime = MokshaApp.runtime(this);
         String error = runtime.ensureStarted();
         selection = new FileSelection(this);
         shell = new Shell(this, this, window());
@@ -95,7 +95,7 @@ abstract class WindowActivity extends Activity implements Shell.Owner {
         if (shell.back()) return;
         if (!registered) { moveTaskToBack(true); return; }
         // A revealed context's Back goes to the host too; the WebView never handles Back itself.
-        send(HackletRuntime.windowEvent("back", window()));
+        send(MokshaRuntime.windowEvent("back", window()));
     }
 
     @Override public void launcherShown() { runtime.launcherShown(); }

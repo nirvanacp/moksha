@@ -20,13 +20,13 @@ final class Outbound implements Runnable {
     private static final ScheduledExecutorService timer = Executors.newSingleThreadScheduledExecutor();
     private static final java.util.concurrent.ExecutorService pool = Executors.newFixedThreadPool(15);
     private final PublicHttps transport = new PublicHttps();
-    private final HackletRuntime runtime;
+    private final MokshaRuntime runtime;
     private final JSONObject command, request, provider;
     private final String applet, account, id;
     private final long token;
     private ScheduledFuture<?> deadline;
 
-    private Outbound(HackletRuntime runtime, JSONObject command) throws org.json.JSONException {
+    private Outbound(MokshaRuntime runtime, JSONObject command) throws org.json.JSONException {
         this.runtime = runtime;
         this.command = command;
         request = command.getJSONObject("request");
@@ -37,7 +37,7 @@ final class Outbound implements Runnable {
         id = request.getString("id");
     }
 
-    static void start(HackletRuntime runtime, JSONObject command) throws org.json.JSONException {
+    static void start(MokshaRuntime runtime, JSONObject command) throws org.json.JSONException {
         Outbound job = new Outbound(runtime, command);
         active.put(job.token, job);
         job.deadline = timer.schedule(() -> job.finish("timeout", 0), 10, TimeUnit.MINUTES);
