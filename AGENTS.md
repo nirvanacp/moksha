@@ -102,7 +102,7 @@ Use physical devices only on explicit request in the current task. Ask with the 
 
 1. Settle branches before the first edit, including documents. Outline ordered steps for substantial work. Follow approved plans and resolve conflicts before proceeding. Commit each independently verifiable step by component before starting the next, with its checks and records. Records naming commits follow those commits.
 2. Commit requested changes by default unless the user declines or local preferences require confirmation. Verify expected checkout, branch, HEAD and diff before each commit. Stage only task changes by path.
-3. Use `<type>/(<area>): short message` with `feat`, `fix`, `docs`, `chore` or `build` and that repository's configured `user.email`.
+3. Use `<type>/(<area>): short message` with `feat`, `fix`, `docs`, `chore` or `build` and that repository's configured `user.email`. Keep the developer as author and end the message with a `Co-Authored-By` trailer for each agent that wrote part of the change: `Co-Authored-By: Codex <noreply@openai.com>` for Codex, whichever model it runs, and the trailer Claude Code supplies for Claude. Add it yourself when your tool does not, including on amended commits, and never credit an agent that did not contribute.
 4. Report branches, commits, outstanding changes, blockers and verification gaps per repository.
 5. No cross-repository staging. Preserve pre-existing work.
 6. Keep task commits identifiable through handoffs and verify the outgoing range before publication.
