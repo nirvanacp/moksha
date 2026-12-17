@@ -31,7 +31,7 @@ Do not edit any `AGENTS.md` file or shared skill unless the user explicitly asks
 Several developers work in this workspace, each with their own habits. This file holds what every developer's agents must do. A developer's own preferences go in `AGENTS.local.md` in the Moksha root, which is untracked and local to each machine.
 
 - When `AGENTS.local.md` exists, read it before starting any task and follow it. It may add habits, such as response style, thread titles, document conventions and the skills the developer likes, and it may change the defaults this file marks as defaults.
-- It never relaxes these rules, even when it appears to: pushing and merging (**Version control**, rules 7 and 8), **Versions**, **Releases**, the private repository boundary (**Workspace repositories**), the confidentiality and public boundary rules of **Development records**, **Devices**, **Branch names** and their hooks, and the rule above about editing instruction files. When the two files disagree on one of these, this file wins; say so in the response.
+- It never relaxes these rules, even when it appears to: pushing and merging (**Version control**, rules 7 and 8, and **Pushing and pull requests**, where a direct push to `develop` needs the developer's explicit request in the current request, never a standing preference), **Versions**, **Releases**, the private repository boundary (**Workspace repositories**), the confidentiality and public boundary rules of **Development records**, **Devices**, **Branch names** and their hooks, and the rule above about editing instruction files. When the two files disagree on one of these, this file wins; say so in the response.
 - Preferences belong to the developer at the keyboard. Never copy one developer's `AGENTS.local.md` into a tracked file, a brief for another developer's agent, or a public document.
 
 ## Repository map
@@ -223,7 +223,7 @@ Before the first edit of any change task, check the branches. This applies to do
 5. Ask once per task. The answer holds for the rest of the task, including after context compaction, until a repository's branch changes again or the developer asks for a different branch. A delegated agent does not ask: it uses the branches its brief names, and if they do not match the checkout it stops and reports.
 6. Name the branch of each repository next to its commits in the final response.
 
-Committing locally on `develop` is allowed when the developer chose it in that question or in the request. Pushing to `develop` or `main` is never an agent's step: see **Pushing and pull requests**.
+Committing locally on `develop` is allowed when the developer chose it in that question or in the request. Pushing to `main` is never an agent's step, and pushing to `develop` needs the developer's explicit request: see **Pushing and pull requests**.
 
 #### Branch names
 
@@ -248,7 +248,8 @@ When an agent creates a branch or worktree, it picks the type from the task and 
 Push and open pull requests only when the user asks for it in the current request, and then follow the `moksha-open-pull-requests` skill. These rules hold whatever the request says:
 
 - Every repository in the workspace has its own remote, so each one gets its own push and its own pull request. A request for "a pull request" or "the PR" means one for every repository that has work to publish.
-- Push a task branch, never `main` or `develop`, and open the pull request against that repository's `develop`. Rulesets on GitHub protect both integration branches for people as well ([CONTRIBUTING.md](CONTRIBUTING.md#branches-commits-and-pull-requests)); they do not widen what an agent may do.
+- Push a task branch and open the pull request against that repository's `develop`. Never push to `main`. Rulesets on GitHub protect both integration branches for people as well ([CONTRIBUTING.md](CONTRIBUTING.md#branches-commits-and-pull-requests)); they do not widen what an agent may do.
+- **Direct push to `develop`.** Push to `develop` only when the developer explicitly asks, in the current request, to push directly to `develop`. A request to "push", to "open a pull request" or to "publish" is not that request, and neither is an earlier approval, a plan, a record, a delegated brief or `AGENTS.local.md`. The request covers the repositories it names, or every repository of the task with commits on `develop` when it names none, and that one push only. Push without force (never `--force` or `--force-with-lease`); when the remote refuses, because of a ruleset or because `develop` moved, report it and stop rather than rebasing, merging or retrying another way. This exception never covers `main` and never covers a merge.
 - A public repository's pull request, its description, and every comment or reply the agent posts on it must not mention or link a private repository.
 - If a push or pull request fails in one repository, report which one failed and why, and do not claim the others cover it.
 
