@@ -175,6 +175,12 @@ impl Host {
                 let reported = ContextView { index, size, can_go_back, can_go_forward, ..ContextView::at(url) };
                 self.context_navigated(view, reported, same_document, reload);
             }
+            ShellEvent::RendererUnresponsive { view, reload_only } => {
+                self.renderer_unresponsive(view, reload_only);
+            }
+            ShellEvent::RendererProbed { view, token, responsive, reload_only } => {
+                self.renderer_probed(view, token, responsive, reload_only, now);
+            }
             ShellEvent::RendererGone { view } => {
                 if debug_log::on(&view.applet_id) {
                     debug_log::host(&view.applet_id, "renderer.gone", json!({ "view": view.role }));
@@ -1040,6 +1046,47 @@ impl Host {
         );
     }
 
+    /// Only the shell can establish a hang. Never interrupt a visible website.
+    fn renderer_unresponsive(&mut self, view: ViewRef, reload_only: bool) -> bool {
+        let Role::Context(id) = &view.role else { return false };
+        let Some(session) = self.session(&view.applet_id) else { return false };
+        if !session.contexts.get(id).is_some_and(ContextView::started)
+            || session.suspended_at_ms.is_some() || session.dialogs.contains_key(id) {
+            return false;
+        }
+        if debug_log::on(&view.applet_id) {
+            debug_log::host(&view.applet_id, "renderer.unresponsive", json!({ "view": view.role }));
+        }
+        if reload_only || !session.discard || session.revealed.as_ref() == Some(id) {
+            self.out.push(ShellCommand::ShowRendererReload { view });
+            return false;
+        }
+        self.out.push(ShellCommand::TerminateRenderer { view });
+        true
+    }
+
+    fn renderer_probed(&mut self, view: ViewRef, token: u64, responsive: Option<bool>, reload_only: bool, now: u64) {
+        let Role::Context(id) = &view.role else { return };
+        let Some(context) = self.context_mut(&view.applet_id, id) else { return };
+        if context.restart_probe != Some(token) { return; }
+        context.restart_probe = None;
+        if !self.documents.has_op(token) { return; }
+        let active = self.session(&view.applet_id).is_some_and(|s|
+            s.suspended_at_ms.is_none() && !s.dialogs.contains_key(id) && s.contexts[id].started());
+        let answer = match responsive.filter(|_| active) {
+            Some(true) => {
+                self.begin_load(&view, now);
+                self.out.push(ShellCommand::Reload { view: view.clone() });
+                json!({ "ok": true, "restarted": false })
+            }
+            Some(false) if self.renderer_unresponsive(view.clone(), reload_only) => {
+                json!({ "ok": true, "restarted": true })
+            }
+            _ => json!({ "ok": false, "reason": "unavailable" }),
+        };
+        self.finish_op(token, Some(&view.applet_id), Ok(answer));
+    }
+
     /// The shell already removed a dead page. Recover a covered site independently
     /// when the foreground supports discard and the last URL remains allowed.
     fn renderer_gone(&mut self, view: &ViewRef, now: u64) {
@@ -1053,7 +1100,10 @@ impl Host {
                 m.origins.iter().any(|url| applets::origin_of(url).as_ref() == Some(&origin))));
             if allowed && let Some(s) = self.session_mut(app) && s.discard && s.revealed.as_ref() != Some(id) {
                 s.renderer_losses.retain(|at| now.saturating_sub(*at) < 60_000);
-                s.renderer_losses.push(now);
+                // A shared renderer reports one loss per WebView.
+                if s.renderer_losses.last().is_none_or(|at| now.saturating_sub(*at) >= 1_000) {
+                    s.renderer_losses.push(now);
+                }
                 if s.renderer_losses.len() < 3 {
                     let needed = s.active.as_ref() == Some(id) || s.subscriptions.keys().any(|(c, _)| c == id);
                     s.held.retain(|(c, _), _| c != id);

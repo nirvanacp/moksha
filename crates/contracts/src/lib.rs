@@ -213,6 +213,10 @@ pub enum ShellEvent {
     },
     /// `onRenderProcessGone`. Every view shares one renderer, so the shell reports each.
     RendererGone { view: ViewRef },
+    /// The page missed its checks. Some engines or shared renderers need a user decision.
+    RendererUnresponsive { view: ViewRef, #[serde(default)] reload_only: bool },
+    /// None when a dialog, navigation or page replacement interrupted the check.
+    RendererProbed { view: ViewRef, token: u64, responsive: Option<bool>, reload_only: bool },
     /// A `HistoryGo` that moved nothing: `history.go` did not start a navigation and the
     /// WebView's own list had no entry at that offset.
     HistoryUnmoved { view: ViewRef },
@@ -576,6 +580,9 @@ pub enum ShellCommand {
     /// Page-side `history.go(delta)`, with the native fallback the shell applies.
     HistoryGo { view: ViewRef, delta: i32 },
     Reload { view: ViewRef },
+    ProbeRenderer { view: ViewRef, token: u64 },
+    TerminateRenderer { view: ViewRef },
+    ShowRendererReload { view: ViewRef },
     PostMessage { view: ViewRef, payload: String },
     /// The shell's `ServiceClient` looks up the stored credential for (`applet_id`, `service_id`).
     ServiceRequest {
@@ -1389,6 +1396,8 @@ pub struct Limits {
     #[serde(default)]
     pub clipboard: bool,
     #[serde(default)]
+    pub context_restart: bool,
+    #[serde(default)]
     pub haptics: bool,
     #[serde(default)]
     pub bars: bool,
@@ -1448,6 +1457,7 @@ impl Default for Limits {
             media_save: MEDIA_SAVE_VERIFIED,
             file_transfer: FILE_TRANSFER_VERIFIED,
             clipboard: CLIPBOARD_VERIFIED,
+            context_restart: true,
             haptics: HAPTICS_VERIFIED,
             bars: BARS_VERIFIED,
             browser: BROWSER_VERIFIED,
@@ -1675,6 +1685,8 @@ pub enum Call {
     ContextForward { id: String },
     #[serde(rename = "context.reload")]
     ContextReload { id: String },
+    #[serde(rename = "context.restart")]
+    ContextRestart { context: String },
     #[serde(rename = "context.reveal")]
     ContextReveal { id: String },
     #[serde(rename = "context.cover")]

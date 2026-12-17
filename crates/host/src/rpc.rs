@@ -320,6 +320,7 @@ impl Host {
             "files.begin" | "files.chunk" | "files.cancel" | "files.save" | "files.share" => self.debuggable || self.limits.file_transfer,
             "media.save" | "media.cancel" => self.debuggable || self.limits.media_save,
             "haptics.tick" => self.debuggable || self.limits.haptics,
+            "context.restart" => self.limits.context_restart,
             "shell.setBars" => self.debuggable || self.limits.bars,
             _ => FOREGROUND_METHODS.contains(&method),
         };
@@ -586,6 +587,29 @@ impl Host {
                 self.begin_load(&target, now);
                 self.out.push(ShellCommand::HistoryGo { view: target, delta: 1 });
                 ok()
+            }
+            Call::ContextRestart { context: id } => {
+                let Some(target) = self.context_view(applet_id, &id) else { return unknown_context(&id) };
+                let session = &self.contexts.sessions[applet_id];
+                if now < session.contexts[&id].restart_after_ms {
+                    return Outcome::Now(Ok(json!({ "ok": false, "reason": "rate-limited" })));
+                }
+                if session.suspended_at_ms.is_some() || session.dialogs.contains_key(&id) || !session.discard {
+                    return Outcome::Now(Ok(json!({ "ok": false, "reason": "unavailable" })));
+                }
+                if pending(self) { return error(ErrorCode::QuotaExceeded, "Too many pending requests"); }
+                let context = self.context_mut(applet_id, &id).unwrap();
+                context.restart_after_ms = now + 30_000;
+                if !context.started() {
+                    self.start_context(applet_id, &id, now);
+                    return Outcome::Now(Ok(json!({ "ok": true, "restarted": false })));
+                }
+                // Raise a resting page before the shell evaluates script.
+                context.awake_until_ms = context.awake_until_ms.max(now + 4_000);
+                let token = begin(self);
+                self.context_mut(applet_id, &id).unwrap().restart_probe = Some(token);
+                self.out.push(ShellCommand::ProbeRenderer { view: target, token });
+                Outcome::Later
             }
             Call::ContextReload { id } => {
                 let Some(target) = self.context_view(applet_id, &id) else { return unknown_context(&id) };
