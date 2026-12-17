@@ -238,7 +238,8 @@
     const requestLimit = 65536;
     const requestClone = Request.prototype.clone;
     const requestGet = name => Object.getOwnPropertyDescriptor(Request.prototype, name).get;
-    const bodyOf = requestGet("body");
+    // Gecko can expose fetch without a readable Request body. String XHR bodies still work.
+    const bodyOf = Object.getOwnPropertyDescriptor(Request.prototype, "body")?.get;
     const headersOf = requestGet("headers");
     const urlOf = requestGet("url");
     const methodOf = requestGet("method");
@@ -254,7 +255,7 @@
           if (body.length <= requestLimit && call(encode, encoder, body).length <= requestLimit) return { url, body };
           return;
         }
-        if (!input || !call(bodyOf, input)) return;
+        if (!input || !bodyOf || !call(bodyOf, input)) return;
         const type = call(headersGet, call(headersOf, input), "content-type") || "";
         if (!call(exec, /^(text\/|application\/(json|x-www-form-urlencoded)\b)/i, type)) return;
         const reader = call(getReader, call(bodyOf, call(requestClone, input)));
