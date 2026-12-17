@@ -12,7 +12,11 @@ Every change in the workspace belongs to one of three layers. Each layer has an 
 | Applets | An applet's page module, screens, rules and stored data | `hacklet/factory/applets/AGENTS.md` |
 | Servelets | An applet's Go backend | `hacklet/factory/servelets/AGENTS.md` |
 
-[AGENTS.md](AGENTS.md) applies to every task in every repository of the workspace. Read it once before your first pull request. It is long because it also governs agents, but the parts a person needs are the repository map, **Workspace repositories**, **Branch names** and **Version control**.
+[AGENTS.md](AGENTS.md) applies to every task in every repository of the workspace. Read it once before your first pull request. It also governs agents, but the parts a person needs are the repository map, **Workspace repositories**, **Branch names** and **Version control**.
+
+It holds the rules. The step-by-step procedures, such as opening pull requests across the repositories, making worktrees and getting an emulator, are skills in [.agents/skills/](.agents/skills/), which an agent reads only when a task needs one; each is a plain Markdown file a person can follow too.
+
+Your own preferences for your agents (response style, thread titles, the skills you like) go in `AGENTS.local.md` in the Moksha root. It is untracked, agents read it when it exists, and it cannot relax the shared rules on pushing, merging, versions, private repositories and devices.
 
 ## Set up the workspace
 
@@ -77,9 +81,10 @@ A change that alters what applet or servelet authors can do also updates the mat
 ## Branches, commits and pull requests
 
 - Branch names are `<type>/<name>`, where the type is `feat`, `fix`, `proto`, `chore`, `docs` or `backup`, for example `fix/session-restore`. The git hooks refuse other names. Use the same branch name in every repository one task touches.
-- Commit messages read `feat/(<area>): short message`, such as `feat/(host): drop replies from stale documents`.
+- Commit messages read `<type>/(<area>): short message`, where the type is `feat`, `fix`, `docs`, `chore` or `build`, such as `fix/(host): drop replies from stale documents`.
 - Pull requests go to `develop` in each repository. When a Moksha pull request needs a Hacklet one, say so in its description ("Needs nirvanacp/hacklet#9").
 - Leave versions alone. The maintainers choose the app, crate, package and contract versions.
+- Rulesets on GitHub protect the integration branches, and only users with the Maintain or Admin role can change them. `main` accepts changes only through a pull request merged by a maintainer; nobody pushes to it directly. `develop` takes merged pull requests and direct pushes from maintainers only. Nobody force pushes or deletes either.
 - Only maintainers merge, and only maintainers release. A merge to `main` releases the app (see [docs/building.md](docs/building.md#releases)).
 
 ## Testing on a device
