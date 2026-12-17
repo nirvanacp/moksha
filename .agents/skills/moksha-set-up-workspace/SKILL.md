@@ -12,6 +12,7 @@ The workspace is a clone of `nirvanacp/moksha` with the framework in its `hackle
 1. `npm run setup`. It checks out the submodule, sets `submodule.recurse` so checkouts and pulls keep the submodule at its pin, creates `applets/`, installs the framework's dependencies and the branch name hooks.
 2. `npm ci` for Moksha's own tools.
 3. `npm run workspace -- check` verifies the layout. `npm run workspace -- applets` lists the applets it finds, and `node tools/workspace.mjs repositories` prints Moksha, Hacklet and every applet repository.
+4. The development records directory `.developer/` needs no setup: an agent creates it the first time it saves a record ([moksha-developer-records](../moksha-developer-records/SKILL.md)). A team that shares a records repository clones it into `.developer/` instead.
 
 `hacklet.workspace.json` says where the framework checkout and the applets folder are, relative to the Moksha root or absolute; by default `hacklet` and `applets`.
 

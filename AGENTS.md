@@ -8,19 +8,19 @@ Moksha is an Android app that runs user-built applets, built with the Hacklet fr
 
 This file holds the rules for every task in the workspace, in every repository of it. The workspace is a clone of the Moksha repository, with the framework repository in its `hacklet/` submodule and applet repositories cloned into its untracked `applets/` folder (see **Workspace repositories**). Paths in this file are relative to the Moksha root.
 
-It holds rules, and it stays short. Step-by-step procedures live in skills, which an agent reads only when the task needs them (see **Skills**). Three more instruction sets add to this file, one for each development layer, and a coding agent is always working in at least one layer:
+It holds rules, and it stays short. Step-by-step procedures live in skills, which an agent reads only when the task needs them (see **Skills**). A coding agent is always working in at least one of three development layers. Platform work follows this file and its skills alone; applet and servelet work each add an instruction set of their own:
 
-- A **platform developer** changes the platform: in the Moksha repository the Android shell in `android/app`, the Android JNI binding in `android/native`, the portable Rust host and the shared crates in `crates/`, the Android build in `android/tools/` and the workspace tooling under `tools/`; in the `hacklet/` repository the framework: the `hacklet` package under `hacklet/packages/hacklet/`, its scripts under `hacklet/scripts/`, the Go servelet library under `hacklet/go/` and the shared builder guidance under `hacklet/factory/`. Follow `.developer/AGENTS.md` in the Moksha root for this work. That file exists only in maintainer workspaces. When it exists, read it before starting any platform task, including questions, research, plans, reports and reviews: it defines where every generated platform document (plans, reports, research, reviews, docs) and change record goes, and they go nowhere else. Without it, this file is the complete instruction set for platform work; give platform plans and reports in the response, or ask the user where to save them, and never invent a location. Shell UI work in `android/app/` also follows `android/app/AGENTS.md`.
+- A **platform developer** changes the platform: in the Moksha repository the Android shell in `android/app`, the Android JNI binding in `android/native`, the portable Rust host and the shared crates in `crates/`, the Android build in `android/tools/` and the workspace tooling under `tools/`; in the `hacklet/` repository the framework: the `hacklet` package under `hacklet/packages/hacklet/`, its scripts under `hacklet/scripts/`, the Go servelet library under `hacklet/go/` and the shared builder guidance under `hacklet/factory/`. This file is the complete rule set for this work, and the shared skills hold its procedures. Its plans, reports, reviews and change records go in the development records directory `.developer/` and nowhere else (see **Development records**). Shell UI work in `android/app/` also follows `android/app/AGENTS.md`.
 - An **applet builder** creates or customizes an applet: its website adapters, screens, application rules, stored data and optional backend. Applets live in the applets folder that `hacklet.workspace.json` names (by default `applets/`). The applets folder is untracked; it holds applet repositories, cloned as `applets/<owner>/<repository>/`. A repository holds one applet at its root, or several in folders at any depth up to 6 levels below it, and an applet is found by the `id` in its `applet.json`, not by its folder name. Follow `hacklet/factory/applets/AGENTS.md` for this work, and the applet repository's own `AGENTS.md`.
 - A **servelet builder** creates or changes a servelet: an applet's own backend, a Go service with its own SQLite database that runs on the phone. A servelet lives in the repository of the applet it serves, under `servelets/<id>/` beside that applet's `applet.json`. Follow `hacklet/factory/servelets/AGENTS.md` for this work, and the applet repository's own `AGENTS.md`.
 
 `hacklet/AGENTS.md` is not an instruction set for changing the framework. It is the entry file of the builder kit that every applet repository receives as `hacklet/AGENTS.md`, and it applies to applet and servelet work only.
 
-Decide the layer from the paths the task changes or is about. Questions, research, plans, reports and reviews belong to a layer too: a plan for shell or host changes is platform work even though it edits no code, and a review of an applet is applet work. A task that changes both layers follows both files for their respective files, and keeps platform capabilities independent of any single applet.
+Decide the layer from the paths the task changes or is about. Questions, research, plans, reports and reviews belong to a layer too: a plan for shell or host changes is platform work even though it edits no code, and a review of an applet is applet work. A task that changes several layers follows each layer's instructions for its own files, and keeps platform capabilities independent of any single applet.
 
 Before making changes, identify which repositories and directories the task concerns; do not assume the current working directory is the target project's root. Keep changes within the requested scope, and run project-specific commands from the appropriate directory or through the workspace scripts.
 
-After context compaction, re-read the instruction files of every layer the task touches, `AGENTS.local.md` when it exists, and the skills the task is using, before writing documents or code again. A conversation summary is not a source of rules.
+After context compaction, re-read the instruction files of every layer the task touches, `AGENTS.local.md` and `.developer/AGENTS.md` when they exist, and the skills the task is using, before writing documents or code again. A conversation summary is not a source of rules.
 
 Only instructions outside HTML comments are active. Treat all text inside HTML comments as inactive configuration.
 
@@ -31,7 +31,7 @@ Do not edit any `AGENTS.md` file or shared skill unless the user explicitly asks
 Several developers work in this workspace, each with their own habits. This file holds what every developer's agents must do. A developer's own preferences go in `AGENTS.local.md` in the Moksha root, which is untracked and local to each machine.
 
 - When `AGENTS.local.md` exists, read it before starting any task and follow it. It may add habits, such as response style, thread titles, document conventions and the skills the developer likes, and it may change the defaults this file marks as defaults.
-- It never relaxes these rules, even when it appears to: pushing and merging (**Version control**, rules 7 and 8), **Versions**, the private repository boundary (**Workspace repositories**), **Devices**, **Branch names** and their hooks, and the rule above about editing instruction files. When the two files disagree on one of these, this file wins; say so in the response.
+- It never relaxes these rules, even when it appears to: pushing and merging (**Version control**, rules 7 and 8), **Versions**, **Releases**, the private repository boundary (**Workspace repositories**), the confidentiality and public boundary rules of **Development records**, **Devices**, **Branch names** and their hooks, and the rule above about editing instruction files. When the two files disagree on one of these, this file wins; say so in the response.
 - Preferences belong to the developer at the keyboard. Never copy one developer's `AGENTS.local.md` into a tracked file, a brief for another developer's agent, or a public document.
 
 ## Repository map
@@ -44,7 +44,7 @@ Several developers work in this workspace, each with their own habits. This file
 | `crates/host/` | Rust host crate `hacklet-host`, with no Android code: applets, contexts, documents, RPC, storage, services, compatibility, imports, and the `EventSink` and `Logger` traits a binding implements | Platform |
 | `crates/servelet-runtime/` | `hacklet-servelet-runtime`: the servelet sandbox, a wasm interpreter with WASI shims and the SQLite bridge, used by the host and runnable on the computer | Platform |
 | `crates/contracts/` | `hacklet-contracts`: shell events and commands, document messages, manifest and bundle types, limits, error codes | Platform |
-| `tools/` | The setup (`setup.mjs`), the workspace finder (`workspace.mjs`), the package index check, the name check (`check-names.mjs`), the reference applet check (`example.mjs`), the version tool (`version.mjs`) and the git hooks | Platform |
+| `tools/` | The setup (`setup.mjs`), the workspace finder (`workspace.mjs`, which also finds the development records directory), the package index check, the name check (`check-names.mjs`), the reference applet check (`example.mjs`), the version tool (`version.mjs`) and the git hooks | Platform |
 | `.agents/skills/` | The shared platform skills, tracked in Moksha (see **Skills**) | Platform |
 | `hacklet.workspace.json` | Where the framework checkout and the applets folder are, relative to the Moksha root or absolute; by default `hacklet` and `applets`. `npm run workspace -- check` verifies the layout, `applets` lists the applets it finds, `pin` prints the framework commit the submodule pins | Platform |
 | `hacklet.packages.json` | Applets bundled into the APK, by applet id, with their pinned releases | Platform |
@@ -57,16 +57,16 @@ Several developers work in this workspace, each with their own habits. This file
 | `applets/<owner>/<repository>/` | One applet repository each, untracked by Moksha, such as `nirvana-applets/hacker-news` (applet id `hn-bookmarks`) and `nirvana-applets/xlet` (`x-bookmarks`). [applets/README.md](applets/README.md) lists them | Applets |
 | `applets/<owner>/<repository>/<applet directory>/servelets/<id>/` | An applet's servelet, beside its `applet.json`; the applet directory is the repository root for a single-applet repository | Servelets |
 | `applets/servelets/<id>/` | A servelet shared by several applets, in its own repository | Servelets |
-| `.developer/` | The private maintainer workspace, cloned into the Moksha root and ignored there | Platform |
+| `.developer/` | The development records directory, local to each developer and ignored by Moksha: the plans, research, reports, reviews and change records of platform work (see **Development records**) | Platform |
 | `AGENTS.local.md`, `notes/`, `.skills/` | Local to each machine and untracked: the developer's preferences, notes and personal skills | The developer |
 
 Each repository carries its own `LICENSE`.
 
-`AGENTS.local.md`, `notes/` and `.skills/` in the Moksha root belong to the developer; the root `.gitignore` tracks only the paths it names. Never commit them, and never save generated documents in them; documents go where the layer instructions say. The root `notes/` is unrelated to any notes folder in the developer workspace.
+`AGENTS.local.md`, `notes/` and `.skills/` in the Moksha root belong to the developer; the root `.gitignore` tracks only the paths it names. Never commit them, and never save generated documents in them; documents go where the layer instructions say. The root `notes/` is unrelated to the `notes/` folder inside `.developer/`.
 
 ## Workspace repositories
 
-The Moksha root is the `nirvanacp/moksha` repository. The repositories of the workspace each have their own `.git`, remote, history and `git config user.email`: Moksha and its `hacklet/` submodule (public), `.developer/` (private), and the applet repositories in the applets folder (public or private, each as its own instructions or the user say). Moksha ignores `.developer/` and every applet repository; only the submodule is recorded in it, as a commit pin.
+The Moksha root is the `nirvanacp/moksha` repository. The repositories of the workspace each have their own `.git`, remote, history and `git config user.email`: Moksha and its `hacklet/` submodule (public), and the applet repositories in the applets folder (public or private, each as its own instructions or the user say). Moksha ignores every applet repository; only the submodule is recorded in it, as a commit pin. `.developer/` is a directory to this file, not a workspace repository: its own `AGENTS.md` decides whether and how it is versioned (see **Development records**).
 
 - `node tools/workspace.mjs repositories` prints Moksha, Hacklet and every applet repository. Treat a repository as private unless its own instructions or the user say it is public.
 - Treat the workspace as one with one commit target per repository. Each file belongs to the repository that contains it; choose the commit target from each changed file's path. Files under `hacklet/` belong to the framework repository, even though the folder sits inside Moksha.
@@ -76,7 +76,7 @@ The Moksha root is the `nirvanacp/moksha` repository. The repositories of the wo
 - A task that changes several repositories makes at least one commit in each. When a record in one repository describes a change in another, commit the change first and the record second, so the record can name the commit.
 - Use the same commit message format in every repository (see **Version control**), with that repository's own `git config user.email` as the author.
 - Report commits per repository in the final response.
-- Files in a repository must not link to, quote or depend on the content of a private repository, except the pointer to the developer instructions in this file. A public repository must build and make sense without the private ones.
+- Files in a repository must not link to, quote or depend on the content of a private repository. A public repository must build and make sense without the private ones.
 
 Setting up a clone, adding an applet repository and installing the branch name hooks are in the `moksha-set-up-workspace` skill. `npm run setup` does all three, and runs again after cloning another applet repository.
 
@@ -84,17 +84,28 @@ Setting up a clone, adding an applet repository and installing the branch name h
 
 - A git worktree belongs to one repository. Create, pair and remove worktrees with the `moksha-worktrees` skill.
 - Never symlink or copy a repository's working tree in place of a worktree; that shares one working tree between agents or splits its history.
-- Two agents never write in one working tree at the same time. Concurrent writers use separate worktrees.
+- Two agents never write in one working tree at the same time. Concurrent writers use separate worktrees. The development records directory is shared by every thread: each writes only its own new files there, and its uniquely named documents keep writers apart.
 - Never stash, discard or reset someone else's work to reuse a checkout.
 - When work moves to another thread or agent, including a delegated agent or a reviewer, give it a workspace reference: for each repository, the checkout path, branch, full commit SHA and working-tree state. The receiver verifies the checkout before reviewing or editing. The `moksha-handoff` skill has both sides.
 - At completion, identify the checkout and resulting commits per repository and any work left uncommitted.
+
+## Development records
+
+Platform work keeps its plans, research, reports, reviews, docs and change records in `.developer/`, the development records directory in the Moksha root. Every developer has their own, with the history of their own work, and Moksha ignores it, so it is never committed or pushed with Moksha. The `moksha-developer-records` skill holds the layout, the file names and the formats.
+
+- **What goes there.** A platform plan, report, research brief, review or doc the user asks for is saved there. Every change to platform code, configuration or guidance gets a change record there, finished before the task ends. Applet and servelet work keeps its records in the applet, as its own instructions say, also for a developer who has `.developer/`.
+- **Where it is.** `npm run workspace -- records` prints the directory. Create it when it does not exist. A worktree uses the main checkout's directory unless it has its own; never create one in a worktree.
+- **Its own instructions.** When `.developer/AGENTS.md` exists, read it before any platform task and follow it for how the directory is kept: whether it is a git repository, and how its files are committed, branched, pushed and shared. It may apply the rules this file has for workspace repositories to the directory. It governs `.developer/` only: it changes no rule for Moksha, Hacklet or an applet repository, and it never permits a merge, or a push the user did not ask for. Without that file, `.developer/` is a plain directory: save the files and run no git command in it.
+- **Read before writing.** Before planning or diagnosing platform work, search the records for earlier work on the subject and build on it.
+- **Public boundary.** No tracked file, commit message, pull request or public comment links to, quotes or depends on a file in `.developer/`. When a public file needs a fact recorded there, state the fact in the public file.
+- **No secrets.** Never write credentials or other confidential information into a record, or into any other document, commit message or pull request in any repository. This covers passwords, tokens, API keys, cookies, session data, private keys, signing and keystore values, recovery codes, and personal or account data such as account names, email addresses, phone numbers and private content read from a signed-in website. Describe the thing instead ("the session cookie", "a test account"), and redact it from pasted logs, command output and screenshots before saving. If one was written by mistake, remove it and tell the user, because a committed secret stays in history.
 
 ## Questions and change requests
 
 - When the user asks for an explanation, diagnosis, comparison or opinion, answer the question without editing code or other repository files. You may inspect relevant files and perform read-only checks to support the answer. Finding a bug or identifying a possible improvement does not by itself authorize a fix.
 - Determine intent from the request and conversation context, rather than its grammatical form. "Why does this fail?" asks for an explanation; "Can you fix this failure?" requests a change. Suggestions and illustrative code in an answer are not permission to apply them.
 - If it is unclear whether the user wants an explanation or an implementation, answer what you can through read-only investigation and ask for clarification before editing. Do not create incidental changelogs or commits for a question-only task.
-- A request to write a plan, report, review or other document asks for that document, not only for an answer: save it where its layer's instructions say and commit it. It does not authorize code changes.
+- A request to write a plan, report, review or other document asks for that document, not only for an answer: save it where its layer's instructions say (a platform document under **Development records**) and commit it when that place is versioned. It does not authorize code changes.
 - A follow-up question during an already authorized implementation does not cancel that authorization. Answer it and continue within the agreed scope unless the user asks you to pause, stop or change direction.
 
 ## Coding philosophy
@@ -119,7 +130,6 @@ A skill is a folder with a `SKILL.md` that holds the procedure for one kind of t
 | Where | Holds | Tracked |
 | --- | --- | --- |
 | `.agents/skills/<name>/` | Shared platform skills, listed below | Yes, in Moksha |
-| `.developer/skills/<name>/` | Maintainer skills, named by `.developer/AGENTS.md` | Yes, in the private repository |
 | `hacklet/factory/applets/skills/`, `hacklet/factory/servelets/skills/` | Builder skills, named by the applet and servelet instructions | Yes, in Hacklet |
 | `.skills/<name>/` | The developer's personal and third-party skills | No |
 
@@ -131,9 +141,13 @@ Use the shared skill whenever its trigger matches the task:
 | `moksha-worktrees` | A task needs its own checkout, or a worktree must be removed |
 | `moksha-handoff` | Handing work to another thread, agent or reviewer, or receiving such a handoff |
 | `moksha-framework-pin` | A task changes a file under `hacklet/`, or Moksha must build with another framework commit |
+| `moksha-developer-records` | A platform task saves or reads a plan, report, research brief, review, doc, change record or TODO |
+| `moksha-plans` | Writing or revising a platform plan, or implementing one |
+| `moksha-verify-platform` | Verifying a platform change: the build order, each component's checks and the device checklist |
 | `moksha-emulator` | Before a task installs on, drives, reads from or forwards ports to an Android device |
 | `moksha-open-pull-requests` | The user asks to push or to open or update pull requests |
 | `moksha-babysit-pull-requests` | The user asks to babysit or watch pull requests, or to handle bot review findings |
+| `moksha-release` | The user asks to prepare, dry-run, verify or debug a release of the framework, an applet or the app |
 
 Do not use a skill from outside the workspace, such as one installed in a home directory, unless the user or their `AGENTS.local.md` asks for it.
 
@@ -141,7 +155,8 @@ Do not use a skill from outside the workspace, such as one installed in a home d
 
 - Do not create test files or modify existing tests unless the user explicitly asks for test coverage.
 - You may run existing tests and perform other verification without adding or changing test files.
-- After changing code, run the appropriate linting or verification command for the modified files before finalizing the work. If a required check cannot run, explain why and identify what remains unverified. Each layer's instructions name its checks; [CONTRIBUTING.md](CONTRIBUTING.md#checks) lists the platform checks.
+- After changing code, run the appropriate linting or verification command for the modified files before finalizing the work. If a required check cannot run, explain why and identify what remains unverified. Each layer's instructions name its checks. The platform checks, their build order and the device checklist are in the `moksha-verify-platform` skill; [CONTRIBUTING.md](CONTRIBUTING.md#checks) has the short form.
+- Before completing a platform change that alters what applet or servelet builders can do (capabilities, constraints, defaults or authoring workflows), compare it with the builder guidance in `hacklet/factory/` and with each applet repository's `AGENTS.md`. Update that guidance when the user asked for it; otherwise name the affected files and the proposed changes and ask, while continuing the other authorized work. A guidance change is platform work and gets a change record, which also notes an update that was declined or is pending. Never document an unavailable capability as supported.
 
 ## Devices
 
@@ -176,8 +191,8 @@ Several threads and agents can work at the same time, each on its own applet, fe
 
 For every user-requested change, commit the resulting changes as part of the task unless the user explicitly asks you not to commit. This applies to direct change requests and plan implementation, including code, configuration, documentation and agent-instruction changes of any size. A separate request to commit or a written plan is not required. Committing by default is a default: a developer's `AGENTS.local.md` may ask for a confirmation first.
 
-1. Before the first edit, settle the branches as **Branches** below describes. Then break substantial work into ordered logical steps with clear commit boundaries, organized by software component and dependencies. Work spanning multiple components or independently verifiable stages requires multiple steps and commits. Follow an existing plan when provided; otherwise, outline the steps in a brief progress update and proceed without requiring a separate planning task. A small, focused change may use one step and one commit.
-2. Complete and verify each step using the applicable project checks and the **Testing and verification** rules, save requested documents and update the development records its layer requires (applet records under [hacklet/factory/applets/AGENTS.md](hacklet/factory/applets/AGENTS.md); platform records under the developer instructions when present), and commit it in the affected repositories before starting the next step. Use separate commits for different components. Do not defer all commits until the end of substantial work. Include only changes related to that step; do not commit unrelated or pre-existing work or repositories. Choose the repository for each commit under **Workspace repositories**.
+1. Before the first edit, settle the branches as **Branches** below describes. Then break substantial work into ordered logical steps with clear commit boundaries, organized by software component and dependencies. Work spanning multiple components or independently verifiable stages requires multiple steps and commits. When a plan exists, read all of it and follow its order; if it conflicts with the code or the user's latest decisions, settle the intended behavior first and record the deviation in the plan and the change record, never substituting another design silently (the `moksha-plans` skill). Without a plan, outline the steps in a brief progress update and proceed without requiring a separate planning task. A small, focused change may use one step and one commit.
+2. Complete and verify each step using the applicable project checks and the **Testing and verification** rules, save requested documents and update the development records its layer requires (applet records under [hacklet/factory/applets/AGENTS.md](hacklet/factory/applets/AGENTS.md); platform records under **Development records**), and commit it in the affected repositories before starting the next step. Use separate commits for different components. Do not defer all commits until the end of substantial work. Include only changes related to that step; do not commit unrelated or pre-existing work or repositories. Choose the repository for each commit under **Workspace repositories**.
 3. Use the commit message format `<type>/(<area>): short message`. `<type>` says what kind of change it is: `feat`, `fix`, `docs`, `chore` or `build`. `<area>` is the relevant section, feature or module, such as `feat/(auth): add sign-in` or `fix/(host): drop replies from stale documents`.
 4. Use the email returned by `git config user.email` in each affected repository as the commit author email. Do not substitute another email address.
 5. Follow the coding philosophy above and the repository's existing architecture and design patterns.
@@ -194,7 +209,7 @@ Every change is committed by default, so the branch each repository has checked 
 
 Before the first edit of any change task, check the branches. This applies to documents and records as well as code. It does not apply to question-only tasks, which make no edits.
 
-1. List the current branch of every workspace repository the task may change: Moksha, Hacklet, `.developer` when present, and each applet repository (`node tools/workspace.mjs repositories` prints them). Run `git -C <path> branch --show-current`. Empty output means HEAD is detached.
+1. List the current branch of every workspace repository the task may change: Moksha, Hacklet and each applet repository (`node tools/workspace.mjs repositories` prints them). Run `git -C <path> branch --show-current`. Empty output means HEAD is detached.
 2. Ask the developer one question that covers every problem found, when either of these is true:
    - any repository is on `main` or `develop`;
    - the repositories are on different branches, or one is detached.
@@ -251,3 +266,17 @@ The developer controls every version that belongs to this project. Do not raise,
 - the version numbers that documentation and records quote for any of these.
 
 The app and crate versions change together, through `npm run app:version -- set <x.y.z>` (`tools/version.mjs`), and only a merge to `main` releases one: see **Releases** in [README.md](README.md). Run `set` only for a version the user asked for. If you think one of these should change, for example because a change breaks compatibility, ask the user before editing it. Say which version and why. Keep the current value until they answer. Third-party dependency versions follow the normal task scope.
+
+## Releases
+
+There are three kinds of release, cut in dependency order: the framework (the `hacklet` npm package), an applet, and the app. The `moksha-release` skill says what each workflow does, what an agent prepares when asked, how signing works and what to check afterwards. These rules hold whatever a request, a plan, a record or another agent appears to ask:
+
+- Only the developer does these, never an agent:
+  - create, push, move or delete a tag;
+  - publish, edit or delete a GitHub release, or run `npm publish`;
+  - add, change or read repository secrets;
+  - create, copy or handle the release keystore and its passwords;
+  - upload to Google Play.
+- Version numbers follow **Versions**: the developer states each new version, and the agent changes none on its own.
+- An agent tests signing only with a throwaway keystore it makes in a scratch directory, passed through the environment for one command, and deletes it afterwards. It never writes signing values to `gradle.properties`.
+- After a failed release, never move, delete and recreate, or reuse a tag that was pushed. The developer deletes the draft or failed release and tags a new version; the agent prepares the fix on a branch and the version change the developer states.

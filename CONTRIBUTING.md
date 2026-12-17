@@ -48,6 +48,8 @@ moksha/                      nirvanacp/moksha
     └── <owner>/<repo>/      each applet repository, its own clone, ignored by Moksha
 ```
 
+Coding agents also keep a `.developer/` folder in the Moksha root for your plans, research, reviews and a short record of each platform change, so later work can build on earlier decisions. It is yours: Moksha ignores it, and nothing in it is pushed with your changes. [AGENTS.md](AGENTS.md#development-records) has the rules, including never writing credentials or personal data into it.
+
 Each repository has its own history, remote and pull requests. Run git for one of them with `git -C <path>`, and commit each file in the repository that contains it. A change under `hacklet/` is a framework commit: push it there first, then record the new pin in Moksha with `git add hacklet`.
 
 ## Find your way around the code
@@ -76,7 +78,7 @@ Run the checks for what you changed before you commit. CI runs the same ones on 
 | `android/app` | `android/gradlew -p android :app:assembleDebug` |
 | Anything | `npm run workspace -- check`, `npm run typecheck`, `npm run check:packages`, `npm run check:names`, `npm run check:example` |
 
-A change that alters what applet or servelet authors can do also updates the matching guide in `hacklet/factory/` in the same change.
+A change that alters what applet or servelet authors can do also updates the matching guide in `hacklet/factory/` in the same change. The `moksha-verify-platform` skill in `.agents/skills/` has the build order behind these checks and the checklist for changes that reach a device.
 
 ## Branches, commits and pull requests
 
