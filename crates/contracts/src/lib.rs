@@ -1420,7 +1420,9 @@ const MEDIA_SAVE_VERIFIED: bool = true;
 const FILE_TRANSFER_VERIFIED: bool = true;
 const CLIPBOARD_VERIFIED: bool = false;
 const HAPTICS_VERIFIED: bool = false;
-const BARS_VERIFIED: bool = false;
+// Android 17 with gesture navigation: both bar colors and icon contrast
+// matched the requested pairs in all four shell themes.
+const BARS_VERIFIED: bool = true;
 // Android 11 developer build, 2026-12-15: a tap opened a Chrome Custom
 // Tab without a resolved default, and Back returned to the source screen.
 const BROWSER_VERIFIED: bool = true;
