@@ -12,6 +12,7 @@
     "setup": "node tools/setup.mjs",
     "typecheck": "node tools/workspace.mjs typecheck",
     "check:packages": "node tools/check-packages.mjs",
+    "check:instructions": "node tools/check-instructions.mjs",
     "check:names": "node tools/check-names.mjs",
     "check:example": "node tools/example.mjs",
     "workspace": "node tools/workspace.mjs",

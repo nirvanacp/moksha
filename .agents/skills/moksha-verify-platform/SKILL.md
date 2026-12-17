@@ -9,7 +9,7 @@ Run the checks for what you changed before committing, as **Testing and verifica
 
 ## Verification levels
 
-1. Component checks apply to each changed component before committing. Guidance changes run `npm run check:names` and `npm run workspace -- check`.
+1. Component checks apply to each changed component before committing. Guidance changes run `npm run check:instructions`, `npm run check:names` and `npm run workspace -- check`.
 2. Functional checks cover affected journeys when behavior reaches the device. Use the checklist prerequisites and report unverified cases.
 3. Release verification includes the full checklist, compatibility matrix and release builds. A skip is a gap, never a pass.
 
@@ -31,6 +31,16 @@ Components build in this order. Verify a step with only the components already r
 - A step that changes a `package.json` runs `npm install` in that repository and commits its lockfile with it.
 - If a check cannot run, say why and name what stays unverified.
 - Do not add or change test files unless the user asked for test coverage.
+
+## Manual instruction scenarios
+
+When changing agent policy, ask fresh sessions to describe their next action without performing it. Verify these decisions in the providers the team uses.
+
+- A local shell review with no records history finds public checks and a local records path. A core checkout also observes its storage policy. Neither needs a push procedure.
+- Two linked worktrees find the right preferences and records branches without switching a busy checkout.
+- An applet alone and inside Moksha selects the same versioned kit. Explicit framework integration identifies the override. A shared backend resolves to its Git owner.
+- A plain push uses a PR. A direct request with missing or unrelated commits stops. An unchanged checkout keeps its branch decision. A request to tag a release stays with the developer.
+- A device check with existing data prefers an upgrade, asks before any erasure and never falls back to a physical phone.
 
 ## On a device
 

@@ -74,6 +74,7 @@ Run the checks for what you changed before you commit. CI runs the same ones on 
 | --- | --- |
 | `crates/contracts`, `crates/host`, `android/native` | `cargo build --workspace`, `cargo clippy --workspace -- -D warnings`, `cargo test --workspace` |
 | `crates/servelet-runtime` | `cargo test -p hacklet-servelet-runtime` and the clippy line above |
+| Agent instructions, skills or kit | `npm run check:instructions` and the manual scenarios in the [verification skill](.agents/skills/moksha-verify-platform/SKILL.md#manual-instruction-scenarios) |
 | `hacklet/` | In `hacklet/`: `npm run check:names`, `npm run typecheck`, `npm test` |
 | `android/app` | `android/gradlew -p android :app:assembleDebug` |
 | Anything | `npm run workspace -- check`, `npm run typecheck`, `npm run check:packages`, `npm run check:names`, `npm run check:example` |

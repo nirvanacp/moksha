@@ -31,6 +31,7 @@ jobs:
           node-version: 24.15.0
       - run: npm install -g npm@11.14.1
       - run: npm run check:names
+      - run: npm run check:instructions
       # The app and crate versions must agree. A pull request into main that changes versionName is
       # a release: app-release.yml tags v<versionName> after the merge, so that tag must not exist
       # yet and versionCode must rise.
