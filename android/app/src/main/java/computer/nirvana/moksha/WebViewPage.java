@@ -3,6 +3,7 @@ package computer.nirvana.moksha;
 import android.annotation.SuppressLint;
 import android.app.Activity;
 import android.graphics.Bitmap;
+import android.graphics.Rect;
 import android.net.Uri;
 import android.os.Bundle;
 import android.security.KeyChain;
@@ -198,6 +199,12 @@ final class WebViewPage implements WebsitePage {
         // Accessibility services that include unimportant views can still walk
         // Chromium's virtual children. Expose them only for a revealed context.
         web = new WebView(activity) {
+            @Override protected void onAttachedToWindow() {
+                super.onAttachedToWindow();
+                // The cover animation has finished when the view rejoins the hidden container.
+                applyClip();
+            }
+
             @Override public android.view.accessibility.AccessibilityNodeProvider getAccessibilityNodeProvider() {
                 return page.isContext() && !shown ? null : super.getAccessibilityNodeProvider();
             }
@@ -477,7 +484,19 @@ final class WebViewPage implements WebsitePage {
 
     @Override public String userAgent() { return web.getSettings().getUserAgentString(); }
 
-    @Override public void input(JSONArray events) throws Input.Refused { Input.dispatch(web, events); }
+    @Override public void input(JSONArray events) throws Input.Refused {
+        if (!Perf.awakeClip()) { Input.dispatch(web, events); return; }
+        web.setClipBounds(null);
+        try { Input.dispatch(web, events); }
+        finally { applyClip(); }
+    }
+
+    /** Keep the full viewport and visible document while limiting drawing under the applet. */
+    private void applyClip() {
+        if (!page.isContext() || !Perf.awakeClip()) return;
+        boolean covered = !shown && !page.fullScreen && !(web.getParent() instanceof Views.Revealed);
+        web.setClipBounds(covered && "awake".equals(level) ? new Rect(0, 0, 1, 1) : null);
+    }
 
     /**
      * WebView runs a hidden page as it runs a shown one; the shell's reparenting is enough. Only
@@ -487,13 +506,15 @@ final class WebViewPage implements WebsitePage {
     @Override public void setRevealed(boolean revealed) {
         if (shown && !revealed && page.probe != null) page.probe.covered();
         shown = revealed;
+        applyClip();
         applyImages();
     }
 
     /** Never `pauseTimers()`: it stops every WebView in the process, the applet's own page too. */
     @Override public void setActivity(String level) {
-        if (level.equals(this.level)) return;
+        if (level.equals(this.level)) { applyClip(); return; }
         this.level = level;
+        applyClip();
         if (page.probe != null) page.probe.resting("resting".equals(level));
         if ("resting".equals(level)) {
             web.setVisibility(View.INVISIBLE);

@@ -17,6 +17,7 @@ import java.util.Map;
  * light:      off lets covered websites load images, as before light pages.
  * webview_startup: off starts the WebView engine on the main thread at its first use, instead of
  *             on a background thread when the first window opens.
+ * awake_clip: on clips an awake covered WebView to one pixel for comparison.
  * hang_probe: off disables automatic renderer checks.
  * store:      off makes the host keep no cached watch values; live values arrive as before.
  */
@@ -50,6 +51,8 @@ final class Perf {
     static boolean lightOff() { return "off".equals(get("light")); }
 
     static boolean webViewStartUpOff() { return "off".equals(get("webview_startup")); }
+
+    static boolean awakeClip() { return "on".equals(get("awake_clip")); }
 
     static boolean hangProbe() { return !"off".equals(get("hang_probe")); }
 
