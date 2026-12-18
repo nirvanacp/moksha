@@ -453,13 +453,9 @@ final class Shell implements Views.Listener, Ui.Actions {
     void terminateRenderer(JSONObject ref) {
         Views.Page page = pages.get(key(ref));
         if (page == null || !page.isContext() || reloadOnly(page)) return;
-        terminateRenderer(page);
-    }
-
-    private void terminateRenderer(Views.Page page) {
-        // WebView reports every affected view. Otherwise retire just this page without saving
-        // state from a blocked renderer. Post the loss after the current command batch.
-        if (!((WebViewPage) page.tab).terminateRenderer()) bar.post(() -> rendererGone(page));
+        // Only WebView can report a process loss. If termination fails, recreating
+        // the view would put it straight back in the blocked renderer.
+        if (!((WebViewPage) page.tab).terminateRenderer()) showRendererReload(ref, false);
     }
 
     void showRendererReload(JSONObject ref, boolean recoverable) {
@@ -472,10 +468,10 @@ final class Shell implements Views.Listener, Ui.Actions {
                 // Consent covers only the stalled page. Recheck every other view at tap time.
                 if (recoverable && page.tab instanceof WebViewPage web && !web.reloadOnly(true)) {
                     page.reloadRequested = true;
-                    terminateRenderer(page);
-                } else {
-                    page.tab.reload();
+                    if (web.terminateRenderer()) return;
+                    page.reloadRequested = false;
                 }
+                page.tab.reload();
             })
             .setNegativeButton("Wait", null));
         page.reloadPrompt.setOnDismissListener(d -> {

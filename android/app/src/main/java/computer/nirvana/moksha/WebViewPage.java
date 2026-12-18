@@ -434,8 +434,26 @@ final class WebViewPage implements WebsitePage {
         return true;
     }
 
+    // A renderer may serve several applets. Count successful automatic terminations by
+    // profile, once per process loss, independently of the host's short crash window.
+    private static final long HANG_WINDOW_MS = 10 * 60_000;
+    private static final int AUTO_RECOVERIES = 2;
+    private static final Map<String, java.util.ArrayDeque<Long>> terminations = new LinkedHashMap<>();
+
+    private boolean repeatedHang() {
+        long cutoff = android.os.SystemClock.elapsedRealtime() - HANG_WINDOW_MS;
+        terminations.values().removeIf(times -> {
+            while (!times.isEmpty() && times.getFirst() <= cutoff) times.removeFirst();
+            return times.isEmpty();
+        });
+        var times = terminations.get(page.site.profile);
+        return times != null && times.size() >= AUTO_RECOVERIES;
+    }
+
     boolean reloadOnly(boolean confirmed) {
-        if (page.rendererBlocked()) return true;
+        if (!WebFeatures.has(WebViewFeature.GET_WEB_VIEW_RENDERER)
+                || !WebFeatures.has(WebViewFeature.WEB_VIEW_RENDERER_TERMINATE)
+                || page.rendererBlocked() || (!confirmed && repeatedHang())) return true;
         for (Views.Page other : Views.Page.live) {
             if (!page.sharesProfile(other)) continue;
             if (other.isForeground() || other.fullScreen) return true;
@@ -449,7 +467,12 @@ final class WebViewPage implements WebsitePage {
         if (!WebFeatures.has(WebViewFeature.GET_WEB_VIEW_RENDERER)
                 || !WebFeatures.has(WebViewFeature.WEB_VIEW_RENDERER_TERMINATE)) return false;
         WebViewRenderProcess renderer = WebViewCompat.getWebViewRenderProcess(web);
-        return renderer != null && renderer.terminate();
+        if (renderer == null || !renderer.terminate()) return false;
+        if (!page.reloadRequested) {
+            terminations.computeIfAbsent(page.site.profile, key -> new java.util.ArrayDeque<>())
+                .addLast(android.os.SystemClock.elapsedRealtime());
+        }
+        return true;
     }
 
     @Override public void reload() {
