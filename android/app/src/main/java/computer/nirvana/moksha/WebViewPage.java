@@ -527,6 +527,57 @@ final class WebViewPage implements WebsitePage {
             web.onResume();
             web.setVisibility("awake".equals(level) ? View.VISIBLE : View.INVISIBLE);
         }
+        sampleFrames();
+    }
+
+    private int sampleId;
+
+    // A callback loop itself requests frames. Keep it out of ordinary traces and CPU runs.
+    private void sampleFrames() {
+        if (!Perf.frameProbe() || !page.isContext() || destroyed || rendererLost) return;
+        int id = ++sampleId;
+        frameSnapshot(id, false);
+        web.postDelayed(() -> {
+            if (!destroyed && !rendererLost && id == sampleId) frameSnapshot(id, true);
+        }, 3000);
+    }
+
+    private void frameSnapshot(int id, boolean end) {
+        String state = "frames " + page.ref.optString("appletId") + " " + page.role + " " + level
+            + " sample=" + id + " phase=" + (end ? "end" : "start") + " visibility=" + web.getVisibility()
+            + " shown=" + web.isShown() + " window=" + web.getWindowVisibility()
+            + " parent=" + (web.getParent() == null ? "none" : web.getParent().getClass().getName());
+        Perf.log(state);
+        String script = end ? """
+            (() => {
+              const sample = window.__mokshaFrameProbe;
+              if (!sample) return null;
+              delete window.__mokshaFrameProbe;
+              return [document.visibilityState, Math.round(sample.count * 1000 / (performance.now() - sample.start))];
+            })()
+            """ : """
+            (() => {
+              const sample = window.__mokshaFrameProbe = { start: performance.now(), count: 0 };
+              function frame() {
+                if (window.__mokshaFrameProbe !== sample || performance.now() - sample.start > 3500) return;
+                sample.count++;
+                requestAnimationFrame(frame);
+              }
+              requestAnimationFrame(frame);
+              return [document.visibilityState, null];
+            })()
+            """;
+        web.evaluateJavascript(script, result -> {
+            if (destroyed || rendererLost || id != sampleId || result == null) return;
+            // Never log arbitrary page output.
+            try {
+                org.json.JSONArray values = new org.json.JSONArray(result);
+                String visibility = values.optString(0);
+                if (!"hidden".equals(visibility) && !"visible".equals(visibility)) return;
+                Perf.log("document " + page.role + " sample=" + id + " visibility=" + visibility
+                    + (end ? " rafPerS=" + values.optInt(1, -1) : ""));
+            } catch (org.json.JSONException ignored) { /* Navigation interrupted the sample. */ }
+        });
     }
 
     /** Turning it off fetches the images the shown document already references, without a reload. */
@@ -675,6 +726,7 @@ final class WebViewPage implements WebsitePage {
             startedSinceCommit = true;
             moves++;
             documents++;
+            sampleFrames();
             listener.documentStarted(page, url);
         }
 
