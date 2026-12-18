@@ -2002,8 +2002,15 @@ final class Shell implements Views.Listener, Ui.Actions {
         askWaitingFeature();
     }
 
+    @Override public boolean windowInFront() { return inFront; }
+
     void frontChanged(boolean front) {
         inFront = front;
+        // Revealed and full-screen pages skip setActivity. The host ignores hang reports
+        // while suspended, so end the old check even if the page stays revealed.
+        for (Views.Page page : pages.values()) {
+            if (page.probe != null && page.tab instanceof WebViewPage) page.probe.windowChanged();
+        }
         applySystemBars();
         if (DebugLog.any) DebugLog.log(appletId, "window.front", "front", front);
         bar.removeCallbacks(restSoon);

@@ -476,9 +476,9 @@ final class WebViewPage implements WebsitePage {
                     && WebViewCompat.getWebViewRenderProcess(sibling.web) == renderer) affected.add(other);
         }
         if (!renderer.terminate()) return false;
-        page.terminating = true;
+        page.expectTermination();
         for (Views.Page other : affected) {
-            other.terminating = true;
+            other.expectTermination();
             other.sharedReload = page.reloadRequested;
         }
         if (!page.reloadRequested) {
@@ -544,7 +544,10 @@ final class WebViewPage implements WebsitePage {
      * images it held back load without a reload.
      */
     @Override public void setRevealed(boolean revealed) {
-        if (shown && !revealed && page.probe != null) page.probe.covered();
+        if (page.probe != null && shown != revealed) {
+            if (revealed) page.probe.reset();
+            else page.probe.covered();
+        }
         shown = revealed;
         notifyMedia();
         applyClip();
@@ -773,6 +776,7 @@ final class WebViewPage implements WebsitePage {
                 page.startedTraced = true;
                 Perf.mark(page.role + ".pageStarted");
             }
+            endNativeDialog();
             page.capturing = false;
             page.downloads = 0;
             // A document off the declared origins has no network script to start it without a block.

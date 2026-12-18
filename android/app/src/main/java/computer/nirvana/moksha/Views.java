@@ -37,6 +37,7 @@ final class Views {
         void contextNavigated(Page page, Committed committed);
         /** Starts another app for a tapped link. Returns false when no app can handle it. */
         boolean handOff(android.content.Intent intent);
+        boolean windowInFront();
         void rendererGone(Page page);
         void rendererUnresponsive(Page page);
         void rendererProbed(Page page, long token, Boolean responsive);
@@ -134,7 +135,7 @@ final class Views {
         RendererProbe probe;
         long restartTap;
         android.app.Dialog reloadPrompt;
-        /** Set on the views of a terminating WebView renderer until their loss or destruction. */
+        /** Suppress duplicate requests while WebView delivers the loss callbacks. */
         boolean terminating;
         /** Only the selected view may recover while revealed. */
         boolean reloadRequested, sharedReload;
@@ -188,6 +189,17 @@ final class Views {
 
         boolean sharesProfile(Page other) {
             return site.getClass() == other.site.getClass() && site.profile.equals(other.site.profile);
+        }
+
+        void expectTermination() {
+            terminating = true;
+            // An accepted termination normally reports loss immediately. If a callback
+            // never arrives, don't leave this profile paused or reuse consent on a later loss.
+            new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(() -> {
+                if (!live.contains(this)) return;
+                terminating = reloadRequested = sharedReload = false;
+                if (probe != null) probe.reset();
+            }, 5_000);
         }
 
         boolean terminationPending() {

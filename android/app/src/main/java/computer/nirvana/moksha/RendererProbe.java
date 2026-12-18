@@ -73,16 +73,29 @@ final class RendererProbe {
         reset();
     }
 
-    private boolean paused() { return resting || destroyed || page.rendererBlocked(); }
+    private boolean paused() {
+        return resting || destroyed || (page.site instanceof WebViewSites && !listener.windowInFront())
+            || page.rendererBlocked();
+    }
 
-    void reset() {
+    void reset() { reset(false); }
+
+    void windowChanged() {
+        // A fresh check still needs 15 seconds of silence. On return to a revealed
+        // page that covers any remaining load grace, even for a recent navigation.
+        reset(listener.windowInFront() && page.isRevealed());
+    }
+
+    private void reset(boolean checkNow) {
         if (page.reloadPrompt != null) page.reloadPrompt.dismiss();
         main.removeCallbacks(tick);
         generation++;
         if (request != null) finish(null);
         pending = misses = 0;
         reported = false;
-        if (!paused() && Perf.hangProbe()) main.postAtTime(tick, Math.max(afterLoad, SystemClock.uptimeMillis()));
+        if (paused() || !Perf.hangProbe()) return;
+        if (checkNow) main.post(tick);
+        else main.postAtTime(tick, Math.max(afterLoad, SystemClock.uptimeMillis()));
     }
 
     private void check() {
