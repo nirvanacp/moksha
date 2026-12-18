@@ -68,6 +68,8 @@ final class GeckoPage implements WebsitePage {
     private WebExtension.Port port;
     /** An installed extension can predate the probe even after an app upgrade. */
     private boolean supportsPing;
+    /** The old port can survive a reload until the replacement document connects. */
+    private boolean reloading;
     /** Whether `port`'s document is on a declared origin, so the agent runs there and may message. */
     private boolean bound;
     /** Whether the shell shows this page, as `setRevealed` last said; the bridge lifts its block while it is. */
@@ -227,16 +229,23 @@ final class GeckoPage implements WebsitePage {
      * LINK_FALLBACK_MS, the URL loads.
      */
     @Override public void followLink(String url) {
-        routing++;
-        if (port == null) { load(url); return; }
+        int route = ++routing;
+        if (port == null || reloading) { load(url); return; }
         int id = ++followed;
         int before = moves;
         following = answer -> {
+            if (destroyed || route != routing || moves != before) return;
             if (!answer.optBoolean("taken")) { load(url); return; }
-            main.postDelayed(() -> { if (!destroyed && moves == before) load(url); }, LINK_FALLBACK_MS);
+            main.postDelayed(() -> { if (!destroyed && route == routing && moves == before) load(url); }, LINK_FALLBACK_MS);
         };
         try { port.postMessage(new JSONObject().put("type", "followLink").put("id", id).put("url", url)); }
-        catch (JSONException error) { load(url); }
+        catch (JSONException | IllegalStateException error) { following = null; load(url); return; }
+        // An inactive content script can accept a message without ever answering it.
+        main.postDelayed(() -> {
+            if (destroyed || route != routing || id != followed || following == null) return;
+            following = null;
+            if (moves == before) load(url);
+        }, ROUTE_LATE_MS);
     }
 
     /**
@@ -344,7 +353,10 @@ final class GeckoPage implements WebsitePage {
         if (page.probe != null) page.probe.loading();
         routing++;
         if (killed) revive();
-        else session.reload();
+        else {
+            reloading = true;
+            session.reload();
+        }
     }
 
     @Override public History history() { return history; }
@@ -359,7 +371,7 @@ final class GeckoPage implements WebsitePage {
     }
 
     @Override public boolean ping(int id) {
-        if (!supportsPing || port == null || destroyed) return false;
+        if (!supportsPing || port == null || destroyed || reloading || startedSinceCommit && !startReported) return false;
         try {
             port.postMessage(new JSONObject().put("type", "ping").put("id", id));
             return true;
@@ -571,6 +583,7 @@ final class GeckoPage implements WebsitePage {
         @Override public void onConnect(WebExtension.Port connected) {
             if (destroyed || !connected.sender.isTopLevel() || connected.sender.session != session) { connected.disconnect(); return; }
             port = connected;
+            reloading = false;
             supportsPing = false;
             if (page.probe != null) page.probe.loading();
             // The bridge can connect before GeckoView reports the commit; the shell must see the new
@@ -585,6 +598,8 @@ final class GeckoPage implements WebsitePage {
                 @Override public void onDisconnect(WebExtension.Port from) {
                     if (from != port) return;
                     port = null;
+                    supportsPing = false;
+                    bound = false;
                     if (page.probe != null) page.probe.loading();
                     routeGone();
                 }
@@ -688,7 +703,14 @@ final class GeckoPage implements WebsitePage {
             committed.url = location;
             committed.sameDocument = !startedSinceCommit;
             committed.reload = startedSinceCommit && expectedIndex < 0 && location.equals(lastUrl);
-            if (startedSinceCommit) documentStarted(location);
+            if (startedSinceCommit && !startReported) {
+                // The commit beat the new connection. Stop sending to the preceding document,
+                // even when Gecko retains its port in the back-forward cache.
+                port = null;
+                bound = supportsPing = false;
+                routeGone();
+                documentStarted(location);
+            }
             startedSinceCommit = false;
             committed(committed);
         }
@@ -718,7 +740,10 @@ final class GeckoPage implements WebsitePage {
         }
 
         /** A load that ended without a commit, such as a download, leaves the next commit in the same document. */
-        @Override public void onPageStop(GeckoSession s, boolean success) { startedSinceCommit = false; }
+        @Override public void onPageStop(GeckoSession s, boolean success) {
+            startedSinceCommit = false;
+            reloading = false;
+        }
 
         @Override public void onSessionStateChange(GeckoSession s, GeckoSession.SessionState state) { saved = state; }
     }

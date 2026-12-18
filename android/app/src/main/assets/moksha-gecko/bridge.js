@@ -37,7 +37,7 @@
 //   ignored.
 (() => {
   if (window.top !== window) return;
-  const port = browser.runtime.connectNative("moksha");
+  let port;
   const listeners = [];
   let started = false;
   const net = connectNet();
@@ -50,13 +50,13 @@
     page.History.prototype[name] = exportFunction(function (...args) { return history[name](...args); }, page);
   }
 
-  port.onMessage.addListener(message => {
+  function receive(message) {
     switch (message.type) {
       case "ping":
         port.postMessage({ type: "pong", id: message.id });
         return;
       case "start":
-        if (started) return;
+        if (started) { net.setShown(message.revealed === true); return; }
         started = true;
         window.__hackletBridge = {
           postMessage(text) { port.postMessage({ type: "message", data: String(text) }); },
@@ -89,7 +89,7 @@
           port.postMessage({ type: "routed", id: message.id, pushed: result.pushed, answered: result.answered }));
         return;
     }
-  });
+  }
 
   // The history step of the shell's route ladder: pushes (or replaces) the entry, tells the site with
   // a popstate event, and answers whether the site changed the page: a node added or removed under
@@ -623,5 +623,19 @@
     return true;
   }
 
-  port.postMessage({ type: "hello", ping: true });
+  function connect() {
+    const current = browser.runtime.connectNative("moksha");
+    port = current;
+    current.onMessage.addListener(message => { if (current === port) receive(message); });
+    current.postMessage({ type: "hello", ping: true });
+  }
+
+  // A different document took the session's port while this one was in the back-forward
+  // cache. Reconnect before the page agent's pageshow listener binds the document again.
+  window.addEventListener("pageshow", event => {
+    if (!event.isTrusted || !event.persisted) return;
+    port.disconnect();
+    connect();
+  });
+  connect();
 })();
