@@ -150,6 +150,7 @@ final class RendererProbe {
 
     /** An explicit retry always needs its own fresh proof, even with automatic checks off. */
     void restart(long token) {
+        if (request != null) finish(null);
         if (page.reloadPrompt != null) page.reloadPrompt.dismiss();
         main.removeCallbacks(tick);
         pending = 0;
