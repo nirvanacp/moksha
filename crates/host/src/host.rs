@@ -72,6 +72,7 @@ pub struct Host {
     pub store_off: bool,
     /// Compare website-first and foreground-first creation for fresh starts.
     pub website_first: bool,
+    pub light_registry: bool,
     /// The app, WebView and phone the shell named at `Attach`, for debug logs.
     pub device: DeviceInfo,
     /// When the wake the activity controller last asked for is due; 0 before the first.
@@ -124,11 +125,12 @@ impl Host {
                 }
             }
             ShellEvent::OutboundResult { request_id, data, status, reason } => self.outbound_result(request_id, data, status, reason),
-            ShellEvent::Attach { files_dir, cache_dir, debuggable, activity_off, light_off, store_off, website_first, device } => {
+            ShellEvent::Attach { files_dir, cache_dir, debuggable, activity_off, light_off, store_off, website_first, light_registry, device } => {
                 self.end_flow();
                 self.contexts = Contexts::default();
                 self.documents = Documents::default();
-                self.applets = Applets::load(Path::new(&files_dir));
+                self.light_registry = light_registry;
+                self.applets = Applets::load(Path::new(&files_dir), light_registry);
                 debug_log::configure(Path::new(&files_dir), Path::new(&cache_dir), &device);
                 self.device = device;
                 self.files_dir = Some(files_dir.into());

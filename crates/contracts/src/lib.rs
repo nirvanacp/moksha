@@ -146,6 +146,8 @@ pub enum ShellEvent {
         store_off: bool,
         #[serde(default)]
         website_first: bool,
+        #[serde(default)]
+        light_registry: bool,
         /// The app, WebView and phone, for the first line of a debug log.
         #[serde(default)]
         device: DeviceInfo,

@@ -19,6 +19,7 @@ import java.util.Map;
  * light:      off lets covered websites load images, as before light pages.
  * webview_startup: off starts the WebView engine on the main thread at its first use, instead of
  *             on a background thread when the first window opens.
+ * light_registry: on tries a single typed parse for current installs.
  * activate_early: on starts fresh windows at creation.
  * website_first: on creates the first website before the foreground on fresh starts.
  * preconnect: on warms the first website connection when WebView supports it.
@@ -86,6 +87,8 @@ final class Perf {
     static boolean lightOff() { return "off".equals(get("light")); }
 
     static boolean webViewStartUpOff() { return "off".equals(get("webview_startup")); }
+
+    static boolean lightRegistry() { return "on".equals(get("light_registry")); }
 
     static boolean activateEarly() { return "on".equals(get("activate_early")); }
 
