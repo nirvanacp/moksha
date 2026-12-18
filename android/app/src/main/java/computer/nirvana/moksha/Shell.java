@@ -142,6 +142,7 @@ final class Shell implements Views.Listener, Ui.Actions {
         this.activity = activity;
         this.owner = owner;
         this.window = window;
+        if (window != null && activity.getLastNonConfigurationInstance() instanceof Bars previous) retainedBars = previous;
         sites = WebViewSites.defaultProfile(activity);
         state = state(activity);
         views = new Views(activity, this);
@@ -158,9 +159,9 @@ final class Shell implements Views.Listener, Ui.Actions {
             @Override protected void onDraw(android.graphics.Canvas canvas) {
                 super.onDraw(canvas);
                 if (!appletBars()) return;
-                paint.setColor(statusColor);
+                paint.setColor(bars.status());
                 canvas.drawRect(0, 0, getWidth(), getPaddingTop(), paint);
-                paint.setColor(navigationColor);
+                paint.setColor(bars.navigation());
                 canvas.drawRect(0, getHeight() - getPaddingBottom(), getWidth(), getHeight(), paint);
                 canvas.drawRect(0, getPaddingTop(), getPaddingLeft(), getHeight(), paint);
                 canvas.drawRect(getWidth() - getPaddingRight(), getPaddingTop(), getWidth(), getHeight(), paint);
@@ -230,37 +231,38 @@ final class Shell implements Views.Listener, Ui.Actions {
         applySystemBars();
     }
 
-    private boolean hasBars, darkIcons;
-    private int statusColor, navigationColor;
+    private record Bars(String entry, int status, int navigation, boolean darkIcons) {}
+    private Bars bars, retainedBars;
+    private String foregroundEntry;
+
+    Object retainBars() { return bars; }
 
     void setBars(String status, String navigation, boolean dark) {
-        statusColor = Color.parseColor(status);
-        navigationColor = Color.parseColor(navigation);
-        darkIcons = dark;
-        hasBars = true;
+        bars = new Bars(foregroundEntry, Color.parseColor(status), Color.parseColor(navigation), dark);
         applySystemBars();
     }
 
     int browserToolbarColor() {
-        return appletBars() ? statusColor : tokens.surface;
+        return appletBars() ? bars.status() : tokens.surface;
     }
 
     private boolean appletBars() {
-        return hasBars && inFront && foregroundReady && !destroyed && foregroundPage() != null
+        return bars != null && inFront && foregroundReady && !destroyed && foregroundPage() != null
             && revealedPage == null && popup == null && customView == null && ui.pages.top() == null;
     }
 
     /** The manager window keeps Moksha's light bars; an applet window follows the appearance. */
     private void applySystemBars() {
         if (settingsApp != null) Brand.applySystemBars(activity);
-        else if (appletBars()) tokens.applySystemBars(activity, statusColor, navigationColor, darkIcons);
+        else if (appletBars()) tokens.applySystemBars(activity, bars.status(), bars.navigation(), bars.darkIcons());
         else tokens.applySystemBars(activity);
         root.invalidate();
     }
 
     private void clearForeground() {
         actions.clear();
-        hasBars = false;
+        bars = null;
+        foregroundEntry = null;
         foregroundReady = false;
         applySystemBars();
     }
@@ -360,6 +362,11 @@ final class Shell implements Views.Listener, Ui.Actions {
                 "engine", page.tab instanceof GeckoPage ? GeckoEngine.ID : WebViewSites.ENGINE);
         }
         if (page.isForeground()) {
+            // The host's entry URL identifies both the applet and its installed revision.
+            // Consume this handoff once. A later reload starts with the shell palette.
+            foregroundEntry = url;
+            if (retainedBars != null && url.equals(retainedBars.entry())) bars = retainedBars;
+            retainedBars = null;
             foregroundReady = false;
             page.tab.view().setVisibility(View.INVISIBLE);
             foreground.addView(page.tab.view(), new FrameLayout.LayoutParams(-1, -1));
@@ -1229,7 +1236,7 @@ final class Shell implements Views.Listener, Ui.Actions {
     @Override public void documentStarted(Views.Page page, String url) {
         if (pages.get(key(page.ref)) != page) return;
         if (page.isForeground()) {
-            hasBars = false;
+            bars = null;
             applySystemBars();
         }
         closeDialogs(page);

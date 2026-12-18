@@ -41,6 +41,11 @@ public final class AppletActivity extends WindowActivity {
         }
     }
 
+    // Only the immediate replacement activity receives this. Nothing is saved to disk.
+    @Override public Object onRetainNonConfigurationInstance() {
+        return shell == null ? null : shell.retainBars();
+    }
+
     @Override protected void onResume() {
         awaitingResume = false;
         super.onResume();
