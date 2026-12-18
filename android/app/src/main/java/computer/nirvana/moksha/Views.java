@@ -132,6 +132,7 @@ final class Views {
         static final Set<Page> live = java.util.Collections.newSetFromMap(new java.util.WeakHashMap<>());
         private boolean dialog;
         RendererProbe probe;
+        long restartTap;
         android.app.Dialog reloadPrompt;
         /** Set on the views of a terminating WebView renderer until their loss or destruction. */
         boolean terminating;

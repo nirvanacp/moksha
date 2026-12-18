@@ -453,7 +453,7 @@ final class WebViewPage implements WebsitePage {
     boolean reloadOnly(boolean confirmed) {
         if (!WebFeatures.has(WebViewFeature.GET_WEB_VIEW_RENDERER)
                 || !WebFeatures.has(WebViewFeature.WEB_VIEW_RENDERER_TERMINATE)
-                || page.rendererBlocked() || (!confirmed && repeatedHang())) return true;
+                || page.rendererBlocked() || (!confirmed && !page.reloadRequested && repeatedHang())) return true;
         for (Views.Page other : Views.Page.live) {
             if (!page.sharesProfile(other)) continue;
             if (other.isForeground() || other.fullScreen) return true;

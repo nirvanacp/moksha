@@ -428,7 +428,9 @@ final class Shell implements Views.Listener, Ui.Actions {
 
     void probeRenderer(JSONObject ref, long token) {
         Views.Page page = pages.get(key(ref));
-        if (page != null && page.probe != null) page.probe.restart(token);
+        if (page == null || page.probe == null) return;
+        page.restartTap = actions.currentTap();
+        page.probe.restart(token);
     }
 
     private boolean reloadOnly(Views.Page page) {
@@ -444,10 +446,18 @@ final class Shell implements Views.Listener, Ui.Actions {
 
     @Override public void rendererProbed(Views.Page page, long token, Boolean responsive) {
         if (pages.get(key(page.ref)) != page || page.rendererBlocked() || page.terminationPending()) responsive = null;
+        // The host dispatches termination synchronously. Only a timed-out retry from a
+        // foreground tap may skip automatic backoff, and it still cannot interrupt a shown page.
+        boolean retry = Boolean.FALSE.equals(responsive) && page.tab instanceof WebViewPage
+            && !page.isRevealed() && actions.consumeTap(page.restartTap);
+        if (retry) page.reloadRequested = true;
         try {
             owner.send(Bridge.event("rendererProbed").put("view", page.ref).put("token", token)
                 .put("responsive", responsive).put("reloadOnly", responsive == null || reloadOnly(page)));
         } catch (JSONException ignored) { /* Unreachable for these values. */ }
+        finally {
+            if (retry && !page.terminating) page.reloadRequested = false;
+        }
     }
 
     void terminateRenderer(JSONObject ref) {
