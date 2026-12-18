@@ -456,8 +456,11 @@ final class WebViewPage implements WebsitePage {
                 || page.rendererBlocked() || (!confirmed && !page.reloadRequested && repeatedHang())) return true;
         for (Views.Page other : Views.Page.live) {
             if (!page.sharesProfile(other)) continue;
-            if (other.isForeground() || other.fullScreen) return true;
-            if (other.tab instanceof WebViewPage web && web.shown && (other != page || !confirmed)) return true;
+            if (other.isForeground()) return true;
+            if (!(other.tab instanceof WebViewPage web) || !web.listener.presentsWebsite(other)) continue;
+            // A background window keeps its website revealed. Ask before replacing it,
+            // then protect only a sibling the user can still see at the time of the tap.
+            if (!confirmed || (other != page && web.listener.windowInFront())) return true;
         }
         return false;
     }

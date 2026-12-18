@@ -1285,6 +1285,7 @@ final class Shell implements Views.Listener, Ui.Actions {
         if (page == popup) { closePopup(); return; }
         if (pages.get(key(page.ref)) != page) return;
         pages.remove(key(page.ref));
+        if (page.tab instanceof WebViewPage && customView != null && customView.page == page) removeCustomView();
         closeDialogs(page);
         endGrant(page, false);
         downloads.drop(page);
@@ -2003,6 +2004,10 @@ final class Shell implements Views.Listener, Ui.Actions {
     }
 
     @Override public boolean windowInFront() { return inFront; }
+
+    @Override public boolean presentsWebsite(Views.Page page) {
+        return page == revealedPage || (customView != null && customView.page == page);
+    }
 
     void frontChanged(boolean front) {
         inFront = front;

@@ -1153,7 +1153,7 @@ impl Host {
         self.finish_op(token, Some(&view.applet_id), Ok(answer));
     }
 
-    /// A revealed site can recover in place only when the user chose Reload for this view.
+    /// A confirmed reload can also replace a revealed sibling in a suspended window.
     fn renderer_gone(&mut self, view: &ViewRef, reload_requested: bool, shared_reload: bool, now: u64) {
         if !self.is_live(&view.applet_id) {
             return;
@@ -1161,7 +1161,8 @@ impl Host {
         if let Role::Context(id) = &view.role {
             let app = &view.applet_id;
             if self.can_restore_renderer(app, id, reload_requested || shared_reload) && let Some(s) = self.session_mut(app)
-                && (reload_requested || s.revealed.as_ref() != Some(id)) {
+                && (reload_requested || s.revealed.as_ref() != Some(id)
+                    || (shared_reload && s.suspended_at_ms.is_some())) {
                 s.renderer_losses.retain(|at| now.saturating_sub(*at) < 60_000);
                 // A shared renderer reports one loss per WebView.
                 if s.renderer_losses.last().is_none_or(|at| now.saturating_sub(*at) >= 1_000) {

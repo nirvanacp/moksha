@@ -38,6 +38,7 @@ final class Views {
         /** Starts another app for a tapped link. Returns false when no app can handle it. */
         boolean handOff(android.content.Intent intent);
         boolean windowInFront();
+        boolean presentsWebsite(Page page);
         void rendererGone(Page page);
         void rendererUnresponsive(Page page);
         void rendererProbed(Page page, long token, Boolean responsive);
@@ -137,7 +138,7 @@ final class Views {
         android.app.Dialog reloadPrompt;
         /** Suppress duplicate requests while WebView delivers the loss callbacks. */
         boolean terminating;
-        /** Only the selected view may recover while revealed. */
+        /** A confirmed reload can also replace a suspended sibling's revealed website. */
         boolean reloadRequested, sharedReload;
 
         /** The revealed context that opened this popup; null for the applet's own documents. */
