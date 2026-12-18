@@ -9,7 +9,8 @@ import java.util.Map;
 
 /**
  * Debug switches, read from `adb shell setprop debug.moksha.<name> <value>` before the app starts.
- * Every switch is off when unset.
+ * Unset properties keep the normal behavior. Automatic hang checks are on by default.
+ * Set hang_probe to off before debugging JavaScript at a breakpoint.
  *
  * perf.trace: 1 logs each host dispatch with its duration under the tag MokshaPerf, marks the
  *             shell's message handling as trace sections, and logs `firstEmit <appletId>` when
