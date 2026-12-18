@@ -768,7 +768,7 @@ final class WebViewPage implements WebsitePage {
                 applyImages();
             }
             if (!page.isContext()) return;
-            page.probe.loading();
+            page.probe.documentChanged();
             startedSinceCommit = true;
             moves++;
             documents++;

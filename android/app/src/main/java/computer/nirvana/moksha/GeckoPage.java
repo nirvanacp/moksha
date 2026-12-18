@@ -585,7 +585,7 @@ final class GeckoPage implements WebsitePage {
             port = connected;
             reloading = false;
             supportsPing = false;
-            if (page.probe != null) page.probe.loading();
+            if (page.probe != null) page.probe.documentChanged();
             // The bridge can connect before GeckoView reports the commit; the shell must see the new
             // document before the agent's first message, as WebView's onPageStarted guarantees.
             documentStarted(connected.sender.url);
@@ -600,7 +600,7 @@ final class GeckoPage implements WebsitePage {
                     port = null;
                     supportsPing = false;
                     bound = false;
-                    if (page.probe != null) page.probe.loading();
+                    if (page.probe != null) page.probe.documentChanged();
                     routeGone();
                 }
             });
@@ -708,6 +708,7 @@ final class GeckoPage implements WebsitePage {
                 // even when Gecko retains its port in the back-forward cache.
                 port = null;
                 bound = supportsPing = false;
+                if (page.probe != null) page.probe.documentChanged();
                 routeGone();
                 documentStarted(location);
             }

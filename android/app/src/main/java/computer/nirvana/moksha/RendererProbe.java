@@ -28,7 +28,18 @@ final class RendererProbe {
     }
 
     void loading() {
-        afterLoad = SystemClock.uptimeMillis() + LOAD_GRACE_MS;
+        // A load request does not prove the renderer ran. Keep the first deadline and
+        // any missed checks until an answer or a real document change.
+        if (afterLoad != 0 && request == null) {
+            generation++;
+            return;
+        }
+        documentChanged();
+    }
+
+    void documentChanged() {
+        // Never count replies or misses from an old document against its replacement.
+        if (afterLoad == 0) afterLoad = SystemClock.uptimeMillis() + LOAD_GRACE_MS;
         reset();
     }
 
@@ -93,6 +104,7 @@ final class RendererProbe {
     void responsive() {
         if (destroyed) return;
         if (page.reloadPrompt != null) page.reloadPrompt.dismiss();
+        afterLoad = 0;
         if (request == null) pending = 0;
         misses = 0;
         reported = false;
@@ -123,6 +135,7 @@ final class RendererProbe {
         main.removeCallbacks(timeout);
         long token = request;
         request = null;
+        if (Boolean.TRUE.equals(responsive)) afterLoad = 0;
         pending = misses = 0;
         // Cancellation can run inside a batch of host commands. Finish that batch first.
         int load = generation;
