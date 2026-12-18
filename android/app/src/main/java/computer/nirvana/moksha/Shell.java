@@ -483,9 +483,10 @@ final class Shell implements Views.Listener, Ui.Actions {
                     page.reloadRequested = false;
                 }
                 page.tab.reload();
+                page.probe.recheckAfterPrompt();
             })
             .setNegativeButton("Wait", (d, w) -> {
-                if (page.reloadPrompt == d) page.probe.waitLonger();
+                if (page.reloadPrompt == d) page.probe.recheckAfterPrompt();
             }));
         page.reloadPrompt.setOnDismissListener(d -> {
             if (page.reloadPrompt == d) page.reloadPrompt = null;
@@ -2014,7 +2015,7 @@ final class Shell implements Views.Listener, Ui.Actions {
         // Revealed and full-screen pages skip setActivity. The host ignores hang reports
         // while suspended, so end the old check even if the page stays revealed.
         for (Views.Page page : pages.values()) {
-            if (page.probe != null && page.tab instanceof WebViewPage) page.probe.windowChanged();
+            if (page.probe != null) page.probe.windowChanged();
         }
         applySystemBars();
         if (DebugLog.any) DebugLog.log(appletId, "window.front", "front", front);

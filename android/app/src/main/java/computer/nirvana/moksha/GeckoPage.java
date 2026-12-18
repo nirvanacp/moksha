@@ -350,12 +350,13 @@ final class GeckoPage implements WebsitePage {
 
     /** A killed session's restore is its reload. */
     @Override public void reload() {
-        long deadline = page.probe != null ? page.probe.loading() : SystemClock.uptimeMillis() + RendererProbe.LOAD_GRACE_MS;
+        if (page.probe != null) page.probe.loading();
         routing++;
         if (DebugLog.any) DebugLog.log(page.ref.optString("appletId"), "view.reloadRequested", "role", page.role, "killed", killed);
         if (killed) revive();
         else {
-            reloadUntil = deadline;
+            // The first load's probe grace may already have expired. Avoid the old port on every reload.
+            reloadUntil = SystemClock.uptimeMillis() + RendererProbe.LOAD_GRACE_MS;
             session.reload();
         }
     }

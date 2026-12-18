@@ -27,8 +27,7 @@ final class RendererProbe {
         loading();
     }
 
-    /** Return the shared deadline so an engine can stop waiting even without a load callback. */
-    long loading() {
+    void loading() {
         // A load request does not prove the renderer ran. Keep the first deadline and
         // any missed checks until an answer or a real document change.
         if (afterLoad != 0 && request == null) {
@@ -36,7 +35,6 @@ final class RendererProbe {
         } else {
             documentChanged();
         }
-        return afterLoad;
     }
 
     void documentChanged() {
@@ -56,15 +54,19 @@ final class RendererProbe {
         if (reported) reset();
     }
 
-    /** Wait on a visible website gives the same outstanding check another full interval.
-     * A late answer, navigation or cover cancels the reminder without queuing more scripts. */
-    void waitLonger() {
-        if (!reported || !page.isRevealed()) return;
+    /** Wait or a reload without a new document can leave the same check outstanding.
+     * Resume normal checks under cover. On screen, remind without queuing more scripts. */
+    void recheckAfterPrompt() {
+        if (!reported) return;
+        if (!page.isRevealed()) {
+            reset();
+            return;
+        }
         int stalled = pending;
         main.postDelayed(() -> {
-            if (reported && pending == stalled && !paused() && !page.terminationPending() && page.isRevealed()) {
-                listener.rendererUnresponsive(page);
-            }
+            if (!reported || pending != stalled || paused() || page.terminationPending()) return;
+            if (page.isRevealed()) listener.rendererUnresponsive(page);
+            else reset();
         }, HANG_MISSES * HANG_PROBE_MS);
     }
 
@@ -74,8 +76,7 @@ final class RendererProbe {
     }
 
     private boolean paused() {
-        return resting || destroyed || (page.site instanceof WebViewSites && !listener.windowInFront())
-            || page.rendererBlocked();
+        return resting || destroyed || !listener.windowInFront() || page.rendererBlocked();
     }
 
     void reset() { reset(false); }
