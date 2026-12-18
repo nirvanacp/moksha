@@ -198,17 +198,19 @@ final class WebViewPage implements WebsitePage {
         website = !page.isForeground();
         // Accessibility services that include unimportant views can still walk
         // Chromium's virtual children. Expose them only for a revealed context.
-        web = new WebView(activity) {
-            @Override protected void onAttachedToWindow() {
-                super.onAttachedToWindow();
-                // The cover animation has finished when the view rejoins the hidden container.
-                applyClip();
-            }
+        try (Perf.Span ignored = Perf.span("constructor", page.role)) {
+            web = new WebView(activity) {
+                @Override protected void onAttachedToWindow() {
+                    super.onAttachedToWindow();
+                    // The cover animation has finished when the view rejoins the hidden container.
+                    applyClip();
+                }
 
-            @Override public android.view.accessibility.AccessibilityNodeProvider getAccessibilityNodeProvider() {
-                return page.isContext() && !shown ? null : super.getAccessibilityNodeProvider();
-            }
-        };
+                @Override public android.view.accessibility.AccessibilityNodeProvider getAccessibilityNodeProvider() {
+                    return page.isContext() && !shown ? null : super.getAccessibilityNodeProvider();
+                }
+            };
+        }
         // A WebView page always runs in a WebView profile.
         WebsiteSettings.apply(web, website, (WebViewSites) page.site);
         live.add(this);
@@ -295,7 +297,9 @@ final class WebViewPage implements WebsitePage {
     @Override public void load(String url) {
         if (page.probe != null) page.probe.loading();
         routing++;
-        web.loadUrl(url);
+        try (Perf.Span ignored = Perf.span("loadUrl", page.role)) {
+            web.loadUrl(url);
+        }
     }
 
     @Override public Object saveState() {
@@ -655,6 +659,10 @@ final class WebViewPage implements WebsitePage {
 
         // onPageStarted fires at commit, once per cross-document navigation, with the final URL.
         @Override public void onPageStarted(WebView view, String url, Bitmap favicon) {
+            if (Perf.trace() && !page.startedTraced) {
+                page.startedTraced = true;
+                Perf.mark(page.role + ".pageStarted");
+            }
             page.capturing = false;
             page.downloads = 0;
             // A document off the declared origins has no network script to start it without a block.

@@ -349,7 +349,11 @@ final class Shell implements Views.Listener, Ui.Actions {
         destroyView(ref);
         // The foreground is Moksha's own page in its own profile and renderer; only websites change sign-in.
         SiteData site = "foreground".equals(ref.optString("role")) ? uiSites() : sitesFor(ref.optString("appletId"));
-        Views.Page page = views.document(ref, set(origins), startScript, site);
+        Views.Page page;
+        try (Perf.Span ignored = Perf.trace() ? Perf.span("document", ref.optString("role")) : null) {
+            page = views.document(ref, set(origins), startScript, site);
+        }
+        Perf.level(page, "awake");
         pages.put(key(ref), page);
         if (DebugLog.any) {
             DebugLog.log(ref.optString("appletId"), "view.create", "role", ref.optString("role"), "profile", site.profile,
@@ -369,6 +373,7 @@ final class Shell implements Views.Listener, Ui.Actions {
     void destroyView(JSONObject ref) {
         Views.Page page = pages.remove(key(ref));
         if (page == null) return;
+        Perf.level(page, "absent");
         // A page still moving in or out lands first.
         if (motionEnd != null && page.tab.view().getParent() == revealed) finishMotion();
         if (DebugLog.any) {
@@ -491,7 +496,7 @@ final class Shell implements Views.Listener, Ui.Actions {
             page.tab.logConsoleCounts();
             DebugLog.log(ref.optString("appletId"), "view.activity", "role", ref.optString("role"), "level", level);
         }
-        page.tab.setActivity(level);
+        page.applyActivity(level);
     }
 
     /**
@@ -567,7 +572,7 @@ final class Shell implements Views.Listener, Ui.Actions {
         view.setFocusable(true);
         view.setFocusableInTouchMode(true);
         view.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_AUTO);
-        page.tab.setActivity("awake");
+        page.applyActivity("awake");
         revealed.addView(view, new FrameLayout.LayoutParams(-1, -1));
         revealed.setVisibility(View.VISIBLE);
         page.tab.setRevealed(true);
@@ -758,6 +763,7 @@ final class Shell implements Views.Listener, Ui.Actions {
         if (!Perf.trace()) { page.post(payload); return; }
         if (page.isForeground() && !page.emitTraced && payload.contains("\"name\":\"page.emit\"") && payload.contains("\"kind\":\"snapshot\"")) {
             page.emitTraced = true;
+            Perf.mark("firstEmit");
             Perf.log("firstEmit " + ref.optString("appletId"));
         }
         android.os.Trace.beginSection("moksha.shell.postMessage");
@@ -931,6 +937,7 @@ final class Shell implements Views.Listener, Ui.Actions {
 
     /** Shows the foreground once its first frame with applet content is ready to draw. */
     void revealForeground() {
+        Perf.mark("uiReady");
         Views.Page page = foregroundPage();
         android.webkit.WebView web = web(page);
         if (web == null) return;
@@ -940,6 +947,7 @@ final class Shell implements Views.Listener, Ui.Actions {
                 foregroundReady = true;
                 showForeground();
                 splash.hide();
+                Perf.mark("splashHidden");
             }
         });
     }
@@ -1234,6 +1242,10 @@ final class Shell implements Views.Listener, Ui.Actions {
     @Override public void documentMessage(Views.Page page, String payload) {
         if (pages.get(key(page.ref)) != page) return;
         boolean trace = Perf.trace();
+        if (trace && !page.bridgeTraced) {
+            page.bridgeTraced = true;
+            Perf.mark(page.role + ".firstBridge");
+        }
         if (trace) android.os.Trace.beginSection("moksha.shell.documentMessage");
         try { owner.send(Bridge.event("documentMessage").put("view", page.ref).put("payload", payload)); }
         catch (JSONException ignored) { /* Unreachable for string values. */ }
@@ -1280,7 +1292,7 @@ final class Shell implements Views.Listener, Ui.Actions {
         customFrame.addView(screen.view, new FrameLayout.LayoutParams(-1, -1));
         root.addView(customFrame, new FrameLayout.LayoutParams(-1, -1));
         // A hidden context's video plays over the applet, so its page runs as a shown one.
-        if (screen.page != revealedPage) screen.page.tab.setActivity("awake");
+        if (screen.page != revealedPage) screen.page.applyActivity("awake");
     }
 
     @Override public void hideFullScreen() {
@@ -1299,7 +1311,7 @@ final class Shell implements Views.Listener, Ui.Actions {
         // fullscreenchange, which pauses its video and takes its full-screen styles away.
         bar.postDelayed(() -> {
             if (destroyed || (customView != null && customView.page == page) || page == revealedPage || page.activity == null || pages.get(key(page.ref)) != page) return;
-            page.tab.setActivity(page.activity);
+            page.applyActivity(page.activity);
         }, FULL_SCREEN_EXIT_MS);
     }
 

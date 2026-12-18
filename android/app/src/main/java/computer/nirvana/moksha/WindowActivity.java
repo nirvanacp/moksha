@@ -67,15 +67,25 @@ abstract class WindowActivity extends Activity implements Shell.Owner {
      * run Moksha; it then shows why and reports nothing.
      */
     boolean createWindow() {
+        Perf.mark("createWindow");
         WebFeatures.startUp(this);
-        if (!WebFeatures.supported()) {
+        boolean supported;
+        try (Perf.Span ignored = Perf.span("engineWait")) {
+            supported = WebFeatures.supported();
+        }
+        if (!supported) {
             Shell.unsupported(this);
             return false;
         }
         runtime = MokshaApp.runtime(this);
-        String error = runtime.ensureStarted();
+        String error;
+        try (Perf.Span ignored = Perf.span("ensureStarted")) {
+            error = runtime.ensureStarted();
+        }
         selection = new FileSelection(this);
-        shell = new Shell(this, this, window());
+        try (Perf.Span ignored = Perf.span("shell")) {
+            shell = new Shell(this, this, window());
+        }
         if (Build.VERSION.SDK_INT >= 33) {
             backCallback = this::back;
             getOnBackInvokedDispatcher().registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_DEFAULT, backCallback);

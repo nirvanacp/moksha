@@ -158,6 +158,13 @@ final class Views {
         long windowUntil;
         /** The foreground got its first `page.emit`, logged once with `Perf.trace()`. */
         boolean emitTraced;
+        boolean bridgeTraced;
+        boolean startedTraced;
+
+        void applyActivity(String level) {
+            tab.setActivity(level);
+            Perf.level(this, level);
+        }
 
         /** The profile the page's cookies and permission answers belong to. */
         final SiteData site;

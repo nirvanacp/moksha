@@ -15,9 +15,11 @@ public final class MokshaApp extends Application {
     }
 
     @Override public void onCreate() {
-        super.onCreate();
-        computer.nirvana.moksha.settings.Brand.init(this);
-        computer.nirvana.moksha.git.Accounts.init(this);
+        try (Perf.Span ignored = Perf.span("application")) {
+            super.onCreate();
+            computer.nirvana.moksha.settings.Brand.init(this);
+            computer.nirvana.moksha.git.Accounts.init(this);
+        }
     }
 
     /** The host frees memory in steps when Android asks for it; the shell's caches go with `trimCaches`. */

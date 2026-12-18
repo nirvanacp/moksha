@@ -12,7 +12,11 @@ public final class NativeBridge {
         /** A shell event from the servelet worker, already on the UI thread. */
         void receiveEvent(String eventJson);
     }
-    static { System.loadLibrary("moksha_host"); }
+    static {
+        try (Perf.Span ignored = Perf.span("nativeLoad")) {
+            System.loadLibrary("moksha_host");
+        }
+    }
     private static final Handler MAIN = new Handler(Looper.getMainLooper());
     private static final Semaphore COMPLETIONS = new Semaphore(64);
     private static WeakReference<StorageResults> receiver = new WeakReference<>(null);

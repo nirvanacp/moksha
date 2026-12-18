@@ -1,6 +1,8 @@
 package computer.nirvana.moksha;
 
+import android.os.Process;
 import android.os.SystemClock;
+import android.os.Trace;
 import android.util.Log;
 import java.util.HashMap;
 import java.util.Map;
@@ -42,7 +44,36 @@ final class Perf {
         }
     }
 
-    static boolean trace() { return "1".equals(get("perf.trace")); }
+    private static final boolean TRACE = "1".equals(get("perf.trace"));
+
+    static boolean trace() { return TRACE; }
+
+    static void mark(String name) {
+        if (TRACE) log("launch " + name + " " + (SystemClock.uptimeMillis() - Process.getStartUptimeMillis()));
+    }
+
+    static Span span(String name) { return TRACE ? new Span(name) : null; }
+
+    static Span span(String name, String role) { return TRACE ? new Span(role + "." + name) : null; }
+
+    static final class Span implements AutoCloseable {
+        private final String name;
+
+        Span(String name) {
+            this.name = name;
+            mark(name + ".start");
+            Trace.beginSection("moksha." + name);
+        }
+
+        @Override public void close() {
+            Trace.endSection();
+            mark(name + ".end");
+        }
+    }
+
+    static void level(Views.Page page, String level) {
+        if (TRACE && page.isContext()) log("view.activity " + page.ref.optString("appletId") + " " + page.role + " " + level);
+    }
 
     static boolean activityOff() { return "off".equals(get("activity")); }
 
