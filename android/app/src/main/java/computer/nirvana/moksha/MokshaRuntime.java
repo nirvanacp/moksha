@@ -87,7 +87,7 @@ final class MokshaRuntime implements NativeBridge.StorageResults {
         try {
             send(Bridge.event("attach").put("filesDir", app.getFilesDir().getAbsolutePath()).put("cacheDir", app.getCacheDir().getAbsolutePath())
                 .put("debuggable", debuggable).put("activityOff", Perf.activityOff()).put("lightOff", Perf.lightOff()).put("storeOff", Perf.storeOff())
-                .put("device", device()));
+                .put("websiteFirst", Perf.websiteFirst()).put("device", device()));
         } catch (JSONException error) {
             throw new IllegalStateException(error);
         }

@@ -70,6 +70,8 @@ pub struct Host {
     pub light_off: bool,
     /// The host keeps no cached watch values: the debug switch that turns the store's cache off.
     pub store_off: bool,
+    /// Compare website-first and foreground-first creation for fresh starts.
+    pub website_first: bool,
     /// The app, WebView and phone the shell named at `Attach`, for debug logs.
     pub device: DeviceInfo,
     /// When the wake the activity controller last asked for is due; 0 before the first.
@@ -122,7 +124,7 @@ impl Host {
                 }
             }
             ShellEvent::OutboundResult { request_id, data, status, reason } => self.outbound_result(request_id, data, status, reason),
-            ShellEvent::Attach { files_dir, cache_dir, debuggable, activity_off, light_off, store_off, device } => {
+            ShellEvent::Attach { files_dir, cache_dir, debuggable, activity_off, light_off, store_off, website_first, device } => {
                 self.end_flow();
                 self.contexts = Contexts::default();
                 self.documents = Documents::default();
@@ -138,6 +140,7 @@ impl Host {
                 self.activity_off = activity_off;
                 self.light_off = light_off;
                 self.store_off = store_off;
+                self.website_first = website_first;
                 self.activity_wake_ms = 0;
                 self.load_updates();
             }
@@ -160,7 +163,9 @@ impl Host {
                 }
             }
             ShellEvent::OpenApplet { applet_id } => self.start_window(&applet_id, None),
-            ShellEvent::AppletWindowCreated { applet_id, restored, preconnect } => self.window_created(&applet_id, restored, preconnect),
+            ShellEvent::AppletWindowCreated { applet_id, restored, preconnect, activate_early } => {
+                self.window_created(&applet_id, restored, preconnect, activate_early);
+            }
             ShellEvent::AppletWindowClosed { applet_id, finished } => self.window_closed(&applet_id, finished),
             ShellEvent::OpenUrl { url, applet_id, external } => self.open_url(&url, applet_id, external),
             ShellEvent::Home => self.show_launcher(),
@@ -386,7 +391,7 @@ impl Host {
     // -----------------------------------------------------------------------------------------
     // Applet windows
 
-    /// Starts or brings forward an applet's window. The applet starts when the window resumes,
+    /// Starts or brings forward an applet's window. The applet starts at creation or resume,
     /// with `opening`, a `(context, url)` link, loaded in place of where it was.
     fn start_window(&mut self, applet_id: &str, opening: Option<(String, String)>) {
         let url = opening.as_ref().map(|(_, url)| url.clone());
@@ -422,6 +427,10 @@ impl Host {
             self.retire_for_resume(applet_id);
         }
         let resume = self.take_resume(applet_id);
+        self.activate_window(applet_id, resume, opening);
+    }
+
+    fn activate_window(&mut self, applet_id: &str, resume: Option<Resume>, opening: Option<(String, String)>) {
         let open_context = opening.as_ref().map(|(context, _)| context.clone());
         self.activate(applet_id, resume, opening);
         if let Some(session) = self.session_mut(applet_id) {
@@ -457,15 +466,23 @@ impl Host {
     /// A window Android created anew (not from its Recents card) starts its applet fresh.
     /// The window gets the launcher entries its menu and info pages read, which a process
     /// started from a Recents card has not sent to any window yet.
-    fn window_created(&mut self, applet_id: &str, restored: bool, preconnect: bool) {
+    fn window_created(&mut self, applet_id: &str, restored: bool, preconnect: bool, activate_early: bool) {
         let updates_checked_at = self.updates_checked_at();
         self.out.push(ShellCommand::UpdateApplets { applets: self.launcher_entries(), updates_checked_at });
         if preconnect && !self.is_live(applet_id) && !self.erasing(applet_id) {
             self.preconnect(applet_id, restored);
         }
         if !restored {
+            // A late creation event must not replace a session already started by resume.
+            if activate_early && self.contexts.resumed_window.as_deref() == Some(applet_id) && self.is_live(applet_id) {
+                return;
+            }
             self.retire_session(applet_id);
             self.forget_resume(applet_id);
+            if activate_early && !self.erasing(applet_id) && self.applets.current(applet_id).is_some() {
+                let opening = self.contexts.pending_open.remove(applet_id).flatten();
+                self.activate_window(applet_id, None, opening);
+            }
         }
         self.replay_reveal(applet_id);
     }
@@ -661,12 +678,14 @@ impl Host {
             accent: manifest.shell.as_ref().and_then(|s| s.accent.clone()),
             icon: self.applets.icon(applet_id),
         });
-        self.out.push(ShellCommand::CreateView {
+        let website_first = self.website_first && !session.restored;
+        let foreground = ShellCommand::CreateView {
             view: ViewRef { applet_id: applet_id.into(), role: Role::Foreground },
             url: self.applets.foreground_url(applet_id, revision, &manifest.foreground.entry),
             origins: vec![foreground_origin(applet_id)],
             start_script: None,
-        });
+        };
+        let foreground_index = self.out.len();
         // Every context exists from the start, at the URL its view will load once it starts.
         for context in &manifest.contexts {
             let url = urls.get(&context.id).cloned().unwrap_or_else(|| context.start_url.clone());
@@ -683,6 +702,12 @@ impl Host {
             if self.activity_off || Some(&context.id) == first.as_ref() {
                 self.start_context(applet_id, &context.id, now);
             }
+        }
+        // Keep the website's setup commands together with its CreateView.
+        if website_first {
+            self.out.push(foreground);
+        } else {
+            self.out.insert(foreground_index, foreground);
         }
     }
 

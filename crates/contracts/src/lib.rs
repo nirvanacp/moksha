@@ -144,14 +144,15 @@ pub enum ShellEvent {
         /// The host keeps no cached watch values. For comparing and debugging.
         #[serde(default)]
         store_off: bool,
+        #[serde(default)]
+        website_first: bool,
         /// The app, WebView and phone, for the first line of a debug log.
         #[serde(default)]
         device: DeviceInfo,
     },
     /// The manager window (the Moksha list) was created. It has none of an earlier flow's screens.
     ManagerAttached,
-    /// A window resumed. `applet_id` names an applet window; None is the manager. An applet
-    /// starts only when its own window resumes.
+    /// A window resumed. `applet_id` names an applet window; None is the manager.
     Resumed {
         #[serde(default)]
         applet_id: Option<String>,
@@ -179,6 +180,8 @@ pub enum ShellEvent {
         restored: bool,
         #[serde(default)]
         preconnect: bool,
+        #[serde(default)]
+        activate_early: bool,
     },
     /// An applet window was destroyed. `finished` is true when the user closed it, such as by
     /// swiping its Recents card away; the host then forgets where the applet was.
