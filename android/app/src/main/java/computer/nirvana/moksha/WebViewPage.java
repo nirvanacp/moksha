@@ -460,7 +460,7 @@ final class WebViewPage implements WebsitePage {
             if (!(other.tab instanceof WebViewPage web) || !web.listener.presentsWebsite(other)) continue;
             // A background window keeps its website revealed. Ask before replacing it,
             // then protect only a sibling the user can still see at the time of the tap.
-            if (!confirmed || (other != page && web.listener.windowInFront())) return true;
+            if (!confirmed || (other != page && web.listener.windowVisible())) return true;
         }
         return false;
     }

@@ -1969,6 +1969,8 @@ final class Shell implements Views.Listener, Ui.Actions {
     private static final Set<String> featuresAsked = new java.util.HashSet<>();
     /** True between the window's resume and pause. */
     private boolean inFront;
+    /** A paused split-screen window stays visible until onStop. */
+    private boolean visible;
     /** How long the applet's page keeps running after its last work while covered or behind. */
     private static final long FOREGROUND_PAUSE_MS = 2000;
     /** How long the website layer slides up on reveal, and fades on cover. */
@@ -2003,6 +2005,10 @@ final class Shell implements Views.Listener, Ui.Actions {
         featureNeeded(activity, page.ref.optString("appletId"), feature);
         askWaitingFeature();
     }
+
+    void visibilityChanged(boolean visible) { this.visible = visible; }
+
+    @Override public boolean windowVisible() { return visible; }
 
     @Override public boolean windowInFront() { return inFront; }
 

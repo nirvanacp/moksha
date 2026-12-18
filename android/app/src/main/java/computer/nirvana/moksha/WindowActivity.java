@@ -183,6 +183,16 @@ abstract class WindowActivity extends Activity implements Shell.Owner {
         else back();
     }
 
+    @Override protected void onStart() {
+        super.onStart();
+        if (shell != null) shell.visibilityChanged(true);
+    }
+
+    @Override protected void onStop() {
+        if (shell != null) shell.visibilityChanged(false);
+        super.onStop();
+    }
+
     @Override protected void onResume() {
         super.onResume();
         // The theme may have changed in another window while this one was away.

@@ -38,6 +38,7 @@ final class Views {
         /** Starts another app for a tapped link. Returns false when no app can handle it. */
         boolean handOff(android.content.Intent intent);
         boolean windowInFront();
+        boolean windowVisible();
         boolean presentsWebsite(Page page);
         void rendererGone(Page page);
         void rendererUnresponsive(Page page);
