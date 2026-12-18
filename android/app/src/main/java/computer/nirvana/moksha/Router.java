@@ -143,6 +143,12 @@ final class Router {
                 DebugLog.opened(id);
                 break;
             }
+            case "preconnect": {
+                String id = command.getString("appletId");
+                Shell shell = applet(id, type);
+                if (shell != null) shell.preconnect(id, command.getString("origin"));
+                break;
+            }
             case "createView": {
                 Shell shell = view(command, type);
                 if (shell != null) shell.createView(command.getJSONObject("view"), command.getString("url"), command.getJSONArray("origins"),

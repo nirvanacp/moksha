@@ -160,7 +160,7 @@ impl Host {
                 }
             }
             ShellEvent::OpenApplet { applet_id } => self.start_window(&applet_id, None),
-            ShellEvent::AppletWindowCreated { applet_id, restored } => self.window_created(&applet_id, restored),
+            ShellEvent::AppletWindowCreated { applet_id, restored, preconnect } => self.window_created(&applet_id, restored, preconnect),
             ShellEvent::AppletWindowClosed { applet_id, finished } => self.window_closed(&applet_id, finished),
             ShellEvent::OpenUrl { url, applet_id, external } => self.open_url(&url, applet_id, external),
             ShellEvent::Home => self.show_launcher(),
@@ -457,14 +457,37 @@ impl Host {
     /// A window Android created anew (not from its Recents card) starts its applet fresh.
     /// The window gets the launcher entries its menu and info pages read, which a process
     /// started from a Recents card has not sent to any window yet.
-    fn window_created(&mut self, applet_id: &str, restored: bool) {
+    fn window_created(&mut self, applet_id: &str, restored: bool, preconnect: bool) {
         let updates_checked_at = self.updates_checked_at();
         self.out.push(ShellCommand::UpdateApplets { applets: self.launcher_entries(), updates_checked_at });
+        if preconnect && !self.is_live(applet_id) && !self.erasing(applet_id) {
+            self.preconnect(applet_id, restored);
+        }
         if !restored {
             self.retire_session(applet_id);
             self.forget_resume(applet_id);
         }
         self.replay_reveal(applet_id);
+    }
+
+    fn preconnect(&mut self, applet_id: &str, restored: bool) {
+        let Some((_, manifest)) = self.applets.current(applet_id) else { return };
+        let Some(first) = manifest.contexts.first() else { return };
+        // Leave a restored target available for activation, including its saved UI state.
+        if restored && !self.contexts.resumes.contains_key(applet_id)
+            && let Some(resume) = self.read_resume(applet_id)
+        {
+            self.contexts.resumes.insert(applet_id.into(), resume);
+        }
+        let opening = self.contexts.pending_open.get(applet_id).and_then(Option::as_ref);
+        let saved = self.contexts.resumes.get(applet_id).filter(|_| restored);
+        let url = opening.map(|(_, url)| url).or_else(|| saved?.urls.get(&first.id)).unwrap_or(&first.start_url);
+        if let Some(origin) = applets::origin_of(url)
+            && origin.starts_with("https://")
+            && manifest.origins.iter().any(|site| applets::origin_of(site).as_ref() == Some(&origin))
+        {
+            self.out.push(ShellCommand::Preconnect { applet_id: applet_id.into(), origin });
+        }
     }
 
     /// Shows the live applet's revealed context again. The shell drops commands for an applet
@@ -509,10 +532,12 @@ impl Host {
 
     /// Where the applet was: kept in memory, else saved before the process last ended.
     fn take_resume(&mut self, applet_id: &str) -> Option<Resume> {
-        self.contexts.resumes.remove(applet_id).or_else(|| {
-            let bytes = self.writer.read(&self.resume_path(applet_id)?)?;
-            serde_json::from_slice(&bytes).ok()
-        })
+        self.contexts.resumes.remove(applet_id).or_else(|| self.read_resume(applet_id))
+    }
+
+    fn read_resume(&self, applet_id: &str) -> Option<Resume> {
+        let bytes = self.writer.read(&self.resume_path(applet_id)?)?;
+        serde_json::from_slice(&bytes).ok()
     }
 
     pub fn forget_resume(&mut self, applet_id: &str) {

@@ -28,13 +28,15 @@ public final class AppletActivity extends WindowActivity {
             if (!isDestroyed()) Shell.warmEngine(this, warming, "window");
         });
         if (!createWindow()) return;
+        // Let the host validate a shortcut link and select its context before choosing the
+        // first website. Android retains the original intent when restoring a Recents card.
+        if (savedInstanceState == null) openLink(getIntent());
         try {
-            send(Bridge.event("appletWindowCreated").put("appletId", appletId).put("restored", savedInstanceState != null));
+            send(Bridge.event("appletWindowCreated").put("appletId", appletId).put("restored", savedInstanceState != null)
+                .put("preconnect", Perf.preconnect()));
         } catch (JSONException error) {
             throw new IllegalStateException(error);
         }
-        // A window Android recreates from its Recents card keeps its first intent; its link was already opened.
-        if (savedInstanceState == null) openLink(getIntent());
     }
 
     @Override protected void onNewIntent(Intent intent) {

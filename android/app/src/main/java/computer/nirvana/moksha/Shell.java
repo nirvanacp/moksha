@@ -1807,6 +1807,21 @@ final class Shell implements Views.Listener, Ui.Actions {
 
     @Override public SiteData sites() { return sites; }
 
+    void preconnect(String id, String origin) {
+        if (GeckoEngine.ID.equals(engine(state, id))) return;
+        try {
+            if (WebViewSites.canPreconnect()) {
+                ((WebViewSites) sitesFor(id)).preconnect(origin);
+                Perf.mark("preconnect");
+            } else {
+                Perf.mark("preconnectUnsupported");
+            }
+        } catch (RuntimeException unavailable) {
+            // A failed hint must never interrupt a normal load.
+            Perf.mark("preconnectFailed");
+        }
+    }
+
     private SiteData uiSites() {
         if (uiSites == null) uiSites = WebViewSites.ui(activity);
         return uiSites;

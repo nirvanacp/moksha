@@ -174,7 +174,12 @@ pub enum ShellEvent {
     OpenApplet { applet_id: String },
     /// An applet window was created. `restored` is true when Android recreated it from its
     /// Recents card; a new window forgets where the applet was and starts it fresh.
-    AppletWindowCreated { applet_id: String, restored: bool },
+    AppletWindowCreated {
+        applet_id: String,
+        restored: bool,
+        #[serde(default)]
+        preconnect: bool,
+    },
     /// An applet window was destroyed. `finished` is true when the user closed it, such as by
     /// swiping its Recents card away; the host then forgets where the applet was.
     AppletWindowClosed { applet_id: String, finished: bool },
@@ -544,6 +549,8 @@ pub enum ShellCommand {
         #[serde(default)]
         updates_checked_at: u64,
     },
+    /// Open a connection in the website profile without requesting a document.
+    Preconnect { applet_id: String, origin: String },
     /// Shows the applet container with the splash until `RevealForeground`.
     ShowApplet { applet_id: String, name: String, accent: Option<String>, icon: Option<String> },
     CreateView { view: ViewRef, url: String, origins: Vec<String>, start_script: Option<String> },
