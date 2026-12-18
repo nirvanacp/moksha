@@ -8,7 +8,7 @@ import android.os.SystemClock;
 final class RendererProbe {
     private static final long HANG_PROBE_MS = 5_000;
     private static final int HANG_MISSES = 3;
-    private static final long LOAD_GRACE_MS = 15_000;
+    static final long LOAD_GRACE_MS = 15_000;
     private static final long RESTART_MS = 3_000;
 
     private final Handler main = new Handler(Looper.getMainLooper());
@@ -27,14 +27,16 @@ final class RendererProbe {
         loading();
     }
 
-    void loading() {
+    /** Return the shared deadline so an engine can stop waiting even without a load callback. */
+    long loading() {
         // A load request does not prove the renderer ran. Keep the first deadline and
         // any missed checks until an answer or a real document change.
         if (afterLoad != 0 && request == null) {
             generation++;
-            return;
+        } else {
+            documentChanged();
         }
-        documentChanged();
+        return afterLoad;
     }
 
     void documentChanged() {

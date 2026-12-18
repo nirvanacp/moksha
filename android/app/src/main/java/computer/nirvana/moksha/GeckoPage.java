@@ -69,7 +69,7 @@ final class GeckoPage implements WebsitePage {
     /** An installed extension can predate the probe even after an app upgrade. */
     private boolean supportsPing;
     /** The old port can survive a reload until the replacement document connects. */
-    private boolean reloading;
+    private long reloadUntil;
     /** Whether `port`'s document is on a declared origin, so the agent runs there and may message. */
     private boolean bound;
     /** Whether the shell shows this page, as `setRevealed` last said; the bridge lifts its block while it is. */
@@ -230,7 +230,7 @@ final class GeckoPage implements WebsitePage {
      */
     @Override public void followLink(String url) {
         int route = ++routing;
-        if (port == null || reloading) { load(url); return; }
+        if (port == null || SystemClock.uptimeMillis() < reloadUntil) { load(url); return; }
         int id = ++followed;
         int before = moves;
         following = answer -> {
@@ -350,11 +350,12 @@ final class GeckoPage implements WebsitePage {
 
     /** A killed session's restore is its reload. */
     @Override public void reload() {
-        if (page.probe != null) page.probe.loading();
+        long deadline = page.probe != null ? page.probe.loading() : SystemClock.uptimeMillis() + RendererProbe.LOAD_GRACE_MS;
         routing++;
+        if (DebugLog.any) DebugLog.log(page.ref.optString("appletId"), "view.reloadRequested", "role", page.role, "killed", killed);
         if (killed) revive();
         else {
-            reloading = true;
+            reloadUntil = deadline;
             session.reload();
         }
     }
@@ -371,7 +372,8 @@ final class GeckoPage implements WebsitePage {
     }
 
     @Override public boolean ping(int id) {
-        if (!supportsPing || port == null || destroyed || reloading || startedSinceCommit && !startReported) return false;
+        if (!supportsPing || port == null || destroyed || SystemClock.uptimeMillis() < reloadUntil
+                || startedSinceCommit && !startReported) return false;
         try {
             port.postMessage(new JSONObject().put("type", "ping").put("id", id));
             return true;
@@ -583,7 +585,7 @@ final class GeckoPage implements WebsitePage {
         @Override public void onConnect(WebExtension.Port connected) {
             if (destroyed || !connected.sender.isTopLevel() || connected.sender.session != session) { connected.disconnect(); return; }
             port = connected;
-            reloading = false;
+            reloadUntil = 0;
             supportsPing = false;
             if (page.probe != null) page.probe.documentChanged();
             // The bridge can connect before GeckoView reports the commit; the shell must see the new
@@ -743,7 +745,7 @@ final class GeckoPage implements WebsitePage {
         /** A load that ended without a commit, such as a download, leaves the next commit in the same document. */
         @Override public void onPageStop(GeckoSession s, boolean success) {
             startedSinceCommit = false;
-            reloading = false;
+            reloadUntil = 0;
         }
 
         @Override public void onSessionStateChange(GeckoSession s, GeckoSession.SessionState state) { saved = state; }
