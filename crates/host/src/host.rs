@@ -1098,9 +1098,15 @@ impl Host {
         );
     }
 
-    fn can_restore_renderer(&self, app: &str, id: &str) -> bool {
+    fn can_restore_renderer(&self, app: &str, id: &str, user_reload: bool) -> bool {
         let Some(session) = self.session(app).filter(|s| s.discard) else { return false };
-        let origin = session.contexts.get(id).and_then(|c| applets::origin_of(&c.url));
+        let Some(context) = session.contexts.get(id) else { return false };
+        // A revealed link can leave the applet's origins. The user can reload that web page
+        // without granting it a bridge. Automatic recovery still requires a declared origin.
+        if user_reload && session.revealed.as_deref() == Some(id) {
+            return url::Url::parse(&context.url).is_ok_and(|u| matches!(u.scheme(), "http" | "https"));
+        }
+        let origin = applets::origin_of(&context.url);
         origin.is_some_and(|origin| self.applets.current(app).is_some_and(|(_, m)|
             m.origins.iter().any(|url| applets::origin_of(url).as_ref() == Some(&origin))))
     }
@@ -1117,7 +1123,7 @@ impl Host {
             debug_log::host(&view.applet_id, "renderer.unresponsive", json!({ "view": view.role }));
         }
         if reload_only || !session.discard || session.revealed.as_ref() == Some(id) {
-            let recoverable = self.can_restore_renderer(&view.applet_id, id);
+            let recoverable = self.can_restore_renderer(&view.applet_id, id, true);
             self.out.push(ShellCommand::ShowRendererReload { view, recoverable });
             return false;
         }
@@ -1154,7 +1160,7 @@ impl Host {
         }
         if let Role::Context(id) = &view.role {
             let app = &view.applet_id;
-            if self.can_restore_renderer(app, id) && let Some(s) = self.session_mut(app)
+            if self.can_restore_renderer(app, id, reload_requested) && let Some(s) = self.session_mut(app)
                 && (reload_requested || s.revealed.as_ref() != Some(id)) {
                 s.renderer_losses.retain(|at| now.saturating_sub(*at) < 60_000);
                 // A shared renderer reports one loss per WebView.
