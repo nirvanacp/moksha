@@ -1,5 +1,5 @@
 [package]
-name = "hacklet-host"
+name = "moksha-host"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -7,8 +7,8 @@ publish.workspace = true
 license.workspace = true
 
 [dependencies]
-hacklet-contracts = { path = "../contracts" }
-hacklet-servelet-runtime = { path = "../servelet-runtime" }
+moksha-contracts = { path = "../contracts" }
+moksha-servelet-runtime = { path = "../servelet-runtime" }
 serde_json = { workspace = true, features = ["raw_value"] }
 url.workspace = true
 serde.workspace = true

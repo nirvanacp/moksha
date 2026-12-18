@@ -6,13 +6,13 @@
 //! older ones move up, to `log-3` at most. With every log off, a call site costs one atomic load:
 //! callers check `on` before they build an event.
 //!
-//! One thread, `hacklet-log`, owns the files. The UI thread only queues: lines, at most
+//! One thread, `moksha-log`, owns the files. The UI thread only queues: lines, at most
 //! `QUEUE_LINES` of them, and the control messages that close, copy or delete an applet's files,
 //! which are never refused. The thread answers a copy and a delete with a shell event, so the UI
 //! thread never waits for a file.
 use crate::host::now_ms;
 use crate::sink::EventSink;
-use hacklet_contracts::{DeviceInfo, LogEntry, ShellEvent, compat};
+use moksha_contracts::{DeviceInfo, LogEntry, ShellEvent, compat};
 use serde_json::{Value, json};
 use std::{
     collections::{BTreeSet, HashMap},
@@ -193,7 +193,7 @@ fn queue() -> Option<&'static Sender<Message>> {
     QUEUE
         .get_or_init(|| {
             let (sender, receiver) = mpsc::channel();
-            let thread = std::thread::Builder::new().name("hacklet-log".into()).spawn(move || run(receiver));
+            let thread = std::thread::Builder::new().name("moksha-log".into()).spawn(move || run(receiver));
             thread.ok().map(|_| sender)
         })
         .as_ref()

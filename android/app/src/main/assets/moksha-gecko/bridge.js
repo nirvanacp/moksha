@@ -1,4 +1,4 @@
-// The Hacklet bridge for a website document in GeckoView. It runs in the content-script world of
+// The Moksha bridge for a website document in GeckoView. It runs in the content-script world of
 // every top-level http(s) document, at document start, and connects a native port to the shell.
 // The shell answers with `start` only on the context's declared origins; only then does the page
 // agent (`page.js`) run, here, with `window.__hackletBridge` as WebView gives it. Website scripts
@@ -9,6 +9,7 @@
 //
 //   window.__hackletNet = {
 //     tap(patterns: string[], handler: (r: { url: string, method: string, status: number, body: string }) => void): () => void,
+//     holdMedia(on: boolean): void,  // Pause audio and video only while covered.
 //     block(rule: { types?: ("image" | "media" | "font")[], urls?: string[] }): void,
 //   }
 //
@@ -36,7 +37,7 @@
 //   ignored.
 (() => {
   if (window.top !== window) return;
-  const port = browser.runtime.connectNative("hacklet");
+  let port;
   const listeners = [];
   let started = false;
   const net = connectNet();
@@ -49,10 +50,13 @@
     page.History.prototype[name] = exportFunction(function (...args) { return history[name](...args); }, page);
   }
 
-  port.onMessage.addListener(message => {
+  function receive(message) {
     switch (message.type) {
+      case "ping":
+        port.postMessage({ type: "pong", id: message.id });
+        return;
       case "start":
-        if (started) return;
+        if (started) { net.setShown(message.revealed === true); return; }
         started = true;
         window.__hackletBridge = {
           postMessage(text) { port.postMessage({ type: "message", data: String(text) }); },
@@ -85,7 +89,7 @@
           port.postMessage({ type: "routed", id: message.id, pushed: result.pushed, answered: result.answered }));
         return;
     }
-  });
+  }
 
   // The history step of the shell's route ladder: pushes (or replaces) the entry, tells the site with
   // a popstate event, and answers whether the site changed the page: a node added or removed under
@@ -184,7 +188,7 @@
     let posted = NO_RULE;
     let broke = false;
 
-    const log = message => console.log("Hacklet net: " + message);
+    const log = message => console.log("Moksha net: " + message);
     const summary = () => Object.entries(counts).map(([name, count]) => `${name} ${count}`).join(", ");
     const pathOf = url => { try { return new URL(url).pathname; } catch (error) { return "?"; } };
 
@@ -199,7 +203,7 @@
         }
       });
     } catch (error) {
-      console.error("Hacklet net: no port to the background", error);
+      console.error("Moksha net: no port to the background", error);
     }
     const post = message => {
       try { if (netPort) netPort.postMessage(message); } catch (error) { /* The background is gone. */ }
@@ -235,7 +239,8 @@
     const requestLimit = 65536;
     const requestClone = Request.prototype.clone;
     const requestGet = name => Object.getOwnPropertyDescriptor(Request.prototype, name).get;
-    const bodyOf = requestGet("body");
+    // Gecko can expose fetch without a readable Request body. String XHR bodies still work.
+    const bodyOf = Object.getOwnPropertyDescriptor(Request.prototype, "body")?.get;
     const headersOf = requestGet("headers");
     const urlOf = requestGet("url");
     const methodOf = requestGet("method");
@@ -251,7 +256,7 @@
           if (body.length <= requestLimit && call(encode, encoder, body).length <= requestLimit) return { url, body };
           return;
         }
-        if (!input || !call(bodyOf, input)) return;
+        if (!input || !bodyOf || !call(bodyOf, input)) return;
         const type = call(headersGet, call(headersOf, input), "content-type") || "";
         if (!call(exec, /^(text\/|application\/(json|x-www-form-urlencoded)\b)/i, type)) return;
         const reader = call(getReader, call(bodyOf, call(requestClone, input)));
@@ -277,7 +282,7 @@
 
     function handlerFailed(error) {
       counts.handlerErrors++;
-      console.error("Hacklet net: a tap handler failed", error);
+      console.error("Moksha net: a tap handler failed", error);
     }
     function dispatch(response) {
       for (const tap of [...taps]) {
@@ -346,6 +351,7 @@
     function setShown(value) {
       if (value === shown) return;
       shown = value;
+      pausePlaying();
       if (posted !== NO_RULE || JSON.stringify(rule) !== NO_RULE) log(`website ${shown ? "shown: block lifted" : "hidden: block applies"}`);
       applyRule();
     }
@@ -365,7 +371,31 @@
     }
     window.addEventListener("pagehide", () => log(`document left: ${summary()}`));
 
+    let hold = false;
+    function pauseMedia(element) {
+      if (element instanceof HTMLMediaElement && !element.paused) element.pause();
+    }
+    function pausePlaying() {
+      if (!hold || shown || document.fullscreenElement) return;
+      const media = document.querySelectorAll("video,audio");
+      for (let i = 0; i < media.length; i++) pauseMedia(media[i]);
+    }
+    function onPlay(event) {
+      if (hold && !shown && !document.fullscreenElement) pauseMedia(event.target);
+    }
     const api = {
+      holdMedia(on) {
+        if (hold === on) return;
+        hold = on;
+        if (hold) {
+          document.addEventListener("play", onPlay, true);
+          document.addEventListener("fullscreenchange", pausePlaying, true);
+          pausePlaying();
+        } else {
+          document.removeEventListener("play", onPlay, true);
+          document.removeEventListener("fullscreenchange", pausePlaying, true);
+        }
+      },
       tap(patterns, handler, options) {
         const list = Array.isArray(patterns) ? patterns.filter(pattern => typeof pattern === "string" && pattern !== "") : [];
         if (typeof handler !== "function" || !list.length) return () => {};
@@ -412,7 +442,7 @@
     };
     const failed = (what, error) => {
       counts.failed++;
-      console.error("Hacklet net: " + what + " failed", error);
+      console.error("Moksha net: " + what + " failed", error);
     };
 
     try {
@@ -477,7 +507,7 @@
         return Reflect.apply(originalSend, this, arguments);
       }, originalSend);
     } catch (error) {
-      console.error("Hacklet net: XMLHttpRequest not wrapped", error);
+      console.error("Moksha net: XMLHttpRequest not wrapped", error);
     }
 
     // Reads a fetch response's clone, chunk by chunk, and gives up past `bodyMax` bytes, so a long
@@ -562,7 +592,7 @@
         return result;
       }, originalFetch);
     } catch (error) {
-      console.error("Hacklet net: fetch not wrapped", error);
+      console.error("Moksha net: fetch not wrapped", error);
     }
   }
 
@@ -593,5 +623,19 @@
     return true;
   }
 
-  port.postMessage({ type: "hello" });
+  function connect() {
+    const current = browser.runtime.connectNative("moksha");
+    port = current;
+    current.onMessage.addListener(message => { if (current === port) receive(message); });
+    current.postMessage({ type: "hello", ping: true });
+  }
+
+  // A different document took the session's port while this one was in the back-forward
+  // cache. Reconnect before the page agent's pageshow listener binds the document again.
+  window.addEventListener("pageshow", event => {
+    if (!event.isTrusted || !event.persisted) return;
+    port.disconnect();
+    connect();
+  });
+  connect();
 })();

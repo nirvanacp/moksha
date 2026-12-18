@@ -1,4 +1,4 @@
-// Resource blocking for the Hacklet bridge. The network tap itself lives in the content script
+// Resource blocking for the Moksha bridge. The network tap itself lives in the content script
 // (bridge.js), which copies the page's own fetch and XMLHttpRequest responses; nothing here reads a
 // response. A document's bridge sends its block rule on a port named "net": `{ type: "block",
 // types, urls }`, the rule in force for that document now (empty while the website is shown), and
@@ -19,7 +19,7 @@ const BLOCK_TYPES = { image: ["image", "imageset"], media: ["media"], font: ["fo
 const tabs = new Map();
 
 function log(message) {
-  console.log("Hacklet net: " + message);
+  console.log("Moksha net: " + message);
 }
 
 /** A `*` glob on the whole URL: `*` stands for any run of characters, everything else is literal. */

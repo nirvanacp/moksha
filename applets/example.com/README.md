@@ -13,7 +13,7 @@ npm run check:example
 It installs the framework from `hacklet/` into this folder, writes the guidance kit into `hacklet/` here (ignored), then checks and builds the applet into `dist/`. To try it on a phone:
 
 ```sh
-npx hacklet applet dev install . --device <serial>
+npx hacklet applet dev install . --device <serial> --application computer.nirvana.moksha.dev
 ```
 
 Setup is described in [hacklet/factory/applets/guides/getting-started.md](hacklet/factory/applets/guides/getting-started.md).

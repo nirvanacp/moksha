@@ -27,7 +27,7 @@ import org.json.JSONObject;
  * which also offer them in the share sheet.
  */
 final class Shortcuts {
-    private static final String TAG = "HackletShortcuts";
+    private static final String TAG = "MokshaShortcuts";
     private static final String PREFIX = "applet:";
     private static final String SHARE_LINK = "computer.nirvana.moksha.category.SHARE_LINK";
     private static final String PINNED = "computer.nirvana.moksha.SHORTCUT_PINNED";

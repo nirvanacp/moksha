@@ -4,8 +4,10 @@ import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 export const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const CONFIG = 'hacklet.workspace.json';
+const CONFIG = 'moksha.workspace.json';
 const DEFAULTS = { hacklet: 'hacklet', applets: 'applets' };
+// The development records directory: local to each developer and ignored by Moksha.
+const RECORDS = '.developer';
 // Folders the applet finder never enters: they hold dependencies, build output, kit copies
 // (hacklet/, and let/ in applets not yet moved to the hacklet package), servelets or kept history,
 // never an applet of their own.
@@ -18,6 +20,7 @@ const help = `Usage: npm run workspace -- <command>   (or node tools/workspace.m
   applets print every applet the finder sees in the applets folder: id and directory
   repositories
           print the Moksha repository, the framework and every git repository in the applets folder
+  records print the development records directory (${RECORDS}/), whether or not it exists yet
   check   fail unless the framework and the applets folder are where ${CONFIG} says and no
           two applets share an id
   typecheck
@@ -28,7 +31,8 @@ const help = `Usage: npm run workspace -- <command>   (or node tools/workspace.m
 
 The workspace is a clone of the Moksha repository: the framework is its git submodule hacklet/,
 and the untracked applets/ folder holds applet repositories at any depth. In a linked worktree, a
-default applets folder that holds no repository is the main checkout's.`;
+default applets folder that holds no repository is the main checkout's, and so is the development
+records directory unless the worktree has its own.`;
 
 function requireValue(condition, message) {
   if (!condition) throw new Error(message);
@@ -55,7 +59,7 @@ function holdsRepository(directory) {
 }
 
 /**
- * The framework checkout and the applets folder from `hacklet.workspace.json`. Each `directory` is
+ * The framework checkout and the applets folder from `moksha.workspace.json`. Each `directory` is
  * relative to the Moksha root or absolute; the defaults are the submodule `hacklet/` and the
  * untracked `applets/`. A linked worktree has no clones in its own `applets/`, so it uses the main
  * checkout's applets folder when its own holds no repository.
@@ -73,6 +77,16 @@ export function readWorkspace() {
     directories.applets = path.resolve(main, DEFAULTS.applets);
   }
   return { hackletDirectory: directories.hacklet, appletsDirectory: directories.applets };
+}
+
+/**
+ * The development records directory. Every checkout of one clone shares the main checkout's, so a
+ * linked worktree uses that one unless it has a directory of its own.
+ */
+export function recordsDirectory() {
+  const own = path.join(root, RECORDS);
+  const main = mainCheckout();
+  return main && !existsSync(own) ? path.join(main, RECORDS) : own;
 }
 
 function git(args, cwd = root) {
@@ -209,6 +223,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
     }
     else if (command === 'applets') for (const [id, directory] of [...findApplets()].sort()) console.log(`${id}\t${directory}`);
     else if (command === 'repositories') for (const directory of repositories()) console.log(directory);
+    else if (command === 'records') console.log(recordsDirectory());
     else if (command === 'check') {
       const { hackletDirectory, appletsDirectory, applets } = checkLayout();
       console.log(`Workspace matches ${CONFIG}: the framework in ${hackletDirectory}, ${applets.size} applets in ${appletsDirectory} (${[...applets.keys()].sort().join(', ') || 'none'}).`);

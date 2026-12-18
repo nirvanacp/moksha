@@ -12,7 +12,7 @@ use crate::{
     debug_log,
     host::Host,
 };
-use hacklet_contracts::*;
+use moksha_contracts::*;
 use serde_json::json;
 
 /// A context stays awake this long after its document bound, for the page's own first work.
@@ -394,6 +394,11 @@ impl Host {
         context.busy_tail_ms = 0;
         if debug_log::on(applet_id) {
             debug_log::host(applet_id, "context.discard", json!({ "id": id, "shown": context.shown_ms.is_some() }));
+        }
+        // A late cancellation from this view must not clear its replacement's restart limit.
+        if let Some(token) = context.restart_probe.take() {
+            context.restart_after_ms = 0;
+            self.finish_op(token, Some(applet_id), Ok(json!({ "ok": false, "reason": "unavailable" })));
         }
         self.out.push(ShellCommand::DiscardView { view });
         self.foreground_event(applet_id, "context.discarded", json!({ "id": id }));

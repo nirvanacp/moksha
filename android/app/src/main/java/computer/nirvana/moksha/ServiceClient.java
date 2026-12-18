@@ -208,7 +208,7 @@ final class ServiceClient implements Connections.Store {
             settings.getString(id + "/certificate", ""), path, "GET", null);
         if ("SERVICE_UNREACHABLE".equals(outcome.code) || "DEADLINE".equals(outcome.code)) throw new java.io.IOException(outcome.message);
         if (outcome.code != null || outcome.status != 200) {
-            android.util.Log.w("HackletServices", id + " answered " + (outcome.code != null ? outcome.code : "HTTP " + outcome.status));
+            android.util.Log.w("MokshaServices", id + " answered " + (outcome.code != null ? outcome.code : "HTTP " + outcome.status));
             return null;
         }
         return outcome.body;

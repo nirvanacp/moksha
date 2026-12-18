@@ -22,11 +22,11 @@ import org.json.JSONObject;
  * decides nothing about which applet runs: it only finds the window.
  */
 final class Router {
-    private static final String TAG = "HackletRouter";
+    private static final String TAG = "MokshaRouter";
     static final String OPEN_APPLET = "computer.nirvana.moksha.OPEN_APPLET";
     static final String APPLET_SCHEME = "hacklet-applet";
 
-    private final HackletRuntime runtime;
+    private final MokshaRuntime runtime;
     private Shell manager;
     private final Map<String, Shell> applets = new HashMap<>();
     /** Applets whose next exported debug log goes to Downloads. */
@@ -41,7 +41,7 @@ final class Router {
     private JSONArray entries = new JSONArray();
     private long updatesCheckedAt;
 
-    Router(HackletRuntime runtime) {
+    Router(MokshaRuntime runtime) {
         this.runtime = runtime;
     }
 
@@ -143,6 +143,12 @@ final class Router {
                 DebugLog.opened(id);
                 break;
             }
+            case "preconnect": {
+                String id = command.getString("appletId");
+                Shell shell = applet(id, type);
+                if (shell != null) shell.preconnect(id, command.getString("origin"));
+                break;
+            }
             case "createView": {
                 Shell shell = view(command, type);
                 if (shell != null) shell.createView(command.getJSONObject("view"), command.getString("url"), command.getJSONArray("origins"),
@@ -160,6 +166,21 @@ final class Router {
             case "loadUrl": { Shell shell = view(command, type); if (shell != null) shell.loadUrl(command.getJSONObject("view"), command.getString("url"), command.optString("mode", "push"), command.optBoolean("sameDocument", false), command.optString("linkHint", null)); break; }
             case "revealContext": { Shell shell = view(command, type); if (shell != null) shell.revealContext(command.getJSONObject("view"), command.getString("title")); break; }
             case "historyGo": { Shell shell = view(command, type); if (shell != null) shell.historyGo(command.getJSONObject("view"), command.getInt("delta")); break; }
+            case "probeRenderer": {
+                Shell shell = view(command, type);
+                if (shell != null) shell.probeRenderer(command.getJSONObject("view"), command.getLong("token"));
+                break;
+            }
+            case "terminateRenderer": {
+                Shell shell = view(command, type);
+                if (shell != null) shell.terminateRenderer(command.getJSONObject("view"));
+                break;
+            }
+            case "showRendererReload": {
+                Shell shell = view(command, type);
+                if (shell != null) shell.showRendererReload(command.getJSONObject("view"), command.getBoolean("recoverable"));
+                break;
+            }
             case "reload": { Shell shell = view(command, type); if (shell != null) shell.reload(command.getJSONObject("view")); break; }
             case "postMessage": { Shell shell = view(command, type); if (shell != null) shell.postMessage(command.getJSONObject("view"), command.getString("payload")); break; }
             case "input": { Shell shell = view(command, type); if (shell != null) shell.input(command.getJSONObject("view"), command.getLong("token"), command.getJSONArray("events")); break; }
@@ -368,7 +389,7 @@ final class Router {
             catch (java.io.IOException | RuntimeException error) { Log.w(TAG, "Could not save the debug log of " + appletId, error); saved = null; }
             String message = saved == null ? "Couldn't save the debug log" : "Saved to Downloads as " + saved;
             main.post(() -> android.widget.Toast.makeText(runtime.app, message, android.widget.Toast.LENGTH_LONG).show());
-        }, "hacklet-save-log").start();
+        }, "moksha-save-log").start();
     }
 
     /** Copies the file into Downloads under its own name and returns the name it got there. */

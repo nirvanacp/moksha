@@ -1,7 +1,7 @@
 //! Non-replayable receipts. Only the transaction that inserts a row can grant
 //! execution. Losing the reply or restarting leaves an uncertain result.
 use crate::storage::{StorageError, invalid, quota};
-use hacklet_contracts::{ActionRecord, ActionTransition};
+use moksha_contracts::{ActionRecord, ActionTransition};
 use rusqlite::{Connection, OptionalExtension, Transaction, params};
 use serde_json::{Value, json};
 

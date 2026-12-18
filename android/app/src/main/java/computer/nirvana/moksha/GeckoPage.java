@@ -29,7 +29,7 @@ import org.mozilla.geckoview.GeckoView;
 import org.mozilla.geckoview.WebExtension;
 
 /**
- * A website context in GeckoView. The built-in extension (`assets/hacklet-gecko/`) connects a
+ * A website context in GeckoView. The built-in extension (`assets/moksha-gecko/`) connects a
  * native port from each top-level document; on the context's declared origins the page sends the
  * start script through it, and the port carries the page agent's messages both ways, as WebView's
  * message listener does. Navigation reports match `WebViewPage`'s: `documentStarted` for a new
@@ -66,6 +66,10 @@ final class GeckoPage implements WebsitePage {
     private List<Runnable> waiting = new ArrayList<>();
     /** The current top-level document's port, whatever its origin; null between documents. */
     private WebExtension.Port port;
+    /** An installed extension can predate the probe even after an app upgrade. */
+    private boolean supportsPing;
+    /** The old port can survive a reload until the replacement document connects. */
+    private long reloadUntil;
     /** Whether `port`'s document is on a declared origin, so the agent runs there and may message. */
     private boolean bound;
     /** Whether the shell shows this page, as `setRevealed` last said; the bridge lifts its block while it is. */
@@ -146,7 +150,7 @@ final class GeckoPage implements WebsitePage {
         session.setFocused(false);
         GeckoEngine.extension(activity, extension -> {
             if (destroyed) return;
-            session.getWebExtensionController().setMessageDelegate(extension, new Bridge(), "hacklet");
+            session.getWebExtensionController().setMessageDelegate(extension, new Bridge(), "moksha");
             List<Runnable> loads = waiting;
             waiting = null;
             for (Runnable load : loads) load.run();
@@ -225,16 +229,23 @@ final class GeckoPage implements WebsitePage {
      * LINK_FALLBACK_MS, the URL loads.
      */
     @Override public void followLink(String url) {
-        routing++;
-        if (port == null) { load(url); return; }
+        int route = ++routing;
+        if (port == null || SystemClock.uptimeMillis() < reloadUntil) { load(url); return; }
         int id = ++followed;
         int before = moves;
         following = answer -> {
+            if (destroyed || route != routing || moves != before) return;
             if (!answer.optBoolean("taken")) { load(url); return; }
-            main.postDelayed(() -> { if (!destroyed && moves == before) load(url); }, LINK_FALLBACK_MS);
+            main.postDelayed(() -> { if (!destroyed && route == routing && moves == before) load(url); }, LINK_FALLBACK_MS);
         };
         try { port.postMessage(new JSONObject().put("type", "followLink").put("id", id).put("url", url)); }
-        catch (JSONException error) { load(url); }
+        catch (JSONException | IllegalStateException error) { following = null; load(url); return; }
+        // An inactive content script can accept a message without ever answering it.
+        main.postDelayed(() -> {
+            if (destroyed || route != routing || id != followed || following == null) return;
+            following = null;
+            if (moves == before) load(url);
+        }, ROUTE_LATE_MS);
     }
 
     /**
@@ -339,9 +350,15 @@ final class GeckoPage implements WebsitePage {
 
     /** A killed session's restore is its reload. */
     @Override public void reload() {
+        if (page.probe != null) page.probe.loading();
         routing++;
+        if (DebugLog.any) DebugLog.log(page.ref.optString("appletId"), "view.reloadRequested", "role", page.role, "killed", killed);
         if (killed) revive();
-        else session.reload();
+        else {
+            // The first load's probe grace may already have expired. Avoid the old port on every reload.
+            reloadUntil = SystemClock.uptimeMillis() + RendererProbe.LOAD_GRACE_MS;
+            session.reload();
+        }
     }
 
     @Override public History history() { return history; }
@@ -353,6 +370,15 @@ final class GeckoPage implements WebsitePage {
         revive();
         if (history.index() > 0) expectedIndex = history.index() - 1;
         session.goBack();
+    }
+
+    @Override public boolean ping(int id) {
+        if (!supportsPing || port == null || destroyed || SystemClock.uptimeMillis() < reloadUntil
+                || startedSinceCommit && !startReported) return false;
+        try {
+            port.postMessage(new JSONObject().put("type", "ping").put("id", id));
+            return true;
+        } catch (JSONException | IllegalStateException e) { return false; }
     }
 
     @Override public void post(String message) {
@@ -414,6 +440,7 @@ final class GeckoPage implements WebsitePage {
     @Override public void setActivity(String level) {
         if (level.equals(this.level)) return;
         this.level = level;
+        if (page.probe != null) page.probe.resting("resting".equals(level));
         if (!"resting".equals(level)) revive();
         session.setActive("awake".equals(level));
         view.setVisibility("awake".equals(level) ? View.VISIBLE : View.INVISIBLE);
@@ -483,7 +510,7 @@ final class GeckoPage implements WebsitePage {
         session.setActive("awake".equals(level));
         session.setFocused(page.isRevealed());
         GeckoEngine.extension(activity, extension -> {
-            if (!destroyed) session.getWebExtensionController().setMessageDelegate(extension, new Bridge(), "hacklet");
+            if (!destroyed) session.getWebExtensionController().setMessageDelegate(extension, new Bridge(), "moksha");
         }, () -> { if (!destroyed) listener.rendererGone(page); });
         if (saved != null) session.restoreState(saved);
         else if (url != null) session.loadUri(url);
@@ -559,6 +586,9 @@ final class GeckoPage implements WebsitePage {
         @Override public void onConnect(WebExtension.Port connected) {
             if (destroyed || !connected.sender.isTopLevel() || connected.sender.session != session) { connected.disconnect(); return; }
             port = connected;
+            reloadUntil = 0;
+            supportsPing = false;
+            if (page.probe != null) page.probe.documentChanged();
             // The bridge can connect before GeckoView reports the commit; the shell must see the new
             // document before the agent's first message, as WebView's onPageStarted guarantees.
             documentStarted(connected.sender.url);
@@ -571,6 +601,9 @@ final class GeckoPage implements WebsitePage {
                 @Override public void onDisconnect(WebExtension.Port from) {
                     if (from != port) return;
                     port = null;
+                    supportsPing = false;
+                    bound = false;
+                    if (page.probe != null) page.probe.documentChanged();
                     routeGone();
                 }
             });
@@ -580,9 +613,13 @@ final class GeckoPage implements WebsitePage {
     private void received(JSONObject message) {
         switch (message.optString("type")) {
             case "hello" -> {
+                supportsPing = message.optBoolean("ping");
                 if (!bound) return;
                 try { port.postMessage(new JSONObject().put("type", "start").put("revealed", revealed).put("code", startScript)); }
                 catch (JSONException ignored) { /* Unreachable for string values. */ }
+            }
+            case "pong" -> {
+                if (page.probe != null) page.probe.answer(message.optInt("id"));
             }
             case "message" -> {
                 if (!bound || !message.has("data")) return;
@@ -669,7 +706,15 @@ final class GeckoPage implements WebsitePage {
             committed.url = location;
             committed.sameDocument = !startedSinceCommit;
             committed.reload = startedSinceCommit && expectedIndex < 0 && location.equals(lastUrl);
-            if (startedSinceCommit) documentStarted(location);
+            if (startedSinceCommit && !startReported) {
+                // The commit beat the new connection. Stop sending to the preceding document,
+                // even when Gecko retains its port in the back-forward cache.
+                port = null;
+                bound = supportsPing = false;
+                if (page.probe != null) page.probe.documentChanged();
+                routeGone();
+                documentStarted(location);
+            }
             startedSinceCommit = false;
             committed(committed);
         }
@@ -691,6 +736,7 @@ final class GeckoPage implements WebsitePage {
 
     private final class Progress implements GeckoSession.ProgressDelegate {
         @Override public void onPageStart(GeckoSession s, String location) {
+            if (page.probe != null) page.probe.loading();
             startedSinceCommit = true;
             startReported = false;
             moves++;
@@ -698,7 +744,10 @@ final class GeckoPage implements WebsitePage {
         }
 
         /** A load that ended without a commit, such as a download, leaves the next commit in the same document. */
-        @Override public void onPageStop(GeckoSession s, boolean success) { startedSinceCommit = false; }
+        @Override public void onPageStop(GeckoSession s, boolean success) {
+            startedSinceCommit = false;
+            reloadUntil = 0;
+        }
 
         @Override public void onSessionStateChange(GeckoSession s, GeckoSession.SessionState state) { saved = state; }
     }
@@ -859,6 +908,7 @@ final class GeckoPage implements WebsitePage {
     private void closeDialog() {
         android.app.Dialog shown = dialog;
         dialog = null;
+        if (shown != null) page.dialog(false);
         if (shown != null) shown.dismiss();
     }
 
@@ -894,8 +944,12 @@ final class GeckoPage implements WebsitePage {
         void show(android.app.Dialog next) {
             current = next;
             dialog = next;
+            page.dialog(true);
             next.setOnDismissListener(d -> {
-                if (dialog == next) dialog = null;
+                if (dialog == next) {
+                    dialog = null;
+                    page.dialog(false);
+                }
                 if (current == next && !answered) answer(prompt.dismiss());
             });
             next.show();

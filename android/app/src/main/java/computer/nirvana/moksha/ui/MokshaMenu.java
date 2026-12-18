@@ -16,12 +16,12 @@ import com.google.android.material.bottomsheet.BottomSheetDialog;
  * is on, then Home, Reload, View website (or, while a website is revealed, Open in browser and
  * Copy link), Service connections when the applet declares any, and Applet info.
  */
-public final class HackletMenu {
+public final class MokshaMenu {
     public enum Action { HOME, RELOAD, VIEW_WEBSITE, OPEN_IN_BROWSER, COPY_LINK, SERVICES, INFO, REPORT }
 
     public interface Listener { void onMenuAction(Action action); }
 
-    private HackletMenu() {}
+    private MokshaMenu() {}
 
     /** `entry` is the applet's launcher entry, or null; `url` the page shown or behind the applet. */
     public static void show(Ui ui, String name, org.json.JSONObject entry, String url, boolean websiteRevealed, Listener listener) {
@@ -56,7 +56,7 @@ public final class HackletMenu {
         LinearLayout.LayoutParams textLayout = new LinearLayout.LayoutParams(0, -2, 1);
         textLayout.setMarginStart(t.dp(14));
         header.addView(text, textLayout);
-        header.addView(t.text("HACKLET", Tokens.Type.SECTION, t.onChromeVariant));
+        header.addView(t.text("MOKSHA", Tokens.Type.SECTION, t.onChromeVariant));
         column.addView(header);
 
         column.addView(row(ui, dialog, listener, R.drawable.ic_home, "Open Moksha", null, Action.HOME));
@@ -98,7 +98,7 @@ public final class HackletMenu {
     /** The floating Moksha button: a light surface behind the wheel for contrast over applets in a 48 dp target. */
     public static View button(Tokens t, Runnable click) {
         android.widget.ImageView mark = new android.widget.ImageView(t.context());
-        mark.setImageResource(R.drawable.ic_hacklet_mark);
+        mark.setImageResource(R.drawable.ic_moksha_mark);
         mark.setImageTintList(android.content.res.ColorStateList.valueOf(Brand.ACCENT));
         mark.setScaleType(android.widget.ImageView.ScaleType.FIT_CENTER);
         int inset = t.dp(7);

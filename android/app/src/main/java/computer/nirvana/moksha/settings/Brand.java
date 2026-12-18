@@ -83,20 +83,20 @@ public final class Brand {
      */
     public static int style() {
         switch (theme()) {
-            case LIGHT: return R.style.Theme_Hacklet_Light;
-            case DIMMED: return R.style.Theme_Hacklet_Dimmed;
-            case DARK: return R.style.Theme_Hacklet_Dark;
-            default: return R.style.Theme_Hacklet_Solarized;
+            case LIGHT: return R.style.Theme_Moksha_Light;
+            case DIMMED: return R.style.Theme_Moksha_Dimmed;
+            case DARK: return R.style.Theme_Moksha_Dark;
+            default: return R.style.Theme_Moksha_Solarized;
         }
     }
 
     /** The Android 12+ system splash style of the current theme; {@code applet} hides the app icon. */
     public static int splashStyle(boolean applet) {
         switch (theme()) {
-            case LIGHT: return applet ? R.style.Splash_Hacklet_Applet_Light : R.style.Splash_Hacklet_Light;
-            case DIMMED: return applet ? R.style.Splash_Hacklet_Applet_Dimmed : R.style.Splash_Hacklet_Dimmed;
-            case DARK: return applet ? R.style.Splash_Hacklet_Applet_Dark : R.style.Splash_Hacklet_Dark;
-            default: return applet ? R.style.Splash_Hacklet_Applet_Solarized : R.style.Splash_Hacklet_Solarized;
+            case LIGHT: return applet ? R.style.Splash_Moksha_Applet_Light : R.style.Splash_Moksha_Light;
+            case DIMMED: return applet ? R.style.Splash_Moksha_Applet_Dimmed : R.style.Splash_Moksha_Dimmed;
+            case DARK: return applet ? R.style.Splash_Moksha_Applet_Dark : R.style.Splash_Moksha_Dark;
+            default: return applet ? R.style.Splash_Moksha_Applet_Solarized : R.style.Splash_Moksha_Solarized;
         }
     }
 

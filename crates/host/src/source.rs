@@ -1,7 +1,7 @@
 //! Where an installed applet came from, and the rules that decide whether a new build of it is
 //! an install, an update, a downgrade, a replacement or refused.
 use crate::semver;
-use hacklet_contracts::{Channel, Provider, ReleaseHome, ReviewOutcome, SourceKind};
+use moksha_contracts::{Channel, Provider, ReleaseHome, ReviewOutcome, SourceKind};
 use serde::{Deserialize, Serialize};
 use std::cmp::Ordering;
 

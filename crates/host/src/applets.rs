@@ -9,7 +9,7 @@ use crate::{
     servelets::LocalServelet,
     source::Source,
 };
-use hacklet_contracts::{
+use moksha_contracts::{
     AppletStatus, Bundle, BundleHeader, Channel, Compatibility, Direction, LauncherEntry, Manifest, Mismatch, ReleaseCapabilities,
     foreground_origin,
 };
@@ -89,7 +89,7 @@ impl Applets {
     /// Reads the index and classifies every installed revision. An entry whose `bundle.json` is
     /// missing or has no readable header is dropped from the launcher; one whose manifest no
     /// longer parses stays as outdated.
-    pub fn load(files_dir: &Path) -> Self {
+    pub fn load(files_dir: &Path, light_registry: bool) -> Self {
         let root = files_dir.join("applets");
         let (entries, index_kept) = read_index(&root.join("index.json"));
         let mut sources = BTreeMap::new();
@@ -100,7 +100,7 @@ impl Applets {
                     sources.insert(entry.applet_id.clone(), source);
                 }
                 let installed = match entry.revision {
-                    Some(revision) => classify(&root.join(&entry.applet_id).join(revision.to_string()), revision)?,
+                    Some(revision) => classify(&root.join(&entry.applet_id).join(revision.to_string()), revision, light_registry)?,
                     None => Installed::Incompatible {
                         revision: None,
                         name: entry.name,
@@ -408,11 +408,11 @@ fn read_index(path: &Path) -> (Vec<IndexEntry>, bool) {
         let bad = path.with_extension("json.bad");
         let kept = match fs::rename(path, &bad) {
             Ok(()) => {
-                eprintln!("hacklet-host: {} is not a list of applets; moved it to {}", path.display(), bad.display());
+                eprintln!("moksha-host: {} is not a list of applets; moved it to {}", path.display(), bad.display());
                 false
             }
             Err(error) => {
-                eprintln!("hacklet-host: {} is not a list of applets and cannot be moved: {error}", path.display());
+                eprintln!("moksha-host: {} is not a list of applets and cannot be moved: {error}", path.display());
                 true
             }
         };
@@ -430,11 +430,11 @@ fn read_index(path: &Path) -> (Vec<IndexEntry>, bool) {
             let id = value.get("appletId").and_then(|id| id.as_str()).unwrap_or("?").to_string();
             match serde_json::from_value::<IndexEntry>(value) {
                 Ok(entry) => {
-                    eprintln!("hacklet-host: index entry {id} has a source this version of Moksha cannot read; kept without it");
+                    eprintln!("moksha-host: index entry {id} has a source this version of Moksha cannot read; kept without it");
                     Some(entry)
                 }
                 Err(error) => {
-                    eprintln!("hacklet-host: skipped index entry {id}: {error}");
+                    eprintln!("moksha-host: skipped index entry {id}: {error}");
                     None
                 }
             }
@@ -443,9 +443,20 @@ fn read_index(path: &Path) -> (Vec<IndexEntry>, bool) {
     (entries, false)
 }
 
-/// Reads a revision's `bundle.json` without assuming its format, then parses it fully when current.
-fn classify(directory: &Path, revision: u64) -> Option<Installed> {
+/// The launcher needs validated capabilities and local services before any applet opens.
+fn classify(directory: &Path, revision: u64, light_registry: bool) -> Option<Installed> {
     let bytes = fs::read(directory.join("bundle.json")).ok()?;
+    let current = |bundle: Bundle| {
+        let servelets = local_servelets(directory, &bundle);
+        Installed::Current { revision, manifest: Box::new(bundle.manifest), servelets }
+    };
+    // Avoid building a second, generic JSON tree on the common path. Keep the header
+    // classifier for old shapes, invalid manifests and detailed mismatch reporting.
+    if light_registry && let Ok(bundle) = serde_json::from_slice::<Bundle>(&bytes)
+        && compat::current(&bundle) && crate::outbound::validate(&bundle.manifest).is_ok()
+    {
+        return Some(current(bundle));
+    }
     let header: BundleHeader = serde_json::from_slice(&bytes).ok()?;
     let accent = || header.manifest.rest.get("shell")?.get("accent")?.as_str().map(String::from);
     let origins = || -> Vec<String> {
@@ -463,10 +474,7 @@ fn classify(directory: &Path, revision: u64) -> Option<Installed> {
     match compat::evaluate(&header) {
         Compatibility::Incompatible { direction, mismatches } => Some(incompatible(direction, mismatches)),
         Compatibility::Current => Some(match serde_json::from_slice::<Bundle>(&bytes) {
-            Ok(bundle) if crate::outbound::validate(&bundle.manifest).is_ok() => {
-                let servelets = local_servelets(directory, &bundle);
-                Installed::Current { revision, manifest: Box::new(bundle.manifest), servelets }
-            }
+            Ok(bundle) if crate::outbound::validate(&bundle.manifest).is_ok() => current(bundle),
             // A manifest in an older shape under the same version numbers stays listed as outdated,
             // with its source, so the user can update or remove it.
             _ => incompatible(Direction::Outdated, vec![Mismatch {
@@ -576,8 +584,8 @@ fn local_servelet(directory: &Path, service_id: &str, hashes: &BTreeMap<&str, &s
     let declaration: serde_json::Value = serde_json::from_slice(&bytes).map_err(|e| format!("servelet.json is not JSON: {e}"))?;
     let text = |field: &str| declaration.get(field).and_then(|v| v.as_str());
     let abi = declaration.get("abi").and_then(|v| v.as_u64());
-    if abi != Some(u64::from(hacklet_servelet_runtime::ABI)) {
-        return Err(format!("it needs servelet ABI {}, and this version of Moksha runs ABI {}", abi.unwrap_or(0), hacklet_servelet_runtime::ABI));
+    if abi != Some(u64::from(moksha_servelet_runtime::ABI)) {
+        return Err(format!("it needs servelet ABI {}, and this version of Moksha runs ABI {}", abi.unwrap_or(0), moksha_servelet_runtime::ABI));
     }
     if text("engine") != Some("wasm") {
         return Err(format!("this version of Moksha cannot run the {} engine", text("engine").unwrap_or("unnamed")));

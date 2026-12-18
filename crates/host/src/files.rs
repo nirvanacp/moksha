@@ -2,7 +2,7 @@
 //! after a fresh tap and keeps every picked file; the host only knows the ids the applet holds,
 //! and asks the shell to post files to a page for `attachFiles`. File bytes never pass the host.
 use crate::{documents::PendingOp, host::Host};
-use hacklet_contracts::*;
+use moksha_contracts::*;
 use serde_json::{Value, json};
 use std::collections::HashMap;
 

@@ -1,5 +1,5 @@
 //! Document registry: the current document per view, its generation, and pending operations.
-use hacklet_contracts::ViewRef;
+use moksha_contracts::ViewRef;
 use std::{
     collections::{HashMap, HashSet},
     sync::atomic::{AtomicU64, Ordering},
@@ -8,6 +8,10 @@ use std::{
 /// Op ids are storage job ids and service request ids. Storage jobs and service calls outlive an
 /// Activity and a host reset, so ids stay unique for the process, not for one registry.
 static NEXT_OP: AtomicU64 = AtomicU64::new(1);
+
+/// The storage worker survives registry resets. Never reuse a document's part of
+/// a journal lease while that worker is running.
+static NEXT_DOCUMENT: AtomicU64 = AtomicU64::new(1);
 
 /// An op id for a storage job no document waits for, such as deleting an applet's data.
 pub fn next_op_id() -> u64 {
@@ -37,7 +41,6 @@ pub struct PendingOp {
 
 #[derive(Default)]
 pub struct Documents {
-    counter: u64,
     current: HashMap<ViewRef, Document>,
     /// The last generation taken in each context view, bound or reserved; it survives the
     /// document's retirement.
@@ -79,8 +82,8 @@ impl Documents {
     /// (`started`) takes the generation reserved for it; one whose hello came first takes the next.
     /// The foreground's is always 0. The caller retires the previous document first.
     pub fn bind(&mut self, view: &ViewRef, url: &str, context: bool, started: bool) -> &Document {
-        self.counter += 1;
-        let id = format!("{}/{}/{}", view.applet_id, String::from(view.role.clone()), self.counter);
+        let serial = NEXT_DOCUMENT.fetch_add(1, Ordering::Relaxed);
+        let id = format!("{}/{}/{serial}", view.applet_id, String::from(view.role.clone()));
         let generation = match context {
             true => {
                 let last = self.generations.get(view).copied().unwrap_or(0);

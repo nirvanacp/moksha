@@ -55,7 +55,7 @@ public final class Fetcher {
     private static final int MAX_REDIRECTS = 5;
     private static final int CONNECT_TIMEOUT_MS = 15000;
     private static final int READ_TIMEOUT_MS = 30000;
-    private static final String TAG = "HackletFetch";
+    private static final String TAG = "MokshaFetch";
 
     /** A finished request, as the fields of `fetchCompleted`. */
     private static final class Result {

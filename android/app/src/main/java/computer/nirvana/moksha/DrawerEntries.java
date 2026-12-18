@@ -20,7 +20,7 @@ import org.json.JSONObject;
  * the drawer.
  */
 final class DrawerEntries {
-    private static final String TAG = "HackletDrawer";
+    private static final String TAG = "MokshaDrawer";
 
     private final Context app;
     /** Alias component by applet id, read once from the package. */

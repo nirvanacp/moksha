@@ -1,7 +1,7 @@
 //! GitHub: repository input, request URLs, the few response fields the host reads, and the ETag
 //! cache. Responses are read with `serde_json::Value` lookups, so unknown fields never break them.
 use crate::{applets::write_atomic, imports, remote::Repository, semver::Version};
-use hacklet_contracts::Provider;
+use moksha_contracts::Provider;
 use serde_json::{Value, json};
 use std::{fs, path::PathBuf};
 

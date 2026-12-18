@@ -1,5 +1,5 @@
 //! Generic durable documents. This module runs only on the single storage worker.
-use hacklet_contracts::*;
+use moksha_contracts::*;
 use rusqlite::{Connection, OptionalExtension, TransactionBehavior, params};
 use serde_json::{Value, json};
 use std::{
@@ -141,6 +141,7 @@ pub fn validate(operation: &StorageOperation) -> Result<()> {
 }
 pub struct Database {
     connection: Connection,
+    journal_nonce: String,
 }
 impl Database {
     pub fn open(path: &Path) -> Result<Self> {
@@ -166,7 +167,10 @@ impl Database {
                 PRAGMA user_version=1; COMMIT;")?;
         }
         crate::journal::open(&connection)?;
-        Ok(Self { connection })
+        // The worker opens this database once per process. Its document serials
+        // restart with the process, but receipts survive on disk.
+        let journal_nonce = connection.query_row("SELECT hex(randomblob(16))", [], |row| row.get(0))?;
+        Ok(Self { connection, journal_nonce })
     }
     pub fn execute(
         &mut self,
@@ -196,7 +200,10 @@ impl Database {
         }
         let mut changed = Vec::new();
         let result = match operation {
-            StorageOperation::Action { lease, record } => crate::journal::transition(&transaction, applet, lease, record)?,
+            StorageOperation::Action { lease, record } => {
+                let owner = format!("{}:{lease}", self.journal_nonce);
+                crate::journal::transition(&transaction, applet, &owner, record)?
+            }
             // Handled above, before the namespace is created.
             StorageOperation::DeleteApplet => return Err(invalid("Delete runs on its own")),
             StorageOperation::Get(k) => {

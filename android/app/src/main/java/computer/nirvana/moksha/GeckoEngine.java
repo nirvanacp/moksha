@@ -19,8 +19,8 @@ import org.mozilla.geckoview.WebExtension;
 final class GeckoEngine {
     /** The engine id stored in an applet's engine choice and in profile deletion entries. */
     static final String ID = "gecko";
-    /** The built-in extension that gives the page agent its bridge; see `assets/hacklet-gecko/`. */
-    private static final String EXTENSION = "resource://android/assets/hacklet-gecko/";
+    /** The built-in extension that gives the page agent its bridge; see `assets/moksha-gecko/`. */
+    private static final String EXTENSION = "resource://android/assets/moksha-gecko/";
     private static final String EXTENSION_ID = "gecko@computer.nirvana.moksha";
     private static GeckoRuntime runtime;
     private static WebExtension extension;

@@ -39,7 +39,7 @@ import org.json.JSONObject;
  * preferences, so it runs without the host.
  */
 final class Notifications {
-    private static final String TAG = "HackletNotifications";
+    private static final String TAG = "MokshaNotifications";
     private static final String PREFIX = "applet-notifications/";
     static final int PER_RUN_MAX = 5;
     static final int CURSOR_MAX = 256;
@@ -233,7 +233,7 @@ final class Notifications {
         int code = nextRequest.getAndIncrement();
         PendingIntent content = PendingIntent.getActivity(app, code, open, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
         NotificationCompat.Builder notification = new NotificationCompat.Builder(app, channel(appletId))
-            .setSmallIcon(R.drawable.ic_stat_hacklet)
+            .setSmallIcon(R.drawable.ic_stat_moksha)
             .setLargeIcon(AppletIcons.taskIcon(name == null ? appletId : name, Ui.str(schedule, "accent"), Ui.str(schedule, "icon")))
             .setColor(AppletIcons.accentColor(Ui.str(schedule, "accent")))
             .setContentTitle(title)

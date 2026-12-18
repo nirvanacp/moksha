@@ -1,8 +1,8 @@
 //! How the host reaches the runtime that embeds it. The worker threads answer through an
 //! `EventSink`; servelets write their log lines through a `Logger`. Each runtime implements both:
 //! Android calls the shell's static Java methods and writes to logcat.
-use hacklet_contracts::ShellEvent;
-pub use hacklet_servelet_runtime::Level;
+use moksha_contracts::ShellEvent;
+pub use moksha_servelet_runtime::Level;
 
 /// Receives the JSON the worker threads produce, on those threads. Implementations hand it to the
 /// runtime's UI thread, which relays it back through `dispatch` where an event needs an answer.

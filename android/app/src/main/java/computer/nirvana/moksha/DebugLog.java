@@ -26,12 +26,12 @@ final class DebugLog {
     private static final Set<String> applets = ConcurrentHashMap.newKeySet();
     /** The applets that have log files, so a settings row never lists a directory. */
     private static final Set<String> written = ConcurrentHashMap.newKeySet();
-    private static HackletRuntime runtime;
+    private static MokshaRuntime runtime;
 
     private DebugLog() {}
 
     /** Right after `attach`, before any window opens an applet: tells the host which applets log, turns expired logs off and deletes old shared copies. */
-    static void start(HackletRuntime runtime) {
+    static void start(MokshaRuntime runtime) {
         DebugLog.runtime = runtime;
         SharedPreferences state = state(runtime.app);
         for (Map.Entry<String, ?> entry : state.getAll().entrySet()) {

@@ -1,6 +1,7 @@
 # The Moksha root tracks only the entries named below. Anything else at the root stays local:
-# .developer/, .evidence/, out/, local tools and notes.
+# .developer/, .evidence/, out/, AGENTS.local.md, .skills/, local tools and notes.
 /*
+!/.agents/
 !/.github/
 !/.gitignore
 !/.gitmodules
@@ -9,19 +10,23 @@
 !/AGENTS.md
 !/Cargo.lock
 !/Cargo.toml
+!/CONTRIBUTING.md
 !/LICENSE
-!/PRIVACY.md
 !/README.md
-!/THIRD_PARTY_NOTICES.md
 !/android/
 !/crates/
+!/docs/
 !/hacklet
-!/hacklet.packages.json
-!/hacklet.workspace.json
+!/moksha.packages.json
+!/moksha.workspace.json
 !/package-lock.json
 !/package.json
 !/rust-toolchain.toml
 !/tools/
+
+# Development records are local to each developer and never part of Moksha, whatever the list
+# above becomes.
+/.developer/
 
 # applets/ holds applet and servelet repositories cloned as <owner>/<repository>; each is its own
 # repository. Only its README and the example.com reference applet are part of Moksha.

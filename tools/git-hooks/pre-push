@@ -1,5 +1,5 @@
 #!/bin/sh
-# Refuses to push a new remote branch whose name breaks the Hacklet branch name rule in
+# Refuses to push a new remote branch whose name breaks the Moksha branch name rule in
 # branch-name.sh. It catches branches that reference-transaction could not see, such as the
 # new name of `git branch -m`. Pushes to branches the remote already has are never blocked.
 # Install with tools/git-hooks/install.sh.

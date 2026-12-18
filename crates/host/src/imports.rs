@@ -1,7 +1,7 @@
 //! Import files: envelope validation, classification, then (current bundles only) the full parse.
 //! The host's only package validation.
 use crate::compat;
-use hacklet_contracts::{
+use moksha_contracts::{
     Bundle, Compatibility, Direction, Encoding, ErrorBody, ErrorCode, IMPORT_MAX_BYTES, ImportEnvelope,
     Mismatch, RELEASE_FORMAT, ReleaseRecord,
 };

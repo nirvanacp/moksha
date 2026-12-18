@@ -5,10 +5,10 @@ plugins {
 }
 
 val workspaceRoot = rootProject.layout.projectDirectory.dir("..").asFile
-// The framework checkout and the applets folder named in hacklet.workspace.json, each relative to the
+// The framework checkout and the applets folder named in moksha.workspace.json, each relative to the
 // Moksha root or absolute; by default the submodule hacklet/ and the untracked applets/. A linked
 // worktree whose own applets/ holds no repository uses the main checkout's, as tools/workspace.mjs does.
-val workspaceConfig = workspaceRoot.resolve("hacklet.workspace.json").let { file ->
+val workspaceConfig = workspaceRoot.resolve("moksha.workspace.json").let { file ->
     if (file.exists()) groovy.json.JsonSlurper().parse(file) as Map<*, *> else emptyMap<Any, Any>()
 }
 fun workspaceDirectory(name: String, default: String): File =
@@ -31,7 +31,11 @@ val localSettings = Properties().apply {
     val file = rootProject.file("local.properties")
     if (file.exists()) file.inputStream().use { load(it) }
 }
-val configuredNode = localSettings.getProperty("hacklet.node", "node")
+// moksha.node and moksha.cargo in android/local.properties; hacklet.node and hacklet.cargo, their names before
+// the app was renamed, still work.
+fun localSetting(name: String, default: String): String =
+    localSettings.getProperty("moksha.$name") ?: localSettings.getProperty("hacklet.$name", default)
+val configuredNode = localSetting("node", "node")
 
 // Release signing: each value comes from an environment variable, or else from a Gradle property
 // such as one in ~/.gradle/gradle.properties, never from a file in the repository. Without all
@@ -56,7 +60,7 @@ fun clientId(environment: String, property: String): String =
 val githubClientId = clientId("MOKSHA_GITHUB_CLIENT_ID", "moksha.githubClientId")
 val gitlabClientId = clientId("MOKSHA_GITLAB_CLIENT_ID", "moksha.gitlabClientId")
 
-abstract class HackletBuild : DefaultTask() {
+abstract class MokshaBuild : DefaultTask() {
     @get:Input abstract val variant: Property<String>
     @get:Input abstract val nodeExecutable: Property<String>
     @get:Input abstract val cargoExecutable: Property<String>
@@ -81,7 +85,7 @@ abstract class HackletBuild : DefaultTask() {
                     "--manifest", manifestFile.get().asFile.absolutePath)
             }
         } catch (error: org.gradle.process.internal.ExecException) {
-            throw GradleException("Cannot start Node 24.15.0. Set hacklet.node to its absolute executable path in android/local.properties.", error)
+            throw GradleException("Cannot start Node 24.15.0. Set moksha.node to its absolute executable path in android/local.properties.", error)
         }
         result.assertNormalExitValue()
     }
@@ -96,8 +100,8 @@ android {
         applicationId = providers.gradleProperty("moksha.applicationId").getOrElse("computer.nirvana.moksha")
         minSdk = 26
         targetSdk = 37
-        versionCode = 8
-        versionName = "0.7.1"
+        versionCode = 9
+        versionName = "0.7.2"
         ndk { abiFilters += listOf("arm64-v8a", "x86_64") }
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         buildConfigField("String", "GITHUB_CLIENT_ID", "\"$githubClientId\"")
@@ -140,32 +144,32 @@ android {
     sourceSets.getByName("main").java.setSrcDirs(listOf("src/main/java/computer/nirvana/moksha"))
 }
 
-val hackletBuild = tasks.register("hackletBuild") {
+val mokshaBuild = tasks.register("mokshaBuild") {
     group = "build"
     description = "Build Moksha assets and native libraries for all application variants."
 }
 androidComponents {
     onVariants(selector().all()) { variant ->
         val suffix = variant.name.replaceFirstChar { it.uppercase() }
-        val producer = tasks.register<HackletBuild>("hackletBuild$suffix") {
+        val producer = tasks.register<MokshaBuild>("mokshaBuild$suffix") {
             group = "build"
             this.variant.set(variant.name)
             nodeExecutable.set(configuredNode)
-            cargoExecutable.set(localSettings.getProperty("hacklet.cargo", "cargo"))
+            cargoExecutable.set(localSetting("cargo", "cargo"))
             sdkPath.set(localSettings.getProperty("sdk.dir")
                 ?: providers.environmentVariable("ANDROID_HOME").orNull
                 ?: providers.environmentVariable("ANDROID_SDK_ROOT").orNull ?: "")
             workspace.set(workspaceRoot)
             inputs.files(fileTree(workspaceRoot) {
                 include("Cargo.toml", "Cargo.lock", "rust-toolchain.toml", "package.json", "package-lock.json",
-                    ".nvmrc", "tools/**", "android/tools/**", "crates/**", "hacklet.workspace.json", "hacklet.packages.json", "android/native/**")
+                    ".nvmrc", "tools/**", "android/tools/**", "crates/**", "moksha.workspace.json", "moksha.packages.json", "android/native/**")
                 exclude("**/node_modules/**", "**/target/**")
             })
             inputs.files(fileTree(hackletDirectory) {
                 include("packages/**", "package.json", "package-lock.json", "tsconfig.base.json")
                 exclude("**/node_modules/**", "**/dist/**")
             })
-            // Release and developer builds bundle the published releases hacklet.packages.json pins,
+            // Release and developer builds bundle the published releases moksha.packages.json pins,
             // so only debug builds read applet source, servelets included. A missing directory is an
             // empty tree.
             if (variant.buildType == "debug") {
@@ -173,15 +177,15 @@ androidComponents {
                     exclude("**/node_modules/**", "**/target/**", "**/.git/**", "**/dist/**")
                 })
             }
-            assetsDirectory.set(layout.buildDirectory.dir("generated/hacklet/${variant.name}/assets"))
-            jniDirectory.set(layout.buildDirectory.dir("generated/hacklet/${variant.name}/jniLibs"))
-            resDirectory.set(layout.buildDirectory.dir("generated/hacklet/${variant.name}/res"))
+            assetsDirectory.set(layout.buildDirectory.dir("generated/moksha/${variant.name}/assets"))
+            jniDirectory.set(layout.buildDirectory.dir("generated/moksha/${variant.name}/jniLibs"))
+            resDirectory.set(layout.buildDirectory.dir("generated/moksha/${variant.name}/res"))
         }
-        variant.sources.assets?.addGeneratedSourceDirectory(producer, HackletBuild::assetsDirectory)
-        variant.sources.jniLibs?.addGeneratedSourceDirectory(producer, HackletBuild::jniDirectory)
-        variant.sources.res?.addGeneratedSourceDirectory(producer, HackletBuild::resDirectory)
-        variant.sources.manifests.addGeneratedManifestFile(producer, HackletBuild::manifestFile)
-        hackletBuild.configure { dependsOn(producer) }
+        variant.sources.assets?.addGeneratedSourceDirectory(producer, MokshaBuild::assetsDirectory)
+        variant.sources.jniLibs?.addGeneratedSourceDirectory(producer, MokshaBuild::jniDirectory)
+        variant.sources.res?.addGeneratedSourceDirectory(producer, MokshaBuild::resDirectory)
+        variant.sources.manifests.addGeneratedManifestFile(producer, MokshaBuild::manifestFile)
+        mokshaBuild.configure { dependsOn(producer) }
     }
 }
 

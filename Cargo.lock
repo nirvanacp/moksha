@@ -114,47 +114,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "hacklet-contracts"
-version = "0.7.1"
-dependencies = [
- "serde",
- "serde_json",
- "url",
-]
-
-[[package]]
-name = "hacklet-host"
-version = "0.7.1"
-dependencies = [
- "hacklet-contracts",
- "hacklet-servelet-runtime",
- "rusqlite",
- "serde",
- "serde_json",
- "url",
-]
-
-[[package]]
-name = "hacklet-host-android"
-version = "0.7.1"
-dependencies = [
- "hacklet-host",
- "jni",
-]
-
-[[package]]
-name = "hacklet-servelet-runtime"
-version = "0.7.1"
-dependencies = [
- "base64",
- "getrandom",
- "rusqlite",
- "serde",
- "serde_json",
- "wasmi",
-]
-
-[[package]]
 name = "hashbrown"
 version = "0.15.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -390,6 +349,47 @@ name = "memchr"
 version = "2.8.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "cf8baf1c55e62ffcace7a9f06f4bd9cd3f0c4beb022d3b367256b91b87513d98"
+
+[[package]]
+name = "moksha-contracts"
+version = "0.7.2"
+dependencies = [
+ "serde",
+ "serde_json",
+ "url",
+]
+
+[[package]]
+name = "moksha-host"
+version = "0.7.2"
+dependencies = [
+ "moksha-contracts",
+ "moksha-servelet-runtime",
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "url",
+]
+
+[[package]]
+name = "moksha-host-android"
+version = "0.7.2"
+dependencies = [
+ "jni",
+ "moksha-host",
+]
+
+[[package]]
+name = "moksha-servelet-runtime"
+version = "0.7.2"
+dependencies = [
+ "base64",
+ "getrandom",
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "wasmi",
+]
 
 [[package]]
 name = "percent-encoding"

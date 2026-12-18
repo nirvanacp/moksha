@@ -1,5 +1,5 @@
-import { memo } from "react";
-import { ScrollMemory, useRouter, useStore } from "hacklet/sdk/react";
+import { memo, useState } from "react";
+import { ScrollMemory, useHacklet, useRouter, useStore } from "hacklet/sdk/react";
 import type { Link } from "../shared/types";
 import { useData } from "../ui/data";
 
@@ -12,21 +12,74 @@ const LinkRow = memo(function LinkRow({ link, open }: { link: Link; open: (url: 
   );
 });
 
+function Diagnostics() {
+  const hacklet = useHacklet();
+  const [checking, setChecking] = useState(false);
+  const [message, setMessage] = useState("");
+  // With logging enabled, exercise the debuggable host before it advertises bar support.
+  const showBars = hacklet.limits.bars || hacklet.limits.debugLog;
+  if (!hacklet.limits.contextRestart && !showBars) return null;
+
+  async function setBars(light: boolean) {
+    try {
+      const result = await hacklet.shell.setBars(light
+        ? { status: "#fff3c4", navigation: "#c6f5ff", darkIcons: true }
+        : { status: "#112236", navigation: "#3d1d4a", darkIcons: false });
+      setMessage(result ? "System bars unavailable." : light ? "Light bars requested." : "Dark bars requested.");
+    } catch {
+      setMessage("Couldn't change the system bars.");
+    }
+  }
+
+  async function restart() {
+    setChecking(true);
+    setMessage("Checking website…");
+    try {
+      const result = await hacklet.context("primary").restart();
+      if (result.ok) setMessage(result.restarted ? "Restart requested." : "Reload requested.");
+      else setMessage(result.reason === "rate-limited" ? "Wait 30 seconds between retries." : "Restart unavailable.");
+    } catch {
+      setMessage("Couldn't restart the website.");
+    } finally {
+      setChecking(false);
+    }
+  }
+
+  return (
+    <details className="diagnostics">
+      <summary>Diagnostics</summary>
+      {hacklet.limits.contextRestart && (
+        <button type="button" disabled={checking} onClick={restart}>Restart website</button>
+      )}
+      {showBars && (
+        <>
+          <button type="button" onClick={() => setBars(true)}>Light bars</button>
+          <button type="button" onClick={() => setBars(false)}>Dark bars</button>
+        </>
+      )}
+      <div role="status">{message}</div>
+    </details>
+  );
+}
+
 export function Home() {
   const links = useStore(useData().links);
   const { navigate } = useRouter();
   // The destination's route decides what shows: a URL without a screen shows the website.
   const open = (url: string) => navigate({ url });
-  if (links.items.length === 0) {
-    if (links.status === "error") return <p role="alert" className="notice">This page couldn't be read. {links.error?.message}</p>;
-    return <p role="status" className="notice">{links.status === "ready" ? "No links on this page." : "Loading…"}</p>;
-  }
   return (
     <ScrollMemory className="screen">
       <h1>Links</h1>
-      <ul className="links">
-        {links.items.map((link, i) => <LinkRow key={links.keys[i]} link={link} open={open} />)}
-      </ul>
+      {links.items.length > 0 ? (
+        <ul className="links">
+          {links.items.map((link, i) => <LinkRow key={links.keys[i]} link={link} open={open} />)}
+        </ul>
+      ) : links.status === "error" ? (
+        <p role="alert" className="notice">This page couldn't be read. {links.error?.message}</p>
+      ) : (
+        <p role="status" className="notice">{links.status === "ready" ? "No links on this page." : "Loading…"}</p>
+      )}
+      <Diagnostics />
     </ScrollMemory>
   );
 }

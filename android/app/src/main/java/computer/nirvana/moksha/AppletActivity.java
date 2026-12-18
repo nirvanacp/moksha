@@ -6,14 +6,15 @@ import org.json.JSONException;
 
 /**
  * One applet's window, in its own document task, so the applet has its own Recents card. The
- * intent's data names the applet (`hacklet-applet:<id>`). The applet starts when this window
- * resumes; the host decides what it shows.
+ * intent's data names the applet (`hacklet-applet:<id>`). The host decides when to start the applet
+ * and what it shows.
  */
 public final class AppletActivity extends WindowActivity {
     /** A link the window opens in its applet, for intents from outside the host, such as shortcuts. */
     static final String EXTRA_URL = "url";
 
     private String appletId;
+    private boolean awaitingResume;
 
     @Override String window() { return appletId; }
 
@@ -28,13 +29,38 @@ public final class AppletActivity extends WindowActivity {
             if (!isDestroyed()) Shell.warmEngine(this, warming, "window");
         });
         if (!createWindow()) return;
+        awaitingResume = savedInstanceState == null && Perf.activateEarly();
+        // Only early activation and preconnect need the shortcut before window creation.
+        // Android retains the original intent when restoring a Recents card.
+        boolean preconnect = Perf.preconnect();
+        boolean earlyLink = awaitingResume || preconnect;
+        if (savedInstanceState == null && earlyLink) openLink(getIntent());
         try {
-            send(Bridge.event("appletWindowCreated").put("appletId", appletId).put("restored", savedInstanceState != null));
+            send(Bridge.event("appletWindowCreated").put("appletId", appletId).put("restored", savedInstanceState != null)
+                .put("preconnect", preconnect).put("activateEarly", awaitingResume));
         } catch (JSONException error) {
             throw new IllegalStateException(error);
         }
-        // A window Android recreates from its Recents card keeps its first intent; its link was already opened.
-        if (savedInstanceState == null) openLink(getIntent());
+        if (savedInstanceState == null && !earlyLink) openLink(getIntent());
+    }
+
+    // Only the immediate replacement activity receives this. Nothing is saved to disk.
+    @Override public Object onRetainNonConfigurationInstance() {
+        return shell == null ? null : shell.retainBars();
+    }
+
+    @Override protected void onResume() {
+        awaitingResume = false;
+        super.onResume();
+    }
+
+    @Override protected void onStop() {
+        // A window stopped before its first resume never reported onPause.
+        if (awaitingResume) {
+            awaitingResume = false;
+            send(MokshaRuntime.windowEvent("suspended", appletId));
+        }
+        super.onStop();
     }
 
     @Override protected void onNewIntent(Intent intent) {

@@ -1,7 +1,7 @@
 //! Requests the shell fetches for the host. The host builds every URL; this module refuses any
 //! that is not HTTPS on one of `FETCH_HOSTS`, the same list the shell enforces on redirects.
 use crate::github;
-use hacklet_contracts::{Credentials, FETCH_HOSTS, Provider, ShellCommand};
+use moksha_contracts::{Credentials, FETCH_HOSTS, Provider, ShellCommand};
 
 pub fn allowed(url: &str) -> bool {
     url::Url::parse(url).is_ok_and(|u| u.scheme() == "https" && u.host_str().is_some_and(|h| FETCH_HOSTS.contains(&h)))

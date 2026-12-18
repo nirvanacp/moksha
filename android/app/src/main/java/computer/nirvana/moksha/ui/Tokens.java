@@ -270,7 +270,7 @@ public final class Tokens {
     /** Reverse the wheel on dark chrome so it stays legible. */
     public ImageView logo(int sizeDp) {
         ImageView view = new ImageView(context);
-        view.setImageResource(R.drawable.ic_hacklet_mark);
+        view.setImageResource(R.drawable.ic_moksha_mark);
         view.setImageTintList(ColorStateList.valueOf(onChrome));
         view.setScaleType(ImageView.ScaleType.FIT_CENTER);
         int inset = Math.round(dp(sizeDp) * 0.14f);

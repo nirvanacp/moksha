@@ -3,6 +3,7 @@ package computer.nirvana.moksha;
 import android.annotation.SuppressLint;
 import android.app.Activity;
 import android.graphics.Bitmap;
+import android.graphics.Rect;
 import android.net.Uri;
 import android.os.Bundle;
 import android.security.KeyChain;
@@ -30,6 +31,8 @@ import androidx.webkit.WebMessageCompat;
 import androidx.webkit.WebViewAssetLoader;
 import androidx.webkit.WebViewCompat;
 import androidx.webkit.WebViewFeature;
+import androidx.webkit.WebViewRenderProcess;
+import androidx.webkit.WebViewRenderProcessClient;
 import java.io.ByteArrayInputStream;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -157,6 +160,7 @@ final class WebViewPage implements WebsitePage {
     /** True for a website context or popup; false for the applet's foreground. */
     private final boolean website;
     private JavaScriptReplyProxy reply;
+    private JavaScriptReplyProxy mediaSubscriber;
     private ScriptHandler script;
     /** The last navigation the AndroidX listener reported committed; it precedes doUpdateVisitedHistory. */
     private Navigation completed;
@@ -174,6 +178,7 @@ final class WebViewPage implements WebsitePage {
     private int documents;
     private boolean destroyed;
     private boolean rendererLost;
+    private android.view.ViewTreeObserver.OnWindowFocusChangeListener dialogFocus;
     /** Actions waiting for the page `restore` opened from saved state to commit; null when none waits. */
     private java.util.List<Runnable> restoring;
     /** The level last applied; a new page is awake. */
@@ -193,11 +198,19 @@ final class WebViewPage implements WebsitePage {
         website = !page.isForeground();
         // Accessibility services that include unimportant views can still walk
         // Chromium's virtual children. Expose them only for a revealed context.
-        web = new WebView(activity) {
-            @Override public android.view.accessibility.AccessibilityNodeProvider getAccessibilityNodeProvider() {
-                return page.isContext() && !shown ? null : super.getAccessibilityNodeProvider();
-            }
-        };
+        try (Perf.Span ignored = Perf.span("constructor", page.role)) {
+            web = new WebView(activity) {
+                @Override protected void onAttachedToWindow() {
+                    super.onAttachedToWindow();
+                    // The cover animation has finished when the view rejoins the hidden container.
+                    applyClip();
+                }
+
+                @Override public android.view.accessibility.AccessibilityNodeProvider getAccessibilityNodeProvider() {
+                    return page.isContext() && !shown ? null : super.getAccessibilityNodeProvider();
+                }
+            };
+        }
         // A WebView page always runs in a WebView profile.
         WebsiteSettings.apply(web, website, (WebViewSites) page.site);
     }
@@ -215,7 +228,7 @@ final class WebViewPage implements WebsitePage {
             }
             String data = message.getData();
             if (data == null) return;
-            if (data.startsWith(NetBlock.MESSAGE)) { tab.netMessage(data); return; }
+            if (data.startsWith(NetBlock.MESSAGE)) { tab.netMessage(data, reply); return; }
             tab.reply = reply;
             if (data.startsWith(Views.BLOB_MESSAGE)) listener.blobMessage(page, data);
             else listener.documentMessage(page, data);
@@ -230,11 +243,25 @@ final class WebViewPage implements WebsitePage {
         }
         tab.attach();
         if (page.isContext()) {
+            if (Perf.hangProbe() && WebFeatures.has(WebViewFeature.WEB_VIEW_RENDERER_CLIENT_BASIC_USAGE)) {
+                WebViewCompat.setWebViewRenderProcessClient(tab.web, new WebViewRenderProcessClient() {
+                    @Override public void onRenderProcessUnresponsive(WebView view, WebViewRenderProcess renderer) {
+                        page.probe.unresponsive();
+                    }
+
+                    @Override public void onRenderProcessResponsive(WebView view, WebViewRenderProcess renderer) {
+                        page.probe.responsive();
+                    }
+                });
+            }
             tab.web.setFocusable(false);
             tab.web.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
             if (WebFeatures.has(WebViewFeature.NAVIGATION_LISTENER)) {
                 WebViewCompat.addNavigationListener(tab.web, new NavigationListener() {
-                    @Override public void onNavigationStarted(Navigation navigation) { tab.moves++; }
+                    @Override public void onNavigationStarted(Navigation navigation) {
+                        tab.moves++;
+                        if (!navigation.isSameDocument()) page.probe.loading();
+                    }
 
                     @Override public void onNavigationCompleted(Navigation navigation) {
                         if (navigation.didCommit()) tab.completed = navigation;
@@ -267,8 +294,11 @@ final class WebViewPage implements WebsitePage {
     @Override public String url() { return web.getUrl(); }
 
     @Override public void load(String url) {
+        if (page.probe != null) page.probe.loading();
         routing++;
-        web.loadUrl(url);
+        try (Perf.Span ignored = Perf.span("loadUrl", page.role)) {
+            web.loadUrl(url);
+        }
     }
 
     @Override public Object saveState() {
@@ -396,7 +426,76 @@ final class WebViewPage implements WebsitePage {
         }, HISTORY_FALLBACK_MS));
     }
 
+    @Override public boolean ping(int id) {
+        if (destroyed || rendererLost) return false;
+        web.evaluateJavascript("1", value -> {
+            if ("1".equals(value)) page.probe.answer(id);
+        });
+        return true;
+    }
+
+    // A renderer may serve several applets. Count successful automatic terminations by
+    // profile, once per process loss, independently of the host's short crash window.
+    private static final long HANG_WINDOW_MS = 10 * 60_000;
+    private static final int AUTO_RECOVERIES = 2;
+    private static final Map<String, java.util.ArrayDeque<Long>> terminations = new LinkedHashMap<>();
+
+    private boolean repeatedHang() {
+        long cutoff = android.os.SystemClock.elapsedRealtime() - HANG_WINDOW_MS;
+        terminations.values().removeIf(times -> {
+            while (!times.isEmpty() && times.getFirst() <= cutoff) times.removeFirst();
+            return times.isEmpty();
+        });
+        var times = terminations.get(page.site.profile);
+        return times != null && times.size() >= AUTO_RECOVERIES;
+    }
+
+    boolean reloadOnly(boolean confirmed) {
+        if (!WebFeatures.has(WebViewFeature.GET_WEB_VIEW_RENDERER)
+                || !WebFeatures.has(WebViewFeature.WEB_VIEW_RENDERER_TERMINATE)
+                || page.rendererBlocked()) return true;
+        // Don't count another automatic termination while a confirmed loss is overdue.
+        if (!confirmed && !page.retrying && (page.reloadRequested || page.sharedReload || repeatedHang())) return true;
+        for (Views.Page other : Views.Page.live) {
+            if (!page.sharesProfile(other)) continue;
+            if (other.isForeground()) return true;
+            if (!(other.tab instanceof WebViewPage web) || !web.listener.presentsWebsite(other)) continue;
+            // A background window keeps its website revealed. Ask before replacing it,
+            // then protect only a sibling the user can still see at the time of the tap.
+            if (!confirmed || (other != page && web.listener.windowVisible())) return true;
+        }
+        return false;
+    }
+
+    @SuppressLint("RequiresFeature")
+    boolean terminateRenderer(boolean requested) {
+        if (!WebFeatures.has(WebViewFeature.GET_WEB_VIEW_RENDERER)
+                || !WebFeatures.has(WebViewFeature.WEB_VIEW_RENDERER_TERMINATE)) return false;
+        WebViewRenderProcess renderer = WebViewCompat.getWebViewRenderProcess(web);
+        if (renderer == null) return false;
+        // Capture the affected views before termination. Each gets its own loss callback,
+        // in no guaranteed order. A replacement view must never inherit the old request.
+        List<Views.Page> affected = new ArrayList<>();
+        for (Views.Page other : Views.Page.live) {
+            if (other != page && page.sharesProfile(other) && other.tab instanceof WebViewPage sibling
+                    && WebViewCompat.getWebViewRenderProcess(sibling.web) == renderer) affected.add(other);
+        }
+        if (!renderer.terminate()) return false;
+        page.reloadRequested = requested;
+        page.expectTermination();
+        for (Views.Page other : affected) {
+            other.expectTermination();
+            other.sharedReload |= requested;
+        }
+        if (!requested) {
+            terminations.computeIfAbsent(page.site.profile, key -> new java.util.ArrayDeque<>())
+                .addLast(android.os.SystemClock.elapsedRealtime());
+        }
+        return true;
+    }
+
     @Override public void reload() {
+        if (page.probe != null) page.probe.loading();
         routing++;
         web.reload();
     }
@@ -431,7 +530,19 @@ final class WebViewPage implements WebsitePage {
 
     @Override public String userAgent() { return web.getSettings().getUserAgentString(); }
 
-    @Override public void input(JSONArray events) throws Input.Refused { Input.dispatch(web, events); }
+    @Override public void input(JSONArray events) throws Input.Refused {
+        if (!Perf.awakeClip()) { Input.dispatch(web, events); return; }
+        web.setClipBounds(null);
+        try { Input.dispatch(web, events); }
+        finally { applyClip(); }
+    }
+
+    /** Keep the full viewport and visible document while limiting drawing under the applet. */
+    private void applyClip() {
+        if (!page.isContext() || !Perf.awakeClip()) return;
+        boolean covered = !shown && !page.fullScreen && !(web.getParent() instanceof Views.Revealed);
+        web.setClipBounds(covered && "awake".equals(level) ? new Rect(0, 0, 1, 1) : null);
+    }
 
     /**
      * WebView runs a hidden page as it runs a shown one; the shell's reparenting is enough. Only
@@ -439,14 +550,22 @@ final class WebViewPage implements WebsitePage {
      * images it held back load without a reload.
      */
     @Override public void setRevealed(boolean revealed) {
+        if (page.probe != null && shown != revealed) {
+            if (revealed) page.probe.reset();
+            else page.probe.covered();
+        }
         shown = revealed;
+        notifyMedia();
+        applyClip();
         applyImages();
     }
 
     /** Never `pauseTimers()`: it stops every WebView in the process, the applet's own page too. */
     @Override public void setActivity(String level) {
-        if (level.equals(this.level)) return;
+        if (level.equals(this.level)) { applyClip(); return; }
         this.level = level;
+        applyClip();
+        if (page.probe != null) page.probe.resting("resting".equals(level));
         if ("resting".equals(level)) {
             web.setVisibility(View.INVISIBLE);
             web.onPause();
@@ -454,6 +573,57 @@ final class WebViewPage implements WebsitePage {
             web.onResume();
             web.setVisibility("awake".equals(level) ? View.VISIBLE : View.INVISIBLE);
         }
+        sampleFrames();
+    }
+
+    private int sampleId;
+
+    // A callback loop itself requests frames. Keep it out of ordinary traces and CPU runs.
+    private void sampleFrames() {
+        if (!Perf.frameProbe() || !page.isContext() || destroyed || rendererLost) return;
+        int id = ++sampleId;
+        frameSnapshot(id, false);
+        web.postDelayed(() -> {
+            if (!destroyed && !rendererLost && id == sampleId) frameSnapshot(id, true);
+        }, 3000);
+    }
+
+    private void frameSnapshot(int id, boolean end) {
+        String state = "frames " + page.ref.optString("appletId") + " " + page.role + " " + level
+            + " sample=" + id + " phase=" + (end ? "end" : "start") + " visibility=" + web.getVisibility()
+            + " shown=" + web.isShown() + " window=" + web.getWindowVisibility()
+            + " parent=" + (web.getParent() == null ? "none" : web.getParent().getClass().getName());
+        Perf.log(state);
+        String script = end ? """
+            (() => {
+              const sample = window.__mokshaFrameProbe;
+              if (!sample) return null;
+              delete window.__mokshaFrameProbe;
+              return [document.visibilityState, Math.round(sample.count * 1000 / (performance.now() - sample.start))];
+            })()
+            """ : """
+            (() => {
+              const sample = window.__mokshaFrameProbe = { start: performance.now(), count: 0 };
+              function frame() {
+                if (window.__mokshaFrameProbe !== sample || performance.now() - sample.start > 3500) return;
+                sample.count++;
+                requestAnimationFrame(frame);
+              }
+              requestAnimationFrame(frame);
+              return [document.visibilityState, null];
+            })()
+            """;
+        web.evaluateJavascript(script, result -> {
+            if (destroyed || rendererLost || id != sampleId || result == null) return;
+            // Never log arbitrary page output.
+            try {
+                org.json.JSONArray values = new org.json.JSONArray(result);
+                String visibility = values.optString(0);
+                if (!"hidden".equals(visibility) && !"visible".equals(visibility)) return;
+                Perf.log("document " + page.role + " sample=" + id + " visibility=" + visibility
+                    + (end ? " rafPerS=" + values.optInt(1, -1) : ""));
+            } catch (org.json.JSONException ignored) { /* Navigation interrupted the sample. */ }
+        });
     }
 
     /** Turning it off fetches the images the shown document already references, without a reload. */
@@ -469,12 +639,12 @@ final class WebViewPage implements WebsitePage {
         if (web.getSettings().getBlockNetworkImage() != block) web.getSettings().setBlockNetworkImage(block);
     }
 
-    /** The network script (`assets/hacklet-webview/net.js`), read once. */
+    /** The network script (`assets/moksha-webview/net.js`), read once. */
     private static String netScript;
 
     private static synchronized String netScript(android.content.Context context) {
         if (netScript != null) return netScript;
-        try (java.io.InputStream in = context.getAssets().open("hacklet-webview/net.js")) {
+        try (java.io.InputStream in = context.getAssets().open("moksha-webview/net.js")) {
             java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
             byte[] chunk = new byte[16384];
             for (int n; (n = in.read(chunk)) > 0; ) out.write(chunk, 0, n);
@@ -489,10 +659,18 @@ final class WebViewPage implements WebsitePage {
      * A message of the network script: a new document starts without a block, and a `block` from
      * the page module replaces the last one. Only the main frame's script reaches here.
      */
-    private void netMessage(String data) {
-        if (!page.isContext() || !EngineFeatures.netBlock(WebViewSites.ENGINE)) return;
+    private void netMessage(String data, JavaScriptReplyProxy sender) {
+        if (!page.isContext()) return;
         try {
             JSONObject message = new JSONObject(data);
+            String type = message.optString("type");
+            if ("hacklet.net.document".equals(type)) mediaSubscriber = null;
+            if ("hacklet.net.holdMedia".equals(type)) {
+                mediaSubscriber = message.optBoolean("on") ? sender : null;
+                notifyMedia();
+                return;
+            }
+            if (!EngineFeatures.netBlock(WebViewSites.ENGINE)) return;
             blocking = NetBlock.BLOCK.equals(message.optString("type")) ? NetBlock.of(message) : NetBlock.NONE;
         } catch (org.json.JSONException error) {
             blocking = NetBlock.NONE;
@@ -503,12 +681,27 @@ final class WebViewPage implements WebsitePage {
         }
     }
 
+    @SuppressLint("RequiresFeature")
+    private void notifyMedia() {
+        if (mediaSubscriber == null || rendererLost || destroyed) return;
+        mediaSubscriber.postMessage(shown ? "{\"type\":\"hacklet.media.shown\"}" : "{\"type\":\"hacklet.media.covered\"}");
+    }
+
     @Override public void configurationChanged() { WebsiteSettings.configurationChanged(web, website); }
+
+    private void endNativeDialog() {
+        if (dialogFocus == null) return;
+        activity.getWindow().getDecorView().getViewTreeObserver().removeOnWindowFocusChangeListener(dialogFocus);
+        dialogFocus = null;
+        page.dialog(false);
+    }
 
     @Override public void destroy() {
         destroyed = true;
+        endNativeDialog();
         restoring = null;
         reply = null;
+        mediaSubscriber = null;
         if (!rendererLost) {
             if (script != null) script.remove();
             web.stopLoading();
@@ -585,6 +778,12 @@ final class WebViewPage implements WebsitePage {
 
         // onPageStarted fires at commit, once per cross-document navigation, with the final URL.
         @Override public void onPageStarted(WebView view, String url, Bitmap favicon) {
+            if (Perf.trace() && !page.startedTraced) {
+                page.startedTraced = true;
+                Perf.mark(page.role + ".pageStarted");
+            }
+            endNativeDialog();
+            page.reloadRequested = page.sharedReload = false;
             page.capturing = false;
             page.downloads = 0;
             // A document off the declared origins has no network script to start it without a block.
@@ -593,9 +792,11 @@ final class WebViewPage implements WebsitePage {
                 applyImages();
             }
             if (!page.isContext()) return;
+            page.probe.documentChanged();
             startedSinceCommit = true;
             moves++;
             documents++;
+            sampleFrames();
             listener.documentStarted(page, url);
         }
 
@@ -635,13 +836,14 @@ final class WebViewPage implements WebsitePage {
                     } catch (android.security.KeyChainException | InterruptedException error) {
                         request.cancel();
                     }
-                }, "hacklet-client-cert").start();
+                }, "moksha-client-cert").start();
             }, request.getKeyTypes(), request.getPrincipals(), request.getHost(), request.getPort(), null);
         }
 
         @Override public boolean onRenderProcessGone(WebView view, RenderProcessGoneDetail detail) {
             rendererLost = true;
             listener.rendererGone(page);
+            page.reloadRequested = page.sharedReload = false;
             return true;
         }
     }
@@ -771,27 +973,35 @@ final class WebViewPage implements WebsitePage {
         @Override public void onHideCustomView() { listener.hideFullScreen(); }
 
         @Override public boolean onJsAlert(WebView view, String url, String message, JsResult result) {
-            return hiddenDialog("alert", message, null, result);
+            return contextDialog("alert", message, null, result);
         }
 
         @Override public boolean onJsConfirm(WebView view, String url, String message, JsResult result) {
-            return hiddenDialog("confirm", message, null, result);
+            return contextDialog("confirm", message, null, result);
         }
 
         @Override public boolean onJsPrompt(WebView view, String url, String message, String defaultValue, JsPromptResult result) {
-            return hiddenDialog("prompt", message, defaultValue, result);
+            return contextDialog("prompt", message, defaultValue, result);
         }
 
         @Override public boolean onJsBeforeUnload(WebView view, String url, String message, JsResult result) {
-            return hiddenDialog("beforeunload", message, null, result);
+            return contextDialog("beforeunload", message, null, result);
         }
 
-        /**
-         * A hidden context's dialog shows as Moksha's own dialog over the applet UI, and the website
-         * stays hidden. The shown website, its popup and the applet's own page keep WebView's dialogs.
-         */
-        private boolean hiddenDialog(String kind, String message, String defaultValue, JsResult result) {
-            if (!page.isContext() || page.isRevealed()) return false;
+        private boolean contextDialog(String kind, String message, String defaultValue, JsResult result) {
+            if (!page.isContext() || page.isRevealed()) {
+                // WebView owns the result and gives us no dismissal callback. Its dialog
+                // takes window focus until the user answers. A popup already pauses probes.
+                if (page.opener == null && dialogFocus == null) {
+                    page.dialog(true);
+                    View decor = activity.getWindow().getDecorView();
+                    dialogFocus = focused -> { if (focused) endNativeDialog(); };
+                    decor.getViewTreeObserver().addOnWindowFocusChangeListener(dialogFocus);
+                    // A suppressed dialog never takes focus.
+                    decor.postDelayed(() -> { if (decor.hasWindowFocus()) endNativeDialog(); }, 1000);
+                }
+                return false;
+            }
             listener.jsDialog(page, kind, message == null ? "" : message, defaultValue, new Requests.DialogResult() {
                 @Override public void confirm(String value) {
                     if (result instanceof JsPromptResult) ((JsPromptResult) result).confirm(value);

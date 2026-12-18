@@ -7,7 +7,7 @@ use crate::{
     flows::{Deletion, Flow, Updates, erasing_message},
     storage_worker,
 };
-use hacklet_contracts::*;
+use moksha_contracts::*;
 use serde_json::{Value, json};
 use std::{
     collections::{BTreeMap, HashMap, HashSet},
@@ -70,6 +70,9 @@ pub struct Host {
     pub light_off: bool,
     /// The host keeps no cached watch values: the debug switch that turns the store's cache off.
     pub store_off: bool,
+    /// Compare website-first and foreground-first creation for fresh starts.
+    pub website_first: bool,
+    pub light_registry: bool,
     /// The app, WebView and phone the shell named at `Attach`, for debug logs.
     pub device: DeviceInfo,
     /// When the wake the activity controller last asked for is due; 0 before the first.
@@ -122,11 +125,12 @@ impl Host {
                 }
             }
             ShellEvent::OutboundResult { request_id, data, status, reason } => self.outbound_result(request_id, data, status, reason),
-            ShellEvent::Attach { files_dir, cache_dir, debuggable, activity_off, light_off, store_off, device } => {
+            ShellEvent::Attach { files_dir, cache_dir, debuggable, activity_off, light_off, store_off, website_first, light_registry, device } => {
                 self.end_flow();
                 self.contexts = Contexts::default();
                 self.documents = Documents::default();
-                self.applets = Applets::load(Path::new(&files_dir));
+                self.light_registry = light_registry;
+                self.applets = Applets::load(Path::new(&files_dir), light_registry);
                 debug_log::configure(Path::new(&files_dir), Path::new(&cache_dir), &device);
                 self.device = device;
                 self.files_dir = Some(files_dir.into());
@@ -138,6 +142,7 @@ impl Host {
                 self.activity_off = activity_off;
                 self.light_off = light_off;
                 self.store_off = store_off;
+                self.website_first = website_first;
                 self.activity_wake_ms = 0;
                 self.load_updates();
             }
@@ -160,7 +165,9 @@ impl Host {
                 }
             }
             ShellEvent::OpenApplet { applet_id } => self.start_window(&applet_id, None),
-            ShellEvent::AppletWindowCreated { applet_id, restored } => self.window_created(&applet_id, restored),
+            ShellEvent::AppletWindowCreated { applet_id, restored, preconnect, activate_early } => {
+                self.window_created(&applet_id, restored, preconnect, activate_early);
+            }
             ShellEvent::AppletWindowClosed { applet_id, finished } => self.window_closed(&applet_id, finished),
             ShellEvent::OpenUrl { url, applet_id, external } => self.open_url(&url, applet_id, external),
             ShellEvent::Home => self.show_launcher(),
@@ -175,11 +182,17 @@ impl Host {
                 let reported = ContextView { index, size, can_go_back, can_go_forward, ..ContextView::at(url) };
                 self.context_navigated(view, reported, same_document, reload);
             }
-            ShellEvent::RendererGone { view } => {
+            ShellEvent::RendererUnresponsive { view, reload_only } => {
+                self.renderer_unresponsive(view, reload_only);
+            }
+            ShellEvent::RendererProbed { view, token, responsive, reload_only } => {
+                self.renderer_probed(view, token, responsive, reload_only, now);
+            }
+            ShellEvent::RendererGone { view, reload_requested, shared_reload } => {
                 if debug_log::on(&view.applet_id) {
                     debug_log::host(&view.applet_id, "renderer.gone", json!({ "view": view.role }));
                 }
-                self.renderer_gone(&view, now)
+                self.renderer_gone(&view, reload_requested, shared_reload, now)
             }
             ShellEvent::HistoryUnmoved { view } => self.history_unmoved(&view),
             ShellEvent::InputDone { view, token, ok, message } => self.input_done(&view, token, ok, message),
@@ -380,7 +393,7 @@ impl Host {
     // -----------------------------------------------------------------------------------------
     // Applet windows
 
-    /// Starts or brings forward an applet's window. The applet starts when the window resumes,
+    /// Starts or brings forward an applet's window. The applet starts at creation or resume,
     /// with `opening`, a `(context, url)` link, loaded in place of where it was.
     fn start_window(&mut self, applet_id: &str, opening: Option<(String, String)>) {
         let url = opening.as_ref().map(|(_, url)| url.clone());
@@ -416,6 +429,10 @@ impl Host {
             self.retire_for_resume(applet_id);
         }
         let resume = self.take_resume(applet_id);
+        self.activate_window(applet_id, resume, opening);
+    }
+
+    fn activate_window(&mut self, applet_id: &str, resume: Option<Resume>, opening: Option<(String, String)>) {
         let open_context = opening.as_ref().map(|(context, _)| context.clone());
         self.activate(applet_id, resume, opening);
         if let Some(session) = self.session_mut(applet_id) {
@@ -451,14 +468,45 @@ impl Host {
     /// A window Android created anew (not from its Recents card) starts its applet fresh.
     /// The window gets the launcher entries its menu and info pages read, which a process
     /// started from a Recents card has not sent to any window yet.
-    fn window_created(&mut self, applet_id: &str, restored: bool) {
+    fn window_created(&mut self, applet_id: &str, restored: bool, preconnect: bool, activate_early: bool) {
         let updates_checked_at = self.updates_checked_at();
         self.out.push(ShellCommand::UpdateApplets { applets: self.launcher_entries(), updates_checked_at });
+        if preconnect && !self.is_live(applet_id) && !self.erasing(applet_id) {
+            self.preconnect(applet_id, restored);
+        }
         if !restored {
+            // A late creation event must not replace a session already started by resume.
+            if activate_early && self.contexts.resumed_window.as_deref() == Some(applet_id) && self.is_live(applet_id) {
+                return;
+            }
             self.retire_session(applet_id);
             self.forget_resume(applet_id);
+            if activate_early && !self.erasing(applet_id) && self.applets.current(applet_id).is_some() {
+                let opening = self.contexts.pending_open.remove(applet_id).flatten();
+                self.activate_window(applet_id, None, opening);
+            }
         }
         self.replay_reveal(applet_id);
+    }
+
+    fn preconnect(&mut self, applet_id: &str, restored: bool) {
+        let Some((_, manifest)) = self.applets.current(applet_id) else { return };
+        let Some(first) = manifest.contexts.first() else { return };
+        // Leave a restored target available for activation, including its saved UI state.
+        if restored && !self.contexts.resumes.contains_key(applet_id)
+            && let Some(resume) = self.read_resume(applet_id)
+        {
+            self.contexts.resumes.insert(applet_id.into(), resume);
+        }
+        let opening = self.contexts.pending_open.get(applet_id).and_then(Option::as_ref);
+        let saved = self.contexts.resumes.get(applet_id).filter(|_| restored);
+        let url = opening.map(|(_, url)| url).or_else(|| saved?.urls.get(&first.id)).unwrap_or(&first.start_url);
+        if let Some(origin) = applets::origin_of(url)
+            && origin.starts_with("https://")
+            && manifest.origins.iter().any(|site| applets::origin_of(site).as_ref() == Some(&origin))
+        {
+            self.out.push(ShellCommand::Preconnect { applet_id: applet_id.into(), origin });
+        }
     }
 
     /// Shows the live applet's revealed context again. The shell drops commands for an applet
@@ -503,10 +551,12 @@ impl Host {
 
     /// Where the applet was: kept in memory, else saved before the process last ended.
     fn take_resume(&mut self, applet_id: &str) -> Option<Resume> {
-        self.contexts.resumes.remove(applet_id).or_else(|| {
-            let bytes = self.writer.read(&self.resume_path(applet_id)?)?;
-            serde_json::from_slice(&bytes).ok()
-        })
+        self.contexts.resumes.remove(applet_id).or_else(|| self.read_resume(applet_id))
+    }
+
+    fn read_resume(&self, applet_id: &str) -> Option<Resume> {
+        let bytes = self.writer.read(&self.resume_path(applet_id)?)?;
+        serde_json::from_slice(&bytes).ok()
     }
 
     pub fn forget_resume(&mut self, applet_id: &str) {
@@ -630,12 +680,14 @@ impl Host {
             accent: manifest.shell.as_ref().and_then(|s| s.accent.clone()),
             icon: self.applets.icon(applet_id),
         });
-        self.out.push(ShellCommand::CreateView {
+        let website_first = self.website_first && !session.restored;
+        let foreground = ShellCommand::CreateView {
             view: ViewRef { applet_id: applet_id.into(), role: Role::Foreground },
             url: self.applets.foreground_url(applet_id, revision, &manifest.foreground.entry),
             origins: vec![foreground_origin(applet_id)],
             start_script: None,
-        });
+        };
+        let foreground_index = self.out.len();
         // Every context exists from the start, at the URL its view will load once it starts.
         for context in &manifest.contexts {
             let url = urls.get(&context.id).cloned().unwrap_or_else(|| context.start_url.clone());
@@ -652,6 +704,12 @@ impl Host {
             if self.activity_off || Some(&context.id) == first.as_ref() {
                 self.start_context(applet_id, &context.id, now);
             }
+        }
+        // Keep the website's setup commands together with its CreateView.
+        if website_first {
+            self.out.push(foreground);
+        } else {
+            self.out.insert(foreground_index, foreground);
         }
     }
 
@@ -1040,22 +1098,81 @@ impl Host {
         );
     }
 
-    /// The shell already removed a dead page. Recover a covered site independently
-    /// when the foreground supports discard and the last URL remains allowed.
-    fn renderer_gone(&mut self, view: &ViewRef, now: u64) {
+    fn can_restore_renderer(&self, app: &str, id: &str, user_reload: bool) -> bool {
+        let Some(session) = self.session(app).filter(|s| s.discard) else { return false };
+        let Some(context) = session.contexts.get(id) else { return false };
+        // A user reload can replace a shared renderer. Reopen its web pages without
+        // extending the bridge origins. Automatic recovery still requires a declared origin.
+        if user_reload {
+            return url::Url::parse(&context.url).is_ok_and(|u| matches!(u.scheme(), "http" | "https"));
+        }
+        let origin = applets::origin_of(&context.url);
+        origin.is_some_and(|origin| self.applets.current(app).is_some_and(|(_, m)|
+            m.origins.iter().any(|url| applets::origin_of(url).as_ref() == Some(&origin))))
+    }
+
+    /// Only the shell can establish a hang. Never interrupt a visible website.
+    fn renderer_unresponsive(&mut self, view: ViewRef, reload_only: bool) -> bool {
+        let Role::Context(id) = &view.role else { return false };
+        let Some(session) = self.session(&view.applet_id) else { return false };
+        if !session.contexts.get(id).is_some_and(ContextView::started)
+            || session.suspended_at_ms.is_some() || session.dialogs.contains_key(id) {
+            return false;
+        }
+        if debug_log::on(&view.applet_id) {
+            debug_log::host(&view.applet_id, "renderer.unresponsive", json!({ "view": view.role }));
+        }
+        if reload_only || !session.discard || session.revealed.as_ref() == Some(id) {
+            let recoverable = self.can_restore_renderer(&view.applet_id, id, true);
+            self.out.push(ShellCommand::ShowRendererReload { view, recoverable });
+            return false;
+        }
+        self.out.push(ShellCommand::TerminateRenderer { view });
+        true
+    }
+
+    fn renderer_probed(&mut self, view: ViewRef, token: u64, responsive: Option<bool>, reload_only: bool, now: u64) {
+        let Role::Context(id) = &view.role else { return };
+        let Some(context) = self.context_mut(&view.applet_id, id) else { return };
+        if context.restart_probe != Some(token) { return; }
+        context.restart_probe = None;
+        // A cancelled probe never requested a reload or renderer recovery.
+        if responsive.is_none() { context.restart_after_ms = 0; }
+        if !self.documents.has_op(token) { return; }
+        let active = self.session(&view.applet_id).is_some_and(|s|
+            s.suspended_at_ms.is_none() && !s.dialogs.contains_key(id) && s.contexts.get(id).is_some_and(ContextView::started));
+        let answer = match responsive.filter(|_| active) {
+            Some(true) => {
+                self.begin_load(&view, now);
+                self.out.push(ShellCommand::Reload { view: view.clone() });
+                json!({ "ok": true, "restarted": false })
+            }
+            Some(false) if self.renderer_unresponsive(view.clone(), reload_only) => {
+                json!({ "ok": true, "restarted": true })
+            }
+            _ => json!({ "ok": false, "reason": "unavailable" }),
+        };
+        self.finish_op(token, Some(&view.applet_id), Ok(answer));
+    }
+
+    /// A confirmed reload can also replace a revealed sibling in a suspended window.
+    fn renderer_gone(&mut self, view: &ViewRef, reload_requested: bool, shared_reload: bool, now: u64) {
         if !self.is_live(&view.applet_id) {
             return;
         }
         if let Role::Context(id) = &view.role {
             let app = &view.applet_id;
-            let origin = self.session(app).and_then(|s| s.contexts.get(id)).and_then(|c| applets::origin_of(&c.url));
-            let allowed = origin.is_some_and(|origin| self.applets.current(app).is_some_and(|(_, m)|
-                m.origins.iter().any(|url| applets::origin_of(url).as_ref() == Some(&origin))));
-            if allowed && let Some(s) = self.session_mut(app) && s.discard && s.revealed.as_ref() != Some(id) {
+            if self.can_restore_renderer(app, id, reload_requested || shared_reload) && let Some(s) = self.session_mut(app)
+                && (reload_requested || s.revealed.as_ref() != Some(id)
+                    || (shared_reload && s.suspended_at_ms.is_some())) {
                 s.renderer_losses.retain(|at| now.saturating_sub(*at) < 60_000);
-                s.renderer_losses.push(now);
+                // A shared renderer reports one loss per WebView.
+                if s.renderer_losses.last().is_none_or(|at| now.saturating_sub(*at) >= 1_000) {
+                    s.renderer_losses.push(now);
+                }
                 if s.renderer_losses.len() < 3 {
-                    let needed = s.active.as_ref() == Some(id) || s.subscriptions.keys().any(|(c, _)| c == id);
+                    let revealed = s.revealed.as_ref() == Some(id);
+                    let needed = revealed || s.active.as_ref() == Some(id) || s.subscriptions.keys().any(|(c, _)| c == id);
                     s.held.retain(|(c, _), _| c != id);
                     for ((context, _), watch) in &mut s.subscriptions {
                         if context == id {
@@ -1067,6 +1184,7 @@ impl Host {
                     }
                     self.discard_context(app, id);
                     if let Some(c) = self.context_mut(app, id) {
+                        if reload_requested { c.restart_after_ms = now + ContextView::RESTART_INTERVAL_MS; }
                         c.last_view = None;
                         c.navigating_since = None;
                         c.can_go_back = false;
@@ -1075,6 +1193,7 @@ impl Host {
                         c.size = 1;
                     }
                     if needed { self.start_context(app, id, now); }
+                    if revealed { self.replay_reveal(app); }
                     return;
                 }
             }

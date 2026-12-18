@@ -3,7 +3,7 @@
     <!-- Material 3 in each of the four Moksha themes, so Material widgets, dialogs, sheets, pickers and
          the window background match the palette in settings/Brand.java. Brand.style() picks one by the
          chosen theme, never by the system's dark mode: keep these values in step with Brand. -->
-    <style name="Theme.Hacklet.Solarized" parent="Theme.Material3.Light.NoActionBar">
+    <style name="Theme.Moksha.Solarized" parent="Theme.Material3.Light.NoActionBar">
         <item name="colorPrimary">#5e1a14</item>
         <item name="colorOnPrimary">#ffffff</item>
         <item name="colorPrimaryContainer">#f3e9e7</item>
@@ -39,7 +39,7 @@
         <item name="android:navigationBarColor">#fbf7ef</item>
     </style>
 
-    <style name="Theme.Hacklet.Light" parent="Theme.Material3.Light.NoActionBar">
+    <style name="Theme.Moksha.Light" parent="Theme.Material3.Light.NoActionBar">
         <item name="colorPrimary">#6b1e16</item>
         <item name="colorOnPrimary">#ffffff</item>
         <item name="colorPrimaryContainer">#f2ebea</item>
@@ -75,7 +75,7 @@
         <item name="android:navigationBarColor">#f4f4f6</item>
     </style>
 
-    <style name="Theme.Hacklet.Dimmed" parent="Theme.Material3.Dark.NoActionBar">
+    <style name="Theme.Moksha.Dimmed" parent="Theme.Material3.Dark.NoActionBar">
         <item name="colorPrimary">#efa37f</item>
         <item name="colorOnPrimary">#2a120a</item>
         <item name="colorPrimaryContainer">#3a2a25</item>
@@ -111,7 +111,7 @@
         <item name="android:navigationBarColor">#15181d</item>
     </style>
 
-    <style name="Theme.Hacklet.Dark" parent="Theme.Material3.Dark.NoActionBar">
+    <style name="Theme.Moksha.Dark" parent="Theme.Material3.Dark.NoActionBar">
         <item name="colorPrimary">#efa37f</item>
         <item name="colorOnPrimary">#2a120a</item>
         <item name="colorPrimaryContainer">#352824</item>
@@ -149,8 +149,8 @@
 
     <!-- The manifest's theme, before the saved Moksha theme is known: Solarized, the default.
          Every window switches to Brand.style() before it builds a view. -->
-    <style name="Theme.Hacklet" parent="Theme.Hacklet.Solarized" />
+    <style name="Theme.Moksha" parent="Theme.Moksha.Solarized" />
 
     <!-- Applet windows. Moksha's own splash shows the applet's icon, name and color. -->
-    <style name="Theme.Hacklet.Applet" parent="Theme.Hacklet" />
+    <style name="Theme.Moksha.Applet" parent="Theme.Moksha" />
 </resources>

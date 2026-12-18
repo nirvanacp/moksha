@@ -30,7 +30,7 @@ abstract class WindowActivity extends Activity implements Shell.Owner {
     /** Request codes 46100 to 46199 tell one permission request from the one before it. */
     private static final int PERMISSION_REQUESTS = 100;
 
-    HackletRuntime runtime;
+    MokshaRuntime runtime;
     Shell shell;
     GeneratedFiles export;
     private FileSelection selection;
@@ -67,15 +67,25 @@ abstract class WindowActivity extends Activity implements Shell.Owner {
      * run Moksha; it then shows why and reports nothing.
      */
     boolean createWindow() {
+        Perf.mark("createWindow");
         WebFeatures.startUp(this);
-        if (!WebFeatures.supported()) {
+        boolean supported;
+        try (Perf.Span ignored = Perf.span("engineWait")) {
+            supported = WebFeatures.supported();
+        }
+        if (!supported) {
             Shell.unsupported(this);
             return false;
         }
-        runtime = HackletApp.runtime(this);
-        String error = runtime.ensureStarted();
+        runtime = MokshaApp.runtime(this);
+        String error;
+        try (Perf.Span ignored = Perf.span("ensureStarted")) {
+            error = runtime.ensureStarted();
+        }
         selection = new FileSelection(this);
-        shell = new Shell(this, this, window());
+        try (Perf.Span ignored = Perf.span("shell")) {
+            shell = new Shell(this, this, window());
+        }
         if (Build.VERSION.SDK_INT >= 33) {
             backCallback = this::back;
             getOnBackInvokedDispatcher().registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_DEFAULT, backCallback);
@@ -95,7 +105,7 @@ abstract class WindowActivity extends Activity implements Shell.Owner {
         if (shell.back()) return;
         if (!registered) { moveTaskToBack(true); return; }
         // A revealed context's Back goes to the host too; the WebView never handles Back itself.
-        send(HackletRuntime.windowEvent("back", window()));
+        send(MokshaRuntime.windowEvent("back", window()));
     }
 
     @Override public void launcherShown() { runtime.launcherShown(); }
@@ -171,6 +181,16 @@ abstract class WindowActivity extends Activity implements Shell.Owner {
     @Override public void onBackPressed() {
         if (shell == null) super.onBackPressed();
         else back();
+    }
+
+    @Override protected void onStart() {
+        super.onStart();
+        if (shell != null) shell.visibilityChanged(true);
+    }
+
+    @Override protected void onStop() {
+        if (shell != null) shell.visibilityChanged(false);
+        super.onStop();
     }
 
     @Override protected void onResume() {

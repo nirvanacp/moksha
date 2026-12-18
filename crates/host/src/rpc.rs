@@ -1,13 +1,13 @@
 //! Document messages: handshake, role authorization and method dispatch.
 use crate::{
-    contexts::{CallHandle, InputBudget, TurnValue, CALL_INPUTS_MAX, PACED_OPS},
+    contexts::{CallHandle, ContextView, InputBudget, TurnValue, CALL_INPUTS_MAX, PACED_OPS},
     debug_log,
     documents::PendingOp,
     host::Host,
     servelets,
     services::{self, Route, ServiceCall},
 };
-use hacklet_contracts::*;
+use moksha_contracts::*;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json, value::RawValue};
 use std::collections::BTreeMap;
@@ -277,7 +277,11 @@ impl Host {
             context_id,
             generation: document.generation,
             manifest: Box::new(manifest),
-            limits: Limits { debug_log: debug_log::on(&view.applet_id), ..self.limits.clone() },
+            limits: Limits {
+                debug_log: debug_log::on(&view.applet_id),
+                context_restart: self.limits.context_restart && view.role == Role::Foreground && discard,
+                ..self.limits.clone()
+            },
             session: saved,
         };
         self.post(&view, &bound);
@@ -320,6 +324,7 @@ impl Host {
             "files.begin" | "files.chunk" | "files.cancel" | "files.save" | "files.share" => self.debuggable || self.limits.file_transfer,
             "media.save" | "media.cancel" => self.debuggable || self.limits.media_save,
             "haptics.tick" => self.debuggable || self.limits.haptics,
+            "context.restart" => self.limits.context_restart,
             "shell.setBars" => self.debuggable || self.limits.bars,
             _ => FOREGROUND_METHODS.contains(&method),
         };
@@ -480,7 +485,7 @@ impl Host {
                 if let StorageOperation::Action { record, .. } = &operation
                     && let Some(session) = self.contexts.sessions.get_mut(applet_id)
                 {
-                    use hacklet_contracts::ActionTransition::*;
+                    use moksha_contracts::ActionTransition::*;
                     session.pending_grants.retain(|id, _| self.documents.has_op(*id));
                     session.grants.retain(|_, lease| lease == document_id);
                     match record.transition {
@@ -586,6 +591,29 @@ impl Host {
                 self.begin_load(&target, now);
                 self.out.push(ShellCommand::HistoryGo { view: target, delta: 1 });
                 ok()
+            }
+            Call::ContextRestart { context: id } => {
+                let Some(target) = self.context_view(applet_id, &id) else { return unknown_context(&id) };
+                let session = &self.contexts.sessions[applet_id];
+                if now < session.contexts[&id].restart_after_ms {
+                    return Outcome::Now(Ok(json!({ "ok": false, "reason": "rate-limited" })));
+                }
+                if session.suspended_at_ms.is_some() || session.dialogs.contains_key(&id) || !session.discard {
+                    return Outcome::Now(Ok(json!({ "ok": false, "reason": "unavailable" })));
+                }
+                if pending(self) { return error(ErrorCode::QuotaExceeded, "Too many pending requests"); }
+                let context = self.context_mut(applet_id, &id).unwrap();
+                context.restart_after_ms = now + ContextView::RESTART_INTERVAL_MS;
+                if !context.started() {
+                    self.start_context(applet_id, &id, now);
+                    return Outcome::Now(Ok(json!({ "ok": true, "restarted": false })));
+                }
+                // Raise a resting page before the shell evaluates script.
+                context.awake_until_ms = context.awake_until_ms.max(now + 4_000);
+                let token = begin(self);
+                self.context_mut(applet_id, &id).unwrap().restart_probe = Some(token);
+                self.out.push(ShellCommand::ProbeRenderer { view: target, token });
+                Outcome::Later
             }
             Call::ContextReload { id } => {
                 let Some(target) = self.context_view(applet_id, &id) else { return unknown_context(&id) };

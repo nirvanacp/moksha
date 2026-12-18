@@ -1,16 +1,16 @@
 [package]
-name = "hacklet-host-android"
+name = "moksha-host-android"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 publish.workspace = true
 license.workspace = true
 
-# The library the Android shell loads: System.loadLibrary("hacklet_host").
+# The library the Android shell loads: System.loadLibrary("moksha_host").
 [lib]
-name = "hacklet_host"
+name = "moksha_host"
 crate-type = ["cdylib"]
 
 [dependencies]
-hacklet-host = { path = "../../crates/host" }
+moksha-host = { path = "../../crates/host" }
 jni = "=0.22.4"

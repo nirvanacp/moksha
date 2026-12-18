@@ -8,14 +8,14 @@
 //   cold     force-stops Moksha, opens the applet with the intent its home-screen shortcut uses
 //            (a debug build, whose entry activity is exported),
 //            and waits (up to --seconds) for the shell's first page.emit to the applet's screens.
-//            Needs `adb -s <serial> shell setprop debug.hacklet.perf.trace 1` before it runs.
+//            Needs `adb -s <serial> shell setprop debug.moksha.perf.trace 1` before it runs.
 //
 // CPU is the utime and stime of every thread (/proc/<pid>/task/*/stat) over the window, in ms
 // of CPU per second. PSS is TOTAL PSS from `dumpsys meminfo <pid>` at the end. Renderers are the
 // app's own child processes (`<package>:*`, such as WebView's sandboxed_process or GeckoView's
 // tab) and separately reported unverified WebView processes (`com.google.android.webview:sandboxed_process*`).
 // Only package-qualified children count towards cost. The script reads the
-// device log at start and reports the HackletPerf lines written during the window.
+// device log at start and reports the MokshaPerf lines written during the window.
 import { execFileSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import os from 'node:os';
@@ -103,12 +103,56 @@ function pss(pid) {
   return match ? Number(match[1]) : null;
 }
 
-/** HackletPerf lines of the device log, with their epoch milliseconds. */
+/** MokshaPerf lines of the device log, with their epoch milliseconds. */
 function traceLines() {
-  return shell('logcat -d -v epoch -s HackletPerf:I HackletBench:I').split('\n').flatMap(line => {
-    const match = line.match(/^\s*(\d+)\.(\d{3})\s+\d+\s+\d+\s+\w\s+(\S+)\s*:\s?(.*)$/);
-    return match ? [{ t: Number(match[1]) * 1000 + Number(match[2]), tag: match[3], message: match[4] }] : [];
+  return shell('logcat -d -v epoch -s MokshaPerf:I MokshaBench:I').split('\n').flatMap(line => {
+    const match = line.match(/^\s*(\d+)\.(\d{3})\s+(\d+)\s+\d+\s+\w\s+(\S+)\s*:\s?(.*)$/);
+    return match ? [{ t: Number(match[1]) * 1000 + Number(match[2]), pid: Number(match[3]), tag: match[4], message: match[5] }] : [];
   });
+}
+
+// First occurrence per role. A redirect or a second window must not replace the cold reading.
+function launchColumns(lines) {
+  const launchMs = {};
+  const spansMs = {};
+  for (const { message } of lines) {
+    const match = message.match(/^\d+ launch (\S+) (\d+)$/);
+    if (!match) continue;
+    const [, name, ms] = match;
+    launchMs[name] ??= Number(ms);
+    if (name.endsWith('.end')) {
+      const span = name.slice(0, -4);
+      const start = launchMs[span + '.start'];
+      if (start !== undefined) spansMs[span] ??= Number(ms) - start;
+    }
+  }
+  return { launchMs, spansMs };
+}
+
+// Seed each context from before sampling. Leave missing history unaccounted for.
+function activityPercent(lines, applet, start, end) {
+  if (end <= start) return {};
+  const contexts = new Map();
+  function advance(state, time) {
+    const until = Math.max(start, time);
+    if (state.level) state.ms[state.level] += until - state.time;
+    state.time = until;
+  }
+  for (const { t, message } of lines) {
+    const match = message.match(/^\d+ view\.activity (\S+) (context:\S+) (awake|running|resting|absent)$/);
+    if (!match || match[1] !== applet || t > end) continue;
+    const role = match[2];
+    const state = contexts.get(role) ?? { ms: { awake: 0, running: 0, resting: 0, absent: 0 } };
+    advance(state, t);
+    state.level = match[3];
+    contexts.set(role, state);
+  }
+  const result = {};
+  for (const [role, state] of contexts) {
+    advance(state, end);
+    result[role] = Object.fromEntries(Object.entries(state.ms).map(([level, ms]) => [level, Math.round(ms * 1000 / (end - start)) / 10]));
+  }
+  return result;
 }
 
 function launchApplet() {
@@ -116,7 +160,7 @@ function launchApplet() {
   const intent = `am start -a ${OPEN_APPLET} -d hacklet-applet:${options.applet} -n ${options.package}/${ENTRY_ACTIVITY}`;
   let output;
   try {
-    output = shell(`log -t HackletBench launch; ${intent} 2>&1`);
+    output = shell(`log -t MokshaBench launch; ${intent} 2>&1`);
   } catch (error) {
     output = `${error.stdout ?? ''}${error.stderr ?? ''}` || error.message;
   }
@@ -125,12 +169,14 @@ function launchApplet() {
 
 async function main() {
   const tick = Number(shell('getconf CLK_TCK').trim()) || 100;
-  const previous = traceLines().at(-1)?.t ?? 0;
+  const history = traceLines();
+  const previous = history.at(-1)?.t ?? 0;
+  let samplingStart;
   let coldMs = null;
   let start;
   let found;
   if (options.scenario === 'cold') {
-    if (shell('getprop debug.hacklet.perf.trace').trim() !== '1') throw new Error('cold needs: adb -s <serial> shell setprop debug.hacklet.perf.trace 1');
+    if (shell('getprop debug.moksha.perf.trace').trim() !== '1') throw new Error('cold needs: adb -s <serial> shell setprop debug.moksha.perf.trace 1');
     shell(`am force-stop ${options.package}`);
     launchApplet();
     const deadline = Date.now() + options.seconds * 1000;
@@ -138,37 +184,49 @@ async function main() {
     while (Date.now() < deadline) {
       await sleep(250);
       const lines = traceLines().filter(line => line.t > previous);
-      launch ??= lines.find(line => line.tag === 'HackletBench' && line.message === 'launch')?.t ?? null;
+      launch ??= lines.find(line => line.tag === 'MokshaBench' && line.message === 'launch')?.t ?? null;
       const emit = lines.find(line => FIRST_EMIT.exec(line.message)?.[1] === options.applet);
-      if (launch !== null && emit) { coldMs = emit.t - launch; break; }
+      if (launch !== null && emit && emit.t >= launch) {
+        coldMs = emit.t - launch;
+        if (lines.some(line => line.pid === emit.pid && line.message.includes(' launch splashHidden '))) break;
+      }
     }
     if (coldMs === null) console.error(`No first page.emit for ${options.applet} within ${options.seconds} s.`);
     found = processes();
     if (!found.app) throw new Error(`${options.package} is not running.`);
     // Fresh processes start at zero CPU, so the window runs from the launch to this mark.
-    shell('log -t HackletBench end');
-    const end = traceLines().findLast(line => line.tag === 'HackletBench' && line.message === 'end')?.t;
+    shell('log -t MokshaBench end');
+    const end = traceLines().findLast(line => line.tag === 'MokshaBench' && line.message === 'end')?.t;
     start = { window: launch !== null && end ? (end - launch) / 1000 : null, ticks: new Map() };
   } else {
     found = processes();
     if (!found.app) throw new Error(`${options.package} is not running. Open the applet first.`);
+    shell('log -t MokshaBench sampleStart');
+    samplingStart = found.app;
     start = sample([found.app, ...found.renderers.map(r => r.pid)]);
     console.error('sampling');
     await sleep(options.seconds * 1000);
+    shell('log -t MokshaBench sampleEnd');
     // A renderer that started during the window counts from zero.
     found = processes();
   }
   const end = sample([found.app, ...found.renderers.map(r => r.pid)]);
   const window = Math.max(start.window ?? end.uptime - start.uptime, 0.001);
   const cpu = pid => Math.round(((end.ticks.get(pid) ?? 0) - (start.ticks.get(pid) ?? 0)) * 1000 / tick / window * 10) / 10;
-  const trace = traceLines().filter(line => line.t > previous && line.tag === 'HackletPerf');
+  const lines = traceLines().filter(line => line.t > previous);
+  const trace = lines.filter(line => line.tag === 'MokshaPerf' && line.pid === found.app);
+  const marker = name => lines.findLast(line => line.tag === 'MokshaBench' && line.message === name)?.t;
+  const seed = history.filter(line => line.tag === 'MokshaPerf' && line.pid === found.app);
   const result = {
     unattributedWebViewPids: found.unattributed,
     label: options.label,
     applet: options.applet,
     scenario: options.scenario,
     seconds: Math.round(window * 1000) / 1000,
-    ...(options.scenario === 'cold' ? { coldMs } : {}),
+    ...(options.scenario === 'cold' ? { coldMs, ...launchColumns(trace) } : {
+      activityPercent: samplingStart === found.app && marker('sampleStart') && marker('sampleEnd')
+        ? activityPercent([...seed, ...trace], options.applet, marker('sampleStart'), marker('sampleEnd')) : {},
+    }),
     cpuMsPerSec: { app: cpu(found.app), renderers: found.renderers.map(r => ({ pid: r.pid, name: r.name, ms: cpu(r.pid) })) },
     pssKb: { app: pss(found.app), renderers: found.renderers.map(r => ({ pid: r.pid, name: r.name, kb: pss(r.pid) })) },
     traceEvents: trace.slice(-TRACE_EVENTS_MAX).map(line => ({ t: line.t, message: line.message })),

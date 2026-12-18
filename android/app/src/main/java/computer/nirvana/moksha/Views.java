@@ -37,7 +37,12 @@ final class Views {
         void contextNavigated(Page page, Committed committed);
         /** Starts another app for a tapped link. Returns false when no app can handle it. */
         boolean handOff(android.content.Intent intent);
+        boolean windowInFront();
+        boolean windowVisible();
+        boolean presentsWebsite(Page page);
         void rendererGone(Page page);
+        void rendererUnresponsive(Page page);
+        void rendererProbed(Page page, long token, Boolean responsive);
         void showFullScreen(Requests.FullScreen screen);
         /**
          * The page is about to use a feature `SitePolicy.mayUse` allowed. A hidden context's grant
@@ -76,7 +81,7 @@ final class Views {
         /** The page ran into a feature its engine lacks; the shell may offer the other engine. */
         void featureNeeded(Page page, EngineFeatures.Feature feature);
         /**
-         * A hidden context's page opened a JavaScript dialog (`alert`, `confirm`, `prompt` or
+         * A context's page opened a JavaScript dialog (`alert`, `confirm`, `prompt` or
          * `beforeunload`) and waits until `result` is answered. `defaultValue` is a prompt's, else null.
          */
         void jsDialog(Page page, String kind, String message, String defaultValue, Requests.DialogResult result);
@@ -126,6 +131,18 @@ final class Views {
         final Set<String> origins = new LinkedHashSet<>();
         /** The engine's page; set once by `Views` right after the record is made. */
         WebsitePage tab;
+        // All windows on the main thread may share a renderer within one engine and profile.
+        static final Set<Page> live = java.util.Collections.newSetFromMap(new java.util.WeakHashMap<>());
+        private boolean dialog;
+        RendererProbe probe;
+        long restartTap;
+        android.app.Dialog reloadPrompt;
+        /** Suppress duplicate requests while WebView delivers the loss callbacks. */
+        boolean terminating;
+        /** A tapped retry can bypass backoff only while the host dispatches its answer. */
+        boolean retrying;
+        /** Keep consent for a late loss until this document is replaced. */
+        boolean reloadRequested, sharedReload;
 
         /** The revealed context that opened this popup; null for the applet's own documents. */
         final Page opener;
@@ -152,6 +169,13 @@ final class Views {
         long windowUntil;
         /** The foreground got its first `page.emit`, logged once with `Perf.trace()`. */
         boolean emitTraced;
+        boolean bridgeTraced;
+        boolean startedTraced;
+
+        void applyActivity(String level) {
+            tab.setActivity(level);
+            Perf.level(this, level);
+        }
 
         /** The profile the page's cookies and permission answers belong to. */
         final SiteData site;
@@ -163,6 +187,49 @@ final class Views {
             this.role = role;
             this.opener = opener;
             this.site = site;
+            live.add(this);
+            if (opener != null) resetProfileProbes();
+        }
+
+        boolean sharesProfile(Page other) {
+            return site.getClass() == other.site.getClass() && site.profile.equals(other.site.profile);
+        }
+
+        void expectTermination() {
+            terminating = true;
+            // Resume checks if WebView misses the callback. A late loss can still
+            // belong to the document the user asked to reload.
+            new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(() -> {
+                if (!live.contains(this)) return;
+                terminating = false;
+                if (probe != null) probe.reset();
+            }, 5_000);
+        }
+
+        boolean terminationPending() {
+            for (Page other : live) {
+                if (other.terminating && sharesProfile(other)) return true;
+            }
+            return false;
+        }
+
+        boolean rendererBlocked() {
+            for (Page other : live) {
+                if ((other.dialog || other.opener != null) && sharesProfile(other)) return true;
+            }
+            return false;
+        }
+
+        void dialog(boolean open) {
+            if (dialog == open) return;
+            dialog = open;
+            resetProfileProbes();
+        }
+
+        private void resetProfileProbes() {
+            for (Page other : live) {
+                if (other.probe != null && sharesProfile(other)) other.probe.reset();
+            }
         }
 
         boolean isForeground() { return "foreground".equals(role); }
@@ -180,7 +247,12 @@ final class Views {
 
         void post(String payload) { tab.post(payload); }
 
-        void destroy() { tab.destroy(); }
+        void destroy() {
+            live.remove(this);
+            if (dialog || opener != null) resetProfileProbes();
+            if (probe != null) probe.destroy();
+            tab.destroy();
+        }
     }
 
     private final Activity activity;
@@ -229,6 +301,7 @@ final class Views {
     Page document(JSONObject ref, Set<String> origins, String startScript, SiteData site) {
         Page page = new Page(ref, site);
         page.origins.addAll(origins);
+        if (page.isContext()) page.probe = new RendererProbe(page, listener);
         page.tab = site instanceof GeckoSites
             ? GeckoPage.document(activity, listener, page, startScript)
             : WebViewPage.document(activity, listener, page.isForeground() ? assets(ref.optString("appletId"), origins) : null, page, startScript);

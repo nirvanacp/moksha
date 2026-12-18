@@ -27,7 +27,7 @@
     </queries>
 
     <application
-        android:name=".HackletApp"
+        android:name=".MokshaApp"
         android:allowBackup="false"
         android:dataExtractionRules="@xml/data_extraction_rules"
         android:fullBackupContent="@xml/backup_rules"
@@ -35,13 +35,13 @@
         android:label="@string/app_name"
         android:roundIcon="@mipmap/ic_launcher_round"
         android:supportsRtl="true"
-        android:theme="@style/Theme.Hacklet">
+        android:theme="@style/Theme.Moksha">
         <activity
             android:name=".MainActivity"
             android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|uiMode|fontScale|keyboard|keyboardHidden|navigation|density|locale|layoutDirection"
             android:launchMode="singleTask"
             android:exported="true"
-            android:theme="@style/Theme.Hacklet"
+            android:theme="@style/Theme.Moksha"
             android:windowSoftInputMode="adjustResize">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
@@ -92,7 +92,7 @@
             android:exported="false"
             android:launchMode="standard"
             android:persistableMode="persistRootOnly"
-            android:theme="@style/Theme.Hacklet.Applet"
+            android:theme="@style/Theme.Moksha.Applet"
             android:windowSoftInputMode="adjustResize" />
         <!-- Shortcuts and drawer entries start this invisible activity, which brings forward the
              applet's window without the launcher's CLEAR_TASK ending it. -->
