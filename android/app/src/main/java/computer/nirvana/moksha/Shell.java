@@ -436,14 +436,14 @@ final class Shell implements Views.Listener, Ui.Actions {
     }
 
     @Override public void rendererUnresponsive(Views.Page page) {
-        if (pages.get(key(page.ref)) != page) return;
+        if (pages.get(key(page.ref)) != page || page.rendererBlocked()) return;
         try {
             owner.send(Bridge.event("rendererUnresponsive").put("view", page.ref).put("reloadOnly", reloadOnly(page)));
         } catch (JSONException ignored) { /* Unreachable for these values. */ }
     }
 
     @Override public void rendererProbed(Views.Page page, long token, Boolean responsive) {
-        if (pages.get(key(page.ref)) != page) responsive = null;
+        if (pages.get(key(page.ref)) != page || page.rendererBlocked()) responsive = null;
         try {
             owner.send(Bridge.event("rendererProbed").put("view", page.ref).put("token", token)
                 .put("responsive", responsive).put("reloadOnly", responsive == null || reloadOnly(page)));
@@ -925,7 +925,7 @@ final class Shell implements Views.Listener, Ui.Actions {
         PendingDialog dialog = dialogs.remove(token);
         if (dialog == null) return;
         if (dialog.shown != null) dialog.shown.dismiss();
-        dialog.page.probe.dialog(false);
+        dialog.page.dialog(false);
         dialog.answer(accept, value);
         // Sent after the current command batch, since a destroyView that closes it runs inside one.
         bar.post(() -> {
@@ -1528,7 +1528,7 @@ final class Shell implements Views.Listener, Ui.Actions {
         if (pages.get(key(page.ref)) != page) { result.cancel(); return; }
         long token = ++nextDialog;
         PendingDialog dialog = new PendingDialog(page, kind, message, defaultValue, result);
-        page.probe.dialog(true);
+        page.dialog(true);
         dialogs.put(token, dialog);
         try { owner.send(Bridge.event("jsDialog").put("view", page.ref).put("token", token)); }
         catch (JSONException ignored) { /* Unreachable for these values. */ }

@@ -178,8 +178,7 @@ final class WebViewPage implements WebsitePage {
     private int documents;
     private boolean destroyed;
     private boolean rendererLost;
-    // All windows on the UI thread share renderers by profile.
-    private static final java.util.Set<WebViewPage> live = Collections.newSetFromMap(new java.util.WeakHashMap<>());
+    private android.view.ViewTreeObserver.OnWindowFocusChangeListener dialogFocus;
     /** Actions waiting for the page `restore` opened from saved state to commit; null when none waits. */
     private java.util.List<Runnable> restoring;
     /** The level last applied; a new page is awake. */
@@ -214,7 +213,6 @@ final class WebViewPage implements WebsitePage {
         }
         // A WebView page always runs in a WebView profile.
         WebsiteSettings.apply(web, website, (WebViewSites) page.site);
-        live.add(this);
     }
 
     /** A foreground or context view. The bridge listener and start script apply on the page's origins only. */
@@ -437,10 +435,11 @@ final class WebViewPage implements WebsitePage {
     }
 
     boolean reloadOnly(boolean confirmed) {
-        for (WebViewPage other : live) {
-            if (!page.site.profile.equals(other.page.site.profile)) continue;
-            if (other.page.isForeground() || (other.shown && (other != this || !confirmed)) || other.page.fullScreen || other.page.opener != null
-                    || other.page.probe.inDialog()) return true;
+        if (page.rendererBlocked()) return true;
+        for (Views.Page other : Views.Page.live) {
+            if (!page.sharesProfile(other)) continue;
+            if (other.isForeground() || other.fullScreen) return true;
+            if (other.tab instanceof WebViewPage web && web.shown && (other != page || !confirmed)) return true;
         }
         return false;
     }
@@ -645,9 +644,16 @@ final class WebViewPage implements WebsitePage {
 
     @Override public void configurationChanged() { WebsiteSettings.configurationChanged(web, website); }
 
+    private void endNativeDialog() {
+        if (dialogFocus == null) return;
+        activity.getWindow().getDecorView().getViewTreeObserver().removeOnWindowFocusChangeListener(dialogFocus);
+        dialogFocus = null;
+        page.dialog(false);
+    }
+
     @Override public void destroy() {
         destroyed = true;
-        live.remove(this);
+        endNativeDialog();
         restoring = null;
         reply = null;
         mediaSubscriber = null;
@@ -934,12 +940,20 @@ final class WebViewPage implements WebsitePage {
             return contextDialog("beforeunload", message, null, result);
         }
 
-        /**
-         * Use the shell dialog for contexts so checks pause until the user answers.
-         * Popups and the applet UI keep WebView's dialogs.
-         */
         private boolean contextDialog(String kind, String message, String defaultValue, JsResult result) {
-            if (!page.isContext()) return false;
+            if (!page.isContext() || page.isRevealed()) {
+                // WebView owns the result and gives us no dismissal callback. Its dialog
+                // takes window focus until the user answers. A popup already pauses probes.
+                if (page.opener == null && dialogFocus == null) {
+                    page.dialog(true);
+                    View decor = activity.getWindow().getDecorView();
+                    dialogFocus = focused -> { if (focused) endNativeDialog(); };
+                    decor.getViewTreeObserver().addOnWindowFocusChangeListener(dialogFocus);
+                    // A suppressed dialog never takes focus.
+                    decor.postDelayed(() -> { if (decor.hasWindowFocus()) endNativeDialog(); }, 1000);
+                }
+                return false;
+            }
             listener.jsDialog(page, kind, message == null ? "" : message, defaultValue, new Requests.DialogResult() {
                 @Override public void confirm(String value) {
                     if (result instanceof JsPromptResult) ((JsPromptResult) result).confirm(value);

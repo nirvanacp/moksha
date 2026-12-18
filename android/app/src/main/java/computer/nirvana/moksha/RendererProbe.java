@@ -17,7 +17,7 @@ final class RendererProbe {
     private final Runnable tick = this::check;
     private final Runnable timeout = () -> finish(false);
     private long afterLoad;
-    private boolean resting, dialog, destroyed, reported;
+    private boolean resting, destroyed, reported;
     private int sequence, pending, misses, generation;
     private Long request;
 
@@ -43,21 +43,14 @@ final class RendererProbe {
         if (reported) reset();
     }
 
-    void dialog(boolean value) {
-        dialog = value;
-        reset();
-    }
-
     void destroy() {
         destroyed = true;
         reset();
     }
 
-    boolean inDialog() { return dialog; }
+    private boolean paused() { return resting || destroyed || page.rendererBlocked(); }
 
-    private boolean paused() { return resting || dialog || destroyed; }
-
-    private void reset() {
+    void reset() {
         if (page.reloadPrompt != null) page.reloadPrompt.dismiss();
         main.removeCallbacks(tick);
         generation++;

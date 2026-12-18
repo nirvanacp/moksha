@@ -128,6 +128,9 @@ final class Views {
         final Set<String> origins = new LinkedHashSet<>();
         /** The engine's page; set once by `Views` right after the record is made. */
         WebsitePage tab;
+        // All windows on the main thread may share a renderer within one engine and profile.
+        static final Set<Page> live = java.util.Collections.newSetFromMap(new java.util.WeakHashMap<>());
+        private boolean dialog;
         RendererProbe probe;
         android.app.Dialog reloadPrompt;
         /** Applies only to this view's loss, never to siblings in the same renderer. */
@@ -176,6 +179,31 @@ final class Views {
             this.role = role;
             this.opener = opener;
             this.site = site;
+            live.add(this);
+            if (opener != null) resetProfileProbes();
+        }
+
+        boolean sharesProfile(Page other) {
+            return site.getClass() == other.site.getClass() && site.profile.equals(other.site.profile);
+        }
+
+        boolean rendererBlocked() {
+            for (Page other : live) {
+                if ((other.dialog || other.opener != null) && sharesProfile(other)) return true;
+            }
+            return false;
+        }
+
+        void dialog(boolean open) {
+            if (dialog == open) return;
+            dialog = open;
+            resetProfileProbes();
+        }
+
+        private void resetProfileProbes() {
+            for (Page other : live) {
+                if (other.probe != null && sharesProfile(other)) other.probe.reset();
+            }
         }
 
         boolean isForeground() { return "foreground".equals(role); }
@@ -194,6 +222,8 @@ final class Views {
         void post(String payload) { tab.post(payload); }
 
         void destroy() {
+            live.remove(this);
+            if (dialog || opener != null) resetProfileProbes();
             if (probe != null) probe.destroy();
             tab.destroy();
         }

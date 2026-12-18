@@ -904,7 +904,7 @@ final class GeckoPage implements WebsitePage {
     private void closeDialog() {
         android.app.Dialog shown = dialog;
         dialog = null;
-        if (shown != null && page.probe != null) page.probe.dialog(false);
+        if (shown != null) page.dialog(false);
         if (shown != null) shown.dismiss();
     }
 
@@ -940,11 +940,11 @@ final class GeckoPage implements WebsitePage {
         void show(android.app.Dialog next) {
             current = next;
             dialog = next;
-            if (page.probe != null) page.probe.dialog(true);
+            page.dialog(true);
             next.setOnDismissListener(d -> {
                 if (dialog == next) {
                     dialog = null;
-                    if (page.probe != null) page.probe.dialog(false);
+                    page.dialog(false);
                 }
                 if (current == next && !answered) answer(prompt.dismiss());
             });
