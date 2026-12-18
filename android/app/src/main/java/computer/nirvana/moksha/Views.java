@@ -139,7 +139,9 @@ final class Views {
         android.app.Dialog reloadPrompt;
         /** Suppress duplicate requests while WebView delivers the loss callbacks. */
         boolean terminating;
-        /** A confirmed reload can also replace a suspended sibling's revealed website. */
+        /** A tapped retry can bypass backoff only while the host dispatches its answer. */
+        boolean retrying;
+        /** Keep consent for a late loss until this document is replaced. */
         boolean reloadRequested, sharedReload;
 
         /** The revealed context that opened this popup; null for the applet's own documents. */
@@ -195,11 +197,11 @@ final class Views {
 
         void expectTermination() {
             terminating = true;
-            // An accepted termination normally reports loss immediately. If a callback
-            // never arrives, don't leave this profile paused or reuse consent on a later loss.
+            // Resume checks if WebView misses the callback. A late loss can still
+            // belong to the document the user asked to reload.
             new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(() -> {
                 if (!live.contains(this)) return;
-                terminating = reloadRequested = sharedReload = false;
+                terminating = false;
                 if (probe != null) probe.reset();
             }, 5_000);
         }

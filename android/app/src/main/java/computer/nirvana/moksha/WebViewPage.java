@@ -453,7 +453,9 @@ final class WebViewPage implements WebsitePage {
     boolean reloadOnly(boolean confirmed) {
         if (!WebFeatures.has(WebViewFeature.GET_WEB_VIEW_RENDERER)
                 || !WebFeatures.has(WebViewFeature.WEB_VIEW_RENDERER_TERMINATE)
-                || page.rendererBlocked() || (!confirmed && !page.reloadRequested && repeatedHang())) return true;
+                || page.rendererBlocked()) return true;
+        // Don't count another automatic termination while a confirmed loss is overdue.
+        if (!confirmed && !page.retrying && (page.reloadRequested || page.sharedReload || repeatedHang())) return true;
         for (Views.Page other : Views.Page.live) {
             if (!page.sharesProfile(other)) continue;
             if (other.isForeground()) return true;
@@ -466,7 +468,7 @@ final class WebViewPage implements WebsitePage {
     }
 
     @SuppressLint("RequiresFeature")
-    boolean terminateRenderer() {
+    boolean terminateRenderer(boolean requested) {
         if (!WebFeatures.has(WebViewFeature.GET_WEB_VIEW_RENDERER)
                 || !WebFeatures.has(WebViewFeature.WEB_VIEW_RENDERER_TERMINATE)) return false;
         WebViewRenderProcess renderer = WebViewCompat.getWebViewRenderProcess(web);
@@ -479,12 +481,13 @@ final class WebViewPage implements WebsitePage {
                     && WebViewCompat.getWebViewRenderProcess(sibling.web) == renderer) affected.add(other);
         }
         if (!renderer.terminate()) return false;
+        page.reloadRequested = requested;
         page.expectTermination();
         for (Views.Page other : affected) {
             other.expectTermination();
-            other.sharedReload = page.reloadRequested;
+            other.sharedReload |= requested;
         }
-        if (!page.reloadRequested) {
+        if (!requested) {
             terminations.computeIfAbsent(page.site.profile, key -> new java.util.ArrayDeque<>())
                 .addLast(android.os.SystemClock.elapsedRealtime());
         }
@@ -780,6 +783,7 @@ final class WebViewPage implements WebsitePage {
                 Perf.mark(page.role + ".pageStarted");
             }
             endNativeDialog();
+            page.reloadRequested = page.sharedReload = false;
             page.capturing = false;
             page.downloads = 0;
             // A document off the declared origins has no network script to start it without a block.
@@ -839,6 +843,7 @@ final class WebViewPage implements WebsitePage {
         @Override public boolean onRenderProcessGone(WebView view, RenderProcessGoneDetail detail) {
             rendererLost = true;
             listener.rendererGone(page);
+            page.reloadRequested = page.sharedReload = false;
             return true;
         }
     }

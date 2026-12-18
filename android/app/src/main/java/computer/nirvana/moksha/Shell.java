@@ -448,15 +448,14 @@ final class Shell implements Views.Listener, Ui.Actions {
         if (pages.get(key(page.ref)) != page || page.rendererBlocked() || page.terminationPending()) responsive = null;
         // The host dispatches termination synchronously. Only a timed-out retry from a
         // foreground tap may skip automatic backoff, and it still cannot interrupt a shown page.
-        boolean retry = Boolean.FALSE.equals(responsive) && page.tab instanceof WebViewPage
+        page.retrying = Boolean.FALSE.equals(responsive) && page.tab instanceof WebViewPage
             && !page.isRevealed() && actions.consumeTap(page.restartTap);
-        if (retry) page.reloadRequested = true;
         try {
             owner.send(Bridge.event("rendererProbed").put("view", page.ref).put("token", token)
                 .put("responsive", responsive).put("reloadOnly", responsive == null || reloadOnly(page)));
         } catch (JSONException ignored) { /* Unreachable for these values. */ }
         finally {
-            if (retry && !page.terminating) page.reloadRequested = false;
+            page.retrying = false;
         }
     }
 
@@ -465,7 +464,7 @@ final class Shell implements Views.Listener, Ui.Actions {
         if (page == null || !page.isContext() || page.terminationPending()) return;
         // Only WebView can report a process loss. If termination fails, recreating
         // the view would put it straight back in the blocked renderer.
-        if (reloadOnly(page) || !((WebViewPage) page.tab).terminateRenderer()) showRendererReload(ref, false);
+        if (reloadOnly(page) || !((WebViewPage) page.tab).terminateRenderer(page.retrying)) showRendererReload(ref, false);
     }
 
     void showRendererReload(JSONObject ref, boolean recoverable) {
@@ -477,11 +476,8 @@ final class Shell implements Views.Listener, Ui.Actions {
                 if (pages.get(key(ref)) != page || page.reloadPrompt != d || !page.reloadPrompt.isShowing()) return;
                 if (page.terminationPending()) return;
                 // Recheck every other view at tap time. Only this page may be visible.
-                if (recoverable && page.tab instanceof WebViewPage web && !web.reloadOnly(true)) {
-                    page.reloadRequested = true;
-                    if (web.terminateRenderer()) return;
-                    page.reloadRequested = false;
-                }
+                if (recoverable && page.tab instanceof WebViewPage web && !web.reloadOnly(true)
+                        && web.terminateRenderer(true)) return;
                 page.tab.reload();
                 page.probe.recheckAfterPrompt();
             })
