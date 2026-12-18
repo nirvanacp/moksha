@@ -12,7 +12,12 @@ function linkUrl(link: HTMLAnchorElement): string | null {
     return null;
   }
   if (url.protocol !== "https:" && url.protocol !== "http:") return null;
-  for (const name of [...url.searchParams.keys()]) if (SECRET.test(name)) url.searchParams.delete(name);
+  // GeckoView can hide the iterator. Deleting during forEach would skip adjacent names.
+  const remove: string[] = [];
+  url.searchParams.forEach((_, name) => {
+    if (SECRET.test(name)) remove.push(name);
+  });
+  for (const name of remove) url.searchParams.delete(name);
   url.hash = "";
   return url.href;
 }
@@ -24,7 +29,9 @@ function linkUrl(link: HTMLAnchorElement): string | null {
 export function readLinks(doc: Document): { key: string; value: Link }[] {
   const records: { key: string; value: Link }[] = [];
   const seen = new Set<string>();
-  for (const link of doc.querySelectorAll<HTMLAnchorElement>("a[href]")) {
+  const links = doc.querySelectorAll<HTMLAnchorElement>("a[href]");
+  for (let i = 0; i < links.length; i++) {
+    const link = links[i];
     const url = linkUrl(link);
     if (url === null || seen.has(url)) continue;
     seen.add(url);
