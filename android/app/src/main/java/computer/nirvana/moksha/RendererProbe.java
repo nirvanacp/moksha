@@ -56,6 +56,18 @@ final class RendererProbe {
         if (reported) reset();
     }
 
+    /** Wait on a visible website gives the same outstanding check another full interval.
+     * A late answer, navigation or cover cancels the reminder without queuing more scripts. */
+    void waitLonger() {
+        if (!reported || !page.isRevealed()) return;
+        int stalled = pending;
+        main.postDelayed(() -> {
+            if (reported && pending == stalled && !paused() && !page.terminationPending() && page.isRevealed()) {
+                listener.rendererUnresponsive(page);
+            }
+        }, HANG_MISSES * HANG_PROBE_MS);
+    }
+
     void destroy() {
         destroyed = true;
         reset();

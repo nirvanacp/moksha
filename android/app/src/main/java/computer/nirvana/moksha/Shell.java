@@ -484,7 +484,9 @@ final class Shell implements Views.Listener, Ui.Actions {
                 }
                 page.tab.reload();
             })
-            .setNegativeButton("Wait", null));
+            .setNegativeButton("Wait", (d, w) -> {
+                if (page.reloadPrompt == d) page.probe.waitLonger();
+            }));
         page.reloadPrompt.setOnDismissListener(d -> {
             if (page.reloadPrompt == d) page.reloadPrompt = null;
         });
