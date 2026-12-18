@@ -160,6 +160,7 @@ final class WebViewPage implements WebsitePage {
     /** True for a website context or popup; false for the applet's foreground. */
     private final boolean website;
     private JavaScriptReplyProxy reply;
+    private JavaScriptReplyProxy mediaSubscriber;
     private ScriptHandler script;
     /** The last navigation the AndroidX listener reported committed; it precedes doUpdateVisitedHistory. */
     private Navigation completed;
@@ -229,7 +230,7 @@ final class WebViewPage implements WebsitePage {
             }
             String data = message.getData();
             if (data == null) return;
-            if (data.startsWith(NetBlock.MESSAGE)) { tab.netMessage(data); return; }
+            if (data.startsWith(NetBlock.MESSAGE)) { tab.netMessage(data, reply); return; }
             tab.reply = reply;
             if (data.startsWith(Views.BLOB_MESSAGE)) listener.blobMessage(page, data);
             else listener.documentMessage(page, data);
@@ -510,6 +511,7 @@ final class WebViewPage implements WebsitePage {
     @Override public void setRevealed(boolean revealed) {
         if (shown && !revealed && page.probe != null) page.probe.covered();
         shown = revealed;
+        notifyMedia();
         applyClip();
         applyImages();
     }
@@ -613,10 +615,18 @@ final class WebViewPage implements WebsitePage {
      * A message of the network script: a new document starts without a block, and a `block` from
      * the page module replaces the last one. Only the main frame's script reaches here.
      */
-    private void netMessage(String data) {
-        if (!page.isContext() || !EngineFeatures.netBlock(WebViewSites.ENGINE)) return;
+    private void netMessage(String data, JavaScriptReplyProxy sender) {
+        if (!page.isContext()) return;
         try {
             JSONObject message = new JSONObject(data);
+            String type = message.optString("type");
+            if ("hacklet.net.document".equals(type)) mediaSubscriber = null;
+            if ("hacklet.net.holdMedia".equals(type)) {
+                mediaSubscriber = message.optBoolean("on") ? sender : null;
+                notifyMedia();
+                return;
+            }
+            if (!EngineFeatures.netBlock(WebViewSites.ENGINE)) return;
             blocking = NetBlock.BLOCK.equals(message.optString("type")) ? NetBlock.of(message) : NetBlock.NONE;
         } catch (org.json.JSONException error) {
             blocking = NetBlock.NONE;
@@ -627,6 +637,12 @@ final class WebViewPage implements WebsitePage {
         }
     }
 
+    @SuppressLint("RequiresFeature")
+    private void notifyMedia() {
+        if (mediaSubscriber == null || rendererLost || destroyed) return;
+        mediaSubscriber.postMessage(shown ? "{\"type\":\"hacklet.media.shown\"}" : "{\"type\":\"hacklet.media.covered\"}");
+    }
+
     @Override public void configurationChanged() { WebsiteSettings.configurationChanged(web, website); }
 
     @Override public void destroy() {
@@ -634,6 +650,7 @@ final class WebViewPage implements WebsitePage {
         live.remove(this);
         restoring = null;
         reply = null;
+        mediaSubscriber = null;
         if (!rendererLost) {
             if (script != null) script.remove();
             web.stopLoading();

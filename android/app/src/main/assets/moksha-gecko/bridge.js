@@ -9,6 +9,7 @@
 //
 //   window.__hackletNet = {
 //     tap(patterns: string[], handler: (r: { url: string, method: string, status: number, body: string }) => void): () => void,
+//     holdMedia(on: boolean): void,  // Pause audio and video only while covered.
 //     block(rule: { types?: ("image" | "media" | "font")[], urls?: string[] }): void,
 //   }
 //
@@ -350,6 +351,7 @@
     function setShown(value) {
       if (value === shown) return;
       shown = value;
+      pausePlaying();
       if (posted !== NO_RULE || JSON.stringify(rule) !== NO_RULE) log(`website ${shown ? "shown: block lifted" : "hidden: block applies"}`);
       applyRule();
     }
@@ -369,7 +371,31 @@
     }
     window.addEventListener("pagehide", () => log(`document left: ${summary()}`));
 
+    let hold = false;
+    function pauseMedia(element) {
+      if (element instanceof HTMLMediaElement && !element.paused) element.pause();
+    }
+    function pausePlaying() {
+      if (!hold || shown || document.fullscreenElement) return;
+      const media = document.querySelectorAll("video,audio");
+      for (let i = 0; i < media.length; i++) pauseMedia(media[i]);
+    }
+    function onPlay(event) {
+      if (hold && !shown && !document.fullscreenElement) pauseMedia(event.target);
+    }
     const api = {
+      holdMedia(on) {
+        if (hold === on) return;
+        hold = on;
+        if (hold) {
+          document.addEventListener("play", onPlay, true);
+          document.addEventListener("fullscreenchange", pausePlaying, true);
+          pausePlaying();
+        } else {
+          document.removeEventListener("play", onPlay, true);
+          document.removeEventListener("fullscreenchange", pausePlaying, true);
+        }
+      },
       tap(patterns, handler, options) {
         const list = Array.isArray(patterns) ? patterns.filter(pattern => typeof pattern === "string" && pattern !== "") : [];
         if (typeof handler !== "function" || !list.length) return () => {};

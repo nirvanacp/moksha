@@ -7,6 +7,7 @@
 //
 //   window.__hackletNet = {
 //     tap(patterns: string[], handler: (r: { url, method, status, body: string }) => void): () => void,
+//     holdMedia(on: boolean): void,  // Pause audio and video only while covered.
 //     block(rule: { types?: ("image" | "media" | "font")[], urls?: string[] }): void,
 //   }
 //
@@ -333,7 +334,50 @@
   const send = message => { try { call(post, bridge, stringify(message)); } catch (error) { fail("the shell is not reachable", error); } };
   send({ type: DOCUMENT_MESSAGE });
 
+  // Subscribe only for documents that opt in. Wait for the shell's first answer: a
+  // navigation may have replaced a document while the website was already revealed.
+  const pause = HTMLMediaElement.prototype.pause;
+  const select = Document.prototype.querySelectorAll;
+  const removeListener = EventTarget.prototype.removeEventListener;
+  let hold = false;
+  let covered = false;
+  const pausedByHold = () => hold && covered && !document.fullscreenElement;
+  function pauseMedia(element) {
+    if (element instanceof HTMLMediaElement && !element.paused) call(pause, element);
+  }
+  function pausePlaying() {
+    if (!pausedByHold()) return;
+    const media = call(select, document, "video,audio");
+    for (let i = 0; i < media.length; i++) pauseMedia(media[i]);
+  }
+  function onPlay(event) {
+    if (pausedByHold()) pauseMedia(event.target);
+  }
+  function visibility(event) {
+    if (event.data === '{"type":"hacklet.media.shown"}') covered = false;
+    if (event.data === '{"type":"hacklet.media.covered"}') {
+      covered = true;
+      pausePlaying();
+    }
+  }
+  function subscribe() {
+    send({ type: "hacklet.net.holdMedia", on: hold });
+  }
+  function restored(event) { if (event.persisted) subscribe(); }
+
   const api = {
+    holdMedia(on) {
+      if (hold === on) return;
+      hold = on;
+      covered = false;
+      const listen = hold ? addListener : removeListener;
+      call(listen, document, "play", onPlay, true);
+      call(listen, document, "fullscreenchange", pausePlaying, true);
+      call(listen, window, "pageshow", restored);
+      if (hold) bridge.addEventListener("message", visibility);
+      else bridge.removeEventListener("message", visibility);
+      subscribe();
+    },
     tap(patterns, handler, options) {
       if (typeof handler !== "function" || !Array.isArray(patterns)) return () => {};
       const list = patterns.filter(pattern => typeof pattern === "string" && pattern !== "");
