@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Launcher icon colours of the production app: a white wheel on Cardinal, like the project's GitHub and website logos. The developer build type overrides them in src/developer/res/values/launcher.xml. -->
+<resources>
+    <color name="launcher_background">#FF5E1A14</color>
+    <color name="launcher_foreground">#FFFFFFFF</color>
+</resources>
