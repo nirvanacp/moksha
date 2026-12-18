@@ -1136,6 +1136,8 @@ impl Host {
         let Some(context) = self.context_mut(&view.applet_id, id) else { return };
         if context.restart_probe != Some(token) { return; }
         context.restart_probe = None;
+        // A cancelled probe never requested a reload or renderer recovery.
+        if responsive.is_none() { context.restart_after_ms = 0; }
         if !self.documents.has_op(token) { return; }
         let active = self.session(&view.applet_id).is_some_and(|s|
             s.suspended_at_ms.is_none() && !s.dialogs.contains_key(id) && s.contexts.get(id).is_some_and(ContextView::started));
