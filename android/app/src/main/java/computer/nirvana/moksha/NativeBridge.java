@@ -21,6 +21,9 @@ public final class NativeBridge {
     private static final Semaphore COMPLETIONS = new Semaphore(64);
     private static WeakReference<StorageResults> receiver = new WeakReference<>(null);
     private NativeBridge() {}
+
+    /** Calling this method waits for the class initializer, without starting any host workers. */
+    static void load() {}
     static void attach(StorageResults value) { receiver = new WeakReference<>(value); }
     static void detach(StorageResults value) { if (receiver.get() == value) receiver.clear(); }
     // Called from the worker. No Activity is retained by Rust or by a queued completion.
