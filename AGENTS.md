@@ -161,3 +161,7 @@ There are three kinds of release, cut in dependency order: the framework (the `h
 - Version numbers follow **Versions**: the developer states each new version, and the agent changes none on its own.
 - An agent tests signing only with a throwaway keystore it makes in a scratch directory, passed through the environment for one command, and deletes it afterwards. It never writes signing values to `gradle.properties`.
 - After a failed release, never move, delete and recreate, or reuse a tag that was pushed. The developer deletes the draft or failed release and tags a new version; the agent prepares the fix on a branch and the version change the developer states.
+
+### Pending: new launcher icons on the developer's phone
+
+Temporary. The production app's launcher icon changed to a white wheel on Cardinal; Moksha Dev keeps the Cardinal wheel on cream. The production app on the developer's phone is release-signed, so only a release-signed upgrade can carry the new icon without losing its data. When a task prepares or verifies an app version upgrade, or finds another way to upgrade the installed apps without data loss, remind the developer to install the release-signed production build and the current Moksha Dev build on the phone. Then confirm the icons with them: production shows the white wheel on Cardinal, and Moksha Dev shows the Cardinal wheel on cream. The phone rules in **Devices** still apply. Once the developer confirms both icons, remove this section in the same task and record the removal in a change record.
