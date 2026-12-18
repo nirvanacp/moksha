@@ -30,15 +30,18 @@ public final class AppletActivity extends WindowActivity {
         });
         if (!createWindow()) return;
         awaitingResume = savedInstanceState == null && Perf.activateEarly();
-        // Let the host validate a shortcut link and select its context before choosing the
-        // first website. Android retains the original intent when restoring a Recents card.
-        if (savedInstanceState == null) openLink(getIntent());
+        // Only early activation and preconnect need the shortcut before window creation.
+        // Android retains the original intent when restoring a Recents card.
+        boolean preconnect = Perf.preconnect();
+        boolean earlyLink = awaitingResume || preconnect;
+        if (savedInstanceState == null && earlyLink) openLink(getIntent());
         try {
             send(Bridge.event("appletWindowCreated").put("appletId", appletId).put("restored", savedInstanceState != null)
-                .put("preconnect", Perf.preconnect()).put("activateEarly", awaitingResume));
+                .put("preconnect", preconnect).put("activateEarly", awaitingResume));
         } catch (JSONException error) {
             throw new IllegalStateException(error);
         }
+        if (savedInstanceState == null && !earlyLink) openLink(getIntent());
     }
 
     // Only the immediate replacement activity receives this. Nothing is saved to disk.
