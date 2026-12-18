@@ -1432,6 +1432,9 @@ const MEDIA_SAVE_VERIFIED: bool = true;
 const FILE_TRANSFER_VERIFIED: bool = true;
 const CLIPBOARD_VERIFIED: bool = false;
 const HAPTICS_VERIFIED: bool = false;
+// Android 17 with WebView: a responsive page reloaded, a blocked covered page
+// recovered and a second retry within 30 seconds was refused.
+const CONTEXT_RESTART_VERIFIED: bool = true;
 // Android 17 with gesture navigation: both bar colors and icon contrast
 // matched the requested pairs in all four shell themes.
 const BARS_VERIFIED: bool = true;
@@ -1471,7 +1474,7 @@ impl Default for Limits {
             media_save: MEDIA_SAVE_VERIFIED,
             file_transfer: FILE_TRANSFER_VERIFIED,
             clipboard: CLIPBOARD_VERIFIED,
-            context_restart: true,
+            context_restart: CONTEXT_RESTART_VERIFIED,
             haptics: HAPTICS_VERIFIED,
             bars: BARS_VERIFIED,
             browser: BROWSER_VERIFIED,

@@ -277,7 +277,11 @@ impl Host {
             context_id,
             generation: document.generation,
             manifest: Box::new(manifest),
-            limits: Limits { debug_log: debug_log::on(&view.applet_id), ..self.limits.clone() },
+            limits: Limits {
+                debug_log: debug_log::on(&view.applet_id),
+                context_restart: self.limits.context_restart && view.role == Role::Foreground && discard,
+                ..self.limits.clone()
+            },
             session: saved,
         };
         self.post(&view, &bound);

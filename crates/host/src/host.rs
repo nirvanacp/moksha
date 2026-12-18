@@ -1138,7 +1138,7 @@ impl Host {
         context.restart_probe = None;
         if !self.documents.has_op(token) { return; }
         let active = self.session(&view.applet_id).is_some_and(|s|
-            s.suspended_at_ms.is_none() && !s.dialogs.contains_key(id) && s.contexts[id].started());
+            s.suspended_at_ms.is_none() && !s.dialogs.contains_key(id) && s.contexts.get(id).is_some_and(ContextView::started));
         let answer = match responsive.filter(|_| active) {
             Some(true) => {
                 self.begin_load(&view, now);
