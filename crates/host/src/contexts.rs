@@ -25,6 +25,9 @@ pub struct ContextView {
     pub level: Option<ActivityLevel>,
     /// The context stays awake until this time: the tail after a load, a call or a cover.
     pub awake_until_ms: u64,
+    /// A restart request belongs to this context and the foreground operation that asked for it.
+    pub restart_probe: Option<u64>,
+    pub restart_after_ms: u64,
     pub rest_after_ms: Option<u64>,
     /// A load the host asked for may still commit until this time; 0 when none is under way.
     pub loading_until_ms: u64,
@@ -56,6 +59,8 @@ pub struct ContextView {
 }
 
 impl ContextView {
+    pub const RESTART_INTERVAL_MS: u64 = 30_000;
+
     /// Whether the shell has this context's view. The others start once the first one's page commits.
     pub fn started(&self) -> bool {
         self.level.is_some()
@@ -84,6 +89,8 @@ impl ContextView {
             navigating_since: None,
             level: None,
             awake_until_ms: 0,
+            restart_probe: None,
+            restart_after_ms: 0,
             rest_after_ms: None,
             loading_until_ms: 0,
             busy_tail_ms: 0,

@@ -142,6 +142,7 @@ final class Shell implements Views.Listener, Ui.Actions {
         this.activity = activity;
         this.owner = owner;
         this.window = window;
+        if (window != null && activity.getLastNonConfigurationInstance() instanceof Bars previous) retainedBars = previous;
         sites = WebViewSites.defaultProfile(activity);
         state = state(activity);
         views = new Views(activity, this);
@@ -158,9 +159,9 @@ final class Shell implements Views.Listener, Ui.Actions {
             @Override protected void onDraw(android.graphics.Canvas canvas) {
                 super.onDraw(canvas);
                 if (!appletBars()) return;
-                paint.setColor(statusColor);
+                paint.setColor(bars.status());
                 canvas.drawRect(0, 0, getWidth(), getPaddingTop(), paint);
-                paint.setColor(navigationColor);
+                paint.setColor(bars.navigation());
                 canvas.drawRect(0, getHeight() - getPaddingBottom(), getWidth(), getHeight(), paint);
                 canvas.drawRect(0, getPaddingTop(), getPaddingLeft(), getHeight(), paint);
                 canvas.drawRect(getWidth() - getPaddingRight(), getPaddingTop(), getWidth(), getHeight(), paint);
@@ -230,37 +231,38 @@ final class Shell implements Views.Listener, Ui.Actions {
         applySystemBars();
     }
 
-    private boolean hasBars, darkIcons;
-    private int statusColor, navigationColor;
+    private record Bars(String entry, int status, int navigation, boolean darkIcons) {}
+    private Bars bars, retainedBars;
+    private String foregroundEntry;
+
+    Object retainBars() { return bars; }
 
     void setBars(String status, String navigation, boolean dark) {
-        statusColor = Color.parseColor(status);
-        navigationColor = Color.parseColor(navigation);
-        darkIcons = dark;
-        hasBars = true;
+        bars = new Bars(foregroundEntry, Color.parseColor(status), Color.parseColor(navigation), dark);
         applySystemBars();
     }
 
     int browserToolbarColor() {
-        return appletBars() ? statusColor : tokens.surface;
+        return appletBars() ? bars.status() : tokens.surface;
     }
 
     private boolean appletBars() {
-        return hasBars && inFront && foregroundReady && !destroyed && foregroundPage() != null
+        return bars != null && inFront && foregroundReady && !destroyed && foregroundPage() != null
             && revealedPage == null && popup == null && customView == null && ui.pages.top() == null;
     }
 
     /** The manager window keeps Moksha's light bars; an applet window follows the appearance. */
     private void applySystemBars() {
         if (settingsApp != null) Brand.applySystemBars(activity);
-        else if (appletBars()) tokens.applySystemBars(activity, statusColor, navigationColor, darkIcons);
+        else if (appletBars()) tokens.applySystemBars(activity, bars.status(), bars.navigation(), bars.darkIcons());
         else tokens.applySystemBars(activity);
         root.invalidate();
     }
 
     private void clearForeground() {
         actions.clear();
-        hasBars = false;
+        bars = null;
+        foregroundEntry = null;
         foregroundReady = false;
         applySystemBars();
     }
@@ -349,13 +351,22 @@ final class Shell implements Views.Listener, Ui.Actions {
         destroyView(ref);
         // The foreground is Moksha's own page in its own profile and renderer; only websites change sign-in.
         SiteData site = "foreground".equals(ref.optString("role")) ? uiSites() : sitesFor(ref.optString("appletId"));
-        Views.Page page = views.document(ref, set(origins), startScript, site);
+        Views.Page page;
+        try (Perf.Span ignored = Perf.trace() ? Perf.span("document", ref.optString("role")) : null) {
+            page = views.document(ref, set(origins), startScript, site);
+        }
+        Perf.level(page, "awake");
         pages.put(key(ref), page);
         if (DebugLog.any) {
             DebugLog.log(ref.optString("appletId"), "view.create", "role", ref.optString("role"), "profile", site.profile,
                 "engine", page.tab instanceof GeckoPage ? GeckoEngine.ID : WebViewSites.ENGINE);
         }
         if (page.isForeground()) {
+            // The host's entry URL identifies both the applet and its installed revision.
+            // Consume this handoff once. A later reload starts with the shell palette.
+            foregroundEntry = url;
+            if (retainedBars != null && url.equals(retainedBars.entry())) bars = retainedBars;
+            retainedBars = null;
             foregroundReady = false;
             page.tab.view().setVisibility(View.INVISIBLE);
             foreground.addView(page.tab.view(), new FrameLayout.LayoutParams(-1, -1));
@@ -369,6 +380,7 @@ final class Shell implements Views.Listener, Ui.Actions {
     void destroyView(JSONObject ref) {
         Views.Page page = pages.remove(key(ref));
         if (page == null) return;
+        Perf.level(page, "absent");
         // A page still moving in or out lands first.
         if (motionEnd != null && page.tab.view().getParent() == revealed) finishMotion();
         if (DebugLog.any) {
@@ -414,6 +426,69 @@ final class Shell implements Views.Listener, Ui.Actions {
         }));
     }
 
+    void probeRenderer(JSONObject ref, long token) {
+        Views.Page page = pages.get(key(ref));
+        if (page == null || page.probe == null) return;
+        page.restartTap = actions.currentTap();
+        page.probe.restart(token);
+    }
+
+    private boolean reloadOnly(Views.Page page) {
+        return !(page.tab instanceof WebViewPage web) || web.reloadOnly(false);
+    }
+
+    @Override public void rendererUnresponsive(Views.Page page) {
+        if (pages.get(key(page.ref)) != page || page.rendererBlocked()) return;
+        try {
+            owner.send(Bridge.event("rendererUnresponsive").put("view", page.ref).put("reloadOnly", reloadOnly(page)));
+        } catch (JSONException ignored) { /* Unreachable for these values. */ }
+    }
+
+    @Override public void rendererProbed(Views.Page page, long token, Boolean responsive) {
+        if (pages.get(key(page.ref)) != page || page.rendererBlocked() || page.terminationPending()) responsive = null;
+        // The host dispatches termination synchronously. Only a timed-out retry from a
+        // foreground tap may skip automatic backoff, and it still cannot interrupt a shown page.
+        page.retrying = Boolean.FALSE.equals(responsive) && page.tab instanceof WebViewPage
+            && !page.isRevealed() && actions.consumeTap(page.restartTap);
+        try {
+            owner.send(Bridge.event("rendererProbed").put("view", page.ref).put("token", token)
+                .put("responsive", responsive).put("reloadOnly", responsive == null || reloadOnly(page)));
+        } catch (JSONException ignored) { /* Unreachable for these values. */ }
+        finally {
+            page.retrying = false;
+        }
+    }
+
+    void terminateRenderer(JSONObject ref) {
+        Views.Page page = pages.get(key(ref));
+        if (page == null || !page.isContext() || page.terminationPending()) return;
+        // Only WebView can report a process loss. If termination fails, recreating
+        // the view would put it straight back in the blocked renderer.
+        if (reloadOnly(page) || !((WebViewPage) page.tab).terminateRenderer(page.retrying)) showRendererReload(ref, false);
+    }
+
+    void showRendererReload(JSONObject ref, boolean recoverable) {
+        Views.Page page = pages.get(key(ref));
+        if (page == null || !page.isContext() || page.reloadPrompt != null || page.terminationPending()) return;
+        page.reloadPrompt = show(Brand.dialog(activity).setTitle("Website not responding")
+            .setMessage("Reload the website or give it more time?")
+            .setPositiveButton("Reload", (d, w) -> {
+                if (pages.get(key(ref)) != page || page.reloadPrompt != d || !page.reloadPrompt.isShowing()) return;
+                if (page.terminationPending()) return;
+                // Recheck every other view at tap time. Only this page may be visible.
+                if (recoverable && page.tab instanceof WebViewPage web && !web.reloadOnly(true)
+                        && web.terminateRenderer(true)) return;
+                page.tab.reload();
+                page.probe.recheckAfterPrompt();
+            })
+            .setNegativeButton("Wait", (d, w) -> {
+                if (page.reloadPrompt == d) page.probe.recheckAfterPrompt();
+            }));
+        page.reloadPrompt.setOnDismissListener(d -> {
+            if (page.reloadPrompt == d) page.reloadPrompt = null;
+        });
+    }
+
     void reload(JSONObject ref) {
         Views.Page page = pages.get(key(ref));
         if (page == null) return;
@@ -434,7 +509,7 @@ final class Shell implements Views.Listener, Ui.Actions {
             page.tab.logConsoleCounts();
             DebugLog.log(ref.optString("appletId"), "view.activity", "role", ref.optString("role"), "level", level);
         }
-        page.tab.setActivity(level);
+        page.applyActivity(level);
     }
 
     /**
@@ -510,7 +585,7 @@ final class Shell implements Views.Listener, Ui.Actions {
         view.setFocusable(true);
         view.setFocusableInTouchMode(true);
         view.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_AUTO);
-        page.tab.setActivity("awake");
+        page.applyActivity("awake");
         revealed.addView(view, new FrameLayout.LayoutParams(-1, -1));
         revealed.setVisibility(View.VISIBLE);
         page.tab.setRevealed(true);
@@ -701,6 +776,7 @@ final class Shell implements Views.Listener, Ui.Actions {
         if (!Perf.trace()) { page.post(payload); return; }
         if (page.isForeground() && !page.emitTraced && payload.contains("\"name\":\"page.emit\"") && payload.contains("\"kind\":\"snapshot\"")) {
             page.emitTraced = true;
+            Perf.mark("firstEmit");
             Perf.log("firstEmit " + ref.optString("appletId"));
         }
         android.os.Trace.beginSection("moksha.shell.postMessage");
@@ -805,7 +881,7 @@ final class Shell implements Views.Listener, Ui.Actions {
 
     @Override public android.webkit.WebResourceResponse pickedFile(String id) { return actions.preview(id); }
 
-    /** A hidden page's JavaScript dialog: the page waits until `result` is answered. */
+    /** A context page's JavaScript dialog: the page waits until `result` is answered. */
     private static final class PendingDialog {
         final Views.Page page;
         final String kind, message, defaultValue;
@@ -855,6 +931,7 @@ final class Shell implements Views.Listener, Ui.Actions {
         PendingDialog dialog = dialogs.remove(token);
         if (dialog == null) return;
         if (dialog.shown != null) dialog.shown.dismiss();
+        dialog.page.dialog(false);
         dialog.answer(accept, value);
         // Sent after the current command batch, since a destroyView that closes it runs inside one.
         bar.post(() -> {
@@ -865,6 +942,7 @@ final class Shell implements Views.Listener, Ui.Actions {
 
     /** The page navigated or is going away: its open dialogs are cancelled. */
     private void closeDialogs(Views.Page page) {
+        if (page.reloadPrompt != null) page.reloadPrompt.dismiss();
         List<Long> open = new ArrayList<>();
         for (Map.Entry<Long, PendingDialog> entry : dialogs.entrySet()) if (entry.getValue().page == page) open.add(entry.getKey());
         for (long token : open) closeDialog(token, false, null);
@@ -872,6 +950,7 @@ final class Shell implements Views.Listener, Ui.Actions {
 
     /** Shows the foreground once its first frame with applet content is ready to draw. */
     void revealForeground() {
+        Perf.mark("uiReady");
         Views.Page page = foregroundPage();
         android.webkit.WebView web = web(page);
         if (web == null) return;
@@ -881,6 +960,7 @@ final class Shell implements Views.Listener, Ui.Actions {
                 foregroundReady = true;
                 showForeground();
                 splash.hide();
+                Perf.mark("splashHidden");
             }
         });
     }
@@ -1162,7 +1242,7 @@ final class Shell implements Views.Listener, Ui.Actions {
     @Override public void documentStarted(Views.Page page, String url) {
         if (pages.get(key(page.ref)) != page) return;
         if (page.isForeground()) {
-            hasBars = false;
+            bars = null;
             applySystemBars();
         }
         closeDialogs(page);
@@ -1175,6 +1255,10 @@ final class Shell implements Views.Listener, Ui.Actions {
     @Override public void documentMessage(Views.Page page, String payload) {
         if (pages.get(key(page.ref)) != page) return;
         boolean trace = Perf.trace();
+        if (trace && !page.bridgeTraced) {
+            page.bridgeTraced = true;
+            Perf.mark(page.role + ".firstBridge");
+        }
         if (trace) android.os.Trace.beginSection("moksha.shell.documentMessage");
         try { owner.send(Bridge.event("documentMessage").put("view", page.ref).put("payload", payload)); }
         catch (JSONException ignored) { /* Unreachable for string values. */ }
@@ -1198,6 +1282,7 @@ final class Shell implements Views.Listener, Ui.Actions {
         if (page == popup) { closePopup(); return; }
         if (pages.get(key(page.ref)) != page) return;
         pages.remove(key(page.ref));
+        if (page.tab instanceof WebViewPage && customView != null && customView.page == page) removeCustomView();
         closeDialogs(page);
         endGrant(page, false);
         downloads.drop(page);
@@ -1205,7 +1290,10 @@ final class Shell implements Views.Listener, Ui.Actions {
         else if (popup != null && popup.opener == page) closePopup();
         if (page.isForeground()) clearForeground();
         page.destroy();
-        try { owner.send(Bridge.event("rendererGone").put("view", page.ref)); }
+        try {
+            owner.send(Bridge.event("rendererGone").put("view", page.ref)
+                .put("reloadRequested", page.reloadRequested).put("sharedReload", page.sharedReload));
+        }
         catch (JSONException ignored) { /* Unreachable for these values. */ }
     }
 
@@ -1221,7 +1309,7 @@ final class Shell implements Views.Listener, Ui.Actions {
         customFrame.addView(screen.view, new FrameLayout.LayoutParams(-1, -1));
         root.addView(customFrame, new FrameLayout.LayoutParams(-1, -1));
         // A hidden context's video plays over the applet, so its page runs as a shown one.
-        if (screen.page != revealedPage) screen.page.tab.setActivity("awake");
+        if (screen.page != revealedPage) screen.page.applyActivity("awake");
     }
 
     @Override public void hideFullScreen() {
@@ -1240,7 +1328,7 @@ final class Shell implements Views.Listener, Ui.Actions {
         // fullscreenchange, which pauses its video and takes its full-screen styles away.
         bar.postDelayed(() -> {
             if (destroyed || (customView != null && customView.page == page) || page == revealedPage || page.activity == null || pages.get(key(page.ref)) != page) return;
-            page.tab.setActivity(page.activity);
+            page.applyActivity(page.activity);
         }, FULL_SCREEN_EXIT_MS);
     }
 
@@ -1443,13 +1531,14 @@ final class Shell implements Views.Listener, Ui.Actions {
     }
 
     /**
-     * A hidden page's JavaScript dialog shows at once as Moksha's own dialog over the applet UI.
+     * A context's JavaScript dialog pauses checks until the user answers.
      * The host only learns that it is open, so the page's calls stop using up their budget.
      */
     @Override public void jsDialog(Views.Page page, String kind, String message, String defaultValue, Requests.DialogResult result) {
         if (pages.get(key(page.ref)) != page) { result.cancel(); return; }
         long token = ++nextDialog;
         PendingDialog dialog = new PendingDialog(page, kind, message, defaultValue, result);
+        page.dialog(true);
         dialogs.put(token, dialog);
         try { owner.send(Bridge.event("jsDialog").put("view", page.ref).put("token", token)); }
         catch (JSONException ignored) { /* Unreachable for these values. */ }
@@ -1735,6 +1824,21 @@ final class Shell implements Views.Listener, Ui.Actions {
 
     @Override public SiteData sites() { return sites; }
 
+    void preconnect(String id, String origin) {
+        if (GeckoEngine.ID.equals(engine(state, id))) return;
+        try {
+            if (WebViewSites.canPreconnect()) {
+                ((WebViewSites) sitesFor(id)).preconnect(origin);
+                Perf.mark("preconnect");
+            } else {
+                Perf.mark("preconnectUnsupported");
+            }
+        } catch (RuntimeException unavailable) {
+            // A failed hint must never interrupt a normal load.
+            Perf.mark("preconnectFailed");
+        }
+    }
+
     private SiteData uiSites() {
         if (uiSites == null) uiSites = WebViewSites.ui(activity);
         return uiSites;
@@ -1861,6 +1965,8 @@ final class Shell implements Views.Listener, Ui.Actions {
     private static final Set<String> featuresAsked = new java.util.HashSet<>();
     /** True between the window's resume and pause. */
     private boolean inFront;
+    /** A paused split-screen window stays visible until onStop. */
+    private boolean visible;
     /** How long the applet's page keeps running after its last work while covered or behind. */
     private static final long FOREGROUND_PAUSE_MS = 2000;
     /** How long the website layer slides up on reveal, and fades on cover. */
@@ -1896,8 +2002,23 @@ final class Shell implements Views.Listener, Ui.Actions {
         askWaitingFeature();
     }
 
+    void visibilityChanged(boolean visible) { this.visible = visible; }
+
+    @Override public boolean windowVisible() { return visible; }
+
+    @Override public boolean windowInFront() { return inFront; }
+
+    @Override public boolean presentsWebsite(Views.Page page) {
+        return page == revealedPage || (customView != null && customView.page == page);
+    }
+
     void frontChanged(boolean front) {
         inFront = front;
+        // Revealed and full-screen pages skip setActivity. The host ignores hang reports
+        // while suspended, so end the old check even if the page stays revealed.
+        for (Views.Page page : pages.values()) {
+            if (page.probe != null) page.probe.windowChanged();
+        }
         applySystemBars();
         if (DebugLog.any) DebugLog.log(appletId, "window.front", "front", front);
         bar.removeCallbacks(restSoon);

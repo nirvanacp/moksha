@@ -1,5 +1,5 @@
 //! Classifies a bundle against the host's version table. Runs on import and on every load.
-use moksha_contracts::{BundleHeader, Compatibility, Direction, Mismatch, compat};
+use moksha_contracts::{Bundle, BundleHeader, Compatibility, Direction, Mismatch, compat};
 use serde_json::{Map, Value};
 
 /// A version that differs: the field, the applet's value (None when absent) and the host's.
@@ -23,27 +23,37 @@ pub fn evaluate_import(envelope: Option<u32>, header: &BundleHeader) -> Compatib
 fn differences(header: &BundleHeader) -> Vec<Difference> {
     let format = Some(u64::from(header.format));
     let schema = Some(u64::from(header.manifest.schema_version));
-    compare_all(format, schema, header.compat.as_ref())
+    let number = |key: &str| header.compat.as_ref()?.get(key)?.as_u64();
+    compare_all(format, schema, number("protocol"), number("adapterApi"))
+}
+
+/// Compare the same four fields when the installed bundle already parsed in the current shape.
+pub fn current(bundle: &Bundle) -> bool {
+    compare_all(
+        Some(bundle.format.into()),
+        Some(bundle.manifest.schema_version.into()),
+        Some(bundle.compat.protocol.into()),
+        Some(bundle.compat.adapter_api.into()),
+    ).is_empty()
 }
 
 /// A release record's copy of the bundle's `compat` block, read before downloading the bundle.
 pub fn evaluate_release(block: &Map<String, Value>) -> Compatibility {
     let number = |key: &str| block.get(key).and_then(Value::as_u64);
-    classify(compare_all(number("bundleFormat"), number("manifestSchema"), Some(block)))
+    classify(compare_all(number("bundleFormat"), number("manifestSchema"), number("protocol"), number("adapterApi")))
 }
 
-fn compare_all(format: Option<u64>, schema: Option<u64>, block: Option<&Map<String, Value>>) -> Vec<Difference> {
+fn compare_all(format: Option<u64>, schema: Option<u64>, protocol: Option<u64>, adapter: Option<u64>) -> Vec<Difference> {
     let mut found = Vec::new();
     let mut compare = |field, applet: Option<u64>, host: u32| {
         if applet != Some(u64::from(host)) {
             found.push((field, applet, host));
         }
     };
-    let number = |key: &str| block.and_then(|b| b.get(key)).and_then(Value::as_u64);
     compare("format", format, compat::BUNDLE_FORMAT);
     compare("schemaVersion", schema, compat::MANIFEST_SCHEMA);
-    compare("protocol", number("protocol"), compat::PROTOCOL);
-    compare("adapterApi", number("adapterApi"), compat::ADAPTER_API);
+    compare("protocol", protocol, compat::PROTOCOL);
+    compare("adapterApi", adapter, compat::ADAPTER_API);
     found
 }
 

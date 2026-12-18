@@ -50,6 +50,14 @@ final class WebViewSites extends SiteData {
     /** Whether this WebView can keep separate profiles. */
     static boolean profilesSupported() { return WebFeatures.has(WebViewFeature.MULTI_PROFILE); }
 
+    static boolean canPreconnect() { return profilesSupported() && WebFeatures.has(WebViewFeature.PRECONNECT); }
+
+    @SuppressLint({"RequiresFeature", "UnsafeOptInUsageError"})
+    void preconnect(String origin) {
+        Profile target = ProfileStore.getInstance().getProfile(profile);
+        if (target != null) target.preconnect(origin);
+    }
+
     /** A named profile, created on first use. Only call it when `profilesSupported()`. */
     @SuppressLint("RequiresFeature")
     static WebViewSites profile(Context context, String name) {

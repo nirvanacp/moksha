@@ -13,6 +13,7 @@ import android.net.Uri;
  * | Client certificates | yes | yes (`onRequestCertificate`) | no alert needed |
  * | Sign-in import | yes | no: no cookie writes | a development cookie import |
  * | Separate sign-in | only with WebView multi-profile | yes | Applet info row |
+ * | Renderer termination | GET_WEB_VIEW_RENDERER and WEB_VIEW_RENDERER_TERMINATE, otherwise Reload prompt only | Reload prompt only | stalled page |
  * | Network tap (`netTap`) | yes: the document-start script `moksha-webview/net.js` | yes: the extension's `bridge.js` | never lacking |
  * | Resource blocking (`netBlock`) | yes: `shouldInterceptRequest` and the image switch | yes: `webRequest` in `background.js` | never lacking |
  *

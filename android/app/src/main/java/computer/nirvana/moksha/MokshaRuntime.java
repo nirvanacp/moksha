@@ -65,14 +65,18 @@ final class MokshaRuntime implements NativeBridge.StorageResults {
         android.webkit.WebView.setWebContentsDebuggingEnabled(debuggable);
         try {
             NativeBridge.attach(this);
-            String storage = NativeBridge.configureStorage(app.getFilesDir().getAbsolutePath());
-            if (!"ok".equals(storage)) setupError = "Storage setup failed: " + storage;
+            try (Perf.Span ignored = Perf.span("configureStorage")) {
+                String storage = NativeBridge.configureStorage(app.getFilesDir().getAbsolutePath());
+                if (!"ok".equals(storage)) setupError = "Storage setup failed: " + storage;
+            }
         } catch (RuntimeException | LinkageError error) {
             setupError = String.valueOf(error);
             return "Native setup failed: " + setupError;
         }
         try {
-            files.stageBundledApplets();
+            try (Perf.Span ignored = Perf.span("stageBundledApplets")) {
+                files.stageBundledApplets();
+            }
         } catch (java.io.IOException error) {
             setupError = "Bundled applets could not be prepared: " + error.getMessage();
         }
@@ -83,6 +87,7 @@ final class MokshaRuntime implements NativeBridge.StorageResults {
         try {
             send(Bridge.event("attach").put("filesDir", app.getFilesDir().getAbsolutePath()).put("cacheDir", app.getCacheDir().getAbsolutePath())
                 .put("debuggable", debuggable).put("activityOff", Perf.activityOff()).put("lightOff", Perf.lightOff()).put("storeOff", Perf.storeOff())
+                .put("websiteFirst", Perf.websiteFirst()).put("lightRegistry", Perf.lightRegistry())
                 .put("device", device()));
         } catch (JSONException error) {
             throw new IllegalStateException(error);
@@ -133,7 +138,9 @@ final class MokshaRuntime implements NativeBridge.StorageResults {
         if (!attached) return;
         resumedWindows++;
         router.resumed(shell);
-        send(windowEvent("resumed", shell.window()));
+        try (Perf.Span ignored = Perf.span("resumed")) {
+            send(windowEvent("resumed", shell.window()));
+        }
         main.post(scan);
         tick();
     }

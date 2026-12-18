@@ -95,6 +95,9 @@ interface WebsitePage {
 
     void reload();
 
+    /** Send a script check to a context, or return false when no channel is available. */
+    boolean ping(int id);
+
     /** The page's session history, oldest first. */
     History history();
 

@@ -15,9 +15,20 @@ public final class MokshaApp extends Application {
     }
 
     @Override public void onCreate() {
-        super.onCreate();
-        computer.nirvana.moksha.settings.Brand.init(this);
-        computer.nirvana.moksha.git.Accounts.init(this);
+        try (Perf.Span ignored = Perf.span("application")) {
+            super.onCreate();
+            // Gecko contributes child processes in the merged manifest. Never open the WebView
+            // data directory there. Older Android versions keep the first-window startup path.
+            if (Perf.earlyStart() && android.os.Build.VERSION.SDK_INT >= 28 && getPackageName().equals(getProcessName())) {
+                WebFeatures.startUp(this);
+                new Thread(() -> {
+                    try { NativeBridge.load(); }
+                    catch (LinkageError error) { /* ensureStarted reports the failure in the window. */ }
+                }, "moksha-native-load").start();
+            }
+            computer.nirvana.moksha.settings.Brand.init(this);
+            computer.nirvana.moksha.git.Accounts.init(this);
+        }
     }
 
     /** The host frees memory in steps when Android asks for it; the shell's caches go with `trimCaches`. */

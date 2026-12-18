@@ -92,9 +92,14 @@ final class UserActions {
         tapUsed = false;
     }
 
-    /** True once per tap, within `SitePolicy.USER_ACTION_MS` of it. Trusted input to a page never counts. */
-    private boolean consumeTap() {
-        if (tapUsed || SystemClock.uptimeMillis() - lastTapAt > SitePolicy.USER_ACTION_MS) return false;
+    /** Capture the foreground tap before a renderer probe can outlast the tap window. */
+    long currentTap() {
+        return tapUsed || SystemClock.uptimeMillis() - lastTapAt > SitePolicy.USER_ACTION_MS ? 0 : lastTapAt;
+    }
+
+    /** A delayed action can use only its original tap, once. Trusted website input never counts. */
+    boolean consumeTap(long tap) {
+        if (tap == 0 || tapUsed || tap != lastTapAt) return false;
         tapUsed = true;
         return true;
     }
@@ -115,7 +120,7 @@ final class UserActions {
             share(token, text(action, "title"), text(action, "text"), text(action, "url"));
             return;
         }
-        if (!consumeTap()) { answer(done(token, "USER_ACTION_REQUIRED", "The action needs a fresh tap on the applet", null)); return; }
+        if (!consumeTap(currentTap())) { answer(done(token, "USER_ACTION_REQUIRED", "The action needs a fresh tap on the applet", null)); return; }
         if (DebugLog.any) DebugLog.log(appletId, "user.action", "kind", kind, "context", view == null ? null : view.optString("role"));
         switch (kind) {
             case "setSecret": if (prompt != null && prompt.isShowing()) prompt.cancel(); prompt = Secrets.prompt(activity, appletId, action, token, this::answer); break;

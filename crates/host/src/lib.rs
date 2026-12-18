@@ -65,6 +65,8 @@ pub fn dispatch(input: &str) -> String {
                     activity_off: host.activity_off,
                     light_off: host.light_off,
                     store_off: host.store_off,
+                    website_first: host.website_first,
+                    light_registry: host.light_registry,
                     device: host.device.clone(),
                 });
                 *host = Host::default();

@@ -25,7 +25,7 @@ final class Bridge {
         boolean trace = Perf.trace() && !"tick".equals(event.optString("type"));
         long start = android.os.SystemClock.uptimeMillis();
         Trace.beginSection("moksha.dispatch");
-        try {
+        try (Perf.Span ignored = trace && "attach".equals(event.optString("type")) ? Perf.span("attach") : null) {
             commands = new JSONArray(NativeBridge.dispatch(event.toString()));
         } catch (JSONException | RuntimeException | LinkageError error) {
             router.showError(null, "Moksha host failed: " + error);

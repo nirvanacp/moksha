@@ -6,6 +6,9 @@ html, body { margin: 0; height: 100%; background: var(--paper); color: var(--ink
 /* The shell's floating menu button covers the top-right corner. */
 .screen::before { content: ""; float: right; width: 44px; height: 44px; }
 .notice { padding: 16px; }
+.diagnostics { margin-block: 24px; }
+.diagnostics summary { padding-block: 12px; cursor: pointer; }
+.diagnostics button { min-height: 48px; font: inherit; padding-inline: 16px; margin: 0 8px 8px 0; }
 .links { list-style: none; margin: 0; padding: 0; }
 .links li { border-bottom: 1px solid var(--line); }
 .links button { all: unset; display: block; width: 100%; padding: 12px 0; cursor: pointer; }

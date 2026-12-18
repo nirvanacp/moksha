@@ -144,14 +144,17 @@ pub enum ShellEvent {
         /// The host keeps no cached watch values. For comparing and debugging.
         #[serde(default)]
         store_off: bool,
+        #[serde(default)]
+        website_first: bool,
+        #[serde(default)]
+        light_registry: bool,
         /// The app, WebView and phone, for the first line of a debug log.
         #[serde(default)]
         device: DeviceInfo,
     },
     /// The manager window (the Moksha list) was created. It has none of an earlier flow's screens.
     ManagerAttached,
-    /// A window resumed. `applet_id` names an applet window; None is the manager. An applet
-    /// starts only when its own window resumes.
+    /// A window resumed. `applet_id` names an applet window; None is the manager.
     Resumed {
         #[serde(default)]
         applet_id: Option<String>,
@@ -174,7 +177,14 @@ pub enum ShellEvent {
     OpenApplet { applet_id: String },
     /// An applet window was created. `restored` is true when Android recreated it from its
     /// Recents card; a new window forgets where the applet was and starts it fresh.
-    AppletWindowCreated { applet_id: String, restored: bool },
+    AppletWindowCreated {
+        applet_id: String,
+        restored: bool,
+        #[serde(default)]
+        preconnect: bool,
+        #[serde(default)]
+        activate_early: bool,
+    },
     /// An applet window was destroyed. `finished` is true when the user closed it, such as by
     /// swiping its Recents card away; the host then forgets where the applet was.
     AppletWindowClosed { applet_id: String, finished: bool },
@@ -211,8 +221,18 @@ pub enum ShellEvent {
         same_document: bool,
         reload: bool,
     },
-    /// `onRenderProcessGone`. Every view shares one renderer, so the shell reports each.
-    RendererGone { view: ViewRef },
+    /// One loss per view. Only the selected view has consent to reload while revealed.
+    RendererGone {
+        view: ViewRef,
+        #[serde(default)]
+        reload_requested: bool,
+        #[serde(default)]
+        shared_reload: bool,
+    },
+    /// The page missed its checks. Some engines or shared renderers need a user decision.
+    RendererUnresponsive { view: ViewRef, #[serde(default)] reload_only: bool },
+    /// None when a dialog, navigation or page replacement interrupted the check.
+    RendererProbed { view: ViewRef, token: u64, responsive: Option<bool>, reload_only: bool },
     /// A `HistoryGo` that moved nothing: `history.go` did not start a navigation and the
     /// WebView's own list had no entry at that offset.
     HistoryUnmoved { view: ViewRef },
@@ -540,6 +560,8 @@ pub enum ShellCommand {
         #[serde(default)]
         updates_checked_at: u64,
     },
+    /// Open a connection in the website profile without requesting a document.
+    Preconnect { applet_id: String, origin: String },
     /// Shows the applet container with the splash until `RevealForeground`.
     ShowApplet { applet_id: String, name: String, accent: Option<String>, icon: Option<String> },
     CreateView { view: ViewRef, url: String, origins: Vec<String>, start_script: Option<String> },
@@ -576,6 +598,9 @@ pub enum ShellCommand {
     /// Page-side `history.go(delta)`, with the native fallback the shell applies.
     HistoryGo { view: ViewRef, delta: i32 },
     Reload { view: ViewRef },
+    ProbeRenderer { view: ViewRef, token: u64 },
+    TerminateRenderer { view: ViewRef },
+    ShowRendererReload { view: ViewRef, recoverable: bool },
     PostMessage { view: ViewRef, payload: String },
     /// The shell's `ServiceClient` looks up the stored credential for (`applet_id`, `service_id`).
     ServiceRequest {
@@ -1389,6 +1414,8 @@ pub struct Limits {
     #[serde(default)]
     pub clipboard: bool,
     #[serde(default)]
+    pub context_restart: bool,
+    #[serde(default)]
     pub haptics: bool,
     #[serde(default)]
     pub bars: bool,
@@ -1411,7 +1438,12 @@ const MEDIA_SAVE_VERIFIED: bool = true;
 const FILE_TRANSFER_VERIFIED: bool = true;
 const CLIPBOARD_VERIFIED: bool = false;
 const HAPTICS_VERIFIED: bool = false;
-const BARS_VERIFIED: bool = false;
+// Android 17 with WebView: a responsive page reloaded, a blocked covered page
+// recovered and a second retry within 30 seconds was refused.
+const CONTEXT_RESTART_VERIFIED: bool = true;
+// Android 17 with gesture navigation: both bar colors and icon contrast
+// matched the requested pairs in all four shell themes.
+const BARS_VERIFIED: bool = true;
 // Android 11 developer build, 2026-12-15: a tap opened a Chrome Custom
 // Tab without a resolved default, and Back returned to the source screen.
 const BROWSER_VERIFIED: bool = true;
@@ -1448,6 +1480,7 @@ impl Default for Limits {
             media_save: MEDIA_SAVE_VERIFIED,
             file_transfer: FILE_TRANSFER_VERIFIED,
             clipboard: CLIPBOARD_VERIFIED,
+            context_restart: CONTEXT_RESTART_VERIFIED,
             haptics: HAPTICS_VERIFIED,
             bars: BARS_VERIFIED,
             browser: BROWSER_VERIFIED,
@@ -1675,6 +1708,8 @@ pub enum Call {
     ContextForward { id: String },
     #[serde(rename = "context.reload")]
     ContextReload { id: String },
+    #[serde(rename = "context.restart")]
+    ContextRestart { context: String },
     #[serde(rename = "context.reveal")]
     ContextReveal { id: String },
     #[serde(rename = "context.cover")]

@@ -40,6 +40,8 @@ ANDROID_SERIAL=emulator-5554 android/gradlew -p android :app:installDebug -Pmoks
 
 The last option installs your build as Moksha Dev, `computer.nirvana.moksha.dev`. Without it a debug build has the id of the production app, `computer.nirvana.moksha`, and installs over it.
 
+When you pause website JavaScript in a debugger, set `debug.moksha.hang_probe=off` on your assigned emulator before starting Moksha Dev. Otherwise the automatic checks can treat a breakpoint as a stalled page. An explicit Restart website still probes the page. Restore the previous property value and restart Moksha Dev after debugging.
+
 You end up with one folder holding several git repositories:
 
 ```
