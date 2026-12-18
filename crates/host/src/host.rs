@@ -188,11 +188,11 @@ impl Host {
             ShellEvent::RendererProbed { view, token, responsive, reload_only } => {
                 self.renderer_probed(view, token, responsive, reload_only, now);
             }
-            ShellEvent::RendererGone { view, reload_requested } => {
+            ShellEvent::RendererGone { view, reload_requested, shared_reload } => {
                 if debug_log::on(&view.applet_id) {
                     debug_log::host(&view.applet_id, "renderer.gone", json!({ "view": view.role }));
                 }
-                self.renderer_gone(&view, reload_requested, now)
+                self.renderer_gone(&view, reload_requested, shared_reload, now)
             }
             ShellEvent::HistoryUnmoved { view } => self.history_unmoved(&view),
             ShellEvent::InputDone { view, token, ok, message } => self.input_done(&view, token, ok, message),
@@ -1101,9 +1101,9 @@ impl Host {
     fn can_restore_renderer(&self, app: &str, id: &str, user_reload: bool) -> bool {
         let Some(session) = self.session(app).filter(|s| s.discard) else { return false };
         let Some(context) = session.contexts.get(id) else { return false };
-        // A revealed link can leave the applet's origins. The user can reload that web page
-        // without granting it a bridge. Automatic recovery still requires a declared origin.
-        if user_reload && session.revealed.as_deref() == Some(id) {
+        // A user reload can replace a shared renderer. Reopen its web pages without
+        // extending the bridge origins. Automatic recovery still requires a declared origin.
+        if user_reload {
             return url::Url::parse(&context.url).is_ok_and(|u| matches!(u.scheme(), "http" | "https"));
         }
         let origin = applets::origin_of(&context.url);
@@ -1154,13 +1154,13 @@ impl Host {
     }
 
     /// A revealed site can recover in place only when the user chose Reload for this view.
-    fn renderer_gone(&mut self, view: &ViewRef, reload_requested: bool, now: u64) {
+    fn renderer_gone(&mut self, view: &ViewRef, reload_requested: bool, shared_reload: bool, now: u64) {
         if !self.is_live(&view.applet_id) {
             return;
         }
         if let Role::Context(id) = &view.role {
             let app = &view.applet_id;
-            if self.can_restore_renderer(app, id, reload_requested) && let Some(s) = self.session_mut(app)
+            if self.can_restore_renderer(app, id, reload_requested || shared_reload) && let Some(s) = self.session_mut(app)
                 && (reload_requested || s.revealed.as_ref() != Some(id)) {
                 s.renderer_losses.retain(|at| now.saturating_sub(*at) < 60_000);
                 // A shared renderer reports one loss per WebView.

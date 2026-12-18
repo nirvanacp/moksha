@@ -443,7 +443,7 @@ final class Shell implements Views.Listener, Ui.Actions {
     }
 
     @Override public void rendererProbed(Views.Page page, long token, Boolean responsive) {
-        if (pages.get(key(page.ref)) != page || page.rendererBlocked()) responsive = null;
+        if (pages.get(key(page.ref)) != page || page.rendererBlocked() || page.terminationPending()) responsive = null;
         try {
             owner.send(Bridge.event("rendererProbed").put("view", page.ref).put("token", token)
                 .put("responsive", responsive).put("reloadOnly", responsive == null || reloadOnly(page)));
@@ -452,20 +452,21 @@ final class Shell implements Views.Listener, Ui.Actions {
 
     void terminateRenderer(JSONObject ref) {
         Views.Page page = pages.get(key(ref));
-        if (page == null || !page.isContext() || reloadOnly(page)) return;
+        if (page == null || !page.isContext() || page.terminationPending()) return;
         // Only WebView can report a process loss. If termination fails, recreating
         // the view would put it straight back in the blocked renderer.
-        if (!((WebViewPage) page.tab).terminateRenderer()) showRendererReload(ref, false);
+        if (reloadOnly(page) || !((WebViewPage) page.tab).terminateRenderer()) showRendererReload(ref, false);
     }
 
     void showRendererReload(JSONObject ref, boolean recoverable) {
         Views.Page page = pages.get(key(ref));
-        if (page == null || !page.isContext() || page.reloadPrompt != null) return;
+        if (page == null || !page.isContext() || page.reloadPrompt != null || page.terminationPending()) return;
         page.reloadPrompt = show(Brand.dialog(activity).setTitle("Website not responding")
             .setMessage("Reload the website or give it more time?")
             .setPositiveButton("Reload", (d, w) -> {
                 if (pages.get(key(ref)) != page || page.reloadPrompt != d || !page.reloadPrompt.isShowing()) return;
-                // Consent covers only the stalled page. Recheck every other view at tap time.
+                if (page.terminationPending()) return;
+                // Recheck every other view at tap time. Only this page may be visible.
                 if (recoverable && page.tab instanceof WebViewPage web && !web.reloadOnly(true)) {
                     page.reloadRequested = true;
                     if (web.terminateRenderer()) return;
@@ -1279,7 +1280,10 @@ final class Shell implements Views.Listener, Ui.Actions {
         else if (popup != null && popup.opener == page) closePopup();
         if (page.isForeground()) clearForeground();
         page.destroy();
-        try { owner.send(Bridge.event("rendererGone").put("view", page.ref).put("reloadRequested", page.reloadRequested)); }
+        try {
+            owner.send(Bridge.event("rendererGone").put("view", page.ref)
+                .put("reloadRequested", page.reloadRequested).put("sharedReload", page.sharedReload));
+        }
         catch (JSONException ignored) { /* Unreachable for these values. */ }
     }
 

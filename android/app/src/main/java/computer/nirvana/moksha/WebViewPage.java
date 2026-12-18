@@ -467,7 +467,20 @@ final class WebViewPage implements WebsitePage {
         if (!WebFeatures.has(WebViewFeature.GET_WEB_VIEW_RENDERER)
                 || !WebFeatures.has(WebViewFeature.WEB_VIEW_RENDERER_TERMINATE)) return false;
         WebViewRenderProcess renderer = WebViewCompat.getWebViewRenderProcess(web);
-        if (renderer == null || !renderer.terminate()) return false;
+        if (renderer == null) return false;
+        // Capture the affected views before termination. Each gets its own loss callback,
+        // in no guaranteed order. A replacement view must never inherit the old request.
+        List<Views.Page> affected = new ArrayList<>();
+        for (Views.Page other : Views.Page.live) {
+            if (other != page && page.sharesProfile(other) && other.tab instanceof WebViewPage sibling
+                    && WebViewCompat.getWebViewRenderProcess(sibling.web) == renderer) affected.add(other);
+        }
+        if (!renderer.terminate()) return false;
+        page.terminating = true;
+        for (Views.Page other : affected) {
+            other.terminating = true;
+            other.sharedReload = page.reloadRequested;
+        }
         if (!page.reloadRequested) {
             terminations.computeIfAbsent(page.site.profile, key -> new java.util.ArrayDeque<>())
                 .addLast(android.os.SystemClock.elapsedRealtime());

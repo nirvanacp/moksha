@@ -73,6 +73,10 @@ final class RendererProbe {
 
     private void check() {
         if (paused() || request != null) return;
+        if (page.terminationPending()) {
+            main.postDelayed(tick, HANG_PROBE_MS);
+            return;
+        }
         if (!reported && pending != 0 && ++misses >= HANG_MISSES) {
             reported = true;
             listener.rendererUnresponsive(page);

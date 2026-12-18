@@ -133,8 +133,10 @@ final class Views {
         private boolean dialog;
         RendererProbe probe;
         android.app.Dialog reloadPrompt;
-        /** Applies only to this view's loss, never to siblings in the same renderer. */
-        boolean reloadRequested;
+        /** Set on the views of a terminating WebView renderer until their loss or destruction. */
+        boolean terminating;
+        /** Only the selected view may recover while revealed. */
+        boolean reloadRequested, sharedReload;
 
         /** The revealed context that opened this popup; null for the applet's own documents. */
         final Page opener;
@@ -185,6 +187,13 @@ final class Views {
 
         boolean sharesProfile(Page other) {
             return site.getClass() == other.site.getClass() && site.profile.equals(other.site.profile);
+        }
+
+        boolean terminationPending() {
+            for (Page other : live) {
+                if (other.terminating && sharesProfile(other)) return true;
+            }
+            return false;
         }
 
         boolean rendererBlocked() {

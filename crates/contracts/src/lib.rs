@@ -221,8 +221,14 @@ pub enum ShellEvent {
         same_document: bool,
         reload: bool,
     },
-    /// `onRenderProcessGone`. Every view shares one renderer, so the shell reports each.
-    RendererGone { view: ViewRef, #[serde(default)] reload_requested: bool },
+    /// One loss per view. Only the selected view has consent to reload while revealed.
+    RendererGone {
+        view: ViewRef,
+        #[serde(default)]
+        reload_requested: bool,
+        #[serde(default)]
+        shared_reload: bool,
+    },
     /// The page missed its checks. Some engines or shared renderers need a user decision.
     RendererUnresponsive { view: ViewRef, #[serde(default)] reload_only: bool },
     /// None when a dialog, navigation or page replacement interrupted the check.
