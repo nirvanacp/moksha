@@ -1,4 +1,7 @@
-plugins { alias(libs.plugins.android.application) }
+plugins {
+    alias(libs.plugins.android.application)
+    alias(libs.plugins.android.library) apply false
+}
 
 android {
     namespace = "computer.nirvana.moksha.probe.embedded"
@@ -21,6 +24,7 @@ android {
 }
 androidComponents.beforeVariants { it.enable = it.buildType == "debug" }
 dependencies {
+    implementation(project(":browser"))
     implementation(libs.androidx.webkit)
     androidTestImplementation(libs.androidx.junit)
     androidTestImplementation(libs.androidx.test.runner)

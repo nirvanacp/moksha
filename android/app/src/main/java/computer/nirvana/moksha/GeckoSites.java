@@ -43,13 +43,13 @@ final class GeckoSites extends SiteData {
         return true;
     }
 
-    @Override boolean isDefault() { return DEFAULT.equals(profile); }
+    @Override public boolean isDefault() { return DEFAULT.equals(profile); }
 
     /** The session context a page in this profile opens with; null for the shared jar. */
     String contextId() { return isDefault() ? null : profile; }
 
     /** GeckoView reads no cookies outside a page; a download reaches the shell with its body instead. */
-    @Override String cookies(String url) { return null; }
+    @Override public String cookies(String url) { return null; }
 
     /** GeckoView reads no cookies outside a page, so Settings cannot tell. */
     @Override public boolean hasCookies(String origin) { return false; }
@@ -74,7 +74,7 @@ final class GeckoSites extends SiteData {
     }
 
     /** Development cookie imports write through WebView's API, which GeckoView has no counterpart for. */
-    @Override int importCookies(JSONObject payload) throws JSONException {
+    @Override public int importCookies(JSONObject payload) throws JSONException {
         throw new JSONException("Cookie imports need the applet to run in Android WebView");
     }
 

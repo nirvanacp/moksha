@@ -6,3 +6,5 @@ dependencyResolutionManagement {
     repositories { google(); mavenCentral() }
 }
 rootProject.name = "embedded"
+include(":browser")
+project(":browser").projectDir = file("../../browser")

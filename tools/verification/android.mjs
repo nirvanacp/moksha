@@ -16,6 +16,7 @@ if (['monorepo', 'candidate', 'example', 'baseline', 'manager', 'gecko'].include
   throw Error('Set ANDROID_HOME to the Android SDK directory before running ' + suite);
 }
 const suites = new Map([
+  ['profiles', ['isolatedSignOut']],
   ['media', ['stalledProvidersReleaseDecoders', 'sharedDecodeAndRevocation', 'trimCancelsHiddenWork', 'saturatedQueueMakesProgress']],
   ['adapter', ['adapterPublishesDomChanges', 'liveAccountControlsReplay', 'grantDrivesPageCommand']],
   ['receipts', ['navigationAfterInput', 'serializedEffectsAndSupersededToggles', 'cancellationAroundDispatch', 'interruptedInputNeverReplays', 'expiredGrantDoesNotClick', 'oneBrowserEffectAfterLostConfirmation']],
@@ -116,7 +117,7 @@ try {
     });
   }
   const build = spawnSync(resolve(root, 'android/gradlew'), [
-    '-p', project, 'assembleDebug', 'assembleDebugAndroidTest', '--max-workers=2',
+    '-p', project, ':assembleDebug', ':assembleDebugAndroidTest', '--max-workers=2',
   ], { cwd: root, stdio: 'inherit' });
   if (build.error) throw build.error;
   if (build.status !== 0) throw new Error('Probe assembly failed');
@@ -125,7 +126,7 @@ try {
     const metadata = resolve(project, 'build/outputs/apk', folder, 'output-metadata.json');
     if (JSON.parse(readFileSync(metadata)).applicationId !== id) throw new Error('Unexpected probe ID');
   }
-  const testClass = ({ media: 'MediaTest', adapter: 'EndpointTest', receipts: 'ReceiptTest', cache: 'CacheTest', endpoints: 'EndpointTest', schema: 'ContractTest', monorepo: 'BaselineTest', baseline: 'BaselineTest', candidate: 'BaselineTest', example: 'BaselineTest', manager: 'BaselineTest', gecko: 'BaselineTest', origins: 'OriginTest' })[suite] ?? 'HostingTest';
+  const testClass = ({ profiles: 'ProfileTest', media: 'MediaTest', adapter: 'EndpointTest', receipts: 'ReceiptTest', cache: 'CacheTest', endpoints: 'EndpointTest', schema: 'ContractTest', monorepo: 'BaselineTest', baseline: 'BaselineTest', candidate: 'BaselineTest', example: 'BaselineTest', manager: 'BaselineTest', gecko: 'BaselineTest', origins: 'OriginTest' })[suite] ?? 'HostingTest';
   if (suite === 'monorepo' || suite === 'candidate' || suite === 'example' || suite === 'manager' || suite === 'gecko') {
     // Own the entire disposable install. Refuse a pre-existing Dev even if it is disabled.
     const sdk = process.env.ANDROID_HOME;
@@ -149,7 +150,7 @@ try {
   started = Date.now();
   const measured = process.env.MOKSHA_MEASURE_WORK === '1' && ['baseline', 'candidate'].includes(suite);
   const run = spawnSync(resolve(root, 'android/gradlew'), [
-    '-p', project, 'connectedDebugAndroidTest', 'lintDebug', '--max-workers=2',
+    '-p', project, ':connectedDebugAndroidTest', 'lintDebug', '--max-workers=2',
     ...(measured && suite === 'baseline' && process.env.MOKSHA_MEASURE_CACHE === '1'
       ? ['-Pandroid.testInstrumentationRunnerArguments.measureCache=1'] : []),
     ...(measured ? ['-Pandroid.testInstrumentationRunnerArguments.measureWork=1'] : []),

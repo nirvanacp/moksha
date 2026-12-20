@@ -1841,7 +1841,7 @@ final class Shell implements Views.Listener, Ui.Actions {
     }
 
     private SiteData uiSites() {
-        if (uiSites == null) uiSites = WebViewSites.ui(activity);
+        if (uiSites == null) uiSites = WebViewSites.ui(activity, !Perf.uiProfileOff());
         return uiSites;
     }
 

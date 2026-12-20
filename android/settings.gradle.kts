@@ -27,5 +27,5 @@ dependencyResolutionManagement {
 }
 
 rootProject.name = "Moksha"
-include(":app", ":runtime")
+include(":app", ":runtime", ":browser")
  

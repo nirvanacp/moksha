@@ -181,6 +181,7 @@ androidComponents {
 dependencies {
     implementation(libs.androidx.activity)
     implementation(libs.compose.foundation)
+    implementation(project(":browser"))
     implementation(project(":runtime"))
     implementation(libs.androidx.core)
     implementation(libs.androidx.webkit)
