@@ -1,6 +1,6 @@
 import { addVectors } from './fixtures/toolkits.mjs';
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, rmSync, statSync } from 'node:fs';
+import { copyFileSync, appendFileSync, mkdtempSync, rmSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { resolve, join } from 'node:path';
 
@@ -40,6 +40,16 @@ try {
     // four disposable package names may be installed or removed by this suite.
     applet('create', base, '--target', target, '--mode', 'embedded', '--id', 'example.reader.' + target);
     if (device && ['flutter', 'react-native'].includes(target)) addVectors(base, target);
+    applet('kit', 'verify', join(base, 'factory'), '--target', target);
+    const ext = { kotlin: 'kt', java: 'java', flutter: 'dart', 'react-native': 'js' }[target];
+    const example = join(base, 'factory/examples', target + '.' + ext);
+    if (target === 'flutter') {
+      copyFileSync(example, join(base, 'lib/settings.dart'));
+    } else if (target === 'react-native') {
+      appendFileSync(join(base, 'index.js'), "\nimport './factory/examples/react-native.js';\n");
+    } else {
+      copyFileSync(example, join(base, 'src/main/java/applet/Settings.' + ext));
+    }
     const check = applet('check', base);
     const build = applet('build', base);
     const id = execFileSync(join(process.env.ANDROID_HOME, 'cmdline-tools/latest/bin/apkanalyzer'),
@@ -48,6 +58,7 @@ try {
         check.configHash !== build.configHash || check.moduleHash !== build.moduleHash) throw Error('Unexpected Android output');
     if (id !== expected[target]) throw Error('Unexpected sample ID for ' + target);
     if (target === 'flutter') {
+      execFileSync('flutter', ['analyze', '--no-pub', 'lib/settings.dart'], { cwd: base, stdio: 'inherit' });
       const files = execFileSync(join(process.env.ANDROID_HOME, 'cmdline-tools/latest/bin/apkanalyzer'),
         ['files', 'list', build.apk], { encoding: 'utf8' }).split(/\r?\n/);
       if (files.some(file => file.endsWith('/kernel_blob.bin')) ||
@@ -59,7 +70,7 @@ try {
     console.log(JSON.stringify({ target, id, bytes: statSync(build.apk).size }));
   }
   if (device) {
-    for (const suite of ['consumers', 'toolkits', 'react-sdk', 'example', 'monorepo', 'picker']) {
+    for (const suite of ['consumers', 'toolkits', 'react-sdk', 'hosted', 'example', 'monorepo', 'picker']) {
       execFileSync(process.execPath, [join(root, 'tools/verification/android.mjs'),
         '--suite', suite, '--device', device, '--application', application], {
         cwd: root, stdio: 'inherit', env: { ...process.env, MOKSHA_DISPOSABLE_SAMPLES: '1' },

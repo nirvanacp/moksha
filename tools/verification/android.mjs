@@ -12,10 +12,10 @@ if (!/^emulator-\d+$/.test(device) || device !== process.env.ANDROID_SERIAL) {
   throw new Error('Pass the assigned emulator in both --device and ANDROID_SERIAL');
 }
 if (application !== 'computer.nirvana.moksha.dev') throw new Error('Only Moksha Dev is supported');
-if (['monorepo', 'candidate', 'picker', 'example', 'baseline', 'manager', 'gecko', 'windows'].includes(suite) && !process.env.ANDROID_HOME) {
+if (['hosted', 'monorepo', 'candidate', 'picker', 'example', 'baseline', 'manager', 'gecko', 'windows'].includes(suite) && !process.env.ANDROID_HOME) {
   throw Error('Set ANDROID_HOME to the Android SDK directory before running ' + suite);
 }
-if (suite === 'sdks') {
+if (suite === 'sdks' || suite === 'factory') {
   execFileSync(process.execPath, [resolve(root, 'tools/verification/sdks.mjs'), device, application],
     { cwd: root, stdio: 'inherit' });
   process.exit(0);
@@ -67,6 +67,7 @@ const suites = new Map([
   ['endpoints', ['windowRestoresSafeRoute', 'expiredQueuedRequest', 'newerNavigationWins', 'safeScreenRecovery', 'isolatesAndRetires', 'replayBrowserHistory', 'replayScreenHistory', 'staleBrowserEvents', 'projectedDomRows']],
   ['schema', ['generatedModelsFromJava']],
   ['monorepo', ['localServiceRecovery']],
+  ['hosted', ['generatedHostedConsumers']],
   ['origins', ['controlledResponses']],
   ['picker', ['keyboardAndServicePicker']],
   ['example', ['bundledReader', 'readerKeyboardActivation', 'readerAccessibilityActivation']],
@@ -226,8 +227,8 @@ try {
       throw Error('Shell instrumentation needs empty Dev and Dev test slots');
     }
   }
-  const testClass = ({ debug: 'DebugTest', toolkits: 'ConsumerTest', isolation: 'ConsumerTest', consumers: 'ConsumerTest', 'java-sdk': 'JavaTest', client: 'ClientTest', profiles: 'ProfileTest', media: 'MediaTest', adapter: 'EndpointTest', receipts: 'ReceiptTest', cache: 'CacheTest', endpoints: 'EndpointTest', schema: 'ContractTest', monorepo: 'BaselineTest', baseline: 'BaselineTest', candidate: 'BaselineTest', picker: 'BaselineTest', example: 'BaselineTest', manager: 'BaselineTest', windows: 'BaselineTest', gecko: 'BaselineTest', origins: 'OriginTest' })[suite] ?? 'HostingTest';
-  if (suite === 'monorepo' || suite === 'candidate' || suite === 'picker' || suite === 'example' || suite === 'manager' || suite === 'windows' || suite === 'gecko') {
+  const testClass = ({ debug: 'DebugTest', toolkits: 'ConsumerTest', isolation: 'ConsumerTest', consumers: 'ConsumerTest', 'java-sdk': 'JavaTest', client: 'ClientTest', profiles: 'ProfileTest', media: 'MediaTest', adapter: 'EndpointTest', receipts: 'ReceiptTest', cache: 'CacheTest', endpoints: 'EndpointTest', schema: 'ContractTest', hosted: 'BaselineTest', monorepo: 'BaselineTest', baseline: 'BaselineTest', candidate: 'BaselineTest', picker: 'BaselineTest', example: 'BaselineTest', manager: 'BaselineTest', windows: 'BaselineTest', gecko: 'BaselineTest', origins: 'OriginTest' })[suite] ?? 'HostingTest';
+  if (suite === 'hosted' || suite === 'monorepo' || suite === 'candidate' || suite === 'picker' || suite === 'example' || suite === 'manager' || suite === 'windows' || suite === 'gecko') {
     // Own the entire disposable install. Refuse a pre-existing Dev even if it is disabled.
     const sdk = process.env.ANDROID_HOME;
     const adb = (...args) => execFileSync(resolve(sdk, 'platform-tools/adb'), ['-s', device, ...args],
@@ -245,6 +246,7 @@ try {
       if (!adb('uninstall', application).endsWith('Success')) throw Error('Dev fixture cleanup failed');
     };
   }
+  if (suite === 'hosted') await (await import('./hosted.mjs')).prepare({ device, application });
   const fixture = suite === 'monorepo' ? await (await import('./monorepo.mjs')).prepare(root, { device, application }) : null;
   if (suite === 'candidate' || suite === 'picker') {
     await (await import('./candidate.mjs')).prepare(root, { device, application, picker: suite === 'picker' });
@@ -343,7 +345,7 @@ try {
       timing.work = { rows, extractionUs, deliveryMs, pages, valueBytes, buttons, renderUs };
     }
   }
-  console.log(JSON.stringify({ suite, device, timing, application: suite === 'baseline' || suite === 'candidate' || suite === 'picker' || suite === 'example' || suite === 'manager' || suite === 'windows' || suite === 'gecko' || fixture ? application : expected, cases, elapsedMs: Date.now() - started }));
+  console.log(JSON.stringify({ suite, device, timing, application: suite === 'hosted' || suite === 'baseline' || suite === 'candidate' || suite === 'picker' || suite === 'example' || suite === 'manager' || suite === 'windows' || suite === 'gecko' || fixture ? application : expected, cases, elapsedMs: Date.now() - started }));
 } finally {
   try {
     if (started && existsSync(results)) {

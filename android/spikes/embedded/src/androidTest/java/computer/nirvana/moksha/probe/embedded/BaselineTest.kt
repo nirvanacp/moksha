@@ -50,7 +50,7 @@ class BaselineTest {
         val until = SystemClock.elapsedRealtime() + 30000
         while (SystemClock.elapsedRealtime() < until) {
             find(label)?.let { return it }
-            if (label == "Example" || label == "Runtime baseline" || label.startsWith("Notes ")) find("Skip")?.performAction(AccessibilityNodeInfo.ACTION_CLICK)
+            if (label.startsWith("Factory ") || label == "Example" || label == "Runtime baseline" || label.startsWith("Notes ")) find("Skip")?.performAction(AccessibilityNodeInfo.ACTION_CLICK)
             SystemClock.sleep(50)
         }
         error("Dev did not display $label")
@@ -414,6 +414,19 @@ class BaselineTest {
         // Relaunch to exercise the saved choice and a fresh browser process.
         shell("am force-stop $dev")
         bundledReader()
+    }
+
+    @Test fun generatedHostedConsumers() {
+        for (name in listOf("Factory vanilla", "Factory react")) {
+            shell("am force-stop $dev")
+            shell("am start -W -n $dev/computer.nirvana.moksha.MainActivity")
+            await(name)
+            ui.waitForIdle(350, 5000)
+            click(name)
+            await("Links")
+            val link = await("Learn more")
+            check(link.isVisibleToUser && link.isEnabled)
+        }
     }
 
     @Test fun bundledReader() {
