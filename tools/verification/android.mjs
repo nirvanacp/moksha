@@ -30,8 +30,24 @@ const suites = new Map([
   ['fixture-selftest', ['exercisesLocalJourneyFixtures']],
   ['embedded-probe', ['loadsAndUpdatesBehindOpaqueNativeScreen', 'revealResumeAndRecreate']],
 ]);
+// Keep each fixture's install, lock, fresh result check and teardown in its own process.
+if (suite === 'core') {
+  if (!process.env.ANDROID_HOME) throw Error('Set ANDROID_HOME for the core suite');
+  const groups = ['schema', 'endpoints', 'cache', 'media', 'receipts', 'adapter', 'monorepo', 'example', 'candidate'];
+  const start = Date.now();
+  for (const group of groups) {
+    const child = spawnSync(process.execPath, [process.argv[1],
+      '--suite', group, '--device', device, '--application', application,
+    ], { cwd: root, stdio: 'inherit' });
+    if (child.error) throw child.error;
+    if (child.status !== 0) throw Error('Core verification failed at ' + group);
+  }
+  console.log(JSON.stringify({ suite, device, application, groups,
+    cases: groups.flatMap(group => suites.get(group)), elapsedMs: Date.now() - start }));
+  process.exit(0);
+}
 const required = suites.get(suite);
-if (!required) throw new Error('Unknown suite. Choose ' + [...suites.keys()].join(' or '));
+if (!required) throw new Error('Unknown suite. Choose core or ' + [...suites.keys()].join(' or '));
 
 const project = resolve(root, 'android/spikes/embedded');
 const results = resolve(project, 'build/outputs/androidTest-results/connected/debug');
