@@ -34,17 +34,26 @@ class EmbeddedRuntime @JvmOverloads constructor(
         val key = "computer.nirvana.moksha.window.$slot"
         val saved = registry.consumeRestoredStateForKey(key)?.getString("route")
         val bridge = RendererBridge.attach(configuration, recoverable, saved)
-        val window = try {
-            Window(activity, key, bridge, configuration, AppDocuments(activity, configuration, services))
-        } catch (failure: Throwable) {
-            bridge.close()
-            throw failure
-        }
+        // Claim the slot before allocating window resources. A duplicate must
+        // leave the original window's provider intact.
         try {
             registry.registerSavedStateProvider(key) {
                 Bundle().apply { bridge.checkpoint()?.let { putString("route", it) } }
             }
         } catch (error: Throwable) {
+            bridge.close()
+            throw error
+        }
+        val window = try {
+            val documents = AppDocuments(activity, configuration, services)
+            try {
+                Window(activity, key, bridge, configuration, documents)
+            } catch (error: Throwable) {
+                documents.close()
+                throw error
+            }
+        } catch (error: Throwable) {
+            registry.unregisterSavedStateProvider(key)
             bridge.close()
             throw error
         }

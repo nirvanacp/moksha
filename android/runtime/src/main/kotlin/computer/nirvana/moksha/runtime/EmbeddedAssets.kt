@@ -100,7 +100,11 @@ class EmbeddedAssets private constructor(
 
             override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
                 if (request.isForMainFrame) {
-                    window.offline(context) { view.loadUrl(url) }
+                    // A retry may repeat a safe read only. Never resubmit a form.
+                    val failed = request.url
+                    val retry = if (request.method == "GET" && failed.scheme == "https" &&
+                        failed.userInfo == null && failed.encodedAuthority != null) failed.toString() else url
+                    window.offline(context) { view.loadUrl(retry) }
                     failure("unavailable")
                 }
             }

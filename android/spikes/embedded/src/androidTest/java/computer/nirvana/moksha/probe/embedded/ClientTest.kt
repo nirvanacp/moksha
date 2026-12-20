@@ -42,6 +42,7 @@ class ClientTest {
             scenario.onActivity {
                 val runtime = EmbeddedRuntime(endpointConfig("main"), setOf("edit"))
                 val window = runtime.attach(it, "test")
+                assertThrows(IllegalArgumentException::class.java) { runtime.attach(it, "test") }
                 client = FrameClient(EmbeddedTransport(window), { fail("Unexpected event") }, end::complete)
             }
             val ready = JSONObject(client.request(Operation.open, open).waitFor())
@@ -51,9 +52,17 @@ class ClientTest {
             assertEquals("edit", route.getString("name"))
             assertTrue(JSONObject(client.request(Operation.back, "{}").waitFor()).getBoolean("handled"))
             failure(client.request(Operation.open, open), FailureCode.conflict)
+            client.request(Operation.navigate, push).waitFor()
             scenario.recreate()
             assertEquals(FailureCode.contextReplaced, end.waitFor().code)
             failure(client.request(Operation.back, "{}"), FailureCode.contextReplaced)
+            client.close()
+            scenario.onActivity {
+                val window = EmbeddedRuntime(endpointConfig("main"), setOf("edit")).attach(it, "test")
+                client = FrameClient(EmbeddedTransport(window), { fail() }, { fail() })
+            }
+            val restored = JSONObject(client.request(Operation.open, open).waitFor())
+            assertEquals("edit", restored.getJSONObject("route").getString("name"))
             client.close()
         }
     }
