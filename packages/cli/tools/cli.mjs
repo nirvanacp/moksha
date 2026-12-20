@@ -8,6 +8,7 @@ const NOUNS = { applet: './applet/cli.mjs', servelet: './servelet/cli.mjs' };
 const help = `moksha ${version}
   moksha applet <command>     create, check and build applets
   moksha servelet <command>   create, build, check and run servelets
+  moksha report <zip>         inspect local applet diagnostics
   moksha doctor                verify the local workspace\n  moksha -v, --version
   moksha -h, --help
 --json, before or after the command, prints one JSON object.
@@ -23,7 +24,32 @@ if (flags.unknown) {
   usage(`Unknown option ${flags.unknown}`, null);
 } else if (flags.version || noun === 'version') {
   console.log(json ? JSON.stringify({ ok: true, command: 'version', result: { version } }) : version);
- } else if (noun === 'doctor') {
+ } else if (noun === 'report' && !flags.help && !rest.includes('--help')) {
+  const paths = rest.filter(arg => arg !== '--json');
+  if (paths.length !== 1) usage('Provide one report ZIP', 'report');
+  else try {
+    const { readReport } = await import('./report.mjs');
+    const result = readReport(paths[0]);
+    if (json) console.log(JSON.stringify({ ok: true, command: 'report', result }));
+    else {
+      const point = e => [e.ms + 'ms', e.layer, e.stage, e.code, e.duration == null ? '' : e.duration + 'ms'].filter(Boolean).join(' ');
+      console.log(result.events + ' events · ' + result.missing + ' missing · ' + result.dropped + ' dropped');
+      if (result.interrupted) console.log('Recording interrupted');
+      for (const group of result.groups) {
+        console.log('Operation ' + group.op + (group.parent ? ' under ' + group.parent : ''));
+        group.events.forEach(e => console.log('  ' + point(e)));
+      }
+      for (const op of result.incomplete) console.log('Missing parent or reply for operation ' + op);
+      for (const key of ['slow', 'errors', 'uncertain']) {
+        for (const event of result[key]) console.log(key + ' · ' + point(event));
+      }
+    }
+  } catch {
+    console.error(json ? JSON.stringify({ ok: false, command: 'report', error: { code: 'INVALID_REPORT' } }) :
+      'Cannot read this diagnostic report.');
+    process.exitCode = 1;
+  }
+} else if (noun === 'doctor') {
   try {
     const { localArtifacts } = await import('./artifacts.mjs');
     await localArtifacts(version, true);
