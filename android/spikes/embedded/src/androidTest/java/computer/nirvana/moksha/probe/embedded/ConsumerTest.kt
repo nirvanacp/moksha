@@ -67,6 +67,7 @@ class ConsumerTest {
         check(shell("pidof $id").let { it.isNotEmpty() && it != pid })
         screen(id, "Back to reader", true)
         screen(id, "Open notebook")
+        screen(id, "Ready")
         shell("input keyevent KEYCODE_HOME")
     }
 

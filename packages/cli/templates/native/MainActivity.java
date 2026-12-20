@@ -148,11 +148,14 @@ public final class MainActivity extends ComponentActivity {
                 note.setFilters(new android.text.InputFilter[] { new android.text.InputFilter.LengthFilter(500) });
                 note.setEnabled(false);
                 append(editor, note);
-                client.get("notes", "draft", text).thenAcceptAsync(saved -> {
-                    saved.ifPresent(value -> { revision = value.getRevision(); note.setText(value.getValue()); });
+                client.get("notes", "draft", text).whenCompleteAsync((saved, failure) -> {
+                    if (isDestroyed()) return;
+                    if (failure != null) message.setText("Could not read the saved note. You can still edit a draft.");
+                    else saved.ifPresent(value -> { revision = value.getRevision(); note.setText(value.getValue()); });
                     note.setEnabled(true);
                 }, main);
                 button(editor, "Save note", () -> {
+                    if (!note.isEnabled()) return CompletableFuture.completedFuture(null);
                     String content = note.getText().toString();
                     return client.put("notes", "draft", content, revision, text).thenComposeAsync(next -> {
                         revision = next;

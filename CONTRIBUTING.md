@@ -43,7 +43,7 @@ For confirmed actions, call `verifyAccount` and then `actionRevision` for the co
 
 Run `npm run check:sdks` from Moksha to build both sample apps in temporary directories. The [Java SDK notes](android/sdk-java/README.md) explain callback threading and cancellation.
 
-With both default, disposable developer samples installed on the assigned emulator, run the following command. The tests background and kill each sample process while retaining the Android task. They check that the notebook reopens in a new process and that Back reaches the reader.
+Build the default Kotlin and Java samples in different empty directories. Verify the printed Dev IDs and install both developer APKs in empty slots on the assigned emulator. The embedded suite includes the following standalone check and needs the same disposable-sample flag. The tests background and kill each sample process while retaining the Android task. They check that the notebook reopens in a new process and that Back reaches the reader.
 
 ```sh
 MOKSHA_DISPOSABLE_SAMPLES=1 ANDROID_SERIAL="$serial" npm run verify:android -- --suite consumers --device "$serial" --application computer.nirvana.moksha.dev

@@ -64,8 +64,10 @@ const suites = new Map([
 // Keep each fixture's install, lock, fresh result check and teardown in its own process.
 if (['core', 'shell', 'embedded'].includes(suite)) {
   if (!process.env.ANDROID_HOME) throw Error('Set ANDROID_HOME for Android suites');
+  if (suite === 'embedded' && process.env.MOKSHA_DISPOSABLE_SAMPLES !== '1')
+    throw Error('Install both disposable default sample APKs and set MOKSHA_DISPOSABLE_SAMPLES=1');
   const groups = suite === 'embedded'
-    ? ['schema', 'client', 'java-sdk', 'media', 'receipts', 'adapter', 'embedded-probe', 'endpoints']
+    ? ['schema', 'client', 'java-sdk', 'media', 'receipts', 'adapter', 'embedded-probe', 'endpoints', 'consumers']
     : suite === 'shell'
     ? ['shell-direct', 'manager', 'windows', 'example', 'picker', 'gecko', 'profiles', 'monorepo', 'embedded-probe', 'endpoints', 'adapter']
     : ['schema', 'endpoints', 'client', 'java-sdk', 'cache', 'media', 'receipts', 'adapter', 'monorepo', 'example', 'candidate'];
