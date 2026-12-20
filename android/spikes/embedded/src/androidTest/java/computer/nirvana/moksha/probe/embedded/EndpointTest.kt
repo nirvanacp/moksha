@@ -5,6 +5,7 @@ import androidx.test.platform.app.InstrumentationRegistry
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.TimeUnit
 import computer.nirvana.moksha.runtime.RendererBridge
+import computer.nirvana.moksha.runtime.WebsitePort
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.*
@@ -29,6 +30,76 @@ class EndpointTest {
         assertEquals(0, ready.getJSONArray("capabilities").length())
         assertEquals(id, ready.getJSONArray("contexts").getString(0))
         return ready.getString("session")
+    }
+
+    @Test fun adapterPublishesDomChanges() {
+        val script = InstrumentationRegistry.getInstrumentation().context.assets
+            .open("reader.js").bufferedReader().use { it.readText() }
+        ActivityScenario.launch(ProbeActivity::class.java).use { scenario ->
+            lateinit var ready: CompletableFuture<Boolean>
+            scenario.onActivity { ready = it.result }
+            assertTrue(ready.get(30, TimeUnit.SECONDS))
+            val events = java.util.concurrent.LinkedBlockingQueue<JSONObject>()
+            lateinit var port: WebsitePort
+            lateinit var bridge: RendererBridge
+            lateinit var session: String
+            lateinit var sub: JSONObject
+            var serial = 1
+            fun request(op: String, body: JSONObject): JSONObject {
+                val frame = JSONObject().put("kind", "request").put("operation", op)
+                    .put("contract", 1).put("timeoutMs", 1000).put("id", (++serial).toString())
+                    .put("session", session).put("body", body)
+                return JSONObject(bridge.request(frame.toString())).getJSONObject("body")
+            }
+            fun next(label: String): JSONObject {
+                val event = checkNotNull(events.poll(10, TimeUnit.SECONDS)) { "Reader timed out" }
+                assertFalse(event.optString("failure"), event.has("failure"))
+                val body = event.getJSONObject("body")
+                val row = body.getJSONObject("upserts").getJSONObject("first")
+                assertEquals(label, row.getString("label"))
+                assertFalse(row.has("other"))
+                return body
+            }
+            scenario.onActivity { activity ->
+                bridge = RendererBridge.attach(config("main").replace("example.org", "example.invalid"))
+                session = open(bridge, "main")
+                sub = request("observe", JSONObject("""{
+                    "query":{"context":"main","feed":"rows","arguments":{},"ownerScope":"memory",
+                        "projection":["label"],"cache":"memory"},"range":{"start":0,"end":5}
+                }"""))
+                val page = activity.layer.page
+                port = WebsitePort(page, bridge, "main", 1, "https://example.invalid", script,
+                    { events.add(it) }, { events.add(JSONObject().put("failure", it)) })
+                page.loadDataWithBaseURL("https://example.invalid/", "<main>One</main>", "text/html", "UTF-8", "https://example.invalid/")
+            }
+            try {
+                val missed = next("One")
+                scenario.onActivity {
+                    request("setVisibleRange", JSONObject(sub.toString())
+                        .put("range", JSONObject("""{"start":0,"end":4}""")))
+                }
+                val first = next("One")
+                assertEquals(missed.getString("revision"), first.getString("revision"))
+                assertTrue(first.getLong("sequence") > missed.getLong("sequence"))
+                scenario.onActivity {
+                    request("acknowledge", JSONObject(sub.toString())
+                        .put("sequence", first.getString("sequence")).put("revision", first.getString("revision")))
+                    it.layer.page.evaluateJavascript("document.querySelector('main').textContent='Two'", null)
+                }
+                val second = next("Two")
+                assertTrue(second.getLong("revision") > first.getLong("revision"))
+                scenario.onActivity {
+                    request("acknowledge", JSONObject(sub.toString())
+                        .put("sequence", second.getString("sequence")).put("revision", second.getString("revision")))
+                    request("unsubscribe", sub)
+                    assertTrue(runCatching { port.watch(sub) }.isFailure)
+                    it.layer.page.evaluateJavascript("document.querySelector('main').textContent='Three'", null)
+                }
+                assertNull(events.poll(1200, TimeUnit.MILLISECONDS))
+            } finally {
+                scenario.onActivity { port.close(); bridge.close() }
+            }
+        }
     }
 
     @Test fun projectedDomRows() {

@@ -1,0 +1,241 @@
+package computer.nirvana.moksha.runtime
+
+import android.annotation.SuppressLint
+import android.net.Uri
+import android.webkit.WebView
+import androidx.webkit.JavaScriptReplyProxy
+import androidx.webkit.WebMessageCompat
+import androidx.webkit.WebViewCompat
+import androidx.webkit.WebViewFeature
+import computer.nirvana.moksha.contracts.Versions
+import java.io.Closeable
+import org.json.JSONObject
+
+/** One main-frame document. Install before loading and retire before replacing the page. */
+@SuppressLint("RequiresFeature") // Both features are required before installing either hook.
+internal class WebsitePort(
+    private val page: WebView,
+    private val bridge: RendererBridge,
+    private val context: String,
+    private val generation: Long,
+    private val origin: String,
+    script: String,
+    private val deliver: (JSONObject) -> Unit,
+    private val failure: (String) -> Unit
+) : Closeable {
+    private val binding = JSONObject(bridge.reportBrowser(context, """{"kind":"binding"}"""))
+    private val document = binding.getString("documentId")
+    private val name = "__hackletBridge"
+    private val main = android.os.Handler(android.os.Looper.getMainLooper())
+    private val watches = mutableMapOf<String, Watch>()
+    private var reply: JavaScriptReplyProxy? = null
+    private var closed = false
+    private var serial = 0L
+    private var turn = 0L
+    private val injection: androidx.webkit.ScriptHandler
+
+    private class Watch(val ticket: JSONObject, val spec: JSONObject) {
+        var pending: Runnable? = null
+        var sequence = 0L
+        var revision = 0L
+        var complete = false
+        var syncing = false
+    }
+
+    init {
+        require(generation > 0 && origin.startsWith("https://") && '*' !in origin)
+        val origins = binding.getJSONObject("manifest").getJSONArray("origins")
+        require((0 until origins.length()).any { origins.getString(it) == origin })
+        check(WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER))
+        check(WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT))
+        injection = WebViewCompat.addDocumentStartJavaScript(page, script, setOf(origin))
+        try {
+            WebViewCompat.addWebMessageListener(page, name, setOf(origin)) { _, msg, source, main, channel ->
+                if (!closed && main && source.toString() == origin && msg.type == WebMessageCompat.TYPE_STRING) {
+                    val raw = msg.data ?: return@addWebMessageListener
+                    if (raw.length > Versions.MAX_BYTES || raw.toByteArray().size > Versions.MAX_BYTES) {
+                        failure("overload")
+                    } else {
+                        try {
+                            receive(JSONObject(raw), channel)
+                        } catch (_: org.json.JSONException) {
+                            failure("invalidInput")
+                        }
+                    }
+                }
+            }
+        } catch (error: RuntimeException) {
+            injection.remove()
+            throw error
+        }
+        try {
+            bridge.bind(context, this)
+        } catch (error: RuntimeException) {
+            close()
+            throw error
+        }
+    }
+
+    fun watch(subscription: JSONObject) {
+        check(!closed)
+        val ticket = JSONObject().put("subscriptionId", subscription.getString("subscriptionId"))
+            .put("lifetime", subscription.getString("lifetime"))
+        val spec = JSONObject(driver(ticket, "reader"))
+        require(spec.has("reader"))
+        val id = ticket.getString("subscriptionId")
+        check(id !in watches)
+        watches[id] = Watch(ticket, spec)
+        if (reply != null) open(id, spec)
+    }
+
+    fun unwatch(id: String) {
+        val watch = watches.remove(id) ?: return
+        watch.pending?.let(main::removeCallbacks)
+        call("watch.close", JSONObject().put("id", id))
+    }
+
+    // Coalesce viewport moves and drain on the next loop, outside the renderer callback.
+    fun rangeChanged(id: String) {
+        // An outstanding delivery owns its retry timer. Its acknowledgement or
+        // retry will pick up the latest viewport already stored by the host.
+        if (watches[id]?.pending == null) schedule(id)
+    }
+
+    fun schedule(id: String, delay: Long = 0) {
+        val watch = watches[id] ?: return
+        watch.pending?.let(main::removeCallbacks)
+        watch.pending = null
+        if (watch.revision == 0L && delay == 0L) return
+        val task = Runnable {
+            watch.pending = null
+            if (watches[id] === watch) dispatch(driver(watch.ticket, "drain"))
+        }
+        watch.pending = task
+        main.postDelayed(task, delay)
+    }
+
+    private fun driver(ticket: JSONObject, kind: String, change: JSONObject? = null): String {
+        val frame = JSONObject(ticket.toString()).put("kind", kind).put("change", change).toString()
+        if (frame.length > Versions.MAX_BYTES) return """{"transportError":"overload"}"""
+        return bridge.reportBrowser(context, frame)
+    }
+
+    private fun dispatch(result: String): Boolean {
+        if (result == "null") return true
+        val event = JSONObject(result)
+        if (event.has("transportError")) {
+            failure(event.getString("transportError"))
+            return false
+        }
+        schedule(event.getString("stream"), 2010)
+        deliver(event)
+        return true
+    }
+
+    private fun open(id: String, spec: JSONObject) {
+        call("watch.open", JSONObject().put("id", id).put("incarnation", generation).put("spec", spec))
+    }
+
+    private fun call(op: String, args: JSONObject) {
+        val channel = reply ?: return
+        val data = JSONObject().put("callId", (++serial).toString()).put("op", op)
+            .put("args", args).put("deadlineMs", 15000)
+        channel.postMessage(JSONObject().put("type", "event").put("name", "call")
+            .put("documentId", document).put("data", data).toString())
+    }
+
+    private fun observe(url: String, next: Long): Boolean {
+        val uri = Uri.parse(url)
+        if ("${uri.scheme}://${uri.encodedAuthority}" != origin || page.url != url || next < turn) return false
+        val event = JSONObject().put("kind", "observed").put("generation", generation)
+            .put("turn", next).put("url", url)
+        if (JSONObject(bridge.reportBrowser(context, event.toString())).has("transportError")) return false
+        if (turn != next) watches.values.forEach {
+            it.pending?.let(main::removeCallbacks)
+            it.pending = null
+            it.revision = 0
+        }
+        turn = next
+        return true
+    }
+
+    private fun receive(message: JSONObject, channel: JavaScriptReplyProxy) {
+        if (message.getString("type") == "hello") {
+            if (reply != null || message.getInt("protocol") != Versions.PROTOCOL ||
+                !observe(message.getString("url"), 0)) return
+            reply = channel
+            channel.postMessage(binding.put("generation", generation).toString())
+            watches.forEach { (id, watch) -> open(id, watch.spec) }
+            return
+        }
+        if (channel !== reply || message.optString("documentId") != document ||
+            message.optString("type") != "request") return
+        val params = message.getJSONObject("params")
+        val applied = when (message.getString("method")) {
+            "page.emit" -> emit(params)
+            "page.result" -> {
+                if (!params.getBoolean("ok")) failure("readerFailed")
+                true
+            }
+            else -> false
+        }
+        channel.postMessage(JSONObject().put("type", "response").put("documentId", document)
+            .put("requestId", message.getLong("requestId"))
+            .put("result", JSONObject().put("applied", applied)).toString())
+    }
+
+    private fun emit(params: JSONObject): Boolean {
+        val id = params.getString("stream")
+        val watch = watches[id] ?: return false
+        val view = params.getJSONObject("view")
+        if (params.getLong("incarnation") != generation || view.getLong("generation") != generation ||
+            !observe(view.getString("url"), view.getLong("n"))) return false
+        val seq = params.getLong("seq")
+        if (seq <= watch.sequence) return false
+        val kind = params.getString("kind")
+        val data = params.getJSONObject("data")
+        if (kind != "snapshot" && (seq != watch.sequence + 1 || watch.syncing ||
+            (kind == "patch" && watch.revision == 0L))) {
+            if (!watch.syncing) call("watch.resync", JSONObject().put("id", id))
+            watch.syncing = true
+            return false
+        }
+        watch.sequence = seq
+        if (data.optString("status") == "error") {
+            watch.revision = 0
+            failure("readerFailed")
+            return false
+        }
+        if (kind == "status") return true
+        val change = JSONObject().put("generation", generation).put("turn", turn).put("revision", seq)
+            .put("order", data.optJSONArray("order"))
+        when (kind) {
+            "snapshot" -> {
+                change.put("upserts", data.getJSONObject("records"))
+                watch.syncing = false
+                watch.complete = false
+            }
+            "patch" -> change.put("baseRevision", watch.revision)
+                .put("upserts", data.optJSONObject("upsert")).put("removals", data.optJSONArray("remove"))
+            else -> return false
+        }
+        watch.complete = data.optBoolean("complete", watch.complete)
+        change.put("complete", watch.complete)
+        watch.revision = seq
+        val applied = dispatch(driver(watch.ticket, "publish", change))
+        if (!applied) watch.revision = 0L
+        return applied
+    }
+
+    override fun close() {
+        if (closed) return
+        closed = true
+        if (reply != null) bridge.reportBrowser(context, """{"kind":"lost","generation":$generation}""")
+        reply = null
+        bridge.detach(context, this)
+        main.removeCallbacksAndMessages(null)
+        watches.clear()
+        injection.remove()
+        WebViewCompat.removeWebMessageListener(page, name)
+    }
+}

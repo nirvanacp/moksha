@@ -155,6 +155,27 @@ impl Registry {
         }
         let data = wire::decode(raw.as_bytes())?;
         let before = client.presentation.scope(context, &client.policy.origins);
+        if data["kind"] == "binding" {
+            // Expose only limits supported by the read adapter. In particular the
+            // full shell's input, file and permission grants do not apply here.
+            let limits = moksha_contracts::Limits::default();
+            let bound = json!({
+                "type":"bound", "documentId":token()?,
+                "manifest":{"origins":client.policy.origins},
+                "compat":moksha_contracts::HostCompat::default(),
+                "limits":{
+                    "rpcDeadlineMs":limits.rpc_deadline_ms,
+                    "pageMaxBytes":MAX_BYTES / 2, "patchMaxBytes":MAX_BYTES / 2,
+                    "watchesMax":limits.watches_max, "patchRecordsMax":limits.patch_records_max,
+                    "publishQuietMs":limits.publish_quiet_ms,
+                    "publishMaxDelayMs":limits.publish_max_delay_ms
+                }
+            });
+            return Ok(bound.to_string());
+        }
+        if data["kind"] == "reader" {
+            return client.streams.reader(context, &data);
+        }
         if matches!(data["kind"].as_str(), Some("publish" | "drain")) {
             let driver = serde_json::from_value(data).map_err(|_| Fault::InvalidInput)?;
             return client.streams.drive(

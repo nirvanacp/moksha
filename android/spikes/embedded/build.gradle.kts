@@ -7,6 +7,7 @@ android {
     sourceSets.getByName("main").kotlin.srcDir("../../runtime/src/main/kotlin")
     sourceSets.getByName("main").jniLibs.srcDir("../../app/build/generated/moksha/developer/jniLibs")
     sourceSets.getByName("androidTest").assets.srcDir("../../../contracts/test/traces")
+    sourceSets.getByName("androidTest").assets.srcDir("build/probe-adapter")
     defaultConfig {
         applicationId = "computer.nirvana.moksha.probe.embedded.dev"
         minSdk = 26
@@ -20,6 +21,7 @@ android {
 }
 androidComponents.beforeVariants { it.enable = it.buildType == "debug" }
 dependencies {
+    implementation(libs.androidx.webkit)
     androidTestImplementation(libs.androidx.junit)
     androidTestImplementation(libs.androidx.test.runner)
 }

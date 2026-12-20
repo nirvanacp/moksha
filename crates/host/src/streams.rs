@@ -60,6 +60,16 @@ fn range_ok(b: &Bounds) -> bool {
 }
 
 impl Streams {
+    pub fn reader(&self, context: &str, data: &Value) -> Result<String, Fault> {
+        let id = data["subscriptionId"].as_str().ok_or(Fault::InvalidInput)?;
+        let stream = self.live.get(id).ok_or(Fault::ContextReplaced)?;
+        let q = &stream.observation.query;
+        if q.context != context || data["lifetime"] != stream.lifetime {
+            return Err(Fault::ContextReplaced);
+        }
+        Ok(json!({"reader":q.feed, "args":q.arguments}).to_string())
+    }
+
     pub fn observe(
         &mut self,
         body: &Value,

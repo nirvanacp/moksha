@@ -16,6 +16,7 @@ if (['monorepo', 'baseline'].includes(suite) && !process.env.ANDROID_HOME) {
   throw Error('Set ANDROID_HOME to the Android SDK directory before running ' + suite);
 }
 const suites = new Map([
+  ['adapter', ['adapterPublishesDomChanges']],
   ['receipts', ['interruptedInputNeverReplays', 'expiredGrantDoesNotClick', 'oneBrowserEffectAfterLostConfirmation']],
   ['cache', ['privateProofAndExpiry', 'publicExpiryClockAndKeyLoss', 'lateReadsLoseToLiveAndRevocation', 'damagedCacheAndByteLimit', 'evictionAndProfileIsolation']],
   ['endpoints', ['isolatesAndRetires', 'replayScreenHistory', 'staleBrowserEvents', 'projectedDomRows']],
@@ -54,6 +55,28 @@ try {
       throw new Error('Installed Dev APK does not match the reference');
     }
   }
+  if (suite === 'adapter') {
+    const { build } = await import('esbuild');
+    await build({
+      stdin: { resolveDir: root, contents: `
+        import { startAgent, definePageModule, feed } from '@moksha/page';
+        startAgent(definePageModule({
+          readers: { rows: feed({ max: 100 }) },
+          start(page) {
+            page.onDocument(doc => {
+              const main = doc.querySelector('main');
+              const publish = () => page.feed('rows').publish([
+                {key: 'first', value: {label: main.textContent, other: 'omitted'}}
+              ], {complete: true});
+              publish();
+              new MutationObserver(publish).observe(main, {childList: true});
+            });
+          }
+        }));
+      ` },
+      bundle: true, format: 'iife', outfile: resolve(project, 'build/probe-adapter/reader.js'),
+    });
+  }
   const build = spawnSync(resolve(root, 'android/gradlew'), [
     '-p', project, 'assembleDebug', 'assembleDebugAndroidTest', '--max-workers=2',
   ], { cwd: root, stdio: 'inherit' });
@@ -64,7 +87,7 @@ try {
     const metadata = resolve(project, 'build/outputs/apk', folder, 'output-metadata.json');
     if (JSON.parse(readFileSync(metadata)).applicationId !== id) throw new Error('Unexpected probe ID');
   }
-  const testClass = ({ receipts: 'ReceiptTest', cache: 'CacheTest', endpoints: 'EndpointTest', schema: 'ContractTest', monorepo: 'BaselineTest', baseline: 'BaselineTest', origins: 'OriginTest' })[suite] ?? 'HostingTest';
+  const testClass = ({ adapter: 'EndpointTest', receipts: 'ReceiptTest', cache: 'CacheTest', endpoints: 'EndpointTest', schema: 'ContractTest', monorepo: 'BaselineTest', baseline: 'BaselineTest', origins: 'OriginTest' })[suite] ?? 'HostingTest';
   if (suite === 'monorepo') {
     // Own the entire disposable install. Refuse a pre-existing Dev even if it is disabled.
     const sdk = process.env.ANDROID_HOME;
