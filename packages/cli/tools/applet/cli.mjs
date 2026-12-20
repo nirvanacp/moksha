@@ -6,6 +6,7 @@ import { buildApplet } from './build.mjs';
 import { deviceStatus, installApplet } from './device.mjs';
 import { importCookies } from './cookies.mjs';
 import { manageService } from './services.mjs';
+import { buildNative, createNative, isNative, prepareNative } from './native.mjs';
 import { createApplet } from './create.mjs';
 import { exportKit } from './kit.mjs';
 import { listRepository } from './release.mjs';
@@ -29,6 +30,8 @@ function parse(args, permitted) {
 
 const help = [
   'moksha applet create <directory> --target web|react-web --mode hosted [--origin <https://host>] [--id <id>] [--name <name>] [--language javascript|typescript]',
+  'moksha applet create <directory> --target kotlin|java --mode embedded [--origin <https://host>] [--id <id>] [--name <name>]',
+  'moksha applet prepare <directory>     generate embedded Android assets and bindings',
   'moksha applet check <directory> [--servelets <directory>]',
   'moksha applet build <directory> [--out <directory>] [--debug] [--servelets <directory>]',
   'moksha applet dev install|status <directory> --device <serial> --application computer.nirvana.moksha.dev',
@@ -46,6 +49,7 @@ async function main(args) {
   switch (command) {
     case 'create': {
       const { positional, options } = parse(args.slice(1), ['json', 'origin', 'id', 'name', 'target', 'mode', 'language']);
+      if (options.mode === 'embedded') return ['create', await createNative(one(positional, 'target directory'), options)];
       if (options.mode !== 'hosted' || !['web', 'react-web'].includes(options.target)) {
         throw new UsageError('Available targets are web and react-web with --mode hosted');
       }
@@ -53,14 +57,25 @@ async function main(args) {
       options.template = options.target === 'web' ? 'vanilla' : 'react';
       return ['create', await createApplet(one(positional, 'target directory'), options)];
     }
+    case 'prepare': {
+      const { positional } = parse(args.slice(1), ['json']);
+      return ['prepare', await prepareNative(one(positional, 'applet directory'), true)];
+    }
     case 'check': {
       const { positional, options } = parse(args.slice(1), ['json', 'servelets']);
+      const dir = one(positional, 'applet directory');
+      if (await isNative(dir)) return ['check', await prepareNative(dir)];
       const { manifest, module, warnings, compat, local } = await checkApplet(one(positional, 'applet directory'), { servelets: options.servelets });
       const servelets = local.map(({ serviceId, serveletId, bytes, sha256, checks }) => ({ serviceId, serveletId, bytes, sha256, checks }));
       return ['check', { appletId: manifest.id, compat, module, servelets, warnings }];
     }
     case 'build': {
       const { positional, options } = parse(args.slice(1), ['json', 'out', 'debug', 'servelets']);
+      const dir = one(positional, 'applet directory');
+      if (await isNative(dir)) {
+        if (options.out || options.debug || options.servelets) throw new UsageError('Embedded builds use the developer variant and Gradle output directory');
+        return ['build', await buildNative(dir)];
+      }
       return ['build', await buildApplet(one(positional, 'applet directory'), options.out, { debug: !!options.debug, servelets: options.servelets })];
     }
     case 'dev': {

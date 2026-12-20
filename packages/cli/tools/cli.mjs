@@ -27,7 +27,7 @@ if (flags.unknown) {
   try {
     const { localArtifacts } = await import('./artifacts.mjs');
     await localArtifacts(version, true);
-    console.log(JSON.stringify({ ok: true, version, node: process.versions.node, targets: ['web', 'react-web'] }));
+    console.log(JSON.stringify({ ok: true, version, node: process.versions.node, targets: ['web', 'react-web', 'kotlin', 'java'] }));
   } catch (error) {
     console.error(JSON.stringify({ ok: false, error: { code: 'LOCAL_BUILD', message: error.message } }));
     process.exitCode = 1;

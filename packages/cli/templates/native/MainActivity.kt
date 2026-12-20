@@ -1,0 +1,149 @@
+package applet
+
+import android.os.Bundle
+import android.widget.FrameLayout
+import androidx.activity.ComponentActivity
+import androidx.compose.foundation.*
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import computer.nirvana.moksha.client.Codec
+import computer.nirvana.moksha.contracts.*
+import computer.nirvana.moksha.runtime.*
+import computer.nirvana.moksha.sdk.*
+import kotlinx.coroutines.*
+import kotlinx.coroutines.flow.collectLatest
+import org.json.JSONObject
+import org.json.JSONTokener
+import java.util.UUID
+
+private object Text : Codec<String> {
+    override fun encode(value: String) = JSONObject.quote(value)
+    override fun decode(json: String) = JSONTokener(json).nextValue() as String
+}
+private object Empty : Codec<Unit> {
+    override fun encode(value: Unit) = "{}"
+    override fun decode(json: String) = Unit
+}
+private val ink = Color(0xff242625)
+private val accent = Color(0xff29534a)
+private val paper = Color(0xfff8f6ef)
+
+class MainActivity : ComponentActivity() {
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private var client: Session? = null
+    private var note by mutableStateOf("")
+    private var status by mutableStateOf("Opening page…")
+    private var lines by mutableStateOf(emptyList<String>())
+    private var thumbnail by mutableStateOf<android.graphics.Bitmap?>(null)
+    private var revision: String? = null
+    private var busy by mutableStateOf(false)
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        val root = FrameLayout(this)
+        setContentView(root)
+        val screen = ComposeView(this).apply { setContent { Reader() } }
+        scope.launch {
+            try {
+                val service = LocalService { operation, value ->
+                    require(operation == "count")
+                    value.toString().length.toString() + " characters saved"
+                }
+                val session = Session.open(this@MainActivity, Bindings.CONFIG, Bindings.MODULE,
+                    services = mapOf("summary" to service))
+                client = session
+                session.mount("main", root, screen, 0xfff8f6ef.toInt()) {
+                    status = "Unable to open the website"
+                }
+                session.get("notes", "draft", Text)?.let { note = it.value; revision = it.revision }
+                val query = Query("main", "entries", emptyMap(), "memory", listOf("title"), "memory")
+                session.observe(query, Bounds(0, 12)) { Bindings.Row_entries(it).field_title }.use { feed ->
+                    feed.states.collectLatest { result ->
+                        when (result) {
+                            is FeedState.Rows -> {
+                                lines = result.items.map { it.value }
+                                if (status == "Opening page…") status = "Ready"
+                            }
+                            is FeedState.Failed -> { lines = emptyList(); status = "Reader unavailable" }
+                            else -> lines = emptyList()
+                        }
+                    }
+                }
+            } catch (failure: CancellationException) { throw failure }
+            catch (_: Exception) {
+                status = "Could not start the reader"
+                if (screen.parent == null) root.addView(screen)
+            }
+        }
+    }
+
+    private fun runAction(work: suspend Session.() -> Unit) {
+        val session = client ?: return
+        if (busy) return
+        busy = true
+        scope.launch {
+            try { session.work() }
+            catch (cancelled: CancellationException) { throw cancelled }
+            catch (_: Exception) { status = "Could not complete that request" }
+            finally { busy = false }
+        }
+    }
+
+    @Composable private fun Button(label: String, work: suspend Session.() -> Unit) {
+        BasicText(label, Modifier.fillMaxWidth().background(accent, RoundedCornerShape(12.dp))
+            .clickable(enabled = !busy, role = Role.Button) { runAction(work) }
+            .padding(16.dp), style = TextStyle(Color.White, 16.sp, FontWeight.Medium))
+    }
+
+    @Composable private fun Reader() {
+        Column(Modifier.fillMaxSize().background(paper).safeDrawingPadding()
+            .verticalScroll(rememberScrollState()).padding(22.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            BasicText("Reading room", style = TextStyle(ink, 32.sp, FontWeight.Bold))
+            for (line in lines) BasicText(line, style = TextStyle(ink, 18.sp))
+            BasicText(status, style = TextStyle(accent, 15.sp))
+            Button("View website") { showWebsite("main") }
+            Button("Toggle bookmark") {
+                check(verifyAccount("main"))
+                val id = UUID.randomUUID().toString()
+                val submission = Submission("main", "select", "page", id, id, "0")
+                val receipt = perform(submission, Unit, Empty).await()
+                status = "Bookmark: " + receipt.status
+                if (receipt.status == "confirmed") markReviewed(submission)
+            }
+            BasicText("My note", style = TextStyle(ink, 19.sp, FontWeight.Bold))
+            BasicTextField(note, { note = it.take(500) }, Modifier.fillMaxWidth().heightIn(min = 72.dp)
+                .semantics { contentDescription = "My note" }
+                .background(Color.White, RoundedCornerShape(12.dp)).padding(14.dp), textStyle = TextStyle(ink, 17.sp))
+            Button("Save note") {
+                val text = note
+                revision = put("notes", "draft", text, revision, Text)
+                status = call("summary", "count", text, Text, Text)
+            }
+            Button("Choose image") {
+                val image = pickFiles(listOf("image/*")).firstOrNull() ?: return@Button
+                try { thumbnail = preview(image, 512, 256) } finally { release(image) }
+            }
+            thumbnail?.let { Image(it.asImageBitmap(), "Selected image", Modifier.height(128.dp)) }
+        }
+    }
+
+    override fun onDestroy() {
+        scope.cancel()
+        client?.close()
+        super.onDestroy()
+    }
+}

@@ -52,6 +52,11 @@ if (process.argv[2]) {
       rmSync(join(dir, '.moksha'), { recursive: true });
       verify(dir, true);
       const installed = join(dir, 'node_modules/@moksha/cli/bin/moksha.mjs');
+      const native = target === 'web' ? 'java' : 'kotlin';
+      const project = join(base, native);
+      const local = { ...process.env, MOKSHA_HOME: home, npm_config_offline: 'true' };
+      run(dir, process.execPath, [installed, 'applet', 'create', project, '--mode', 'embedded', '--target', native], local);
+      run(project, process.execPath, [installed, 'applet', 'prepare', '.'], local);
       for (const linked of [false, true]) {
         const env = { ...process.env, GOPROXY: 'off' };
         if (linked) env.MOKSHA_HOME = home;

@@ -83,7 +83,7 @@ export function isWebsiteRoute(value: unknown): value is import('./runtime.gener
   return matches(definitions.WebsiteRoute, value);
 }
 
-export function decodeFrame(input: string): Frame {
+function parse(input: string): Fields {
   let message: unknown;
   try {
     preflight(input);
@@ -94,6 +94,17 @@ export function decodeFrame(input: string): Frame {
     });
   } catch { return invalid(); }
   if (!record(message)) invalid();
+  return message;
+}
+
+export function decodeApplet(input: string): import('./runtime.generated.js').Applet {
+  const config = parse(input);
+  if (!matches(definitions.Applet, config)) invalid();
+  return config as unknown as import('./runtime.generated.js').Applet;
+}
+
+export function decodeFrame(input: string): Frame {
+  const message = parse(input);
   if (message.contract !== CONTRACT) throw new Error('incompatible');
   const { kind, operation } = message;
   if (typeof kind !== 'string' || typeof operation !== 'string') invalid();

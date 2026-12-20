@@ -13,9 +13,9 @@ export const APPLET_CHOICES: Choice[] = [
   },
   { id: "react-native", label: "React Native", implemented: false },
   {
-    id: "native", label: "Native app", implemented: false, children: [
-      { id: "java", label: "Java", implemented: false },
-      { id: "kotlin", label: "Kotlin", implemented: false },
+    id: "native", label: "Native app", implemented: true, children: [
+      { id: "java", label: "Java", implemented: true },
+      { id: "kotlin", label: "Kotlin", implemented: true },
     ],
   },
 ];

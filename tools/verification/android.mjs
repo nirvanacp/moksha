@@ -61,9 +61,11 @@ const suites = new Map([
   ['embedded-probe', ['loadsAndUpdatesBehindOpaqueNativeScreen', 'revealResumeAndRecreate', 'replaceLostRenderer']],
 ]);
 // Keep each fixture's install, lock, fresh result check and teardown in its own process.
-if (suite === 'core' || suite === 'shell') {
+if (['core', 'shell', 'embedded'].includes(suite)) {
   if (!process.env.ANDROID_HOME) throw Error('Set ANDROID_HOME for Android suites');
-  const groups = suite === 'shell'
+  const groups = suite === 'embedded'
+    ? ['schema', 'client', 'java-sdk', 'media', 'receipts', 'adapter', 'embedded-probe', 'endpoints']
+    : suite === 'shell'
     ? ['shell-direct', 'manager', 'windows', 'example', 'picker', 'gecko', 'profiles', 'monorepo', 'embedded-probe', 'endpoints', 'adapter']
     : ['schema', 'endpoints', 'client', 'java-sdk', 'cache', 'media', 'receipts', 'adapter', 'monorepo', 'example', 'candidate'];
   const start = Date.now();

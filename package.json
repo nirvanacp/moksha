@@ -11,6 +11,7 @@
   "scripts": {
     "setup": "node tools/setup.mjs",
     "typecheck": "node packages/cli/build.mjs && node packages/cli/check-syntax.mjs",
+    "check:sdks": "node tools/verification/sdks.mjs",
     "check:packages": "node tools/check-packages.mjs",
     "check:instructions": "node tools/check-instructions.mjs",
     "check:names": "node tools/check-names.mjs",

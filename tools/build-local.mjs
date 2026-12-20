@@ -19,7 +19,7 @@ for (const directory of ['contracts', 'packages/web', 'packages/page', 'packages
   let pkg;
   try {
     if (cli) {
-      for (const file of ['package.json', 'LICENSE', 'bin', 'tools']) {
+      for (const file of ['package.json', 'LICENSE', 'bin', 'tools', 'templates']) {
         cpSync(path.join(source, file), path.join(cwd, file), { recursive: true });
       }
       cpSync(path.join(root, 'go/servelet'), path.join(cwd, 'go/servelet'), { recursive: true });
