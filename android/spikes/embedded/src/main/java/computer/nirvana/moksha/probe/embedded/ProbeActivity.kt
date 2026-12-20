@@ -3,7 +3,6 @@ package computer.nirvana.moksha.probe.embedded
 import android.app.Activity
 import android.graphics.Color
 import android.os.Bundle
-import android.view.ViewGroup
 import android.webkit.WebChromeClient
 import android.webkit.WebView
 import android.widget.*
@@ -11,21 +10,20 @@ import java.util.concurrent.CompletableFuture
 
 class ProbeActivity : Activity() {
     val result = CompletableFuture<Boolean>()
-    private lateinit var browser: WebView
+    internal lateinit var layer: BrowserLayer
+        private set
     private lateinit var status: TextView
 
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
-        browser = WebView(this)
         status = TextView(this).apply {
             text = "Waiting for the page"
             setBackgroundColor(Color.WHITE)
             setTextColor(Color.BLACK)
         }
-        setContentView(FrameLayout(this).apply {
-            addView(browser, -1, -1)
-            addView(status, -1, -1)
-        })
+        layer = BrowserLayer(this, status)
+        setContentView(layer.root)
+        val browser = layer.page
         browser.settings.apply {
             javaScriptEnabled = true
             allowFileAccess = false
@@ -54,9 +52,18 @@ class ProbeActivity : Activity() {
         browser.loadDataWithBaseURL("https://example.invalid/", html, "text/html", "utf-8", null)
     }
 
+    override fun onResume() {
+        super.onResume()
+        layer.resume()
+    }
+
+    override fun onPause() {
+        layer.pause()
+        super.onPause()
+    }
+
     override fun onDestroy() {
-        (browser.parent as? ViewGroup)?.removeView(browser)
-        browser.destroy()
+        layer.close()
         super.onDestroy()
     }
 }

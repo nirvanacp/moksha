@@ -35,6 +35,7 @@ try {
   const cases = Array.from(report.matchAll(/<testcase\b[^>]*?\bname="([^"]+)"/g), match => match[1]);
   if (!cases.includes('loadsAndUpdatesBehindOpaqueNativeScreen') ||
       !cases.includes('exercisesLocalJourneyFixtures') ||
+      !cases.includes('revealResumeAndRecreate') ||
       !['failures', 'errors', 'skipped'].every(field => summary.includes(field + '="0"')) ||
       !summary.includes('tests="' + cases.length + '"')) {
     throw new Error('Missing, skipped or unsuccessful embedded browser checks');
