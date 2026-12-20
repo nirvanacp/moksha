@@ -385,6 +385,36 @@ class EndpointTest {
         }
     }
 
+    @Test fun newerNavigationWins() {
+        InstrumentationRegistry.getInstrumentation().runOnMainSync {
+            RendererBridge.attach(config("main")).use { bridge ->
+                open(bridge, "main")
+                fun send(raw: String) = JSONObject(bridge.reportBrowser("main", raw))
+                fun begin(target: String) = send("""{"kind":"intent","generation":1,"turn":0,
+                    "mode":"push","url":"https://example.org/?item=$target"}""").getLong("intent")
+                send("""{"kind":"observed","generation":1,"turn":0,"url":"https://example.org/"}""")
+                val first = begin("one")
+                val next = begin("two")
+                assertNotEquals(first, next)
+                assertEquals("outOfSync", send("""{"kind":"cancelIntent","token":$first}""").getString("transportError"))
+                val old = send("""{"kind":"observed","generation":2,"turn":0,"invocation":$first,
+                    "url":"https://example.org/?item=one"}""")
+                assertEquals(next, old.getLong("intent"))
+                val position = send("""{"kind":"position","generation":2,"turn":0,"index":1,"canBack":true}""")
+                assertEquals(next, position.getLong("intent"))
+                val current = send("""{"kind":"observed","generation":2,"turn":1,"invocation":$next,
+                    "url":"https://example.org/?item=two#details"}""")
+                assertFalse(current.has("intent"))
+                assertEquals("home", current.getString("route"))
+                val back = send("""{"kind":"intent","generation":2,"turn":1,"mode":"back",
+                    "url":"https://example.org/"}""").getLong("intent")
+                val cancelled = send("""{"kind":"cancelIntent","token":$back}""")
+                assertFalse(cancelled.has("intent"))
+                assertFalse(cancelled.has("transportError"))
+            }
+        }
+    }
+
     @Test fun replayBrowserHistory() {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val trace = instrumentation.context.assets.open("browser.json").bufferedReader().use {

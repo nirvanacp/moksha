@@ -42,6 +42,44 @@ struct Page {
     can_back: bool,
     sign_in: Option<(u32, bool, String)>,
     guard: Option<String>,
+    invocation: Option<u64>,
+    pending: Option<Intent>,
+}
+
+struct Intent {
+    token: u64,
+    target: String,
+    screen: String,
+    from: (u64, u64),
+    index: u32,
+    mode: Move,
+    superseded: bool,
+}
+
+#[derive(Clone, Copy, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Move {
+    Push,
+    Replace,
+    Back,
+}
+
+impl Intent {
+    fn landed(&self, page: &Page, index: u32) -> bool {
+        if (page.generation, page.turn) <= self.from {
+            return false;
+        }
+        if page.invocation.is_some_and(|v| v != self.token)
+            || self.superseded && page.invocation.is_none()
+        {
+            return false;
+        }
+        match self.mode {
+            Move::Back => index < self.index,
+            Move::Push => self.index.checked_add(1) == Some(index),
+            Move::Replace => index == self.index && page.generation != self.from.0,
+        }
+    }
 }
 
 impl Page {
@@ -71,6 +109,15 @@ impl Page {
     deny_unknown_fields
 )]
 pub enum BrowserEvent {
+    Intent {
+        generation: u64,
+        turn: u64,
+        url: String,
+        mode: Move,
+    },
+    CancelIntent {
+        token: u64,
+    },
     Pin,
     Done,
     Back,
@@ -86,6 +133,7 @@ pub enum BrowserEvent {
         can_back: bool,
     },
     Observed {
+        invocation: Option<u64>,
         generation: u64,
         turn: u64,
         url: String,
@@ -115,6 +163,8 @@ pub struct Decision {
     pub website: bool,
     pub deadline: Option<u64>,
     pub route: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub intent: Option<u64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub effect: Option<Effect>,
 }
@@ -199,6 +249,7 @@ impl Presentation {
     pub fn scope(&self, context: &str, origins: &[String]) -> Option<(u64, u64)> {
         let p = self.pages.get(context)?;
         if p.lost
+            || p.pending.is_some()
             || matches!(p.status, Status::Auth | Status::Unsupported)
             || matches!(classify(origins, &[], &p.url), Match::External { .. })
         {
@@ -217,7 +268,53 @@ impl Presentation {
         let mut schedule = false;
         let mut effect = None;
         let p = match event {
+            BrowserEvent::Intent {
+                generation,
+                turn,
+                url,
+                mode,
+            } => {
+                let page = self.pages.get_mut(context).ok_or(Fault::ContextReplaced)?;
+                if page.lost || (generation, turn) != (page.generation, page.turn) {
+                    return Err(Fault::ContextReplaced);
+                }
+                if url.len() > 8192
+                    || page.pin != Pin::None
+                    || page.guard.is_some()
+                    || matches!(page.status, Status::Auth | Status::Unsupported)
+                    || matches!(mode, Move::Back) && !page.can_back
+                {
+                    return Err(Fault::PermissionDenied);
+                }
+                let Match::Route { route_id, .. } = classify(origins, rules, &url) else {
+                    return Err(Fault::MissingTarget);
+                };
+                let route = rules
+                    .iter()
+                    .find(|r| r.id == route_id && r.website != Some(true))
+                    .ok_or(Fault::MissingTarget)?;
+                self.serial += 1;
+                page.pending = Some(Intent {
+                    token: self.serial,
+                    superseded: page.pending.is_some(),
+                    mode,
+                    screen: route.screen.clone(),
+                    target: url,
+                    from: (generation, turn),
+                    index: page.index,
+                });
+                page
+            }
+            BrowserEvent::CancelIntent { token } => {
+                let page = self.pages.get_mut(context).ok_or(Fault::ContextReplaced)?;
+                if page.pending.as_ref().is_none_or(|i| i.token != token) {
+                    return Err(Fault::OutOfSync);
+                }
+                page.pending = None;
+                page
+            }
             BrowserEvent::Observed {
+                invocation,
                 generation,
                 turn,
                 url,
@@ -236,7 +333,14 @@ impl Presentation {
                         return Err(Fault::OutOfSync);
                     }
                 } else {
+                    let pending = page.pending.take().filter(|i| {
+                        (invocation.is_some_and(|v| v != i.token)
+                            || entry(&url) != entry(&i.target))
+                            && !matches!(classify(origins, rules, &url), Match::External { .. })
+                    });
                     *page = Page {
+                        invocation,
+                        pending,
                         generation,
                         turn,
                         url,
@@ -261,6 +365,9 @@ impl Presentation {
                 let page = self.pages.get_mut(context).ok_or(Fault::ContextReplaced)?;
                 if page.lost || (generation, turn) != (page.generation, page.turn) {
                     return Err(Fault::ContextReplaced);
+                }
+                if matches!(status, Status::Auth | Status::Unsupported) {
+                    page.pending = None;
                 }
                 if status == Status::Auth {
                     if let Some(url) = sign_in_url {
@@ -313,6 +420,9 @@ impl Presentation {
                 if page.index != index {
                     page.guard = None;
                 }
+                if page.pending.as_ref().is_some_and(|i| i.landed(page, index)) {
+                    page.pending = None;
+                }
                 page.index = index;
                 page.can_back = can_back;
                 page
@@ -340,6 +450,7 @@ impl Presentation {
                 if page.lost {
                     return Err(Fault::ContextReplaced);
                 }
+                page.pending = None;
                 if matches!(event, BrowserEvent::Pin) {
                     page.pin = Pin::User;
                 } else {
@@ -364,6 +475,7 @@ impl Presentation {
                 if generation != page.generation {
                     return Err(Fault::ContextReplaced);
                 }
+                page.pending = None;
                 page.lost = true;
                 page.status = Status::Unsupported;
                 page.deadline = 0;
@@ -382,10 +494,15 @@ impl Presentation {
             context: context.into(),
             generation: p.generation,
             turn: p.turn,
-            website: p.website(rule),
+            website: p.pending.is_none() && p.website(rule),
+            intent: p.pending.as_ref().map(|i| i.token),
             effect,
             deadline: schedule.then_some(p.deadline),
-            route: rule.map(|r| r.screen.clone()),
+            route: p
+                .pending
+                .as_ref()
+                .map(|i| i.screen.clone())
+                .or_else(|| rule.map(|r| r.screen.clone())),
         })
     }
 }
