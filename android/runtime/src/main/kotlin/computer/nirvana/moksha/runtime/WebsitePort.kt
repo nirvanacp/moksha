@@ -157,24 +157,23 @@ internal class WebsitePort(
 
     private class Baseline(val id: String, val url: String, val turn: Long,
                            val proof: OwnerGate.Proof, val done: (String?) -> Unit)
-    private var baseline: Baseline? = null
+    private val baselines = mutableMapOf<String, Baseline>()
 
     fun revision(reader: String, target: String, proof: OwnerGate.Proof, done: (String?) -> Unit) {
         val url = page.url
-        if (closed || url == null || reply == null || !hidden() || baseline != null ||
+        if (closed || url == null || reply == null || !hidden() || baselines.size >= 16 ||
             owner?.accepts(proof) != true) return done(null)
         val pending = Baseline((++serial).toString(), url, turn, proof, done)
-        baseline = pending
-        main.postAtTime({ if (baseline === pending) endBaseline(null) }, pending,
+        baselines[pending.id] = pending
+        main.postAtTime({ endBaseline(pending.id, null) }, pending,
             android.os.SystemClock.uptimeMillis() + 5000)
         val args = JSONObject().put("target", target)
         val spec = JSONObject().put("reader", reader).put("args", args)
         call("read", JSONObject().put("spec", spec), pending.id)
     }
 
-    private fun endBaseline(params: JSONObject?) {
-        val pending = baseline ?: return
-        baseline = null
+    private fun endBaseline(id: String, params: JSONObject?) {
+        val pending = baselines.remove(id) ?: return
         main.removeCallbacksAndMessages(pending)
         val value = params?.optJSONObject("value")?.opt("revision") as? String
         pending.done(value?.takeIf {
@@ -277,12 +276,13 @@ internal class WebsitePort(
     }
 
     private fun finishCommand(params: JSONObject): Boolean {
-        if (baseline?.id == params.optString("callId")) {
-            endBaseline(params)
+        val callId = params.opt("callId") as? String ?: return false
+        if (callId.isEmpty()) return false
+        if (callId in baselines) {
+            endBaseline(callId, params)
             return true
         }
         val action = active ?: return false
-        val callId = params.optString("callId")
         val attempt = action.attempt
         if (callId == action.readId) {
             val value = params.optJSONObject("value")
@@ -382,7 +382,7 @@ internal class WebsitePort(
         val pending = account
         account = null
         owner?.invalidate()
-        endBaseline(null)
+        baselines.keys.toList().forEach { endBaseline(it, null) }
         active?.finish()
         if (pending != null) {
             main.removeCallbacksAndMessages(pending)

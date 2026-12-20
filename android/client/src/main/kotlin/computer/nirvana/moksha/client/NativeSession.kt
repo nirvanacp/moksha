@@ -162,7 +162,14 @@ class NativeSession private constructor(
             }
         }
 
-    fun perform(identity: Submission, arguments: String): Action {
+    fun <T> perform(identity: Submission, arguments: T, codec: Codec<T>): Action {
+        val encoded = try { codec.encode(arguments) } catch (_: Exception) {
+            return Action(identity, failed(FailureCode.invalidInput)) { CompletableFuture.completedFuture(false) }
+        }
+        return perform(identity, encoded)
+    }
+
+    private fun perform(identity: Submission, arguments: String): Action {
         val outcome = action(identity, arguments, false)
         return Action(identity, outcome) { onWindow { it.complete(window.cancel(identity)) } }
     }

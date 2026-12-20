@@ -283,6 +283,7 @@ class ClientTest {
         val release = CompletableFuture<Unit>()
         val handler = computer.nirvana.moksha.runtime.LocalService { operation, arguments ->
             check(android.os.Looper.myLooper() != android.os.Looper.getMainLooper())
+            if (operation == "unfinished") throw NotImplementedError()
             if (operation == "slow") {
                 started.complete(Unit)
                 release.waitFor()
@@ -320,10 +321,13 @@ class ClientTest {
             val service = JSONObject().put("service", "example").put("operation", "echo").put("arguments", 42)
             assertEquals(42, JSONObject(client.request(Operation.service, service.toString()).waitFor()).getInt("value"))
             failure(client.request(Operation.service, service.put("operation", "bad").toString()), FailureCode.unavailable)
+            failure(client.request(Operation.service, service.put("operation", "unfinished").toString()), FailureCode.unavailable)
             val slow = client.request(Operation.service, service.put("operation", "slow").toString(), 1500)
             started.waitFor()
             try {
                 client.request(Operation.storageGet, key.toString()).waitFor()
+                assertEquals(42, JSONObject(client.request(Operation.service,
+                    service.put("operation", "echo").toString()).waitFor()).getInt("value"))
                 assertFalse(slow.isDone)
                 failure(slow, FailureCode.deadline)
             } finally { release.complete(Unit) }
@@ -391,13 +395,20 @@ class ClientTest {
                         }
                         live.states.first { it is FeedState.Rows }
                         assertTrue(session.verifyAccount("main"))
-                        val before = session.actionRevision("main", "activate", "control")
+                        val parallel = List(2) { async { session.actionRevision("main", "activate", "control") } }
+                        val before = parallel.awaitAll().distinct().single()
                         assertEquals("2", before)
                         val stale = Submission("main", "activate", "control", "stale", "old", "0")
                         val args = object : Codec<Unit> {
                             override fun encode(value: Unit) = "{}"
                             override fun decode(json: String) = Unit
                         }
+                        val invalid = session.perform(stale, Unit, object : Codec<Unit> {
+                            override fun encode(value: Unit): String = error("encoding failed")
+                            override fun decode(json: String) = Unit
+                        })
+                        assertEquals(FailureCode.invalidInput, (runCatching { invalid.await() }.exceptionOrNull() as ClientFailure).code)
+                        assertFalse(invalid.cancel())
                         assertEquals("cancelled", session.perform(stale, Unit, args).await().status)
                         assertEquals(before, session.actionRevision("main", "activate", "control"))
                         session.markReviewed(stale)

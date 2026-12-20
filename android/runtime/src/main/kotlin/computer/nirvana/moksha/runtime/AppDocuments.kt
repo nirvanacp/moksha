@@ -9,7 +9,8 @@ import java.util.concurrent.CompletableFuture
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
 
-/** Installation-local handler. Called serially off the main thread. Return a JSON value. */
+/** Installation-local handler. Calls can overlap within and across windows. Return a JSON value.
+ * Keep handlers thread-safe and interruption-aware. A deadline cannot roll back side effects. */
 fun interface LocalService {
     fun call(operation: String, arguments: Any): Any
 }
@@ -29,7 +30,7 @@ internal class AppDocuments(
     private val worker = Executors.newSingleThreadExecutor { Thread(it, "Moksha-local") }
 
     // Keep a stalled extension isolated from storage. Bound even cancelled work.
-    private val servicesWorker = java.util.concurrent.ThreadPoolExecutor(1, 1, 0L,
+    private val servicesWorker = java.util.concurrent.ThreadPoolExecutor(2, 2, 0L,
         java.util.concurrent.TimeUnit.MILLISECONDS, java.util.concurrent.ArrayBlockingQueue(16),
         java.util.concurrent.ThreadFactory { Thread(it, "Moksha-service") })
 
@@ -52,7 +53,10 @@ internal class AppDocuments(
         val local = JSONObject(frame).getString("operation") == "service"
         val executor = if (local) servicesWorker else worker
         try {
-            executor.execute { deliver(frame, started, result, local) }
+            val task = executor.submit { deliver(frame, started, result, local) }
+            result.whenComplete { _, _ ->
+                if (result.isCancelled) task.cancel(true)
+            }
         } catch (_: java.util.concurrent.RejectedExecutionException) {
             val reply = JSONObject(frame).put("kind", "error").put("body", fault("overload"))
             reply.remove("timeoutMs")
@@ -75,7 +79,8 @@ internal class AppDocuments(
                     if (response.has("transportError")) fault("serviceFailure") else response
                 }
             }
-        } catch (_: Exception) {
+        } catch (failure: Throwable) {
+            if (failure is VirtualMachineError || failure is ThreadDeath || failure is LinkageError) throw failure
             fault(if (local) "unavailable" else "serviceFailure")
         }
         if (closed.get() || result.isDone) return

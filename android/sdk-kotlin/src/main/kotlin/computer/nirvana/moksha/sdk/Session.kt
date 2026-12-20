@@ -119,7 +119,7 @@ class Session private constructor(private val client: NativeSession, val failure
     suspend fun lookup(identity: Submission) = client.lookup(identity).awaitResult()
     suspend fun markReviewed(identity: Submission) = client.markReviewed(identity).awaitResult()
     fun <T> perform(identity: Submission, arguments: T, codec: Codec<T>) =
-        ActionHandle(client.perform(identity, codec.encode(arguments)))
+        ActionHandle(client.perform(identity, arguments, codec))
 
     override fun close() = client.close()
 }

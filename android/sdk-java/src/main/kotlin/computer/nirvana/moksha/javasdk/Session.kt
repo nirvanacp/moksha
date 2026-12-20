@@ -80,7 +80,7 @@ class Session private constructor(private val client: NativeSession, private val
 
     fun verifyAccount(context: String) = client.verifyAccount(context)
     fun <T> perform(identity: Submission, arguments: T, codec: Codec<T>) =
-        ActionHandle(client.perform(identity, codec.encode(arguments)))
+        ActionHandle(client.perform(identity, arguments, codec))
     fun lookup(identity: Submission) = map(client.lookup(identity)) { Optional.ofNullable(it) }
     fun markReviewed(identity: Submission) = client.markReviewed(identity)
     fun <T> get(collection: String, key: String, decoder: Decoder<T>): CompletableFuture<Optional<TypedValue<T>>> =
