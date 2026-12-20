@@ -29,8 +29,14 @@ function install(id, apk) {
     const exposed = components.some(tag => tag.includes('android:grantUriPermissions="true"') ||
       (tag.includes('android:exported="true"') && !(tag.includes('androidx.profileinstaller.ProfileInstallReceiver') &&
         tag.includes('android:permission="android.permission.DUMP"'))));
-    if (exposed ||
-        manifest.includes(manager)) throw Error('Unexpected cross-package endpoint');
+    const activities = manifest.match(/<activity(?:-alias)?\b[^>]*>/g) ?? [];
+    const permissions = manifest.match(/<uses-permission[^>]*>/g) ?? [];
+    const allowed = ['android.permission.INTERNET', id + '.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION'];
+    if (exposed || manifest.includes(manager.slice(0, -4)) || /sharedUserId|<queries\b/.test(manifest) ||
+        activities.length !== 1 || !activities[0].includes('android:name="applet.MainActivity"') ||
+        !activities[0].includes('android:exported="true"') ||
+        permissions.some(tag => !allowed.some(name => tag.includes('android:name="' + name + '"'))))
+      throw Error('Unexpected cross-package endpoint or permission');
   }
   if (!adb('install', apk).includes('Success')) throw Error('Install failed');
   installed.push(id);

@@ -265,6 +265,10 @@ try {
     if (timing.map(row => row.target).join(',') !== expected[phase] ||
         timing.some(row => row.mode !== phase || row.readyMs <= 0 || row.idleFrames < 0))
       throw Error('Missing isolation measurements for ' + phase + ' (' + timing.length + ')');
+    // Gross stalls or continuous redraws on the synthetic APKs. These are
+    // emulator smoke limits, independent of the renderer performance budgets.
+    if (timing.some(row => row.readyMs > 10000 || row.idleFrames > 40))
+      throw Error('Isolation startup or idle regression ' + JSON.stringify(timing));
   }
   if (fixture) {
     const logs = readdirSync(results, { recursive: true })

@@ -29,8 +29,9 @@ class ConsumerTest {
             return null
         }
         waitFor("Missing $label in $id") {
-            val root = ui.rootInActiveWindow ?: return@waitFor false
-            if (root.packageName?.toString() != id) return@waitFor false
+            val root = ui.rootInActiveWindow?.takeIf { it.packageName?.toString() == id }
+                ?: ui.windows.firstNotNullOfOrNull { window -> window.root?.takeIf { it.packageName?.toString() == id } }
+                ?: return@waitFor false
             var item = find(root) ?: return@waitFor false
             if (!tap) return@waitFor true
             while (!item.isClickable) item = item.parent ?: return@waitFor false
@@ -79,6 +80,13 @@ class ConsumerTest {
         val packages = shell("pm list packages").lines()
         check(("package:computer.nirvana.moksha.dev" in packages) == (mode == "coexist"))
         check(("package:$first" in packages) == (mode != "survivor"))
+        if (mode == "coexist") {
+            val uids = listOf(first, second, "computer.nirvana.moksha.dev").map { id ->
+                shell("pm list packages -U $id").lines().single { it.startsWith("package:$id uid:") }
+                    .substringAfter("uid:").toInt()
+            }
+            check(uids.distinct().size == 3)
+        }
         fun start(id: String) = shell("am start -W -a android.intent.action.MAIN " +
             "-c android.intent.category.LAUNCHER -f 0x10200000 -n $id/applet.MainActivity")
         fun show(id: String, signed: Boolean) {
@@ -104,7 +112,6 @@ class ConsumerTest {
         }
         show(second, false)
         if (mode != "survivor") show(first, true)
-        if (mode == "standalone") start(second)
         if (mode != "standalone") return
 
         val rotation = shell("settings get system user_rotation").toInt()
@@ -112,6 +119,8 @@ class ConsumerTest {
         try {
             check(ui.setRotation((rotation + 1) % 4))
             ui.waitForIdle(500, 4000)
+            screen(first, "Fixture active")
+            start(second)
             screen(second, "Fixture empty")
         } finally {
             try { ui.setRotation(rotation) } finally {
@@ -123,6 +132,10 @@ class ConsumerTest {
         val split = "dumpsys activity service SystemUIService WMShell splitscreen"
         fun task(id: String) = Regex("ActivityRecord[^{]*\\{[^}]*" + Regex.escape("$id/applet.MainActivity") +
             " t([0-9]+)").find(shell("dumpsys activity activities"))?.groupValues?.get(1) ?: error("No sample task")
+        val info = ui.serviceInfo
+        val flags = info.flags
+        info.flags = flags or android.accessibilityservice.AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS
+        ui.serviceInfo = info
         val top = task(second)
         val side = task(first)
         try {
@@ -135,10 +148,20 @@ class ConsumerTest {
                 }
                 visible(first, side) && visible(second, top)
             }
+            // Split-screen bounds can become visible before Activity recreation
+            // and the new page's first feed delivery finish.
+            ui.waitForIdle(750, 5000)
+            screen(first, "Fixture active")
+            screen(first, "Ready")
+            screen(first, "Toggle bookmark", true)
+            screen(first, "Bookmark: confirmed")
+            screen(second, "Fixture empty")
             shell("am send-trim-memory $first RUNNING_LOW")
             shell("am send-trim-memory $second RUNNING_LOW")
             ui.waitForIdle(500, 4000)
         } finally {
+            info.flags = flags
+            ui.serviceInfo = info
             shell("$split exitSplitScreen $top")
         }
         start(first)
