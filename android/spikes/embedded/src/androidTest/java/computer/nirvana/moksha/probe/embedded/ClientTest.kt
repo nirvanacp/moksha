@@ -243,4 +243,51 @@ class ClientTest {
             }
         }
     }
+
+    @Test fun storageAndServices() {
+        val config = JSONObject(endpointConfig("main"))
+            .put("services", org.json.JSONArray().put("example"))
+            .put("capabilities", org.json.JSONArray().put("services").put("storage"))
+        val options = JSONObject(open).put("features", config.getJSONArray("capabilities")).toString()
+        val key = JSONObject().put("collection", "drafts").put("key", java.util.UUID.randomUUID().toString())
+        val create = JSONObject(key.toString()).put("expectedRevision", JSONObject.NULL).put("value", "first")
+        val handler = computer.nirvana.moksha.runtime.LocalService { operation, arguments ->
+            check(android.os.Looper.myLooper() != android.os.Looper.getMainLooper())
+            check(operation == "echo")
+            arguments
+        }
+        ActivityScenario.launch(ProbeActivity::class.java).use { scenario ->
+            lateinit var client: FrameClient
+            fun attach(features: String) {
+                scenario.onActivity {
+                    val window = EmbeddedRuntime(config.toString(), emptySet(), mapOf("example" to handler))
+                        .attach(it, "local")
+                    client = FrameClient(EmbeddedTransport(window), { fail() }, { fail() })
+                }
+                client.request(Operation.open, features).waitFor()
+            }
+            attach(open)
+            failure(client.request(Operation.storageGet, key.toString()), FailureCode.permissionDenied)
+            client.close()
+            attach(options)
+            val first = JSONObject(client.request(Operation.storagePut, create.toString()).waitFor()).getString("revision")
+            val stale = assertThrows(ExecutionException::class.java) {
+                client.request(Operation.storagePut, create.toString()).waitFor()
+            }.cause as ClientFailure
+            assertEquals(FailureCode.conflict, stale.code)
+            assertEquals(first, stale.revision)
+            val update = create.put("expectedRevision", first).put("value", "second")
+            val second = JSONObject(client.request(Operation.storagePut, update.toString()).waitFor()).getString("revision")
+            assertNotEquals(first, second)
+            client.close()
+            attach(options)
+            val latest = JSONObject(client.request(Operation.storageGet, key.toString()).waitFor())
+            assertEquals(second, latest.getString("revision"))
+            assertEquals("second", latest.getString("value"))
+            val service = JSONObject().put("service", "example").put("operation", "echo").put("arguments", 42)
+            assertEquals(42, JSONObject(client.request(Operation.service, service.toString()).waitFor()).getInt("value"))
+            failure(client.request(Operation.service, service.put("service", "other").toString()), FailureCode.permissionDenied)
+            client.close()
+        }
+    }
 }

@@ -275,9 +275,14 @@ impl Registry {
             if now >= deadline {
                 Err(Fault::Deadline)
             } else {
-                client.run(op, &frame["body"], now)
+                client.run(op, &frame["body"], now, matches!(key, Endpoint::Embedded(_)))
             }
         });
+        // Internal hand-off only. Never return a successful operation reply before
+        // the Android worker has completed its transaction or service call.
+        if result.is_ok() && matches!(op, Operation::StorageGet | Operation::StoragePut | Operation::Service) {
+            return Ok(json!({"dispatch":op}).to_string());
+        }
         let closing = op == Operation::Close && result.is_ok();
         frame.as_object_mut().unwrap().remove("timeoutMs");
         match result {
@@ -327,7 +332,7 @@ impl Client {
         Ok(())
     }
 
-    fn run(&mut self, op: Operation, body: &Value, now: u64) -> Result<Value, Fault> {
+    fn run(&mut self, op: Operation, body: &Value, now: u64, embedded: bool) -> Result<Value, Fault> {
         if op == Operation::Open {
             if !self.session.is_empty() {
                 return Err(Fault::Conflict);
@@ -380,6 +385,7 @@ impl Client {
             return Err(Fault::PermissionDenied);
         }
         match op {
+            Operation::StorageGet | Operation::StoragePut | Operation::Service if embedded => Ok(Value::Null),
             Operation::Observe => self.streams.observe(body, &self.policy.feeds),
             Operation::Acknowledge
             | Operation::SetVisibleRange

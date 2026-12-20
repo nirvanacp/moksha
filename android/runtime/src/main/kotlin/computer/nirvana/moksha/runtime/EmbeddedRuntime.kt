@@ -17,7 +17,11 @@ import computer.nirvana.moksha.browser.BrowserLayer
 import java.io.Closeable
 
 /** Application-owned configuration. No reference from here to an Activity or attached window. */
-class EmbeddedRuntime(private val configuration: String, safeScreens: Set<String>) {
+class EmbeddedRuntime @JvmOverloads constructor(
+    private val configuration: String, safeScreens: Set<String>,
+    services: Map<String, LocalService> = emptyMap()
+) {
+    private val services = services.toMap()
     private val recoverable = safeScreens.toSet()
 
     /** Each distinct window slot has independent navigation and renderer authority. */
@@ -30,7 +34,12 @@ class EmbeddedRuntime(private val configuration: String, safeScreens: Set<String
         val key = "computer.nirvana.moksha.window.$slot"
         val saved = registry.consumeRestoredStateForKey(key)?.getString("route")
         val bridge = RendererBridge.attach(configuration, recoverable, saved)
-        val window = Window(activity, key, bridge, configuration)
+        val window = try {
+            Window(activity, key, bridge, configuration, AppDocuments(activity, configuration, services))
+        } catch (failure: Throwable) {
+            bridge.close()
+            throw failure
+        }
         try {
             registry.registerSavedStateProvider(key) {
                 Bundle().apply { bridge.checkpoint()?.let { putString("route", it) } }
@@ -52,7 +61,8 @@ class EmbeddedRuntime(private val configuration: String, safeScreens: Set<String
         private var owner: SavedStateRegistryOwner?,
         private val key: String,
         internal val bridge: RendererBridge,
-        internal val configuration: String
+        internal val configuration: String,
+        private val documents: AppDocuments
     ) : DefaultLifecycleObserver, Closeable {
         private class Surface(val controls: BrowserControls, val layer: BrowserLayer) : Closeable {
             var offline = false
@@ -80,9 +90,11 @@ class EmbeddedRuntime(private val configuration: String, safeScreens: Set<String
             if (!closed) eventSink?.invoke(event.toString())
         }
 
-        fun exchange(frame: String, started: Long): String {
+        fun exchange(frame: String, started: Long, result: java.util.concurrent.CompletableFuture<String>) {
             check(!closed && eventSink != null)
-            return bridge.request(frame, started)
+            val response = bridge.request(frame, started)
+            if (response.length < 64 && org.json.JSONObject(response).has("dispatch")) documents.dispatch(frame, started, result)
+            else result.complete(response)
         }
 
         internal fun mount(
@@ -162,6 +174,7 @@ class EmbeddedRuntime(private val configuration: String, safeScreens: Set<String
             check(Looper.myLooper() == Looper.getMainLooper())
             val current = owner ?: return
             owner = null
+            documents.close()
             eventSink = null
             val notify = retired
             retired = null

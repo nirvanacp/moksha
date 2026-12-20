@@ -82,6 +82,21 @@ pub extern "system" fn Java_computer_nirvana_moksha_runtime_ReceiptStore_record<
     }).resolve::<jni::errors::ThrowRuntimeExAndDefault>()
 }
 
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_computer_nirvana_moksha_runtime_AppDocuments_record<'local>(
+    mut unowned: EnvUnowned<'local>,
+    _class: JClass<'local>,
+    path: JString<'local>,
+    applet: JString<'local>,
+    command: JString<'local>,
+) -> JString<'local> {
+    unowned.with_env(|env| -> jni::errors::Result<_> {
+        let response = guarded_request(|| moksha_host::embedded_docs::request(
+            std::path::Path::new(&path.to_string()), &applet.to_string(), &command.to_string()));
+        JString::from_str(env, response)
+    }).resolve::<jni::errors::ThrowRuntimeExAndDefault>()
+}
+
 /// Starts the worker threads once per process. Returns "ok" or an error message.
 #[unsafe(no_mangle)]
 pub extern "system" fn Java_computer_nirvana_moksha_NativeBridge_configureStorage<'local>(

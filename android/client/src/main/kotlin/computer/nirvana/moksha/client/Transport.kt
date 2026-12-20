@@ -37,7 +37,7 @@ class EmbeddedTransport(private val window: EmbeddedRuntime.Window) : Transport 
                 result.cancel(false)
             } else {
                 try {
-                    result.complete(window.exchange(frame, started))
+                    window.exchange(frame, started, result)
                 } catch (failure: RuntimeException) {
                     result.completeExceptionally(failure)
                 }
