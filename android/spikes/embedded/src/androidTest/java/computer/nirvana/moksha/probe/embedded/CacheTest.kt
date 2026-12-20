@@ -48,6 +48,8 @@ class CacheTest {
                 val open = checkNotNull(worker.bind(public, null, { removed++ }, { fail() }) { released++ })
                 assertTrue(privateBinding.publish("1", rows, null))
                 assertTrue(open.publish("1", rows, null))
+                worker.recheckClock()
+                assertFalse(gate.accepts(owner))
                 worker.purgePrivate()
                 assertEquals(1, removed)
                 assertEquals(1, released)

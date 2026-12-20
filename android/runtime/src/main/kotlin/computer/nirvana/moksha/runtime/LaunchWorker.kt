@@ -1,6 +1,10 @@
 package computer.nirvana.moksha.runtime
 
+import android.content.BroadcastReceiver
 import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.os.PowerManager
 import android.os.Handler
 import android.os.Looper
 import org.json.JSONArray
@@ -21,6 +25,30 @@ internal class LaunchWorker(context: Context, applet: String, private val gate: 
     })
     private val storage = lazy { LaunchCache(app, applet, gate) }
     private var closed = false
+    private val power = checkNotNull(app.getSystemService(PowerManager::class.java))
+    private val lifecycle = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+            if (!closed) recheckClock()
+        }
+    }
+
+    init {
+        // Uptime timers stop during deep sleep. Lock private views on screen
+        // transitions and wall clock changes, even when the process survives.
+        app.registerReceiver(lifecycle, IntentFilter().apply {
+            addAction(Intent.ACTION_SCREEN_OFF)
+            addAction(Intent.ACTION_SCREEN_ON)
+            addAction(Intent.ACTION_TIME_CHANGED)
+        })
+    }
+
+    fun recheckClock() {
+        check(Looper.myLooper() == main.looper)
+        if (closed) return
+        gate.invalidate()
+        bindings.toList().forEach { it.recheck() }
+        submit { it.prune() }
+    }
 
     private fun submit(job: (LaunchCache) -> Unit): Boolean {
         check(Looper.myLooper() == main.looper)
@@ -80,6 +108,17 @@ internal class LaunchWorker(context: Context, applet: String, private val gate: 
         private val released: (Binding) -> Unit,
     ) : Closeable {
         private val slot = Slot(query)
+        private var saved = 0L
+        private var expires = 0L
+
+        internal fun recheck() {
+            if (!visible || live || disposed) return
+            main.removeCallbacks(expire)
+            val now = System.currentTimeMillis()
+            if (now < saved || now >= expires) expire.run()
+            else main.postDelayed(expire, expires - now)
+        }
+
         private val expire = Runnable {
             if (!live && !disposed) {
                 submit { it.prune() }
@@ -97,6 +136,8 @@ internal class LaunchWorker(context: Context, applet: String, private val gate: 
             slot.restore(proof) { data ->
                 val remaining = data.getLong("expires") - System.currentTimeMillis()
                 if (remaining > 0) {
+                    saved = data.getLong("saved")
+                    expires = data.getLong("expires")
                     visible = true
                     main.postDelayed(expire, remaining)
                     draw(data)
@@ -144,6 +185,7 @@ internal class LaunchWorker(context: Context, applet: String, private val gate: 
         draw: (JSONObject) -> Unit, released: (Binding) -> Unit = {},
     ): Binding? {
         check(Looper.myLooper() == main.looper)
+        if (query.privateRows && !power.isInteractive) return null
         if (closed || bindings.size >= 16 || query.privateRows != (proof != null) ||
             proof != null && !gate.accepts(proof)) return null
         return Binding(query, proof, clear, released).also { it.start(draw) }
@@ -161,6 +203,7 @@ internal class LaunchWorker(context: Context, applet: String, private val gate: 
         check(Looper.myLooper() == main.looper)
         if (closed) return
         closed = true
+        app.unregisterReceiver(lifecycle)
         bindings.toList().forEach { it.close() }
         executor.execute { if (storage.isInitialized()) storage.value.close() }
         executor.shutdown()
