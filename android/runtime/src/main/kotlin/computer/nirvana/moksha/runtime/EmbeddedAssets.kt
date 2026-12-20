@@ -37,6 +37,25 @@ class EmbeddedAssets private constructor(
             val declared = manifest.getJSONArray("services")
             require(services.size == declared.length() &&
                 (0 until declared.length()).map(declared::getString).toSet() == services)
+            val contexts = manifest.getJSONArray("contexts")
+            val ids = (0 until contexts.length()).map { contexts.getJSONObject(it).getString("id") }.toSet()
+            val owners = mutableMapOf<String, String>()
+            for (group in listOf("commands", "feeds")) {
+                val specs = manifest.getJSONObject(group)
+                for (name in specs.keys()) {
+                    val spec = specs.getJSONObject(name)
+                    val context = spec.getString("context")
+                    require(context in ids)
+                    if (group == "commands") {
+                        require(spec.getString("actionClass") in setOf("once", "toggle"))
+                        if (spec.has("evidenceReader")) require(spec.getString("evidenceReader").isNotBlank())
+                    }
+                    if (group == "commands" || spec.optString("cache") == "private") {
+                        val reader = spec.getString("accountReader")
+                        require(reader.isNotBlank() && owners.getOrPut(context) { reader } == reader)
+                    }
+                }
+            }
             val name = manifest.getString("pageModule")
             require(name.endsWith(".js"))
             val script = read(assets, name, 4 * 1024 * 1024, moduleHash)
@@ -57,6 +76,15 @@ class EmbeddedAssets private constructor(
         val origin = "https://" + uri.encodedAuthority
         check(WebViewSites.profilesSupported()) { "Isolated WebView profiles unavailable" }
         val profile = "moksha-" + digest(applet.toByteArray()).take(32)
+        val manifest = JSONObject(configuration)
+        fun specs(group: String): Map<String, JSONObject> {
+            val entries = manifest.getJSONObject(group)
+            return entries.keys().asSequence().associateWith(entries::getJSONObject)
+                .filterValues { it.getString("context") == context }
+        }
+        val commands = specs("commands")
+        val privateFeed = specs("feeds").values.firstOrNull { it.optString("cache") == "private" }
+        val reader = (commands.values.firstOrNull() ?: privateFeed)?.getString("accountReader")
         val site = EmbeddedSite(window, context, url)
         val navigation = object : WebViewClient() {
             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean =
@@ -87,9 +115,20 @@ class EmbeddedAssets private constructor(
                 setGeolocationEnabled(false)
                 mediaPlaybackRequiresUserGesture = true
             }
-            site.port = WebsitePort(page, window.bridge, context, ++site.generation, origin,
-                module, window::deliver, failure, profile = profile)
+            val gate = reader?.let { OwnerGate(profile, context, origin, it) {} }
+            val port = WebsitePort(page, window.bridge, context, ++site.generation, origin,
+                module, window::deliver, failure, gate, profile, commands.keys,
+                hidden = { !page.isFocusable && page.isAttachedToWindow },
+                dispatchInput = if (commands.isEmpty()) null else { events ->
+                    computer.nirvana.moksha.Input.dispatch(page, events)
+                })
+            site.port = port
+            if (gate != null) {
+                val store = ReceiptStore(page.context.applicationContext, applet, gate)
+                window.actions[context] = SiteActions(context, commands, gate, ActionLane(gate, store), port)
+            }
         }, retire = {
+            window.actions.remove(context)?.close()
             site.port?.close()
             site.port = null
         }, onLost = { failure("contextReplaced") }, recover = { it.loadUrl(url) }, navigation = navigation)

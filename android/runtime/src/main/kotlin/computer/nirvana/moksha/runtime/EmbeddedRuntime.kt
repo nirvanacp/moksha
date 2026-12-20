@@ -73,6 +73,26 @@ class EmbeddedRuntime @JvmOverloads constructor(
                 layer.close()
             }
         }
+        internal val actions = mutableMapOf<String, SiteActions>()
+
+        fun verifyAccount(context: String, done: (Boolean) -> Unit) {
+            check(Looper.myLooper() == Looper.getMainLooper())
+            actions[context]?.verify(done) ?: done(false)
+        }
+
+        fun action(identity: Submission, arguments: String?, consume: Boolean, done: (String?, String?) -> Unit) {
+            check(Looper.myLooper() == Looper.getMainLooper())
+            val site = actions[identity.context] ?: return done(null, "unavailable")
+            val finish: (ActionLane.Result) -> Unit = { result -> done(result.status, result.fault) }
+            if (arguments == null) site.inspect(identity, consume, finish)
+            else site.submit(identity, arguments, finish)
+        }
+
+        fun cancel(identity: Submission): Boolean {
+            check(Looper.myLooper() == Looper.getMainLooper())
+            return actions[identity.context]?.cancel(identity) == true
+        }
+
         private val layers = mutableMapOf<String, Surface>()
         val closed get() = owner == null
         private var eventSink: ((String) -> Unit)? = null

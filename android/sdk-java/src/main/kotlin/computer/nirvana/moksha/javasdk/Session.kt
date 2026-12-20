@@ -9,6 +9,7 @@ import computer.nirvana.moksha.client.*
 import computer.nirvana.moksha.contracts.*
 import computer.nirvana.moksha.runtime.EmbeddedAssets
 import computer.nirvana.moksha.runtime.LocalService
+import computer.nirvana.moksha.runtime.Submission
 import java.io.Closeable
 import java.util.Collections
 import java.util.Optional
@@ -72,6 +73,11 @@ class Session private constructor(private val client: NativeSession) : Closeable
     fun showWebsite(context: String, visible: Boolean) = client.showWebsite(context, visible)
     fun navigate(destination: Destination, mode: Mode) = client.navigate(destination, mode)
     fun back() = client.back()
+    fun verifyAccount(context: String) = client.verifyAccount(context)
+    fun <T> perform(identity: Submission, arguments: T, codec: Codec<T>) =
+        client.perform(identity, codec.encode(arguments))
+    fun lookup(identity: Submission) = map(client.lookup(identity)) { Optional.ofNullable(it) }
+    fun markReviewed(identity: Submission) = client.markReviewed(identity)
     fun <T> get(collection: String, key: String, decoder: Decoder<T>): CompletableFuture<Optional<TypedValue<T>>> =
         map(client.get(collection, key, decoder)) { doc ->
             Optional.ofNullable(doc?.let { TypedValue(it.revision, it.value) })

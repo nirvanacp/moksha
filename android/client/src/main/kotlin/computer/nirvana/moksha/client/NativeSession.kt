@@ -139,5 +139,48 @@ class NativeSession private constructor(
         call(Operation.service, input) { decode.decode(json(it.get("value"))) }
     } catch (_: Exception) { failed(FailureCode.invalidInput) }
 
+    private fun <T> onWindow(start: (CompletableFuture<T>) -> Unit): CompletableFuture<T> {
+        val result = CompletableFuture<T>()
+        main.post {
+            if (result.isDone) return@post
+            if (closed || window.closed) result.completeExceptionally(ClientFailure(FailureCode.contextReplaced))
+            else try { start(result) }
+            catch (_: Exception) { result.completeExceptionally(ClientFailure(FailureCode.invalidInput)) }
+        }
+        return result
+    }
+
+    fun verifyAccount(context: String): CompletableFuture<Boolean> =
+        onWindow { window.verifyAccount(context, it::complete) }
+
+    fun perform(identity: Submission, arguments: String): Action {
+        val outcome = action(identity, arguments, false)
+        return Action(identity, outcome) { onWindow { it.complete(window.cancel(identity)) } }
+    }
+
+    fun lookup(identity: Submission) = action(identity, null, false)
+    fun markReviewed(identity: Submission) = action(identity, null, true)
+
+    private fun action(identity: Submission, arguments: String?, consume: Boolean): CompletableFuture<Receipt?> =
+        onWindow { result ->
+            window.action(identity, arguments, consume) { status, fault ->
+                when {
+                    closed -> result.completeExceptionally(ClientFailure(FailureCode.contextReplaced))
+                    fault != null -> result.completeExceptionally(ClientFailure(FailureCode.valueOf(fault)))
+                    status != null -> result.complete(Receipt(identity.submissionId, identity.attemptId, status))
+                    else -> result.complete(null)
+                }
+            }
+        }
+
     override fun close() = feeds.close()
+}
+
+/** Cancelling the waiter alone does not roll back input. Request cancellation and inspect the receipt. */
+class Action internal constructor(
+    val identity: Submission,
+    val outcome: CompletableFuture<Receipt?>,
+    private val stop: () -> CompletableFuture<Boolean>
+) {
+    fun cancel(): CompletableFuture<Boolean> = stop()
 }

@@ -7,6 +7,7 @@ import computer.nirvana.moksha.client.*
 import computer.nirvana.moksha.contracts.*
 import computer.nirvana.moksha.runtime.EmbeddedAssets
 import computer.nirvana.moksha.runtime.LocalService
+import computer.nirvana.moksha.runtime.Submission
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
 import java.io.Closeable
@@ -104,5 +105,26 @@ class Session private constructor(private val client: NativeSession, val failure
     suspend fun <A, R> call(service: String, operation: String, arguments: A, codec: Codec<A>, decoder: Decoder<R>) =
         withContext(Dispatchers.Default) { client.service(service, operation, arguments, codec, decoder).awaitResult() }
 
+    suspend fun verifyAccount(context: String) = client.verifyAccount(context).awaitResult()
+    suspend fun lookup(identity: Submission) = client.lookup(identity).awaitResult()
+    suspend fun markReviewed(identity: Submission) = client.markReviewed(identity).awaitResult()
+    fun <T> perform(identity: Submission, arguments: T, codec: Codec<T>) =
+        ActionHandle(client.perform(identity, codec.encode(arguments)))
+
     override fun close() = client.close()
+}
+
+class ActionHandle internal constructor(private val action: Action) {
+    val identity = action.identity
+    private val current = MutableStateFlow(Receipt(identity.submissionId, identity.attemptId, "pending"))
+    val states = current.asStateFlow()
+    init {
+        action.outcome.whenComplete { result, fault ->
+            val error = (fault as? ClientFailure)?.code ?: FailureCode.uncertainExecution
+            current.value = result ?: Receipt(identity.submissionId, identity.attemptId, "uncertain",
+                Present(Fault(error.name, "reconcile")))
+        }
+    }
+    suspend fun await(): Receipt = checkNotNull(action.outcome.thenApply { it }.awaitResult())
+    suspend fun cancel() = action.cancel().awaitResult()
 }

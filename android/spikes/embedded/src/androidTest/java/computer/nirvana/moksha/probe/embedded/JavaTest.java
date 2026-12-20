@@ -10,6 +10,7 @@ import androidx.test.core.app.ActivityScenario;
 import computer.nirvana.moksha.client.*;
 import computer.nirvana.moksha.javasdk.*;
 import computer.nirvana.moksha.contracts.FailureCode;
+import computer.nirvana.moksha.runtime.Submission;
 import java.io.InputStream;
 import java.security.MessageDigest;
 import java.util.UUID;
@@ -70,6 +71,7 @@ public class JavaTest {
                 TypedValue<Integer> stored = await(session.get("notes", key, numbers)).get();
                 assertEquals(revision, stored.getRevision());
                 assertEquals(7, stored.getValue().intValue());
+                AtomicReference<WebView> browser = new AtomicReference<>();
                 AtomicReference<TextView> label = new AtomicReference<>();
                 scenario.onActivity(host -> label.set(new TextView(host)));
                 Feed<String> feed = new Feed<String>("main", "rows", raw -> {
@@ -88,13 +90,40 @@ public class JavaTest {
                             message -> shown.completeExceptionally(new AssertionError(message)));
                         WebView web = browser(frame);
                         String url = "https://example.invalid/";
+                        browser.set(web);
                         web.stopLoading();
-                        web.loadDataWithBaseURL(url, "<main>Java</main>", "text/html", "UTF-8", url);
+                        web.loadDataWithBaseURL(url, "<meta name=viewport content='width=device-width'>"
+                            + "<body data-owner=first><main>Java</main><button style='position:fixed;inset:0;"
+                            + "width:100%;height:100%' data-count=1 onclick='if(event.isTrusted)"
+                            + "this.dataset.count=String(Number(this.dataset.count)+1)'>Tap</button>",
+                            "text/html", "UTF-8", url);
                     });
                     assertEquals("Java", await(shown));
                     assertTrue(await(session.showWebsite("main", true)));
                     assertTrue(await(session.showWebsite("main", false)));
                     assertTrue(await(rows.setVisibleRange(0, 3)));
+                    Submission id = new Submission("main", "activate", "control", "second", "second-try", "2");
+                    Codec<String> args = new Codec<String>() {
+                        public String encode(String value) { return "{}"; }
+                        public String decode(String value) { return value; }
+                    };
+                    assertTrue(await(session.verifyAccount("main")));
+                    assertFalse(await(session.lookup(id)).isPresent());
+                    assertEquals("confirmed", await(session.perform(id, "", args).getOutcome()).getStatus());
+                    assertEquals("confirmed", await(session.lookup(id)).get().getStatus());
+                    assertEquals("confirmed", await(session.markReviewed(id)).getStatus());
+                    CompletableFuture<String> changed = new CompletableFuture<>();
+                    scenario.onActivity(host -> browser.get().evaluateJavascript(
+                        "document.body.dataset.owner='another'", changed::complete));
+                    await(changed);
+                    Submission next = new Submission("main", "activate", "control", "third", "third-try", "3");
+                    ExecutionException refused = assertThrows(ExecutionException.class,
+                        () -> await(session.perform(next, "", args).getOutcome()));
+                    assertEquals(FailureCode.ownerChanged, ((ClientFailure)refused.getCause()).getCode());
+                    CompletableFuture<String> taps = new CompletableFuture<>();
+                    scenario.onActivity(host -> browser.get().evaluateJavascript(
+                        "Number(document.querySelector('button').dataset.count)", taps::complete));
+                    assertEquals("2", await(taps));
                 }
                 assertTrue(rows.getClosed());
                 ExecutionException error = assertThrows(ExecutionException.class, () -> await(rows.refresh()));

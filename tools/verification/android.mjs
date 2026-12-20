@@ -169,7 +169,8 @@ try {
     writeFileSync(resolve(project, 'build/probe-adapter/moksha.json'), JSON.stringify({
       appletId: 'main', revision: '1', target: 'kotlin', entry: 'Main', pageModule: 'reader.js',
       origins: ['https://example.invalid'], contexts: [{ id: 'main', startUrl: 'https://example.invalid/', lazy: true }],
-      routes: ['home', 'edit'], capabilities: ['storage'], feeds: { rows: { context: 'main' } }, commands: {},
+      routes: ['home', 'edit'], capabilities: ['storage'], feeds: { rows: { context: 'main' } },
+      commands: { activate: { context: 'main', actionClass: 'once', accountReader: 'account', evidenceReader: 'receipt' } },
       services: [], classification: 'memory',
     }));
   }

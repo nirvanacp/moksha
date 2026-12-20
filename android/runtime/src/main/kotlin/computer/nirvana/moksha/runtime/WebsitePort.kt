@@ -182,6 +182,7 @@ internal class WebsitePort(
         toggle: Boolean,
         deadline: Long,
         evidenceReader: String? = null,
+        revalidate: Boolean = false,
         done: (ActionLane.Result) -> Unit
     ): Boolean {
         val url = page.url ?: return false
@@ -198,7 +199,14 @@ internal class WebsitePort(
         }, { lease, finish ->
             check(active == null)
             active = Execution(id, url, expectedTurn, lease, attempt, evidenceReader, finish)
-            call("invoke", JSONObject().put("command", attempt.command).put("args", args), id)
+            fun dispatch(current: OwnerGate.Proof?) {
+                if (active?.id != id) return
+                if (current !== proof || closed || page.url != url || turn != expectedTurn || !hidden() ||
+                    !page.isAttachedToWindow || android.os.SystemClock.elapsedRealtime() >= deadline) {
+                    finish(null)
+                } else call("invoke", JSONObject().put("command", attempt.command).put("args", args), id)
+            }
+            if (revalidate) recheck(::dispatch) else dispatch(proof)
         }, { outcome ->
             if (active?.id == id) {
                 active = null

@@ -65,13 +65,33 @@ internal class ActionLane(private val gate: OwnerGate, private val store: Receip
             val result = runCatching { store.consume(owner, attempt) }
             main.post {
                 reviewing = false
-                if (closed) return@post
+                if (closed) return@post done(Result(null, "contextReplaced"))
                 val entry = result.getOrNull()
                 done(when {
                     !gate.accepts(owner) -> Result(null, "ownerChanged")
                     entry != null -> Result(entry.status)
                     result.exceptionOrNull()?.message == "conflict" -> Result(null, "conflict")
                     else -> Result(null, "serviceFailure")
+                })
+            }
+        }
+        return true
+    }
+
+    fun lookup(owner: OwnerGate.Proof, attempt: ReceiptStore.Attempt, done: (Result) -> Unit): Boolean {
+        checkMain()
+        if (closed || reviewing || !gate.accepts(owner)) return false
+        reviewing = true
+        disk.execute {
+            val result = runCatching { store.lookup(owner, attempt) }
+            main.post {
+                reviewing = false
+                done(when {
+                    closed -> Result(null, "contextReplaced")
+                    !gate.accepts(owner) -> Result(null, "ownerChanged")
+                    result.exceptionOrNull()?.message == "conflict" -> Result(null, "conflict")
+                    result.isFailure -> Result(null, "serviceFailure")
+                    else -> Result(result.getOrNull()?.status)
                 })
             }
         }
