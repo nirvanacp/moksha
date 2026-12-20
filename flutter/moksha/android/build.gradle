@@ -1,0 +1,21 @@
+apply plugin: 'com.android.library'
+if (project.findProperty('android.builtInKotlin') != 'true') {
+    apply plugin: 'org.jetbrains.kotlin.android'
+}
+android {
+    namespace 'computer.nirvana.moksha.flutter'
+    compileSdk 37
+    defaultConfig { minSdk 26 }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
+
+def sdkVersion = file('../pubspec.yaml').readLines().find { it.startsWith('version: ') }.split(': ')[1]
+dependencies {
+    api "computer.nirvana.moksha:client:$sdkVersion"
+    if (project.hasProperty("mokshaFlutterEngine")) {
+        compileOnly "io.flutter:flutter_embedding_debug:1.0.0-" + project.property("mokshaFlutterEngine")
+    }
+}

@@ -24,6 +24,7 @@ const CARGO = 'Cargo.toml';
 const LOCK = 'Cargo.lock';
 const PACKAGE = 'package.json';
 const WORKSPACES = ['', 'contracts', 'packages/web', 'packages/page', 'packages/cli', 'packages/react', 'applets/example.com'];
+const FLUTTER = 'flutter/moksha/pubspec.yaml';
 const WEB_VERSION = 'packages/web/src/version.ts';
 const NPM_LOCK = 'package-lock.json';
 const manifest = dir => path.join(dir, PACKAGE);
@@ -111,6 +112,7 @@ function problems(current) {
       }
     }
   }
+  if (!read(FLUTTER).split(/\r?\n/).includes('version: ' + current.name)) found.push('Flutter SDK version differs from Android.');
   if (!read(WEB_VERSION).includes('VERSION: string = "' + current.name + '"')) found.push('Web SDK version differs from Android.');
   if (!SEMVER.test(current.name)) found.push(`versionName ${current.name} is not x.y.z or x.y.z-suffix.`);
   if (current.crates !== current.name) found.push(`The crate version ${current.crates} in ${CARGO} differs from versionName ${current.name}.`);
@@ -166,6 +168,7 @@ function set(next) {
     align(npm.packages[dir], dir, next);
   }
   outputs.set(NPM_LOCK, JSON.stringify(npm, null, 2) + '\n');
+  outputs.set(FLUTTER, read(FLUTTER).replace(/^version: .+$/m, 'version: ' + next));
   outputs.set(WEB_VERSION, read(WEB_VERSION).replace(/VERSION: string = "[^"]+"/, 'VERSION: string = "' + next + '"'));
   const gradle = read(GRADLE);
   const code = Number(match(gradle, VERSION_CODE, GRADLE, 'versionCode')) + 1;
