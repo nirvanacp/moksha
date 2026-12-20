@@ -2278,6 +2278,11 @@ internal class Shell(
         return visible
     }
 
+    override fun beginActivation(page: Views.Page): (Boolean) -> Unit {
+        val finish = actions.beginActivation()
+        return { clicked -> finish(clicked && acceptsActivation(page)) }
+    }
+
     override fun activated(page: Views.Page) {
         if (acceptsActivation(page)) actions.tapped()
     }

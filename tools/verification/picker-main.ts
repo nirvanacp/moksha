@@ -15,7 +15,7 @@ async function start() {
   }
   const form = document.createElement("form");
   form.innerHTML = `
-    <input aria-label="Form field" value="Submit with Enter">
+    <input aria-label="Form field" enterkeyhint="go" value="Submit with Enter">
     <button type="submit" hidden>Submit</button>
     <a href="#">Document link</a>
     <input type="checkbox" aria-label="Document checkbox">
@@ -35,6 +35,35 @@ async function start() {
     status.textContent = await denied() ? "Covered request blocked" : "Unexpected result";
   };
   if (!await denied()) throw Error("Unexpected startup picker result");
+  const cases = document.createElement("section");
+  cases.innerHTML = `
+    <div style="position:relative;width:220px">
+      <button style="width:100%;height:28px">Blocked row</button>
+      <button style="position:absolute;inset:0;width:100%;height:100%">Blocked overlay</button>
+    </div>
+    <div style="position:relative;width:220px">
+      <button style="height:60px;width:100%">Covered row</button>
+      <button style="position:absolute;top:0;left:0;width:100%;height:40px">Overlapping bar</button>
+    </div>
+    <div style="width:10em;text-align:right">Prefix here <a href="#">Wrapped link</a></div>
+    <div style="height:48px;overflow:auto">
+      <div style="height:48px"></div>
+      <button style="height:48px">Scrolled row</button>
+      <button style="height:48px">Wrong row</button>
+    </div>
+  `;
+  document.getElementById("root")!.append(cases);
+  const [blocked, overlay, row, bar, moving, wrong] = cases.querySelectorAll("button");
+  const wrapped = cases.querySelector("a")!;
+  row.onclick = () => run("Covered row");
+  blocked.onclick = overlay.onclick = bar.onclick = wrong.onclick = () => { status.textContent = "Wrong target"; };
+  wrapped.onclick = e => {
+    e.preventDefault();
+    if (wrapped.getClientRects().length > 1) void run("Wrapped link");
+    else status.textContent = "Link did not wrap";
+  };
+  moving.onclick = () => run("Scrolled row");
+  moving.parentElement!.scrollTop = 48;
   client.ready();
   if (!await denied()) throw Error("Unexpected automatic picker result");
   const primary = client.context("primary");
@@ -44,6 +73,10 @@ async function start() {
   let count = 0;
   const run = async (name: string) => {
     const index = ++count;
+    if (name === "Wrapped link") {
+      moving.parentElement!.scrollTop = 0;
+      setTimeout(() => { moving.parentElement!.scrollTop = 48; }, 50);
+    }
     status.textContent = "Choosing " + name;
     try {
       const files = await pick();
@@ -60,6 +93,11 @@ async function start() {
       void run(node.getAttribute("aria-label") || node.textContent!);
     };
   }
+  // Probe within the three-second grant window. A wrong click or grant fails the case.
+  setTimeout(async () => {
+    if (status.textContent === "Hidden key blocked" && await denied() &&
+        status.textContent === "Hidden key blocked") status.textContent = "No activation";
+  }, 1800);
   const [redirect, other] = form.querySelectorAll<HTMLButtonElement>("button[type=button]");
   other.onclick = () => { status.textContent = "Wrong target"; };
   redirect.onfocus = () => other.focus();

@@ -68,10 +68,43 @@ internal class UserActions(
 
     // -----------------------------------------------------------------------------------------
     // The tap gate
-    fun cancelActivation() { tapUsed = true }
+    // A DOM click handler may request a system action before evaluateJavascript returns.
+    // Hold at most one request. Never transfer it to another gesture or document.
+    private class PendingActivation {
+        var resume: (() -> Unit)? = null
+    }
+    private var pending: PendingActivation? = null
+
+    fun beginActivation(): (Boolean) -> Unit {
+        cancelActivation()
+        val start = SystemClock.uptimeMillis()
+        val attempt = PendingActivation()
+        pending = attempt
+        val timeout = Runnable { if (pending === attempt) cancelActivation() }
+        main.postDelayed(timeout, 750)
+        return { confirmed ->
+            if (pending === attempt) {
+                main.removeCallbacks(timeout)
+                pending = null
+                if (confirmed && SystemClock.uptimeMillis() - start < 750) {
+                    lastTapAt = start
+                    tapUsed = false
+                }
+                attempt.resume?.invoke()
+            }
+        }
+    }
+
+    fun cancelActivation() {
+        tapUsed = true
+        val previous = pending
+        pending = null
+        previous?.resume?.invoke()
+    }
 
     /** A touch or activation key reached the foreground applet. */
     fun tapped() {
+        cancelActivation()
         lastTapAt = SystemClock.uptimeMillis()
         tapUsed = false
     }
@@ -121,6 +154,11 @@ internal class UserActions(
             }
             page.touchedAt = 0
             share(token, text(action, "title"), text(action, "text"), text(action, "url"))
+            return
+        }
+        val attempt = pending
+        if (attempt != null && attempt.resume == null) {
+            attempt.resume = { run(appletId, token, view, action) }
             return
         }
         if (!consumeTap(currentTap())) {
@@ -464,7 +502,7 @@ internal class UserActions(
     }
 
     fun clear() {
-        tapUsed = true
+        cancelActivation()
         generated.clear()
         files.clear()
         if (prompt != null && prompt!!.isShowing()) prompt!!.cancel()

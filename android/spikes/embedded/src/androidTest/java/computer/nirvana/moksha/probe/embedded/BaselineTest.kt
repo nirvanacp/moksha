@@ -203,6 +203,40 @@ class BaselineTest {
         shell("input keyevent KEYCODE_ENTER")
     }
 
+    private fun pressGo() {
+        val info = ui.serviceInfo
+        val old = info.flags
+        try {
+            info.flags = old or android.accessibilityservice.AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS
+            ui.serviceInfo = info
+            val deadline = SystemClock.elapsedRealtime() + 5000
+            var found = false
+            while (SystemClock.elapsedRealtime() < deadline) {
+                val keyboard = ui.windows.firstOrNull { it.type == android.view.accessibility.AccessibilityWindowInfo.TYPE_INPUT_METHOD }
+                if (keyboard != null) {
+                    found = true
+                    fun go(node: AccessibilityNodeInfo): Boolean {
+                        if (node.isVisibleToUser && (node.text?.toString().equals("Go", true) ||
+                            node.contentDescription?.toString().equals("Go", true))) {
+                            val bounds = android.graphics.Rect()
+                            node.getBoundsInScreen(bounds)
+                            tap(bounds)
+                            return true
+                        }
+                        for (i in 0 until node.childCount) if (node.getChild(i)?.let { go(it) } == true) return true
+                        return false
+                    }
+                    if (keyboard.root?.let { go(it) } == true) return
+                }
+                SystemClock.sleep(100)
+            }
+            error("No Go key, keyboard shown=$found")
+        } finally {
+            info.flags = old
+            ui.serviceInfo = info
+        }
+    }
+
     @Test fun keyboardAndServicePicker() {
         shell("am force-stop $dev")
         shell("am start -W -n $dev/computer.nirvana.moksha.MainActivity")
@@ -210,8 +244,13 @@ class BaselineTest {
         ui.waitForIdle(350, 5000)
         click("Runtime baseline")
         await("Hidden key blocked")
+        var blocked = await("Blocked row")
+        while (!blocked.isClickable) blocked = checkNotNull(blocked.parent)
+        check(find("No activation") == null)
+        blocked.performAction(AccessibilityNodeInfo.ACTION_CLICK)
+        await("No activation")
         val targets = listOf("Choose document", "Choose document", "Document link", "Document checkbox",
-            "Document tab", "Custom document", "Document menu item", "Redirect focus", "Submit with Enter")
+            "Document tab", "Custom document", "Document menu item", "Redirect focus", "Covered row", "Wrapped link", "Scrolled row", "Submit with Enter", "Submit with Enter")
         for ((index, label) in targets.withIndex()) {
             ui.waitForIdle(350, 5000)
             var button = await(label)
@@ -219,7 +258,12 @@ class BaselineTest {
             while (!button.isClickable && !button.isEditable) {
                 button = checkNotNull(button.parent) { "No clickable ancestor at $index for $label ($role)" }
             }
-            if (index == 0 || button.isEditable) pressEnter(button)
+            if (index == targets.lastIndex) {
+                check(button.performAction(AccessibilityNodeInfo.ACTION_CLICK))
+                ui.waitForIdle(500, 5000)
+                check(button.refresh() && button.isFocused) { "Editor did not receive focus" }
+                pressGo()
+            } else if (index == 0 || button.isEditable) pressEnter(button)
             else check(button.performAction(AccessibilityNodeInfo.ACTION_CLICK)) { "Failed click on $label" }
             val until = SystemClock.elapsedRealtime() + 10000
             while (ui.rootInActiveWindow?.packageName?.toString()?.endsWith(".documentsui") != true) {

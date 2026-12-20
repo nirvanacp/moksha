@@ -16,6 +16,9 @@ import android.view.View
 import android.view.ViewGroup
 import android.view.ViewTreeObserver.OnWindowFocusChangeListener
 import android.view.KeyEvent
+import android.view.inputmethod.EditorInfo
+import android.view.inputmethod.InputConnection
+import android.view.inputmethod.InputConnectionWrapper
 import android.view.accessibility.AccessibilityNodeProvider
 import android.webkit.ClientCertRequest
 import android.webkit.ConsoleMessage
@@ -110,6 +113,7 @@ internal class WebViewPage private constructor(
     /** Counts documents started, so a `route` step can see that the site answered with a load of its own. */
     private var documents = 0
     private var appletProvider: AppletAccessibility? = null
+    private var activeEditor: InputConnection? = null
     private var destroyed = false
     private var rendererLost = false
     private var dialogFocus: OnWindowFocusChangeListener? = null
@@ -564,10 +568,49 @@ internal class WebViewPage private constructor(
 
                 private var imeEnter = Long.MIN_VALUE
 
+                override fun onCreateInputConnection(info: EditorInfo): InputConnection? {
+                    activeEditor = null
+                    val connection = super.onCreateInputConnection(info) ?: return null
+                    if (!page.isForeground()) return connection
+                    val wrapper = object : InputConnectionWrapper(connection, false) {
+                        override fun performEditorAction(action: Int): Boolean {
+                            if (action != EditorInfo.IME_ACTION_GO && action != EditorInfo.IME_ACTION_DONE &&
+                                action != EditorInfo.IME_ACTION_SEND && action != EditorInfo.IME_ACTION_SEARCH) {
+                                return super.performEditorAction(action)
+                            }
+                            // Chromium can serve the IME on a worker. Queue the guard before
+                            // submitting, since the page can request an action during submission.
+                            val editor = this
+                            var finish: ((Boolean) -> Unit)? = null
+                            var document = -1
+                            val ui = android.os.Handler(android.os.Looper.getMainLooper())
+                            fun onMain(work: () -> Unit) {
+                                if (android.os.Looper.myLooper() === ui.looper) work() else ui.post(work)
+                            }
+                            onMain {
+                                if (activeEditor === editor && isShown && hasFocus() && hasWindowFocus() &&
+                                    !destroyed && !rendererLost && listener.acceptsActivation(page)) {
+                                    document = documents
+                                    finish = listener.beginActivation(page)
+                                }
+                            }
+                            var handled = false
+                            try {
+                                handled = super.performEditorAction(action)
+                                return handled
+                            } finally {
+                                onMain { finish?.invoke(handled && document == documents && !destroyed && !rendererLost) }
+                            }
+                        }
+                    }
+                    activeEditor = wrapper
+                    return wrapper
+                }
+
                 override fun dispatchKeyEventPreIme(event: KeyEvent): Boolean {
                     // The IME can translate Enter to submit without a second dispatch to WebView.
                     if (page.isForeground() && isShown && hasFocus() && hasWindowFocus() &&
-                        event.isEnter() && event.isActivationKey(true) && listener.acceptsActivation(page)) {
+                        onCheckIsTextEditor() && event.isEnter() && event.isActivationKey(true) && listener.acceptsActivation(page)) {
                         imeEnter = event.downTime
                         listener.activated(page)
                     }
@@ -589,7 +632,7 @@ internal class WebViewPage private constructor(
                     val existing = appletProvider
                     if (existing?.provider === delegate) return existing
                     lateinit var next: AppletAccessibility
-                    next = AppletAccessibility(this, delegate, { listener.activated(page) }) {
+                    next = AppletAccessibility(this, delegate, { listener.beginActivation(page) }) {
                         !destroyed && !rendererLost && appletProvider === next &&
                             isShown && hasWindowFocus() && listener.acceptsActivation(page)
                     }
@@ -759,6 +802,7 @@ internal class WebViewPage private constructor(
                 Perf.mark(page.role + ".pageStarted")
             }
             appletProvider = null
+            activeEditor = null
             endNativeDialog()
             page.sharedReload = false
             page.reloadRequested = page.sharedReload
