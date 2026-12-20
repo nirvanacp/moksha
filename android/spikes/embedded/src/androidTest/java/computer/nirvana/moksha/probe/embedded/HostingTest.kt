@@ -1,4 +1,4 @@
-package computer.nirvana.probe.embedded
+package computer.nirvana.moksha.probe.embedded
 
 import androidx.test.core.app.ActivityScenario
 import java.util.concurrent.CompletableFuture

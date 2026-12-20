@@ -1,10 +1,10 @@
 plugins { id("com.android.application") version "9.1.1" }
 
 android {
-    namespace = "computer.nirvana.probe.embedded"
+    namespace = "computer.nirvana.moksha.probe.embedded"
     compileSdk = 37
     defaultConfig {
-        applicationId = "computer.nirvana.probe.embedded.dev"
+        applicationId = "computer.nirvana.moksha.probe.embedded.dev"
         minSdk = 26
         targetSdk = 37
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"

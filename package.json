@@ -17,6 +17,7 @@
     "check:example": "node tools/example.mjs",
     "workspace": "node tools/workspace.mjs",
     "build": "node android/tools/build.mjs --stage all --variant debug",
-    "app:version": "node tools/version.mjs"
+    "app:version": "node tools/version.mjs",
+    "verify:android": "node tools/verification/android.mjs"
   }
 }

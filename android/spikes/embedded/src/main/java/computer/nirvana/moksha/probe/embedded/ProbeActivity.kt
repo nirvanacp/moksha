@@ -1,4 +1,4 @@
-package computer.nirvana.probe.embedded
+package computer.nirvana.moksha.probe.embedded
 
 import android.app.Activity
 import android.graphics.Color
