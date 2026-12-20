@@ -63,7 +63,16 @@ function Diagnostics() {
 }
 
 export function Home() {
-  const links = useStore(useData().links);
+  const store = useData().links;
+  const links = useStore(store);
+  const [refresh, setRefresh] = useState<"idle" | "checking" | "done" | "failed">("idle");
+  async function checkLinks() {
+    setRefresh("checking");
+    try {
+      await store.refresh();
+      setRefresh("done");
+    } catch { setRefresh("failed"); }
+  }
   const { navigate } = useRouter();
   // The destination's route decides what shows: a URL without a screen shows the website.
   const open = (url: string) => navigate({ url });
@@ -78,6 +87,13 @@ export function Home() {
         <p role="alert" className="notice">This page couldn't be read. {links.error?.message}</p>
       ) : (
         <p role="status" className="notice">{links.status === "ready" ? "No links on this page." : "Loading…"}</p>
+      )}
+      {links.status !== "loading" && (
+        <div className="check-links">
+          <button type="button" onClick={checkLinks} disabled={refresh === "checking"}>Check links</button>
+          <span role="status">{refresh === "checking" ? "Checking…" : refresh === "done" ? "Links checked" :
+            refresh === "failed" ? "Couldn’t check links. Try again." : ""}</span>
+        </div>
       )}
       <Diagnostics />
     </ScrollMemory>

@@ -116,6 +116,14 @@ impl Streams {
             return Err(Fault::ContextReplaced);
         }
         match op {
+            // The transport returns the watermark. SDK completion waits for a
+            // committed live snapshot strictly newer than this revision.
+            Operation::Refresh => {
+                if stream.scope.is_none() {
+                    return Err(Fault::ContextReplaced);
+                }
+                return Ok(json!({"revision":stream.table.revision().to_string()}));
+            }
             Operation::Unsubscribe => {
                 self.live.remove(id);
             }

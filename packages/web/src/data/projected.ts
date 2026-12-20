@@ -12,6 +12,7 @@ export interface ProjectedRows<T> {
 }
 
 export interface ProjectedStore<T> extends Store<ProjectedRows<T>> {
+  refresh(): Promise<runtime.Revision>;
   setVisibleRange(range: runtime.Bounds): Promise<void>;
   close(): Promise<void>;
 }
@@ -62,7 +63,12 @@ export function projectedStore<T>(renderer: Promise<Renderer>, input: runtime.Ob
     const beginning = assembly.start;
     previous = assembly.rows;
     reset();
-    publish({ status: "ready", total, start: beginning, keys: [...previous.keys()], items: [...previous.values()] });
+    const keys = [...previous.keys()];
+    const items = [...previous.values()];
+    if (snapshot.status === "ready" && snapshot.start === beginning && snapshot.total === total &&
+        snapshot.keys.length === keys.length && keys.every((key, i) =>
+          snapshot.keys[i] === key && Object.is(snapshot.items[i], items[i]))) return;
+    publish({ status: "ready", total, start: beginning, keys, items });
   }
   const watch: Promise<RendererWatch | undefined> = renderer.then(async connection => {
     if (closed) return;
@@ -76,6 +82,11 @@ export function projectedStore<T>(renderer: Promise<Renderer>, input: runtime.Ob
       return () => { listeners.delete(listener); };
     },
     getSnapshot: () => snapshot,
+    async refresh() {
+      const subscription = await watch;
+      if (closed || !subscription) throw Error("No active subscription");
+      return subscription.refresh();
+    },
     async setVisibleRange(range) {
       const subscription = await watch;
       if (!closed) await subscription?.setVisibleRange(range);

@@ -335,9 +335,10 @@ impl Client {
         }
         match op {
             Operation::Observe => self.streams.observe(body, &self.policy.feeds),
-            Operation::Acknowledge | Operation::SetVisibleRange | Operation::Unsubscribe => {
-                self.streams.control(op, body)
-            }
+            Operation::Acknowledge
+            | Operation::SetVisibleRange
+            | Operation::Refresh
+            | Operation::Unsubscribe => self.streams.control(op, body),
             Operation::Navigate => {
                 let request =
                     serde_json::from_value(body.clone()).map_err(|_| Fault::InvalidInput)?;

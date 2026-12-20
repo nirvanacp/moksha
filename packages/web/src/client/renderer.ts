@@ -9,6 +9,7 @@ export class RendererError extends Error {
 }
 
 export interface RendererWatch {
+  refresh(): Promise<runtime.Revision>;
   setVisibleRange(range: runtime.Bounds): Promise<void>;
   close(): Promise<void>;
 }
@@ -79,6 +80,28 @@ export async function openRenderer(session: Session, options: Partial<Pick<runti
     let latest = "0";
     let busy = false;
     let pending: runtime.Feed | undefined;
+    let committed: runtime.Feed | undefined;
+    let refresh: { scope: string; base?: string; timer: ReturnType<typeof setTimeout>;
+      resolve: (revision: runtime.Revision) => void; reject: (error: unknown) => void } | undefined;
+    const scope = (batch: runtime.Feed) => [batch.generation, batch.turn, batch.ownerEpoch].join("/");
+    function stopRefresh(error: unknown) {
+      if (!refresh) return;
+      clearTimeout(refresh.timer);
+      refresh.reject(error);
+      refresh = undefined;
+    }
+    function checkRefresh() {
+      if (!committed || !refresh) return;
+      if (refresh.scope !== scope(committed)) return stopRefresh(failure("contextReplaced"));
+      const { revision } = committed;
+      const { base } = refresh;
+      if (base !== undefined && (revision.length > base.length ||
+          (revision.length === base.length && revision > base))) {
+        clearTimeout(refresh.timer);
+        refresh.resolve({ revision });
+        refresh = undefined;
+      }
+    }
     const matches = (candidate?: runtime.Subscription) => alive && candidate?.subscriptionId === ticket.subscriptionId &&
       candidate.lifetime === ticket.lifetime;
     async function drain() {
@@ -90,9 +113,16 @@ export async function openRenderer(session: Session, options: Partial<Pick<runti
           pending = undefined;
           const { sequence, revision } = batch;
           await apply(batch);
-          if (alive && latest === sequence) await call("acknowledge", { ...ticket, sequence, revision });
+          if (alive && latest === sequence) {
+            await call("acknowledge", { ...ticket, sequence, revision });
+            if (alive && !batch.truncated) {
+              committed = batch;
+              checkRefresh();
+            }
+          }
         }
       } catch (error) {
+        stopRefresh(error);
         if (alive) onError(error instanceof RendererError ? error : failure("outOfSync"));
       } finally {
         busy = false;
@@ -105,7 +135,11 @@ export async function openRenderer(session: Session, options: Partial<Pick<runti
       try { event = decodeFrame(raw); } catch { return; }
       if (event.kind !== "event" || event.session !== token ||
           event.stream !== ticket.subscriptionId || event.lifetime !== ticket.lifetime) return;
-      if (event.operation === "status") return onError(new RendererError(event.body));
+      if (event.operation === "status") {
+        const error = new RendererError(event.body);
+        stopRefresh(error);
+        return onError(error);
+      }
       if (event.operation !== "feed" || !matches(event.body) || event.body.context !== input.query.context) return;
       const seq = event.body.sequence;
       if (seq.length < latest.length || (seq.length === latest.length && seq <= latest)) return;
@@ -116,6 +150,7 @@ export async function openRenderer(session: Session, options: Partial<Pick<runti
     const retire = session.on("retired", dispose);
     function dispose() {
       alive = false;
+      stopRefresh(failure("contextReplaced"));
       pending = undefined;
       off();
       retire();
@@ -123,6 +158,22 @@ export async function openRenderer(session: Session, options: Partial<Pick<runti
     }
     active.add(dispose);
     return {
+      async refresh() {
+        if (!alive) throw failure("contextReplaced");
+        if (refresh) throw failure("conflict");
+        if (!committed) throw failure("outOfSync");
+        const current = scope(committed);
+        return new Promise<runtime.Revision>((resolve, reject) => {
+          const timer = setTimeout(() => stopRefresh(failure("deadline")), session.bound.limits.rpcDeadlineMs);
+          const request = { scope: current, resolve, reject, timer };
+          refresh = request;
+          void call("refresh", ticket).then(result => {
+            if (refresh !== request) return;
+            refresh.base = result.revision;
+            checkRefresh();
+          }, error => { if (refresh === request) stopRefresh(error); });
+        });
+      },
       async setVisibleRange(range) {
         if (!alive) throw failure("contextReplaced");
         await call("setVisibleRange", { ...ticket, range });

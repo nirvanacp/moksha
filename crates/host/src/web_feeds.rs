@@ -84,7 +84,7 @@ impl Host {
                 self.start_context(applet, context, now);
             }
             Some("close") => self.drop_feeds(document),
-            Some("unsubscribe" | "acknowledge" | "setVisibleRange") => {
+            Some("unsubscribe" | "acknowledge" | "setVisibleRange" | "refresh") => {
                 let name = self
                     .web_feeds
                     .iter()
@@ -97,6 +97,9 @@ impl Host {
                     .ok_or(Fault::ContextReplaced)?;
                 if reply["operation"] == "unsubscribe" {
                     self.drop_feed(&name);
+                } else if reply["operation"] == "refresh" {
+                    let context = self.web_feeds[&name].context.clone();
+                    self.store_resync(applet, &context, &name, now);
                 } else {
                     if reply["operation"] == "acknowledge" {
                         self.web_feeds.get_mut(&name).unwrap().retry = None;

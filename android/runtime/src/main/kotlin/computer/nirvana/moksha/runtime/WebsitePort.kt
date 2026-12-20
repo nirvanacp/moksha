@@ -94,6 +94,10 @@ internal class WebsitePort(
         if (reply != null) open(id, spec)
     }
 
+    fun refresh(id: String) {
+        if (id in watches) call("watch.resync", JSONObject().put("id", id))
+    }
+
     fun unwatch(id: String) {
         val watch = watches.remove(id) ?: return
         watch.pending?.let(main::removeCallbacks)

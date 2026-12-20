@@ -59,6 +59,10 @@ class RendererBridge private constructor(private var handle: String) : Closeable
                 subscriptions[ticket.getString("subscriptionId")] = context to ticket
                 ports[context]?.watch(ticket)
             }
+            "refresh" -> {
+                val id = JSONObject(frame).getJSONObject("body").getString("subscriptionId")
+                subscriptions[id]?.let { ports[it.first]?.refresh(id) }
+            }
             "unsubscribe" -> {
                 val id = JSONObject(frame).getJSONObject("body").getString("subscriptionId")
                 subscriptions.remove(id)?.let { ports[it.first]?.unwatch(id) }

@@ -66,10 +66,29 @@ class BaselineTest {
         }.toList()
     }
 
+    private fun tap(bounds: android.graphics.Rect) {
+        val down = SystemClock.uptimeMillis()
+        for (action in listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP)) {
+            val event = MotionEvent.obtain(down, SystemClock.uptimeMillis(), action,
+                bounds.exactCenterX(), bounds.exactCenterY(), 0)
+            event.source = InputDevice.SOURCE_TOUCHSCREEN
+            try { check(ui.injectInputEvent(event, true)) } finally { event.recycle() }
+        }
+    }
+
     @Test fun bundledReader() {
         shell("am start -W -n $dev/computer.nirvana.moksha.MainActivity")
+        await("Example")
+        ui.waitForIdle(350, 5000)
         click("Example")
         await("Links")
+        await("Learn more")
+        ui.waitForIdle(350, 5000)
+        val bounds = android.graphics.Rect()
+        await("Check links").getBoundsInScreen(bounds)
+        check(!bounds.isEmpty)
+        tap(bounds)
+        await("Links checked")
         await("Learn more")
     }
 
@@ -110,13 +129,7 @@ class BaselineTest {
         check(!bounds.isEmpty)
         val frameStart = System.nanoTime()
         val ready = SystemClock.elapsedRealtime()
-        val down = SystemClock.uptimeMillis()
-        for (action in listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP)) {
-            val event = MotionEvent.obtain(down, SystemClock.uptimeMillis(), action,
-                bounds.exactCenterX(), bounds.exactCenterY(), 0)
-            event.source = InputDevice.SOURCE_TOUCHSCREEN
-            try { check(ui.injectInputEvent(event, true)) } finally { event.recycle() }
-        }
+        tap(bounds)
         await("Confirmed row 1")
         val confirmed = SystemClock.elapsedRealtime()
         SystemClock.sleep(150)

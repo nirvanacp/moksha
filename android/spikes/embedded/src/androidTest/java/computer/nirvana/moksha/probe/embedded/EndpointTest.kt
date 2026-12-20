@@ -247,6 +247,14 @@ class EndpointTest {
                 scenario.onActivity {
                     request("acknowledge", JSONObject(sub.toString())
                         .put("sequence", second.getString("sequence")).put("revision", second.getString("revision")))
+                    val base = request("refresh", sub)
+                    assertEquals(second.getString("revision"), base.getString("revision"))
+                }
+                val checked = next("Two")
+                assertTrue(checked.getLong("revision") > second.getLong("revision"))
+                scenario.onActivity {
+                    request("acknowledge", JSONObject(sub.toString())
+                        .put("sequence", checked.getString("sequence")).put("revision", checked.getString("revision")))
                     request("unsubscribe", sub)
                     assertTrue(runCatching { port.watch(sub) }.isFailure)
                     it.layer.page.evaluateJavascript("document.querySelector('main').textContent='Three'", null)

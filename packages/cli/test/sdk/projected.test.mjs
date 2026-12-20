@@ -25,6 +25,9 @@ test("projected rows commit atomically and discard superseded chunks", async () 
   assert.equal(rows.getSnapshot(), visible);
   send({ ...batch, revision: "3", total: 1, upserts: { a: { n: 2 } }, truncated: false });
   assert.equal(rows.getSnapshot().items[0], visible.items[0]);
+  const same = rows.getSnapshot();
+  send({ ...batch, revision: "4", total: 1, upserts: { a: { n: 2 } }, truncated: false });
+  assert.equal(rows.getSnapshot(), same);
   await rows.close();
   assert(unsubscribed);
   send(batch);
