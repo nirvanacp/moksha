@@ -30,7 +30,11 @@ impl Host {
         now: u64,
     ) -> Result<String, Fault> {
         let key = Endpoint::Document(document.into());
-        let output = self.renderers.request(&key, raw)?;
+        let result = self.renderers.request(&key, raw);
+        if !self.renderers.connected(&key) {
+            self.drop_feeds(document);
+        }
+        let output = result?;
         let reply: Value = serde_json::from_str(&output).map_err(|_| Fault::InvalidInput)?;
         if reply["kind"] != "reply" {
             return Ok(output);
@@ -221,6 +225,9 @@ impl Host {
         view: &Value,
         raw: &str,
     ) {
+        let suspended = self
+            .session(applet)
+            .is_some_and(|s| s.suspended_at_ms.is_some());
         let Some(b) = self.web_feeds.get_mut(name) else {
             return;
         };
@@ -237,7 +244,11 @@ impl Host {
             return;
         }
         let Ok(data) = wire::decode(raw.as_bytes()) else {
+            b.revision = 0;
             self.web_deliver(name, Err(Fault::InvalidInput));
+            if kind == EmitKind::Patch {
+                self.store_resync(applet, context, name, mono_ms());
+            }
             return;
         };
         if data["status"] == "error" {
@@ -246,6 +257,9 @@ impl Host {
             return;
         }
         if kind == EmitKind::Status {
+            return;
+        }
+        if kind == EmitKind::Patch && b.revision == 0 {
             return;
         }
         let mut change = json!({"generation":view["generation"],"turn":view["n"],"revision":seq});
@@ -269,9 +283,21 @@ impl Host {
         let mut event = b.ticket.clone();
         event["kind"] = json!("publish");
         event["change"] = change;
+        if suspended {
+            event["defer"] = json!(true);
+        }
         let result = self.renderers.report(&key, context, &event.to_string());
         if result.is_ok() {
             b.revision = seq;
+            if suspended {
+                b.retry = Some(0);
+            }
+        } else {
+            // The page cursor already advanced. Never synthesize a base from a skipped change.
+            b.revision = 0;
+            if kind == EmitKind::Patch {
+                self.store_resync(applet, context, name, mono_ms());
+            }
         }
         self.web_deliver(name, result);
     }
@@ -360,6 +386,35 @@ mod tests {
         ack["sequence"] = json!("1");
         send(&mut h, "3", "acknowledge", ack);
         assert_eq!(events(&mut h)[0]["upserts"]["x"]["label"], "two");
+        emit(
+            &mut h,
+            3,
+            "patch",
+            json!({"upsert":{"unknown":{"label":"invalid"}}}),
+        );
+        assert_eq!(events(&mut h)[0]["code"], "outOfSync");
+        emit(
+            &mut h,
+            4,
+            "patch",
+            json!({"upsert":{"x":{"label":"stale"}}}),
+        );
+        assert!(events(&mut h).is_empty());
+        h.session_mut(APPLET).unwrap().suspended_at_ms = Some(1);
+        emit(
+            &mut h,
+            5,
+            "snapshot",
+            json!({"order":["x"],"records":{"x":{"label":"new"}}}),
+        );
+        for seq in 6..=10 {
+            emit(&mut h, seq, "patch", json!({"upsert":{"x":{"label":seq}}}));
+            h.web_tick(seq * 2100);
+            assert!(events(&mut h).is_empty());
+        }
+        h.session_mut(APPLET).unwrap().suspended_at_ms = None;
+        h.web_tick(30000);
+        assert_eq!(events(&mut h)[0]["upserts"]["x"]["label"], 10);
         h.retire_document(&ui);
         assert!(h.web_feeds.is_empty());
         assert!(h.session(APPLET).unwrap().subscriptions.is_empty());

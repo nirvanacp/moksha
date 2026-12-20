@@ -34,6 +34,7 @@ struct Stream {
     dirty: bool,
     retries: u8,
     pending: Option<Pending>,
+    updated: u64,
 }
 
 #[derive(Deserialize)]
@@ -48,6 +49,8 @@ pub enum Driver {
         subscription_id: String,
         lifetime: String,
         change: Change,
+        #[serde(default)]
+        defer: bool,
     },
     Drain {
         subscription_id: String,
@@ -57,6 +60,17 @@ pub enum Driver {
 
 fn range_ok(b: &Bounds) -> bool {
     b.end >= b.start && b.end - b.start <= 256
+}
+
+impl Stream {
+    fn invalidate(&mut self) {
+        self.table = Default::default();
+        self.scope = None;
+        self.pending = None;
+        self.offset = 0;
+        self.dirty = false;
+        self.retries = 0;
+    }
 }
 
 impl Streams {
@@ -104,6 +118,7 @@ impl Streams {
                 dirty: false,
                 retries: 0,
                 pending: None,
+                updated: 0,
             },
         );
         Ok(response)
@@ -167,12 +182,7 @@ impl Streams {
             .values_mut()
             .filter(|s| s.observation.query.context == context)
         {
-            s.table = Default::default();
-            s.scope = None;
-            s.pending = None;
-            s.offset = 0;
-            s.dirty = false;
-            s.retries = 0;
+            s.invalidate();
         }
     }
 
@@ -184,28 +194,33 @@ impl Streams {
         session: &str,
         now: u64,
     ) -> Result<String, Fault> {
-        let (id, lifetime, update) = match driver {
+        let (id, lifetime, update, defer) = match driver {
             Driver::Publish {
                 subscription_id,
                 lifetime,
                 change,
-            } => (subscription_id, lifetime, Some(change)),
+                defer,
+            } => (subscription_id, lifetime, Some(change), defer),
             Driver::Drain {
                 subscription_id,
                 lifetime,
-            } => (subscription_id, lifetime, None),
+            } => (subscription_id, lifetime, None, false),
         };
         let used: usize = self.live.values().map(|s| s.table.bytes()).sum();
         let s = self.live.get_mut(&id).ok_or(Fault::ContextReplaced)?;
         if s.lifetime != lifetime || s.observation.query.context != context {
             return Err(Fault::ContextReplaced);
         }
+        let published = update.is_some();
         if let Some(change) = update {
             if scope != (change.generation, change.turn) {
                 return Err(Fault::ContextReplaced);
             }
-            s.table
-                .apply(change, MAX_RESIDENT - used + s.table.bytes())?;
+            if let Err(error) = s.table.apply(change, MAX_RESIDENT - used + s.table.bytes()) {
+                s.invalidate();
+                return Err(error);
+            }
+            s.updated = now;
             s.scope = Some(scope);
             s.dirty = true;
             s.offset = 0;
@@ -213,16 +228,27 @@ impl Streams {
         if s.scope != Some(scope) {
             return Err(Fault::ContextReplaced);
         }
+        if defer {
+            // No frame was handed to a renderer. Resume with the latest full window.
+            s.pending = None;
+            s.retries = 0;
+            return Ok("null".into());
+        }
         if let Some(pending) = &s.pending {
             if pending.deadline > now {
                 return Ok("null".into());
             }
-            if s.retries >= MAX_RETRIES {
-                return Err(Fault::Deadline);
-            }
-            s.retries += 1;
             s.offset = 0;
             s.dirty = true;
+            if s.retries >= MAX_RETRIES {
+                s.pending = None;
+                s.retries = 0;
+                if !published {
+                    return Err(Fault::Deadline);
+                }
+            } else {
+                s.retries += 1;
+            }
         }
         if !s.dirty {
             return Ok("null".into());
@@ -237,7 +263,7 @@ impl Streams {
         let mut body = json!({"subscriptionId":id,"context":context,"lifetime":lifetime,
             "generation":scope.0.to_string(),"turn":scope.1.to_string(),"ownerEpoch":"0",
             "kind":"snapshot","sequence":seq.to_string(),"revision":revision.to_string(),
-            "ageMs":"0","complete":batch.complete,"truncated":batch.more,
+            "ageMs":now.saturating_sub(s.updated).to_string(),"complete":batch.complete,"truncated":batch.more,
             "start":batch.start,"total":batch.total,"offset":s.offset,
             "orderedIds":batch.ids,"upserts":batch.values,"removals":[]});
         let next = s.offset + batch.end - batch.start;
@@ -307,6 +333,11 @@ mod tests {
             );
         }
         assert_eq!(drive(&mut streams, 0, 20000), Err(Fault::Deadline));
+        let recovered = drive(&mut streams, 4, 20001).unwrap();
+        assert_eq!(
+            decode_frame(recovered.as_bytes()).unwrap()["body"]["revision"],
+            "4"
+        );
         streams.invalidate("main");
         assert_eq!(drive(&mut streams, 0, 20001), Err(Fault::ContextReplaced));
         streams.control(Operation::Unsubscribe, &sub).unwrap();

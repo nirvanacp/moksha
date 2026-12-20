@@ -144,6 +144,9 @@ impl Registry {
         );
         Ok(())
     }
+    pub fn connected(&self, key: &Endpoint) -> bool {
+        self.clients.contains_key(key)
+    }
     pub fn retire(&mut self, key: &Endpoint) {
         self.clients.remove(key);
     }
