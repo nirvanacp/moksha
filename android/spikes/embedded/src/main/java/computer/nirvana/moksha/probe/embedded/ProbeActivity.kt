@@ -31,10 +31,12 @@ class ProbeActivity : Activity() {
             allowFileAccess = false
             blockNetworkLoads = true
         }
+        val journeys = intent.getBooleanExtra("journeys", false)
         browser.webChromeClient = object : WebChromeClient() {
             override fun onReceivedTitle(view: WebView, title: String?) {
                 if (isDestroyed || result.isDone) return
                 when (title) {
+                    "Passed", "Failed" -> result.complete(journeys && title == "Passed")
                     "Ready" -> view.evaluateJavascript("scrollTo(0,document.body.scrollHeight)", null)
                     "Loaded" -> view.evaluateJavascript("button.click()", null)
                     "Changed" -> view.evaluateJavascript(
@@ -48,7 +50,7 @@ class ProbeActivity : Activity() {
                 }
             }
         }
-        val html = assets.open("probe.html").bufferedReader().use { it.readText() }
+        val html = assets.open(if (journeys) "journeys.html" else "probe.html").bufferedReader().use { it.readText() }
         browser.loadDataWithBaseURL("https://example.invalid/", html, "text/html", "utf-8", null)
     }
 

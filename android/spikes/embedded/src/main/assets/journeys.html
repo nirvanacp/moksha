@@ -1,0 +1,80 @@
+<!doctype html>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<main></main>
+<form><input name="draft"><button>Publish</button></form>
+<section id="images"></section>
+<script>
+const main = document.querySelector('main');
+const form = document.querySelector('form');
+const checks = new Set();
+const check = (name, ok) => {
+  if (!ok) throw Error(name);
+  checks.add(name);
+};
+let clock = 0;
+const tasks = [];
+function later(delay, run) { tasks.push({ at: clock + delay, run }); }
+function advance(ms) {
+  clock += ms;
+  for (const task of tasks.filter(t => t.at <= clock)) {
+    tasks.splice(tasks.indexOf(task), 1);
+    task.run();
+  }
+}
+async function exercise() {
+  later(20, () => {
+    const rows = document.createDocumentFragment();
+    for (let i = 0; i < 5000; i++) {
+      const item = document.createElement('article');
+      item.textContent = 'Item ' + i;
+      item.style.height = (32 + i % 5 * 10) + 'px';
+      rows.append(item);
+    }
+    main.append(rows);
+  });
+  advance(19);
+  check('late', main.childElementCount === 0);
+  advance(1);
+  check('rows', main.childElementCount === 5000 && main.scrollHeight > 160000);
+  history.pushState({row:42}, '', '#detail');
+  const detail = document.createElement('details');
+  detail.innerHTML = '<summary>Details</summary><p>Nested reply</p>';
+  main.children[42].append(detail);
+  detail.open = true;
+  check('nested', history.state.row === 42 && detail.querySelector('p').offsetHeight > 0);
+  history.replaceState({row:43}, '', '#next');
+  check('replace', location.hash === '#next' && history.state.row === 43);
+
+  let owner = 1;
+  let attempts = 0;
+  form.onsubmit = event => {
+    event.preventDefault();
+    attempts++;
+    form.dataset.status = 'rejected';
+  };
+  form.elements.draft.value = 'synthetic';
+  form.querySelector('button').click();
+  check('rejection', attempts === 1 && form.dataset.status === 'rejected' &&
+    form.elements.draft.value === 'synthetic');
+  const requestedBy = owner;
+  later(2000, () => {
+    form.dataset.status = requestedBy === owner ? 'accepted' : 'retired';
+  });
+  owner++;
+  form.reset();
+  advance(1999);
+  check('delayed', form.dataset.status === 'rejected');
+  advance(1);
+  check('retired', form.dataset.status === 'retired' && !form.elements.draft.value);
+  const images = document.querySelector('#images');
+  for (let i = 0; i < 16; ++i) {
+    const img = new Image(48,48);
+    img.src = 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="48" height="48"><circle cx="24" cy="24" r="20"/></svg>');
+    images.append(img);
+  }
+  await Promise.all([...images.children].map(image => image.decode()));
+  check('images', [...images.children].every(image => image.naturalWidth === 48));
+  document.title = checks.size === 8 ? 'Passed' : 'Failed';
+}
+exercise().catch(() => { document.title = 'Failed'; });
+</script>
