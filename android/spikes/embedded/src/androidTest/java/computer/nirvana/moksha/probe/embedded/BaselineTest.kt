@@ -113,6 +113,10 @@ class BaselineTest {
             selectedTab(tab)
             if (tab.startsWith("Data,")) await("What lives on this phone and what is running.")
         }
+        click("Report a problem")
+        await("New issue")
+        shell("input keyevent KEYCODE_BACK")
+        await("Report a problem")
         click(settings)
         click("Appearance")
         click("Data, tab, 2 of 5")
