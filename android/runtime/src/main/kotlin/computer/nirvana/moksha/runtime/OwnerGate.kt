@@ -14,6 +14,7 @@ internal class OwnerGate(
 ) {
     class Challenge internal constructor(internal val generation: Long, internal val turn: Long)
     class Proof internal constructor(internal val owner: String, val epoch: Long)
+    var changed: ((Long, Boolean) -> Unit)? = null
     private var challenge: Challenge? = null
     private var generation = 0L
     private var turn = 0L
@@ -54,7 +55,10 @@ internal class OwnerGate(
         }
         current?.let { if (it.owner == owner) return it }
         revoke()
-        return Proof(owner, counter.get()).also { current = it }
+        return Proof(owner, counter.get()).also {
+            current = it
+            changed?.invoke(it.epoch, true)
+        }
     }
 
     fun accepts(proof: Proof?): Boolean = proof != null && current === proof
@@ -79,6 +83,7 @@ internal class OwnerGate(
         if (visible) {
             replicas.toList().forEach { it() }
             if (!retainFiles) clearReplicas()
+            changed?.invoke(counter.get(), false)
         }
     }
 }

@@ -58,6 +58,7 @@ class NativeSession private constructor(
         }
     }
 
+    internal fun signals(observer: (String, JSONObject) -> Unit) { window.signal = observer }
     internal fun presentation(observer: (String, Boolean) -> Unit) { window.presentation = observer }
     internal fun cover(context: String) = window.reveal(context, false)
 

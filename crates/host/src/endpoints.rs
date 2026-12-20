@@ -169,6 +169,10 @@ impl Registry {
         // Lifecycle events come only from the embedded owner, never a page or renderer frame.
         if context.is_empty() && matches!(key, Endpoint::Embedded(_)) {
             return match data["kind"].as_str() {
+                Some("currentRoute") if !client.session.is_empty() => {
+                    serde_json::to_string(client.history.current()?)
+                        .map_err(|_| Fault::InvalidInput)
+                }
                 Some("checkpoint") if !client.session.is_empty() => {
                     let route = client.history.current()?;
                     Ok(if route.parameters.is_empty() {

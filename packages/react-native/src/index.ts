@@ -9,6 +9,7 @@ type Scope = Pick<Submission, 'context' | 'command' | 'target'>;
 export interface NativeRenderer extends Renderer {
   /** PNG data URI for a live grant, up to 256 pixels per edge. */
   preview(file: runtime.File, width: number, height: number): Promise<string>;
+  onWebsite(listener: (state: { context: string; visible: boolean }) => void): () => void;
   verifyAccount(context: string): Promise<boolean>;
   actionRevision(target: Scope): Promise<string>;
   lookup(key: Submission): Promise<runtime.LookupResult>;
@@ -52,6 +53,11 @@ export async function openNative(): Promise<NativeRenderer> {
     const watch = watchers.get(event.id);
     switch (event.type) {
       case 'rows': void watch?.apply(event.value, input.sequence); break;
+      case 'account':
+        if (!event.value.verified) submissions.clear();
+        signal('account', event.value);
+        break;
+      case 'action': case 'route': case 'website': case 'status': signal(event.type, event.value); break;
       case 'error': watch?.error(new RendererError(event.value)); break;
       case 'lifecycle': signal('lifecycle', { state: event.value }); break;
       case 'browser': signal('status', { code: event.value.code, recovery: 'website' }); break;
@@ -104,6 +110,7 @@ export async function openNative(): Promise<NativeRenderer> {
             kind: 'snapshot', context: input.query.context, offset: 0, truncated: false,
             removals: [] };
           await apply(feed);
+          if (watchers.has(id)) signal('feed', feed);
           if (watchers.has(id)) await call('acknowledge', { id, sequence });
         } catch (e) { error(e); }
       },
@@ -117,17 +124,32 @@ export async function openNative(): Promise<NativeRenderer> {
     };
     return watch;
   };
-  function perform(key: Submission, args: runtime.Perform['arguments']) {
-    if (submissions.size >= 256 && !submissions.has(key.submissionId)) throw failure('overload');
-    const existing = submissions.get(key.submissionId);
-    if (existing && existing.attemptId !== key.attemptId) throw failure('conflict');
-    submissions.set(key.submissionId, key);
-    const outcome = call<runtime.LookupResult>('perform', { ...key, arguments: args }).then(result => {
-      if (!result.receipt) throw failure('uncertainExecution');
-      signal('action', result.receipt);
-      return result.receipt;
-    });
-    return { outcome, cancel: async () => (await call<{cancelled:boolean}>('cancel', key)).cancelled };
+  // Native storage owns receipts. Keep only recent routing keys for invoke('lookup').
+  // Callers can always use lookup(key) with a retained submission after eviction.
+  const active = new Map<string, Submission>();
+  function perform(input: Submission, args: runtime.Perform['arguments']) {
+    const { context, command, target, submissionId, attemptId, beforeRevision } = input;
+    const key = { context, command, target, submissionId, attemptId, beforeRevision };
+    const outcome = (async () => {
+      if (closed) throw failure('contextReplaced');
+      if (active.has(submissionId)) throw failure('conflict');
+      if (active.size >= 64) throw failure('overload');
+      active.set(submissionId, key);
+      try {
+        const result = await call<runtime.LookupResult>('perform', { ...key, arguments: args });
+        if (!result.receipt) throw failure('uncertainExecution');
+        return result.receipt;
+      } finally {
+        active.delete(submissionId);
+        if (!closed) {
+          submissions.delete(submissionId);
+          if (submissions.size >= 256) submissions.delete(submissions.keys().next().value!);
+          submissions.set(submissionId, key);
+        }
+      }
+    })();
+    return { outcome, cancel: async () => active.get(submissionId) === key &&
+      (await call<{cancelled:boolean}>('cancel', key)).cancelled };
   }
   const renderer: NativeRenderer = {
     ready, observe, close, perform,
@@ -140,8 +162,15 @@ export async function openNative(): Promise<NativeRenderer> {
     lookup: key => call('lookup', key),
     async markReviewed(key) {
       const result = await call<runtime.LookupResult>('markReviewed', key);
-      submissions.delete(key.submissionId);
+      if (submissions.get(key.submissionId)?.attemptId === key.attemptId) submissions.delete(key.submissionId);
       return result;
+    },
+    onWebsite(callback) {
+      if (closed) throw failure('contextReplaced');
+      const group = listeners.get('website') ?? new Set();
+      listeners.set('website', group);
+      group.add(callback);
+      return () => group.delete(callback);
     },
     on(name, callback) {
       if (closed) throw failure('contextReplaced');
@@ -152,7 +181,6 @@ export async function openNative(): Promise<NativeRenderer> {
     },
     async navigate(input) {
       const route = await call<runtime.Route>('navigate', input);
-      signal('route', route);
       return route;
     },
     back: async () => (await call<runtime.Handled>('back', {})).handled,
@@ -166,7 +194,7 @@ export async function openNative(): Promise<NativeRenderer> {
       }
       if (operation === 'lookup' || operation === 'cancel') {
         const attempt = body as runtime.Attempt;
-        const key = submissions.get(attempt.submissionId);
+        const key = active.get(attempt.submissionId) ?? submissions.get(attempt.submissionId);
         if (!key || (operation === 'cancel' && key.attemptId !== attempt.attemptId)) throw failure('missingTarget');
         if (operation === 'lookup') return renderer.lookup(key) as never;
         await call('cancel', key);

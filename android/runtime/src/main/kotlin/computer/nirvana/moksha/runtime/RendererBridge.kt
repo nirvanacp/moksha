@@ -76,6 +76,7 @@ class RendererBridge private constructor(
         ports[context] = port
     }
 
+    internal var routeChanged: ((JSONObject) -> Unit)? = null
     private var session = ""
 
     internal fun revoke(id: String): JSONObject? {
@@ -149,6 +150,10 @@ class RendererBridge private constructor(
                     if (response.getString("operation") == "acknowledge") port?.schedule(id)
                     else port?.rangeChanged(id)
                 }
+            }
+            "navigate" -> routeChanged?.invoke(response.getJSONObject("body"))
+            "back" -> if (response.getJSONObject("body").getBoolean("handled")) {
+                routeChanged?.invoke(JSONObject(reportBrowser("", """{"kind":"currentRoute"}""")))
             }
             "close" -> retirePorts()
         }

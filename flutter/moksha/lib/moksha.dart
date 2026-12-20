@@ -173,13 +173,54 @@ Route _route(_Map data) => Route(
     name: data['name'],
     parameters: Map.unmodifiable(data['parameters'] as Map));
 
+sealed class SessionEvent {
+  const SessionEvent();
+}
+
+final class AccountChanged extends SessionEvent {
+  final String context;
+  final Owner owner;
+  const AccountChanged(this.context, this.owner);
+}
+
+final class WebsiteChanged extends SessionEvent {
+  final String context;
+  final bool visible;
+  const WebsiteChanged(this.context, this.visible);
+}
+
+final class RouteChanged extends SessionEvent {
+  final Route route;
+  const RouteChanged(this.route);
+}
+
+final class ActionChanged extends SessionEvent {
+  final Receipt receipt;
+  const ActionChanged(this.receipt);
+}
+
+final class StatusChanged extends SessionEvent {
+  final Fault fault;
+  const StatusChanged(this.fault);
+}
+
+final class LifecycleChanged extends SessionEvent {
+  final Lifecycle lifecycle;
+  const LifecycleChanged(this.lifecycle);
+}
+
+Receipt _receipt(_Map value) => Receipt(
+    submissionId: value['submissionId'],
+    attemptId: value['attemptId'],
+    status: value['status']);
+
 final class MokshaSession {
   static const _channel = MethodChannel('moksha/session');
   static final _attachments = StreamController<bool>.broadcast();
   static Stream<bool> get attachments => _attachments.stream;
   static MokshaSession? _active;
-  final _events = StreamController<Map<String, Object?>>.broadcast();
-  Stream<Map<String, Object?>> get events => _events.stream;
+  final _events = StreamController<SessionEvent>.broadcast();
+  Stream<SessionEvent> get events => _events.stream;
   late final Ready ready;
   final _feeds = <String, FeedSubscription<dynamic>>{};
   int _serial = 0;
@@ -197,6 +238,7 @@ final class MokshaSession {
       final raw = jsonDecode(call.arguments as String) as _Map;
       final data = (raw['delivery'] ?? raw) as _Map;
       final subscription = session._feeds[data['id']];
+      final value = data['value'];
       switch (data['type']) {
         case 'rows':
           subscription?._accept(data['value'], raw['sequence']);
@@ -204,8 +246,26 @@ final class MokshaSession {
           subscription?._fail(_error(data['value']));
         case 'retired':
           session._retire();
-        default:
-          session._events.add(Map.unmodifiable(data));
+        case 'account':
+          session._events.add(AccountChanged(
+              value['context'],
+              Owner(
+                  ownerEpoch: value['ownerEpoch'],
+                  verified: value['verified'])));
+        case 'website':
+          session._events
+              .add(WebsiteChanged(value['context'], value['visible']));
+        case 'route':
+          session._events.add(RouteChanged(_route(value)));
+        case 'action':
+          session._events.add(ActionChanged(_receipt(value)));
+        case 'lifecycle':
+          session._events.add(LifecycleChanged(Lifecycle(state: value)));
+        case 'browser':
+          session._events.add(
+              StatusChanged(Fault(code: value['code'], recovery: 'website')));
+        case 'status':
+          session._events.add(StatusChanged(_error(value).fault));
       }
     }
   }
@@ -278,12 +338,9 @@ final class MokshaSession {
       ...key._body(),
       if (arguments != null) 'arguments': arguments
     }))['receipt'];
-    return result == null
-        ? null
-        : Receipt(
-            submissionId: result['submissionId'],
-            attemptId: result['attemptId'],
-            status: result['status']);
+    if (result == null && method == 'perform')
+      throw MokshaFailure('uncertainExecution', 'reconcile');
+    return result == null ? null : _receipt(result);
   }
 
   ActionHandle perform(Submission key, Map<String, Object?> arguments) =>

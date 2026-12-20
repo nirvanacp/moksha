@@ -121,6 +121,10 @@ class EmbeddedAssets private constructor(
                 mediaPlaybackRequiresUserGesture = true
             }
             val gate = reader?.let { OwnerGate(profile, context, origin, it, window.files::clear) }
+            gate?.changed = { epoch, verified ->
+                window.signal?.invoke("account", JSONObject().put("context", context)
+                    .put("ownerEpoch", epoch.toString()).put("verified", verified))
+            }
             val port = WebsitePort(page, window.bridge, context, ++site.generation, origin,
                 module, window::deliver, failure, gate, profile, commands.keys,
                 hidden = { window.visible && !page.isFocusable && page.isAttachedToWindow && page.isShown },

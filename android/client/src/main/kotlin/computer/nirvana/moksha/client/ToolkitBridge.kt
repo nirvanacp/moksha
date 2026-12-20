@@ -123,6 +123,11 @@ class ToolkitBridge(private val activity: Activity, private val host: ToolkitHos
                     session = client
                     try {
                         client.presentation(::present)
+                        client.signals { name, payload ->
+                            if (name == "account" && !payload.getBoolean("verified"))
+                                documents.entries.removeIf { it.value.expiresMs <= android.os.SystemClock.elapsedRealtime() }
+                            emit(name, payload)
+                        }
                         val manifest = JSONObject(loaded.configuration)
                         val contexts = manifest.getJSONArray("contexts")
                         for (i in 0 until contexts.length()) {

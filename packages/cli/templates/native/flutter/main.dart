@@ -16,6 +16,8 @@ class _ReaderState extends State<Reader> {
   late final StreamSubscription<bool> attachments;
   String status = 'Opening page…';
   bool busy = false;
+  int generation = 0;
+  bool opening = false;
   @override
   void initState() {
     super.initState();
@@ -24,6 +26,8 @@ class _ReaderState extends State<Reader> {
       if (attached) {
         open();
       } else {
+        generation++;
+        opening = false;
         setState(() {
           session = null;
           feed = null;
@@ -35,9 +39,12 @@ class _ReaderState extends State<Reader> {
   }
 
   Future<void> open() async {
+    if (opening || session != null) return;
+    opening = true;
+    final token = ++generation;
     try {
       final client = await sdk.MokshaSession.open();
-      if (!mounted) {
+      if (!mounted || token != generation) {
         await client.close();
         return;
       }
@@ -58,8 +65,22 @@ class _ReaderState extends State<Reader> {
         status = 'Ready';
       });
     } catch (_) {
-      if (mounted) setState(() => status = 'Could not open this reader');
+      if (mounted && token == generation)
+        setState(() => status = 'Could not open this reader');
+    } finally {
+      if (token == generation) opening = false;
     }
+  }
+
+  Future<void> retry() async {
+    final old = session;
+    setState(() {
+      session = null;
+      feed = null;
+      status = 'Reconnecting…';
+    });
+    await old?.close();
+    if (mounted) await open();
   }
 
   Future<void> toggle() async {
@@ -112,8 +133,11 @@ class _ReaderState extends State<Reader> {
                   stream: current.stream,
                   builder: (context, snapshot) {
                     if (snapshot.hasError)
-                      return const Center(
-                        child: Text('Could not load entries'),
+                      return Center(
+                        child: TextButton(
+                          onPressed: retry,
+                          child: const Text('Could not load entries. Retry'),
+                        ),
                       );
                     final rows = snapshot.data?.items;
                     if (rows == null)

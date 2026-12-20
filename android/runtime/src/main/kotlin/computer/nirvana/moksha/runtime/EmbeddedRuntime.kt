@@ -126,7 +126,18 @@ class EmbeddedRuntime @JvmOverloads constructor(
         fun action(identity: Submission, arguments: String?, consume: Boolean, done: (String?, String?) -> Unit) {
             check(Looper.myLooper() == Looper.getMainLooper())
             val site = actions[identity.context] ?: return done(null, "unavailable")
-            val finish: (ActionLane.Result) -> Unit = { result -> done(result.status, result.fault) }
+            fun receipt(status: String) {
+                signal?.invoke("action", org.json.JSONObject().put("submissionId", identity.submissionId)
+                    .put("attemptId", identity.attemptId).put("status", status))
+            }
+            if (arguments != null) receipt("pending")
+            val finish: (ActionLane.Result) -> Unit = { result ->
+                if (arguments != null) {
+                    result.status?.let(::receipt)
+                    result.fault?.let { signal?.invoke("status", org.json.JSONObject().put("code", it).put("recovery", "none")) }
+                }
+                done(result.status, result.fault)
+            }
             if (arguments == null) site.inspect(identity, consume, finish)
             else site.submit(identity, arguments, finish)
         }
@@ -203,6 +214,12 @@ class EmbeddedRuntime @JvmOverloads constructor(
         }
 
         /** Mirror website presentation when a toolkit owns the Activity's foreground view. */
+        var signal: ((String, org.json.JSONObject) -> Unit)? = null
+            set(value) {
+                field = value
+                bridge.routeChanged = if (value == null) null else { route -> value("route", route) }
+            }
+
         var presentation: ((String, Boolean) -> Unit)? = null
 
         fun reveal(context: String, show: Boolean) {
@@ -244,6 +261,7 @@ class EmbeddedRuntime @JvmOverloads constructor(
             val current = owner ?: return
             owner = null
             presentation = null
+            signal = null
             cookies = null
             files.close()
             documents.close()

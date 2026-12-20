@@ -76,6 +76,8 @@ class ClientTest {
             val push = """{"mode":"push","destination":{"name":"edit","parameters":{}}}"""
             assertEquals("edit", value("navigate", push).getString("name"))
             assertTrue(value("back").getBoolean("handled"))
+            assertEquals(listOf("edit", "home"), events.filter { it.optString("type") == "route" }
+                .map { it.getJSONObject("value").getString("name") })
             val key = java.util.UUID.randomUUID().toString()
             val address = """"collection":"notes","key":"$key""""
             val revision = value("storagePut", """{$address,"value":[1,2],"expectedRevision":null}""").getString("revision")
@@ -124,6 +126,8 @@ class ClientTest {
             scenario.onActivity {
                 assertEquals(android.view.View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS, panel.importantForAccessibility)
             }
+            assertEquals(listOf(true, false, true), events.filter { it.optString("type") == "account" }
+                .map { it.getJSONObject("value").getBoolean("verified") })
             val image = java.io.File(activity.cacheDir, "test-images/thumbnail.png")
             image.parentFile!!.mkdirs()
             image.outputStream().use { output ->

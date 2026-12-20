@@ -7,10 +7,11 @@ function Row({ store, id }) {
   return <Text style={{ fontSize: 20, paddingVertical: 12 }}>{title}</Text>;
 }
 
-function Entries({ store }) {
+function Entries({ store, retry }) {
   const keys = useSelection(store, snapshot => snapshot.keys);
   const status = useSelection(store, snapshot => snapshot.status);
   const [refreshing, setRefreshing] = useState(false);
+  if (status === "error") return <Button label="Retry entries" onPress={retry} />;
   return <FlatList data={keys} keyExtractor={key => key}
     renderItem={({ item }) => <Row store={store} id={item} />}
     ListEmptyComponent={<Text>{status === 'error' ? 'Unable to load entries' : 'Loading…'}</Text>}
@@ -31,6 +32,7 @@ function Button({ label, onPress, disabled }) {
 
 function Reader() {
   const client = useRenderer();
+  const [attempt, setAttempt] = useState(0);
   const [store, setStore] = useState(null);
   const [status, setStatus] = useState('Ready');
   const busy = useRef(false);
@@ -41,7 +43,7 @@ function Reader() {
     }, row => row.title);
     setStore(feed);
     return () => { feed.close().catch(() => {}); };
-  }, [client]);
+  }, [client, attempt]);
 
   async function toggle() {
     if (busy.current) return;
@@ -61,7 +63,7 @@ function Reader() {
   return <View style={{ flex: 1, padding: 24, paddingVertical: 56, gap: 16, backgroundColor: '#fff9e9' }}>
     <Text accessibilityRole="header" style={{ fontSize: 28, fontWeight: '700' }}>Reading room</Text>
     <Text accessibilityLiveRegion="polite">{status}</Text>
-    {store && <Entries store={store} />}
+    {store && <Entries store={store} retry={() => setAttempt(value => value + 1)} />}
     <Button label="Toggle bookmark" disabled={busy.current} onPress={toggle} />
     <Button label="View website" onPress={() => client.invoke('showWebsite', { context: 'main', purpose: 'view' })
       .catch(() => setStatus('Website unavailable'))} />
