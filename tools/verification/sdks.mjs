@@ -6,6 +6,24 @@ import { resolve, join } from 'node:path';
 const root = resolve(import.meta.dirname, '../..');
 const cli = join(root, 'packages/cli/bin/moksha.mjs');
 if (!process.env.ANDROID_HOME) throw Error('Set ANDROID_HOME to build Android consumers');
+const [, , device, application] = process.argv;
+if (process.argv.length > 2 && (!/^emulator-\d+$/.test(device) ||
+    device !== process.env.ANDROID_SERIAL || application !== 'computer.nirvana.moksha.dev'))
+  throw Error('Pass the assigned emulator and the Dev application ID');
+const expected = {
+  kotlin: 'app.moksha.a60fa5234f656724ee233.dev', java: 'app.moksha.a1ac3f3111d4e6ee72ac5.dev',
+  flutter: 'app.moksha.a36196a1dbc1f366c17f5.dev', 'react-native': 'app.moksha.af9026f23082b010c4f93.dev',
+};
+const installed = [];
+const adb = (...args) => execFileSync(join(process.env.ANDROID_HOME, 'platform-tools/adb'),
+  ['-s', device, ...args], { encoding: 'utf8', timeout: 120000 }).trim();
+function install(id, apk) {
+  const packages = adb('shell', 'pm', 'list', 'packages', '-u').split(/\r?\n/);
+  if (!packages.includes('package:android') || packages.includes('package:' + id))
+    throw Error('Expected an empty emulator slot for ' + id);
+  if (!adb('install', '-R', apk).endsWith('Success')) throw Error('Could not install ' + id);
+  installed.push(id);
+}
 const dir = mkdtempSync(join(tmpdir(), 'moksha-consumers-'));
 function applet(...args) {
   const json = execFileSync(process.execPath, [cli, 'applet', ...args, '--json'], {
@@ -15,7 +33,7 @@ function applet(...args) {
 }
 try {
   const ids = new Set();
-  for (const target of ['kotlin', 'java']) {
+  for (const target of ['kotlin', 'java', 'flutter', 'react-native']) {
     const base = join(dir, target);
     applet('create', base, '--target', target, '--mode', 'embedded');
     const check = applet('check', base);
@@ -24,9 +42,25 @@ try {
       ['manifest', 'application-id', build.apk], { encoding: 'utf8' }).trim();
     if (!/^app\.moksha\.a[a-f0-9]{20}\.dev$/.test(id) || id !== build.applicationId || ids.has(id) ||
         check.configHash !== build.configHash || check.moduleHash !== build.moduleHash) throw Error('Unexpected Android output');
+    if (id !== expected[target]) throw Error('Unexpected sample ID for ' + target);
     ids.add(id);
+    if (device) install(id, build.apk);
     console.log(JSON.stringify({ target, id, bytes: statSync(build.apk).size }));
   }
+  if (device) {
+    for (const suite of ['consumers', 'toolkits', 'react-sdk', 'example', 'monorepo', 'picker']) {
+      execFileSync(process.execPath, [join(root, 'tools/verification/android.mjs'),
+        '--suite', suite, '--device', device, '--application', application], {
+        cwd: root, stdio: 'inherit', env: { ...process.env, MOKSHA_DISPOSABLE_SAMPLES: '1' },
+      });
+    }
+  }
 } finally {
+  const failed = [];
+  for (const id of installed.reverse()) {
+    try { if (!adb('uninstall', id).endsWith('Success')) failed.push(id); }
+    catch { failed.push(id); }
+  }
   rmSync(dir, { recursive: true, force: true });
+  if (failed.length) throw Error('Could not remove disposable samples: ' + failed.join(', '));
 }

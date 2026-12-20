@@ -26,7 +26,7 @@ The CLI checks the local archives in `target/local` against their SHA-256 digest
 
 ## Build a standalone Android applet
 
-Set `ANDROID_HOME` to your Android SDK directory. Start from the prepared checkout. Choose a new target directory. Substitute `java` for `kotlin` to use Android Views instead of Compose.
+Set `ANDROID_HOME` to your Android SDK directory. Start from the prepared checkout. Choose a new target directory. Use `kotlin` for Compose, `java` for Views, `react-native` for React Native or `flutter` for Dart. Install JDK 17 and Android SDK 37. React Native uses NDK 28.2.13676358 and CMake 3.22.1. Flutter needs the `flutter` command with Dart 3.6 or later. Run `npm run build:local` before generating projects.
 
 ```sh
 export MOKSHA_HOME="$PWD"
@@ -37,11 +37,19 @@ node packages/cli/bin/moksha.mjs applet build ../reading-room
 
 The build prints the developer APK path and application ID. It links the Android modules from this checkout and requires an Android System WebView with isolated profiles. The manager can be absent. Each APK owns its cookies and receives runtime fixes when rebuilt.
 
-Edit `moksha.json`, `page.ts` and the Activity in `src/main/java/applet/`. Gradle runs `applet prepare` before compilation to generate `Bindings.java` and the asset digests. The demo button changes only a local bookmark in the current document. Open the notebook to edit the note or choose an image. Android can restore this screen after process death. File grants belong to the old window and expire when it closes. A system picker can stop the Activity. The runtime holds file results in memory until all previously verified sites prove the same account again. If verification fails or the window closes, ask the user to choose again. On stop, clear private UI state. Re-verify and subscribe again on return before displaying private rows or sending account-bound actions. The note uses durable installation storage shared across website account changes. Keep account-private rows out of that storage. The local service counts saved characters. Replace the public demo principal with a live account reader before enabling private data or account-specific actions.
+Edit `moksha.json` and `page.ts` in every project. Run the CLI build after a change. The React Native reader uses `index.js` and bundles its JavaScript in the APK. Flutter uses `lib/main.dart` and a local path plugin. Both read local Android artifacts exported during the build and use a list with stable IDs. Regenerate the staged packages when adopting a new SDK. The samples use embedded WebView sessions and support arm64 and x86-64.
+
+For Kotlin and Java, edit the Activity in `src/main/java/applet/`. Gradle runs `applet prepare` before compilation to generate `Bindings.java` and the asset digests. The demo button changes only a local bookmark in the current document. Open the notebook to edit the note or choose an image. Android can restore this screen after process death. File grants belong to the old window and expire when it closes. A system picker can stop the Activity. The runtime holds file results in memory until all previously verified sites prove the same account again. If verification fails or the window closes, ask the user to choose again. On stop, clear private UI state. Re-verify and subscribe again on return before displaying private rows or sending account-bound actions. The note uses durable installation storage shared across website account changes. Keep account-private rows out of that storage. The local service counts saved characters. Replace the public demo principal with a live account reader before enabling private data or account-specific actions.
 
 For confirmed actions, call `verifyAccount` and then `actionRevision` for the command and target. The evidence reader must return the current decimal revision before input. After input it must independently read a newer revision, target, submission ID, attempt ID and acceptance. Keep the full submission identity for recovery. An uncertain outcome requires reconciliation before another attempt.
 
-Run `npm run check:sdks` from Moksha to build both sample apps in temporary directories. The [Java SDK notes](android/sdk-java/README.md) explain callback threading and cancellation.
+Run `npm run check:sdks` from Moksha to build all four standalone sample apps in temporary directories. For the combined emulator gate, assemble Moksha Dev first. Use an assigned disposable emulator with empty Dev and sample slots. The runner installs and removes its own samples and exercises the hosted readers, upgrades and invalid replacements.
+
+```sh
+ANDROID_SERIAL="$serial" npm run verify:android -- --suite sdks --device "$serial" --application computer.nirvana.moksha.dev
+```
+
+For targeted Kotlin and Java tests, use the instructions below. The [Java SDK notes](android/sdk-java/README.md) explain callback threading and cancellation.
 
 Build the default Kotlin and Java samples in different empty directories. Verify the printed Dev IDs and install both developer APKs in empty slots on the assigned emulator. The embedded suite includes the following standalone check and needs the same disposable-sample flag. The tests background and kill each sample process while retaining the Android task. They check that the notebook reopens in a new process and that Back reaches the reader.
 

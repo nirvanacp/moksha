@@ -118,7 +118,14 @@ async function installFixture(dir, options) {
   Object.assign(legacy.bundle.compat, { manifestSchema: 6, bundleFormat: 3, protocol: 3, adapterApi: 1 });
   const result = await new Device(options).submit('applet-' + oldId + '.bundle.json', JSON.stringify(legacy));
   if (result.status !== 'incompatible' || result.appletId !== oldId) throw Error('Legacy import was not classified as incompatible');
+  await writeFile(join(dir, 'applet.json'), JSON.stringify({ ...manifest, name: 'Initial ' + name }));
+  await buildApplet(dir);
+  const initial = await installApplet(dir, options);
+  await writeFile(join(dir, 'applet.json'), JSON.stringify(manifest));
+  await buildApplet(dir);
   const current = await installApplet(dir, options);
+  if (!initial.revision || !current.revision || current.revision === initial.revision)
+    throw Error('A valid update must replace the previous revision');
   const { installed } = deviceStatus(id, options);
   if (current.status !== 'current' || !installed.some(entry => entry.appletId === id && entry.status === 'current')) {
     throw Error('New web applet not activated');

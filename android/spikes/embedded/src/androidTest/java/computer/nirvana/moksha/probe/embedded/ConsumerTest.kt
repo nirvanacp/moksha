@@ -24,7 +24,9 @@ class ConsumerTest {
 
     private fun screen(id: String, label: String, tap: Boolean = false) {
         fun find(node: AccessibilityNodeInfo): AccessibilityNodeInfo? {
-            if (node.isVisibleToUser && node.text?.toString()?.lineSequence()?.any { it == label } == true) return node
+            if (node.isVisibleToUser && listOf(node.text, node.contentDescription).any { text ->
+                    text?.toString()?.lineSequence()?.any { it.equals(label, ignoreCase = true) || it.endsWith(", $label") } == true
+                }) return node
             for (i in 0 until node.childCount) node.getChild(i)?.let { find(it) }?.let { return it }
             return null
         }
@@ -38,6 +40,25 @@ class ConsumerTest {
             item.performAction(AccessibilityNodeInfo.ACTION_CLICK)
         }
     }
+
+    private fun toolkit(id: String) {
+        check(InstrumentationRegistry.getArguments().getString("samples") == "disposable")
+        shell("am force-stop $id")
+        shell("am start -W -a android.intent.action.MAIN -c android.intent.category.LAUNCHER " +
+            "-f 0x10200000 -n $id/applet.MainActivity")
+        screen(id, "Ready")
+        screen(id, "Not bookmarked")
+        screen(id, "Toggle bookmark", true)
+        screen(id, "Bookmark: confirmed")
+        screen(id, "View website", true)
+        screen(id, "Remove bookmark")
+        screen(id, "Return to applet", true)
+        screen(id, "Bookmark: confirmed")
+        shell("input keyevent KEYCODE_HOME")
+    }
+
+    @Test fun flutterReader() = toolkit("app.moksha.a36196a1dbc1f366c17f5.dev")
+    @Test fun reactNativeReader() = toolkit("app.moksha.af9026f23082b010c4f93.dev")
 
     private fun restore(id: String) {
         check(InstrumentationRegistry.getArguments().getString("samples") == "disposable")
