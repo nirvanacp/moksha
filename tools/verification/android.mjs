@@ -31,6 +31,7 @@ const suites = new Map([
     'archivePrioritizesPublishedAndCountsSkippedFiles',
     'copyHonorsExactLimitAcrossBuffers',
     'denyLocalDestinationsBeforeOpeningSocket',
+    'debugConsentFollowsShellTheme',
     'disappearingPageRestoresAccessibilityAndBackStack',
     'exportedCopyExpiresAndStagingIsPrivate',
     'failedSaveReturnsOnlyOpaqueFailure',

@@ -107,6 +107,7 @@ object MokshaMenu {
                 Action.RELOAD
             )
         )
+        column.addView(row(ui, dialog, listener, R.drawable.ns_bug, "Debug controls", null, Action.DEBUG))
         if (websiteRevealed) {
             column.addView(
                 row(
@@ -245,7 +246,7 @@ object MokshaMenu {
     }
 
     enum class Action {
-        HOME, RELOAD, VIEW_WEBSITE, OPEN_IN_BROWSER, COPY_LINK, SERVICES, INFO, REPORT
+        HOME, RELOAD, DEBUG, VIEW_WEBSITE, OPEN_IN_BROWSER, COPY_LINK, SERVICES, INFO, REPORT
     }
 
     interface Listener {

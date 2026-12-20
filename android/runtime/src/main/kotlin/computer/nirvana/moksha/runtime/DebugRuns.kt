@@ -38,6 +38,32 @@ object DebugRuns {
     internal fun shares(context: Context) = File(context.cacheDir, "diagnostic-shares")
     private fun segments(dir: File) = (3 downTo 0).map { File(dir, "events-$it.jsonl") }.filter { it.isFile }
 
+    /** Used only by the native settings screen. Never expose over the applet bridge. */
+    fun monitorDirectory(context: Context, owner: String): File {
+        val base = folder(context, owner)
+        return current(owner)?.let { File(base, it.id) } ?: base
+    }
+
+    /** Called on a settings worker. Validate a bounded tail even when rotation races the read. */
+    fun recent(context: Context, owner: String, limit: Int): List<JSONObject> {
+        val dir = folder(context, owner).listFiles().orEmpty()
+            .filter { it.isDirectory && DebugSchema.validId(it.name) }
+            .maxByOrNull { it.lastModified() } ?: return emptyList()
+        val file = File(dir, "events-0.jsonl")
+        if (dir.name != current(owner)?.id && System.currentTimeMillis() - dir.lastModified() !in 0 until KEEP_MS)
+            return emptyList()
+        return runCatching {
+            java.io.RandomAccessFile(file, "r").use { input ->
+                val size = input.length().coerceAtMost(256L * 1024).toInt()
+                input.seek(input.length() - size)
+                val bytes = ByteArray(size)
+                input.readFully(bytes)
+                String(bytes, Charsets.UTF_8).trimEnd().lines().takeLast(limit.coerceIn(0, 500))
+                    .mapNotNull { runCatching { DebugSchema.checked(JSONObject(it), dir.name) }.getOrNull() }
+            }
+        }.getOrDefault(emptyList())
+    }
+
     fun current(owner: String): Run? = active[owner]
     fun exists(owner: String) = active.containsKey(owner) || known.contains(key(owner))
 

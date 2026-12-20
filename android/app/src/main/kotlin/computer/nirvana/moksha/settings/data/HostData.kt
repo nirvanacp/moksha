@@ -1,6 +1,7 @@
 package computer.nirvana.moksha.settings.data
 
 import android.content.Context
+import computer.nirvana.moksha.runtime.DebugRuns
 import android.content.pm.PackageManager.NameNotFoundException
 import android.net.Uri
 import android.os.Handler
@@ -19,14 +20,9 @@ import computer.nirvana.moksha.ui.Ui.Actions
 import org.json.JSONArray
 import org.json.JSONException
 import org.json.JSONObject
-import java.io.BufferedReader
 import java.io.File
-import java.io.FileInputStream
-import java.io.IOException
-import java.io.InputStreamReader
 import java.net.HttpURLConnection
 import java.net.URL
-import java.nio.charset.StandardCharsets
 import java.util.Arrays
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
@@ -211,21 +207,11 @@ class HostData(context: Context, private val ui: Ui, private val previews: Previ
         val state = Models.LogState()
         state.on = actions.debugLog(appletId)
         state.exists = actions.debugLogExists(appletId)
-        if (state.on) {
-            val since: Any? =
-                context.getSharedPreferences("hacklet-shell", Context.MODE_PRIVATE).getAll()
-                    .get("debugLog:" + appletId)
-            val left: Long =
-                if (since is Long) LOG_ON_MS - (System.currentTimeMillis() - since) else LOG_ON_MS
-            state.daysLeft = max(1, (left + 86399999L) / 86400000L).toInt()
-        }
-        val files = logFolder(appletId).listFiles()
-        for (file in files.orEmpty()) state.bytes += file.length()
         return state
     }
 
     override fun logFolder(appletId: String?): File {
-        return File(File(context.getFilesDir(), "logs"), requireNotNull(appletId))
+        return DebugRuns.monitorDirectory(context, requireNotNull(appletId))
     }
 
     override fun logs(
@@ -241,12 +227,16 @@ class HostData(context: Context, private val ui: Ui, private val previews: Previ
         io.execute(Runnable {
             val lines: MutableList<Models.LogLine> = ArrayList<Models.LogLine>()
             for (id in ids) {
-                for (i in 0..<LOG_FILES) Companion.read(
-                    File(logFolder(id), "log-" + i + ".jsonl"),
-                    id,
-                    names[id] ?: id,
-                    lines
-                )
+                val events = DebugRuns.recent(context, id, limit)
+                val end = logFolder(id).let { if (actions.debugLog(id)) System.currentTimeMillis()
+                    else it.listFiles().orEmpty().maxOfOrNull(File::lastModified) ?: 0L }
+                val start = end - (events.lastOrNull()?.optLong("ms") ?: 0L)
+                for (event in events) {
+                    event.remove("run")
+                    val item = JSONObject().put("t", start + event.getLong("ms"))
+                        .put("src", event.remove("layer")).put("ev", event.remove("stage")).put("d", event)
+                    lines.add(line(item, item.toString(), id, names[id] ?: id))
+                }
             }
             lines.sortByDescending { it.time }
             val kept: MutableList<Models.LogLine> =
@@ -870,9 +860,6 @@ class HostData(context: Context, private val ui: Ui, private val previews: Previ
     }
 
     companion object {
-        /** The detailed log is on for this long after the user turns it on (mirrors `DebugLog.ON_MS`). */
-        private val LOG_ON_MS = 7L * 24 * 60 * 60 * 1000
-        private const val LOG_FILES = 4
 
         fun parse(entry: JSONObject): Models.Applet {
             val applet = Models.Applet()
@@ -930,33 +917,6 @@ class HostData(context: Context, private val ui: Ui, private val previews: Previ
             applet.channelPreview = false
             DemoData.fillExtras(applet)
             return applet
-        }
-
-        private fun read(
-            file: File,
-            appletId: String,
-            appletName: String,
-            into: MutableList<Models.LogLine>
-        ) {
-            if (!file.isFile()) return
-            try {
-                BufferedReader(
-                    InputStreamReader(
-                        FileInputStream(file),
-                        StandardCharsets.UTF_8
-                    )
-                ).use { reader ->
-                    while (true) {
-                        val text = reader.readLine() ?: break
-                        if (text.isEmpty()) continue
-                        try {
-                            into.add(line(JSONObject(text), text, appletId, appletName))
-                        } catch (ignored: JSONException) { /* A torn last line. */
-                        }
-                    }
-                }
-            } catch (ignored: IOException) { /* The log rotated while reading. */
-            }
         }
 
         /** One detailed-log line, with its level, category and type pill from the plan's mapping. */

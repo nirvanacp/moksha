@@ -915,7 +915,7 @@ object AssistantScreens {
         lateinit var draft: Models.Draft
         var includeApplet: Boolean = true
         var includeDevice: Boolean = true
-        var includeLogs: Boolean = true
+        var includeLogs: Boolean = false
 
         /** Warning and error lines from the last five minutes; null until read. */
         var logs: MutableList<LogLine>? = null

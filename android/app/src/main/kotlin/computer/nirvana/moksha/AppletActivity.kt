@@ -23,6 +23,9 @@ internal class AppletActivity : WindowActivity() {
             if (!isDestroyed) Shell.warmEngine(this, id, "window")
         }
         if (!createWindow()) return
+        computer.nirvana.moksha.runtime.DebugControls.attach(
+            this, computer.nirvana.moksha.settings.Brand.themed(this), id, false
+        ) { shell?.debugMenu(id) }
         awaitingResume = savedInstanceState == null && Perf.activateEarly()
         val preconnect = Perf.preconnect()
         val earlyLink = awaitingResume || preconnect

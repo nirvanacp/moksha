@@ -114,24 +114,12 @@ object LogScreens {
         val filters = FrameLayout(ctx.context)
         page.inset(filters, 8)
         if (selected != null) {
-            val state = ctx.data.logState(selected.id)
             val card = page.card()
-            card.add(
-                Controls.switchRow(
-                    ctx.context, R.drawable.ns_bug, Brand.TILE_LOGS, "Detailed log",
-                    if (state.on)
-                        "On · turns off in " + Copy.count(
-                            state.daysLeft,
-                            "day",
-                            "days"
-                        ) + (if (state.bytes > 0) " · " + Copy.size(state.bytes) else "")
-                    else
-                        "Off · record activity for 7 days",
-                    state.on, null, Consumer { on: Boolean ->
-                        ctx.actions.setDebugLog(selected.id, on)
-                        ctx.refresh()
-                    })
-            )
+            val recording = ctx.actions.debugLog(selected.id)
+            card.add(Kit.Row(ctx.context).icon(R.drawable.ns_bug, Brand.TILE_LOGS)
+                .title(if (recording) "Stop recording" else "Run in debug mode")
+                .subtitle("Collect timing and error codes for up to 30 minutes")
+                .click(Runnable { ctx.actions.setDebugLog(selected.id, !recording) }).build())
         }
         val search = Controls.search(ctx.context, "Search messages, codes or events", null)
         page.inset(search, 12)
@@ -440,7 +428,7 @@ object LogScreens {
                     R.drawable.ns_list,
                     "Logs are off for " + selected.name,
                     "Turn on logging and use " + selected.name + " to see its activity here.",
-                    "Turn on detailed log",
+                    "Run in debug mode",
                     Runnable {
                         ctx.actions.setDebugLog(selected.id, true)
                         ctx.refresh()
@@ -717,140 +705,19 @@ object LogScreens {
                     Sheets.actions(ctx.context, "Export logs for", items)
                 }).build()
         )
-        val exists = applet != null && ctx.actions.debugLogExists(applet.id)
-        if (applet != null) {
-            val state = ctx.data.logState(applet.id)
-            val size = Kit.footer(ctx.context, if (exists) "≈ " + Copy.size(state.bytes) else "")
-            page.add(size)
-            if (exists) {
-                val id = applet.id
-                ctx.data.logs(
-                    id,
-                    Int.MAX_VALUE,
-                    Consumer { lines: MutableList<LogLine> ->
-                        size.setText(
-                            "≈ " + Copy.size(state.bytes) + " · " + Copy.count(
-                                lines.size,
-                                "entry",
-                                "entries"
-                            )
-                        )
-                    })
-            } else {
-                size.setText(applet.name + " has no detailed log. Turn it on in Logs, then use the applet.")
-            }
-        }
-
-        if (ctx.previews.on()) {
-            val later = "Not available yet"
-            page.add(Kit.sectionPreview(ctx.context, "Time range"))
-            val range: View = Controls.segmented(
-                ctx.context,
-                arrayOf<String>("1 h", "24 h", "7 days"),
-                1,
-                IntConsumer { index: Int -> })
-            setEnabled(range, false)
-            range.setAlpha(0.5f)
-            page.inset(range, 0)
-            page.add(Kit.sectionPreview(ctx.context, "Include"))
-            val include = page.card()
-            val parts = arrayOf<Array<String?>>(
-                arrayOf<String?>("Moksha host & shell logs", null, "1"),
-                arrayOf<String?>("Page agent inputs & snapshots", null, "1"),
-                arrayOf<String?>("Servelet logs", null, "1"),
-                arrayOf<String?>("Console messages", null, "1"),
-                arrayOf<String?>("Snapshot contents", "The records read from pages", "0")
-            )
-            for (part in parts) include.add(
-                disabledSwitch(
-                    ctx,
-                    part[0],
-                    part[1],
-                    "1" == part[2],
-                    later
-                )
-            )
-            page.add(Kit.sectionPreview(ctx.context, "Privacy"))
-            val privacy = page.card()
-            privacy.add(disabledSwitch(ctx, "Redact cookies & tokens", "Always on", true, later))
-            privacy.add(disabledSwitch(ctx, "Remove URL query strings", null, true, later))
-            privacy.add(disabledSwitch(ctx, "Hide record contents", null, true, later))
-            page.add(Kit.previewFooter(ctx.context))
-        }
-        page.inset(
-            Status.note(
-                ctx.context, Status.Note.INFO, R.drawable.ns_shield, null,
-                "Logs hide URL paths. The other privacy options are previews."
-            ), 16
-        )
-
-        if (ctx.previews.on()) {
-            val attach: View = Controls.primary(
-                ctx.context,
-                "Attach to a new issue",
-                R.drawable.ns_issue,
-                Runnable {})
-            attach.setEnabled(false)
-            page.inset(attach, 24)
-            page.add(Kit.footer(ctx.context, Copy.COMING_LATER))
-        }
-        val id = if (applet == null) null else applet.id
-        val share: View = Controls.secondary(
-            ctx.context,
-            "Share…",
-            R.drawable.ns_share,
+        val id = applet?.id
+        val exists = id != null && ctx.actions.debugLogExists(id)
+        page.inset(Status.note(ctx.context, Status.Note.INFO, R.drawable.ns_shield, null,
+            "Preview stops recording. The latest report contains timings and error codes. " +
+                "Local reports expire after 24 hours. Sharing always requires confirmation."), 16)
+        val preview = Controls.secondary(ctx.context, "Preview debug report", R.drawable.ns_share,
             Runnable { ctx.actions.shareDebugLog(id) })
-        share.setEnabled(exists)
-        page.inset(share, 16)
-        val save: View = Controls.text(
-            ctx.context,
-            "Save to Downloads",
-            Runnable { ctx.actions.saveDebugLog(id) })
-        save.setEnabled(exists)
-        page.inset(save, 8)
+        preview.isEnabled = exists
+        page.inset(preview, 16)
         page.add(Kit.space(ctx.context, 24))
         return page.root
     }
 
-    private fun disabledSwitch(
-        ctx: Screen,
-        title: String?,
-        subtitle: String?,
-        on: Boolean,
-        reason: String?
-    ): View {
-        val row = Controls.switchRow(
-            ctx.context,
-            0,
-            0,
-            title,
-            subtitle,
-            on,
-            null,
-            Consumer { value: Boolean? -> })
-        setEnabled(row, false)
-        row.setAlpha(0.5f)
-        row.setContentDescription(
-            Kit.join(
-                title,
-                subtitle,
-                if (on) "On" else "Off",
-                mutableListOf<String?>(reason)
-            )
-        )
-        return row
-    }
-
-    private fun setEnabled(view: View, on: Boolean) {
-        view.setEnabled(on)
-        if (view is ViewGroup) {
-            val group = view
-            for (i in 0..<group.getChildCount()) setEnabled(group.getChildAt(i), on)
-        }
-    }
-
-    // -----------------------------------------------------------------------------------------
-    // Diagnostics
     fun diagnostics(ctx: Screen, route: Route?): View {
         ctx.title("Diagnostics")
         val page = Kit.Page(ctx.context, null)

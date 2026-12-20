@@ -54,6 +54,7 @@ import computer.nirvana.moksha.WebViewSites.Companion.delete
 import computer.nirvana.moksha.WebViewSites.Companion.profile
 import computer.nirvana.moksha.WebViewSites.Companion.profilesSupported
 import computer.nirvana.moksha.WebViewSites.Companion.ui
+import computer.nirvana.moksha.runtime.DebugControls
 import computer.nirvana.moksha.settings.Brand
 import computer.nirvana.moksha.settings.SettingsApp
 import computer.nirvana.moksha.settings.Sheets
@@ -2546,63 +2547,46 @@ internal class Shell(
         return DebugLog.on(appletId)
     }
 
-    /** The applet restarts so its pages log, or stop logging, from their first event. */
-    override fun setDebugLog(appletId: String?, on: Boolean) {
-        if (on == DebugLog.on(appletId)) return
-        DebugLog.set(activity, appletId, on)
-        try {
-            owner.send(
-                MokshaRuntime.windowEvent("menu", appletId).put("action", "reload")
-            )
-        } catch (ignored: JSONException) { /* Unreachable for string values. */
+    private val diagnosticPrompt = DebugControls.Prompt { title, message, choices ->
+        if (!destroyed && !activity.isFinishing) {
+            val builder = Brand.dialog(activity).setTitle(title).setMessage(message)
+            choices.getOrNull(0)?.let { choice -> builder.setPositiveButton(choice.title) { _, _ -> choice.perform() } }
+            choices.getOrNull(1)?.let { choice -> builder.setNeutralButton(choice.title) { _, _ -> choice.perform() } }
+            choices.getOrNull(2)?.let { choice -> builder.setNegativeButton(choice.title) { _, _ -> choice.perform() } }
+            if (choices.size < 3) builder.setNegativeButton("Cancel", null)
+            show(builder)
         }
-        ui.pages.refresh()
     }
 
-    override fun debugLogExists(appletId: String?): Boolean {
-        return DebugLog.exists(appletId)
+    fun debugMenu(id: String) {
+        DebugControls.menu(activity, id, diagnosticPrompt) {
+            if (!opensNow(activity, id)) {
+                notices.offline(id)
+            } else {
+                DebugLog.set(activity, id, true)
+                val router = MokshaApp.runtime(activity).router
+                router.reloadOpenApplet(id)
+                if (window != id) openApplet(id)
+                router.refreshDiagnostics()
+            }
+        }
     }
+
+    override fun setDebugLog(appletId: String?, on: Boolean) {
+        if (appletId == null || on == DebugLog.on(appletId)) return
+        if (on) debugMenu(appletId) else DebugLog.set(activity, appletId, false)
+    }
+
+    override fun debugLogExists(appletId: String?) = DebugLog.exists(appletId)
 
     override fun shareDebugLog(appletId: String?) {
-        appletEvent("exportLog", appletId)
+        appletId?.let { DebugControls.report(activity, it, diagnosticPrompt) }
     }
 
-    /**
-     * The host exports the log as for sharing, and the router saves its answer to Downloads.
-     * Android 8 and 9 write the public folder only with the storage permission, asked here first.
-      */
-    override fun saveDebugLog(appletId: String?) {
-        if (appletId == null) return
-        if (Build.VERSION.SDK_INT >= 29) {
-            exportToDownloads(appletId)
-            return
-        }
-        val permission = Manifest.permission.WRITE_EXTERNAL_STORAGE
-        if (activity.checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED) {
-            exportToDownloads(appletId)
-            return
-        }
-        owner.requestPermissions(
-            arrayOf<String>(permission),
-            Consumer { granted: MutableSet<String>? ->
-                if (granted == null || destroyed || activity.isFinishing) return@Consumer
-                if (granted.contains(permission)) exportToDownloads(appletId)
-                else Toast.makeText(
-                    activity,
-                    appName() + " needs storage access to save to Downloads",
-                    Toast.LENGTH_SHORT
-                ).show()
-            })
-    }
+    override fun saveDebugLog(appletId: String?) = shareDebugLog(appletId)
 
-    private fun exportToDownloads(appletId: String) {
-        MokshaApp.runtime(activity).router.saveNextExport(appletId)
-        appletEvent("exportLog", appletId)
-    }
-
-    /** The host deletes the files on its log thread and answers `logDeleted`, which refreshes the page. */
     override fun deleteDebugLog(appletId: String?) {
-        appletEvent("deleteLog", appletId)
+        appletId?.let { DebugControls.delete(activity, it, diagnosticPrompt) { refreshPages() } }
     }
 
     /** Rebuilds the open settings pages after something they show changed outside this window. */
@@ -2855,6 +2839,8 @@ internal class Shell(
                 menu("viewWebsite")
                 return
             }
+
+            MokshaMenu.Action.DEBUG -> appletId?.let { debugMenu(it) }
 
             MokshaMenu.Action.INFO -> {
                 if (appletId != null) openSettings(MainActivity.SETTINGS_INFO, appletId)

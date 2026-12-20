@@ -49,6 +49,9 @@ internal class Router(private val runtime: MokshaRuntime) {
 
     fun resumed(shell: Shell) { recent = shell }
     fun askWaitingFeature() { recent?.askWaitingFeature() }
+    fun refreshDiagnostics() = windows().forEach { it.refreshPages() }
+    fun reloadOpenApplet(id: String) { applets[id]?.menu("reload") }
+
     fun saveNextExport(appletId: String) = exports.saveNext(appletId)
 
     // Only one flow can run. Its window owns replies until the final empty progress.

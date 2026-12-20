@@ -438,24 +438,20 @@ object AppletPage {
     private fun troubleshooting(ctx: Screen, page: Kit.Page, applet: Models.Applet) {
         page.add(Kit.section(ctx.context, "Troubleshooting"))
         val card: Card = page.card()
-        card.add(
-            Controls.switchRow(
-                ctx.context, R.drawable.ns_bug, Brand.TILE_LOGS, "Debug log",
-                "Record applet activity to troubleshoot problems. Recording stops after 7 days.",
-                ctx.actions.debugLog(applet.id), null, Consumer { on: Boolean ->
-                    ctx.actions.setDebugLog(applet.id, on)
-                    ctx.refresh()
-                })
-        )
+        val recording = ctx.actions.debugLog(applet.id)
+        card.add(Kit.Row(ctx.context).icon(R.drawable.ns_bug, Brand.TILE_LOGS)
+            .title(if (recording) "Stop recording" else "Run in debug mode")
+            .subtitle("Collect timing and error codes for up to 30 minutes")
+            .click(Runnable { ctx.actions.setDebugLog(applet.id, !recording) }).build())
         if (ctx.actions.debugLogExists(applet.id)) {
             card.add(
-                Kit.Row(ctx.context).icon(R.drawable.ns_share, Brand.MUTED).title("Share debug log")
-                    .subtitle("Choose who receives the log for " + applet.name)
+                Kit.Row(ctx.context).icon(R.drawable.ns_share, Brand.MUTED).title("Preview debug report")
+                    .subtitle("Review diagnostics for " + applet.name)
                     .click(Runnable { ctx.actions.shareDebugLog(applet.id) }).build()
             )
             card.add(
                 Kit.Row(ctx.context).icon(R.drawable.ns_trash, Brand.MUTED)
-                    .title("Delete debug log")
+                    .title("Delete debug reports")
                     .click(Runnable {
                         ctx.actions.deleteDebugLog(applet.id)
                         ctx.refresh()
@@ -1021,7 +1017,7 @@ object AppletPage {
         if (ctx.actions.debugLogExists(applet.id)) {
             actions.add(
                 Kit.Row(ctx.context).icon(R.drawable.ns_trash, Brand.MUTED)
-                    .title("Delete debug log")
+                    .title("Delete debug reports")
                     .click(Runnable {
                         ctx.actions.deleteDebugLog(applet.id)
                         ctx.refresh()

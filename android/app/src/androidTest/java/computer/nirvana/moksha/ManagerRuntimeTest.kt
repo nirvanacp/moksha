@@ -1,6 +1,11 @@
 package computer.nirvana.moksha
 
 import android.view.View
+import androidx.test.core.app.ActivityScenario
+import android.view.ViewGroup
+import android.view.inspector.WindowInspector
+import android.widget.TextView
+import computer.nirvana.moksha.settings.Brand
 import android.widget.FrameLayout
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -13,6 +18,39 @@ import org.junit.runner.RunWith
 class ManagerRuntimeTest {
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
     private val context = instrumentation.targetContext
+
+    @androidx.test.filters.SdkSuppress(minSdkVersion = 29)
+    @Test fun debugConsentFollowsShellTheme() {
+        assertEquals("computer.nirvana.moksha.dev", context.packageName)
+        val original = Brand.theme()
+        try {
+            ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+                for (theme in Brand.Theme.entries) {
+                    scenario.onActivity {
+                        Brand.setTheme(it, theme)
+                        requireNotNull(it.shell).debugMenu("example.com")
+                    }
+                    instrumentation.waitForIdleSync()
+                    instrumentation.runOnMainSync {
+                        fun text(view: View, label: String): TextView? {
+                            if (view is TextView && view.text.toString() == label && view.isShown) return view
+                            if (view is ViewGroup) for (index in 0 until view.childCount)
+                                text(view.getChildAt(index), label)?.let { return it }
+                            return null
+                        }
+                        val dialog = WindowInspector.getGlobalWindowViews().single {
+                            text(it, "Run in debug mode?") != null
+                        }
+                        assertTrue(requireNotNull(text(dialog, "Cancel")).performClick())
+                    }
+                    instrumentation.waitForIdleSync()
+                    assertFalse(DebugLog.on("example.com"))
+                }
+            }
+        } finally {
+            instrumentation.runOnMainSync { Brand.setTheme(context, original) }
+        }
+    }
 
     @Test fun disappearingPageRestoresAccessibilityAndBackStack() {
         assertEquals("computer.nirvana.moksha.dev", context.packageName)
