@@ -6,7 +6,11 @@ Paths are relative to the [Moksha root](../../AGENTS.md).
 
 | Path | What it is | Layer |
 | --- | --- | --- |
-| `android/app/` | Java shell: activity, launcher, context WebViews, website bar, native Moksha menu, service HTTPS client. Its own `android/app/AGENTS.md` holds the rules for shell UI, such as themes | Platform |
+| `android/browser/` and `android/browser-gecko/` | Android browser layers, profile isolation, input and recovery | Platform |
+| `android/runtime/` and `android/client/` | Embedded website sessions, Android lifecycle, renderer transport and feed delivery | Platform |
+| `android/sdk-kotlin/` and `android/sdk-java/` | Coroutine and Java SDKs for standalone applets | Platform |
+| `packages/cli/templates/native/` | Compose and View starter projects | Platform |
+| `android/app/` | Kotlin shell with activity, launcher, context WebViews, website bar, native Moksha menu, service HTTPS client. Its own `android/app/AGENTS.md` holds the rules for shell UI, such as themes | Platform |
 | `android/native/` | Rust crate `moksha-host-android`: the JNI binding that builds `libmoksha_host.so`, with the Android event sink and logger | Platform |
 | `android/tools/` | The APK asset and native build pipeline (`build.mjs`), the service helpers and the benchmark | Platform |
 | `crates/host/` | Rust host crate `moksha-host`, with no Android code: applets, contexts, documents, RPC, storage, services, compatibility, imports, and the `EventSink` and `Logger` traits a binding implements | Platform |

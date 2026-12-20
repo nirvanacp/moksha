@@ -24,6 +24,23 @@ node packages/cli/bin/moksha.mjs applet create ../reader --target react-web --mo
 
 The CLI checks the local archives in `target/local` against their SHA-256 digests and stages them under the applet's `.moksha` directory. Run `npm run build:local` in Moksha after SDK edits. Set `MOKSHA_SERVELETS_DIR` to a shared service directory if required.
 
+## Build a standalone Android applet
+
+Set `ANDROID_HOME` to your Android SDK directory. Start from the prepared checkout. Choose a new target directory. Substitute `java` for `kotlin` to use Android Views instead of Compose.
+
+```sh
+export MOKSHA_HOME="$PWD"
+node packages/cli/bin/moksha.mjs applet create ../reading-room --target kotlin --mode embedded
+node packages/cli/bin/moksha.mjs applet check ../reading-room
+node packages/cli/bin/moksha.mjs applet build ../reading-room
+```
+
+The build prints the developer APK path and application ID. It links the Android modules from this checkout and requires an Android System WebView with isolated profiles. The manager can be absent. Each APK owns its cookies and receives runtime fixes when rebuilt.
+
+Edit `moksha.json`, `page.ts` and the Activity in `src/main/java/applet/`. Gradle runs `applet prepare` before compilation to generate `Bindings.java` and the asset digests. The demo button changes only a local bookmark in the current document. The note uses durable installation storage. The local service counts saved characters. Replace the public demo principal with a live account reader before enabling private data or account-specific actions.
+
+Run `npm run check:sdks` from Moksha to build both sample apps in temporary directories. The [Java SDK notes](android/sdk-java/README.md) explain callback threading and cancellation.
+
 ## Checks
 
 ```sh

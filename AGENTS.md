@@ -2,7 +2,7 @@
 
 ## What Moksha is
 
-Moksha runs user-built applets over live website sessions. The Android shell hosts web UIs. Applets own screens, data and rules. The platform owns browser sessions, history and the path back to the original website.
+Moksha runs user-built applets over live website sessions. The Kotlin Android shell hosts web UIs. Standalone Android applets embed the runtime and own their browser profiles and sign-in. Applets own screens, data and rules. The platform owns browser sessions, history and the path back to the original website.
 
 ## Instruction sets
 

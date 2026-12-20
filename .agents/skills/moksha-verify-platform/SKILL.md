@@ -26,7 +26,8 @@ Components build in this order. Verify a step with only the components already r
 | 5 | Web applet | 3 and 4 | owner | `npm run check` and `npm run build` using the local artifacts |
 | 6 | Workspace | all | root | `npm run workspace -- check`, `npm run check:instructions`, `npm run check:names`, `npm run check:packages`, `npm run check:example` and `npm run build` |
 | 7 | Android | 6 | root | `android/gradlew -p android lint :app:assembleDeveloper`. On a disposable emulator with an empty Dev slot run `ANDROID_SERIAL=<serial> npm run verify:android -- --suite monorepo --device <serial> --application computer.nirvana.moksha.dev`. |
-| 8 | Release builds | 7 | root | `android/gradlew -p android :app:assembleRelease :app:bundleRelease`. No release signing credentials. |
+| 8 | Native SDKs and templates | 7 | root | Set `ANDROID_HOME`. Run `npm run check:sdks` to build Kotlin and Java apps in temporary directories. Run `ANDROID_SERIAL=<serial> npm run verify:android -- --suite embedded --device <serial> --application computer.nirvana.moksha.dev` for the embedded tests. |
+| 9 | Release builds | 8 | root | `android/gradlew -p android :app:assembleRelease :app:bundleRelease`. No release signing credentials. |
 
 - A step that changes a `package.json` runs `npm install` in that repository and commits its lockfile with it.
 - If a check cannot run, say why and name what stays unverified.

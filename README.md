@@ -21,6 +21,6 @@ Browse applet projects in **Factory**, open Hacker News from **Applets** and rea
 
 [Download Moksha](https://github.com/nirvanacp/moksha/releases/latest) for Android 8.0 or later. Choose `moksha-<version>.apk`, install it and add a compatible applet. Moksha is in alpha, so expect changes.
 
-[Build a hosted applet](CONTRIBUTING.md#build-a-hosted-applet) with the local SDK.
+[Build a hosted web applet](CONTRIBUTING.md#build-a-hosted-applet) or [create a standalone Android app](CONTRIBUTING.md#build-a-standalone-android-applet) in Kotlin or Java. Each standalone app includes its own runtime and browser profile. Sign in separately in each app.
 
 [Installation guide](docs/using-moksha.md#installing) · [Contributing](CONTRIBUTING.md) · [Build and release guide](docs/building.md) · [MIT license](LICENSE)
