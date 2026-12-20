@@ -336,10 +336,6 @@ object Models {
     class LogState {
         var on: Boolean = false
         var exists: Boolean = false
-
-        /** Whole days until the log turns itself off, 0 when off. */
-        var daysLeft: Int = 0
-        var bytes: Long = 0
     }
 
     enum class CheckState {

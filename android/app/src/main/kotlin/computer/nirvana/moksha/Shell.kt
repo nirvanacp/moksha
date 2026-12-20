@@ -2583,8 +2583,6 @@ internal class Shell(
         appletId?.let { DebugControls.report(activity, it, diagnosticPrompt) }
     }
 
-    override fun saveDebugLog(appletId: String?) = shareDebugLog(appletId)
-
     override fun deleteDebugLog(appletId: String?) {
         appletId?.let { DebugControls.delete(activity, it, diagnosticPrompt) { refreshPages() } }
     }

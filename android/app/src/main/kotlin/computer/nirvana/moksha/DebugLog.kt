@@ -16,6 +16,31 @@ internal object DebugLog {
     fun start(runtime: MokshaRuntime) {
         this.runtime = runtime
         DebugRuns.initialize(runtime.app)
+        UserActions.IO.execute { retireLegacy(runtime.app) }
+    }
+
+    /** Retry on startup if an interrupted upgrade left old diagnostics behind. */
+    internal fun retireLegacy(context: Context) {
+        for (dir in listOf(java.io.File(context.filesDir, "logs"), java.io.File(context.cacheDir, "shared-logs"))) {
+            runCatching {
+                if (dir.exists()) java.nio.file.Files.walkFileTree(dir.toPath(),
+                    object : java.nio.file.SimpleFileVisitor<java.nio.file.Path>() {
+                        override fun visitFile(file: java.nio.file.Path, attrs: java.nio.file.attribute.BasicFileAttributes):
+                            java.nio.file.FileVisitResult {
+                            java.nio.file.Files.deleteIfExists(file)
+                            return java.nio.file.FileVisitResult.CONTINUE
+                        }
+                        override fun postVisitDirectory(path: java.nio.file.Path, error: java.io.IOException?):
+                            java.nio.file.FileVisitResult {
+                            if (error == null) java.nio.file.Files.deleteIfExists(path)
+                            return java.nio.file.FileVisitResult.CONTINUE
+                        }
+                    })
+            }
+        }
+        val state = context.getSharedPreferences("hacklet-shell", Context.MODE_PRIVATE)
+        val obsolete = state.all.keys.filter { it.startsWith("debugLog:") }
+        if (obsolete.isNotEmpty()) state.edit().apply { obsolete.forEach { remove(it) } }.apply()
     }
 
     fun opened(appletId: String?) {
@@ -43,10 +68,6 @@ internal object DebugLog {
         }
         applets.add(id)
         host.send(Bridge.event("debugLog").put("appletId", id).put("on", true))
-    }
-
-    fun deleted(id: String?) {
-        runtime?.let { forget(it.app, id) }
     }
 
     fun forget(context: Context, id: String?) {

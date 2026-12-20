@@ -52,6 +52,34 @@ class ManagerRuntimeTest {
         }
     }
 
+    @Test fun legacyDiagnosticCleanupIsScoped() {
+        assertEquals("computer.nirvana.moksha.dev", context.packageName)
+        val file = java.io.File(context.filesDir, "logs/test/log-0.jsonl")
+        val copy = java.io.File(context.cacheDir, "shared-logs/test.txt")
+        val export = java.io.File(context.cacheDir, "shared-exports/ordinary-test.txt")
+        val state = context.getSharedPreferences("hacklet-shell", android.content.Context.MODE_PRIVATE)
+        try {
+            for (entry in listOf(file, copy, export)) {
+                entry.parentFile!!.mkdirs()
+                entry.writeText("synthetic")
+            }
+            state.edit().putLong("debugLog:test", 1).putBoolean("test-preserve", true).apply()
+            DebugLog.retireLegacy(context)
+            DebugLog.retireLegacy(context)
+            assertFalse(file.exists())
+            assertFalse(copy.exists())
+            assertFalse(state.contains("debugLog:test"))
+            assertTrue(state.getBoolean("test-preserve", false))
+            assertTrue(export.exists())
+            assertThrows(IllegalArgumentException::class.java) {
+                androidx.core.content.FileProvider.getUriForFile(context, context.packageName + ".logs", copy)
+            }
+        } finally {
+            export.delete()
+            state.edit().remove("test-preserve").apply()
+        }
+    }
+
     @Test fun disappearingPageRestoresAccessibilityAndBackStack() {
         assertEquals("computer.nirvana.moksha.dev", context.packageName)
         instrumentation.runOnMainSync {

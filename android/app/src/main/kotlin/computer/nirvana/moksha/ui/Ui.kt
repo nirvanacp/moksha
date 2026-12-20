@@ -102,8 +102,6 @@ class Ui(@JvmField val activity: Activity, @JvmField var tokens: Tokens, private
         /** Copies the debug log to one file and opens the share sheet with it. */
         fun shareDebugLog(appletId: String?)
 
-        /** Copies the debug log to one file and saves it to the phone's Downloads folder. */
-        fun saveDebugLog(appletId: String?)
         fun deleteDebugLog(appletId: String?)
 
         /** Whether the user turned the applet's notifications on. */

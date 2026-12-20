@@ -262,21 +262,13 @@ impl Host {
             ShellEvent::GrantEnded { view, grant, used } => self.grant_ended(&view, grant, used, now),
             ShellEvent::DebugLog { applet_id, on } => debug_log::set(&applet_id, on),
             ShellEvent::Log { applet_id, entry } => debug_log::shell(&applet_id, entry),
-            // Android owns the journal, preview and URI grants. Never export through RPC.
-            ShellEvent::ExportLog { applet_id } => self.out.push(ShellCommand::LogExported { applet_id, path: None }),
-            ShellEvent::DeleteLog { applet_id } => {
-                debug_log::set(&applet_id, false);
-                self.out.push(ShellCommand::LogDeleted { applet_id });
-            }
-            ShellEvent::LogExportDone { applet_id, path } => self.out.push(ShellCommand::LogExported { applet_id, path }),
-            ShellEvent::LogDeleted { applet_id } => self.out.push(ShellCommand::LogDeleted { applet_id }),
         }
         self.start_due_contexts(now);
         self.refresh_activity(now);
         Ok(std::mem::take(&mut self.out))
     }
 
-    /// Turns the applet's debug log off and deletes it, as erasing its data or removing it does.
+    /// Stops forwarding diagnostics to the shell, as erasing its data or removing it does.
     fn forget_log(applet_id: &str) {
         debug_log::set(applet_id, false);
     }

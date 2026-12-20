@@ -32,7 +32,6 @@ internal class Router(private val runtime: MokshaRuntime) {
     private var flowShown = false
     private var entries = JSONArray()
     private var updatesCheckedAt = 0L
-    private val exports = LogExports(runtime.app, ::start)
 
     fun attach(shell: Shell) {
         val id = shell.window()
@@ -52,7 +51,6 @@ internal class Router(private val runtime: MokshaRuntime) {
     fun refreshDiagnostics() = windows().forEach { it.refreshPages() }
     fun reloadOpenApplet(id: String) { applets[id]?.menu("reload") }
 
-    fun saveNextExport(appletId: String) = exports.saveNext(appletId)
 
     // Only one flow can run. Its window owns replies until the final empty progress.
     fun flowStarted(shell: Shell) {
@@ -232,11 +230,6 @@ internal class Router(private val runtime: MokshaRuntime) {
                 runtime.notifications.forget(appletId)
                 windows().forEach { it.forgetProfile(appletId) }
                 Shell.forgetApplet(runtime.app, appletId)
-            }
-            "logExported" -> exports.deliver(getString("appletId"), text("path"))
-            "logDeleted" -> {
-                DebugLog.deleted(getString("appletId"))
-                windows().forEach { it.refreshPages() }
             }
             "startAppletWindow" -> start(appletIntent(runtime.app, getString("appletId")))
             "trimCaches" -> trimCaches()
