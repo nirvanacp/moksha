@@ -438,7 +438,7 @@ object AddScreens {
                     .title(repo.fullName)
                     .subtitle(detail).chevron().click(Runnable {
                         flow.input =
-                            Ui.repositoryInput(if (gitlab) "gitlab" else "github", repo.fullName)
+                            Ui.repositoryInput(if (gitlab) "gitlab" else "github", repo.fullName).orEmpty()
                         flow.preferred = null
                         find(ctx)
                     }).build()
@@ -983,13 +983,13 @@ object AddScreens {
         ) else "")
     }
 
-    fun origins(review: JSONObject): MutableList<String?> {
+    fun origins(review: JSONObject): MutableList<String> {
         return Ui.strings(review.optJSONArray("origins"))
     }
 
-    fun services(review: JSONObject): MutableList<String?> {
+    fun services(review: JSONObject): MutableList<String> {
         val capabilities: JSONObject? = review.optJSONObject("capabilities")
-        return if (capabilities == null) ArrayList<String?>() else Ui.strings(
+        return if (capabilities == null) mutableListOf() else Ui.strings(
             capabilities.optJSONArray(
                 "services"
             )
@@ -1134,7 +1134,7 @@ object AddScreens {
     }
 
     /** Each website, as a permission: it acts as you there. */
-    fun websites(ctx: Screen, page: Kit.Page, origins: MutableList<String?>) {
+    fun websites(ctx: Screen, page: Kit.Page, origins: List<String?>) {
         if (origins.isEmpty()) return
         val context: Context = ctx.context
         page.add(Kit.section(context, "Websites"))
@@ -1196,7 +1196,7 @@ object AddScreens {
     fun capabilities(
         ctx: Screen,
         page: Kit.Page,
-        services: MutableList<String?>,
+        services: List<String?>,
         storage: Boolean
     ) {
         val context: Context = ctx.context
@@ -1220,7 +1220,7 @@ object AddScreens {
     }
 
     fun warnings(ctx: Screen, page: Kit.Page, review: JSONObject) {
-        val warnings: MutableList<String?> = Ui.strings(review.optJSONArray("warnings"))
+        val warnings = Ui.strings(review.optJSONArray("warnings"))
         if (warnings.isEmpty()) return
         page.add(Kit.section(ctx.context, "Warnings"))
         for (i in warnings.indices) page.inset(
@@ -1458,7 +1458,7 @@ object AddScreens {
         val id: String? = command.optString("appletId")
         val reinstalled = "reinstall" == flow.accepted
         val updated = command.optBoolean("updated") && !reinstalled && ("erase" != flow.accepted)
-        val origins: MutableList<String?> = Ui.strings(command.optJSONArray("origins"))
+        val origins: List<String?> = Ui.strings(command.optJSONArray("origins"))
         val hosts: MutableList<String?> = Ui.hosts(origins)
         val done = if (reinstalled) "Reinstalled" else if (updated) "Updated" else "Installed"
         ctx.title(done)
