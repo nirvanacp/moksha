@@ -78,6 +78,10 @@ public final class GitLive {
     /** Called (debounced, on the main thread) when reads finish, fail or accounts change. */
     public void listen(Runnable listener) { this.listener = listener; }
 
+    public void stopListening(Runnable listener) {
+        if (this.listener == listener) this.listener = null;
+    }
+
     /** Drops every cached read and pending answer, then tells the listener. */
     private void forget() {
         generation++;

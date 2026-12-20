@@ -1,6 +1,7 @@
 import java.util.Properties
 
 plugins {
+    alias(libs.plugins.compose)
     alias(libs.plugins.android.application)
 }
 
@@ -101,7 +102,10 @@ android {
         buildConfigField("String", "GITHUB_CLIENT_ID", "\"$githubClientId\"")
         buildConfigField("String", "GITLAB_CLIENT_ID", "\"$gitlabClientId\"")
     }
-    buildFeatures { buildConfig = true }
+    buildFeatures {
+        buildConfig = true
+        compose = true
+    }
     signingConfigs {
         if (releaseSigned) {
             create("release") {
@@ -175,6 +179,8 @@ androidComponents {
 }
 
 dependencies {
+    implementation(libs.androidx.activity)
+    implementation(libs.compose.foundation)
     implementation(project(":runtime"))
     implementation(libs.androidx.core)
     implementation(libs.androidx.webkit)

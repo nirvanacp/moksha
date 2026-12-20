@@ -85,6 +85,16 @@ class BaselineTest {
         }
     }
 
+    // Compose can expose a separate label child under the selected tab.
+    private fun selectedTab(label: String): AccessibilityNodeInfo {
+        var item = await(label)
+        while (!item.isSelected && !item.isClickable) {
+            item = checkNotNull(item.parent) { "Missing selected state for $label" }
+        }
+        check(item.isSelected) { "Wrong selection for $label" }
+        return item
+    }
+
     @Test fun managerIntentsAndAppearance() {
         val manager = "$dev/computer.nirvana.moksha.MainActivity"
         shell("am start -W -n $manager")
@@ -92,7 +102,28 @@ class BaselineTest {
         shell("am start -W -n $manager -a android.intent.action.SEND -t text/plain --es android.intent.extra.TEXT sample")
         await("This doesn't contain a website link")
         click("Close")
+        ui.waitForIdle(500, 5000)
+        await("Example")
         val settings = "Settings, tab, 5 of 5"
+        val tabs = listOf("Data, tab, 2 of 5", "Factory, tab, 3 of 5", "Assistant, tab, 4 of 5")
+        for (tab in tabs) {
+            click(tab)
+            ui.waitForIdle(500, 5000)
+            if (android.os.Build.VERSION.SDK_INT >= 33) ui.clearCache()
+            selectedTab(tab)
+            if (tab.startsWith("Data,")) await("What lives on this phone and what is running.")
+        }
+        click(settings)
+        click("Appearance")
+        click("Data, tab, 2 of 5")
+        click(settings)
+        await("Solarized theme. Warm cream, Cardinal red")
+        val selected = selectedTab(settings)
+        val home = selected.actionList.single { it.label?.toString() == "Return to Settings home" }
+        check(selected.performAction(home.id))
+        await("Appearance")
+        click("Applets, tab, 1 of 5")
+        await("Example")
         val themes = listOf("Light theme. Crisp white", "Dimmed theme. Soft dark slate",
             "Dark theme. True black for OLED", "Solarized theme. Warm cream, Cardinal red")
         for (theme in themes) {

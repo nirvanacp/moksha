@@ -1,7 +1,7 @@
 package computer.nirvana.moksha
 
-import android.annotation.SuppressLint
-import android.app.Activity
+import androidx.activity.ComponentActivity
+import androidx.activity.OnBackPressedCallback
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.res.Configuration
@@ -9,8 +9,6 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.webkit.ValueCallback
-import android.window.OnBackInvokedCallback
-import android.window.OnBackInvokedDispatcher
 import computer.nirvana.moksha.settings.Brand
 import computer.nirvana.moksha.ui.Connections
 import java.util.function.BooleanSupplier
@@ -19,7 +17,7 @@ import java.util.function.LongConsumer
 import org.json.JSONObject
 
 /** A window owns its shell, picker and callbacks. Only the process runtime survives it. */
-internal abstract class WindowActivity : Activity(), Shell.Owner {
+internal abstract class WindowActivity : ComponentActivity(), Shell.Owner {
     companion object {
         private const val PERMISSION_BASE = 46100
         private const val PERMISSION_COUNT = 100
@@ -31,7 +29,6 @@ internal abstract class WindowActivity : Activity(), Shell.Owner {
     private var selection: FileSelection? = null
     private var picking = false
     private var registered = false
-    private var backCallback: OnBackInvokedCallback? = null
     private var pending: Consumer<MutableSet<String>?>? = null
     private var held = linkedSetOf<String>()
     private var request = 0
@@ -62,11 +59,9 @@ internal abstract class WindowActivity : Activity(), Shell.Owner {
         selection = FileSelection(this)
         val current = Perf.span("shell").use { Shell(this, this, window()) }
         shell = current
-        if (Build.VERSION.SDK_INT >= 33) {
-            val callback = OnBackInvokedCallback { back() }
-            backCallback = callback
-            onBackInvokedDispatcher.registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_DEFAULT, callback)
-        }
+        onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() = back()
+        })
         if (error != null) current.showError(error)
         if (!process.attached()) return false
         process.router.attach(current)
@@ -119,7 +114,7 @@ internal abstract class WindowActivity : Activity(), Shell.Owner {
         requestPermissions(needed.toTypedArray(), PERMISSION_BASE + request)
     }
 
-    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<String>, grantResults: IntArray) {
         val index = requestCode - PERMISSION_BASE
         if (index !in 0 until PERMISSION_COUNT) super.onRequestPermissionsResult(requestCode, permissions, grantResults)
         else if (index == request) finishPermissions(permissions, grantResults)
@@ -138,12 +133,6 @@ internal abstract class WindowActivity : Activity(), Shell.Owner {
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         if (export?.result(requestCode, resultCode, data) == true) return
         if (selection?.result(requestCode, resultCode, data) != true) super.onActivityResult(requestCode, resultCode, data)
-    }
-
-    @Suppress("DEPRECATION", "OVERRIDE_DEPRECATION")
-    @SuppressLint("GestureBackNavigation")
-    override fun onBackPressed() {
-        if (shell == null) super.onBackPressed() else back()
     }
 
     override fun onStart() {
@@ -186,8 +175,6 @@ internal abstract class WindowActivity : Activity(), Shell.Owner {
             runtime?.router?.detach(current)
             registered = false
         }
-        if (Build.VERSION.SDK_INT >= 33) backCallback?.let { onBackInvokedDispatcher.unregisterOnBackInvokedCallback(it) }
-        backCallback = null
         finishPermissions(emptyArray(), intArrayOf())
         selection?.cancel()
         selection = null

@@ -142,7 +142,7 @@ final class Shell implements Views.Listener, Ui.Actions {
         this.activity = activity;
         this.owner = owner;
         this.window = window;
-        if (window != null && activity.getLastNonConfigurationInstance() instanceof Bars previous) retainedBars = previous;
+        if (window != null && activity instanceof AppletActivity applet && applet.getLastCustomNonConfigurationInstance() instanceof Bars previous) retainedBars = previous;
         sites = WebViewSites.defaultProfile(activity);
         state = state(activity);
         views = new Views(activity, this);
@@ -1200,6 +1200,7 @@ final class Shell implements Views.Listener, Ui.Actions {
     /** The window is going away: every dialog it still shows closes with it. */
     void destroy() {
         destroyed = true;
+        if (settingsApp != null) settingsApp.destroy();
         destroyAll();
         dismissProgress();
         for (android.app.Dialog dialog : dialogsShown) dialog.dismiss();

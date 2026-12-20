@@ -34,7 +34,7 @@ internal class AppletActivity : WindowActivity() {
     }
 
     @Suppress("OVERRIDE_DEPRECATION")
-    override fun onRetainNonConfigurationInstance(): Any? = shell?.retainBars()
+    override fun onRetainCustomNonConfigurationInstance(): Any? = shell?.retainBars()
 
     override fun onResume() {
         awaitingResume = false
