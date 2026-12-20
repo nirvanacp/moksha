@@ -15,6 +15,11 @@ if (application !== 'computer.nirvana.moksha.dev') throw new Error('Only Moksha 
 if (['monorepo', 'candidate', 'picker', 'example', 'baseline', 'manager', 'gecko', 'windows'].includes(suite) && !process.env.ANDROID_HOME) {
   throw Error('Set ANDROID_HOME to the Android SDK directory before running ' + suite);
 }
+if (suite === 'isolation' && !process.env.MOKSHA_ISOLATION) {
+  execFileSync(process.execPath, [resolve(root, 'tools/verification/isolation.mjs'), device, application],
+    { cwd: root, stdio: 'inherit' });
+  process.exit(0);
+}
 const suites = new Map([
   ['shell-direct', [
     'anonymousDownloadsWaitForPageName',
@@ -41,6 +46,7 @@ const suites = new Map([
   ]],
   ['profiles', ['isolatedSignOut']],
   ['media', ['grantsExpireAndStayInWindow', 'stalledProvidersReleaseDecoders', 'sharedDecodeAndRevocation', 'trimCancelsHiddenWork', 'saturatedQueueMakesProgress']],
+  ['isolation', ['independentSessions']],
   ['consumers', ['restoreJava', 'restoreKotlin']],
   ['java-sdk', ['publicJavaSession']],
   ['client', ['roundTripAndLifecycle', 'boundedDeliveryAndStaleReplies', 'closingInterruptsUnansweredExchange', 'feedDeliveryAndRefresh', 'embeddedDomLifecycle', 'storageAndServices', 'publicKotlinSession']],
@@ -201,7 +207,7 @@ try {
       throw Error('Shell instrumentation needs empty Dev and Dev test slots');
     }
   }
-  const testClass = ({ consumers: 'ConsumerTest', 'java-sdk': 'JavaTest', client: 'ClientTest', profiles: 'ProfileTest', media: 'MediaTest', adapter: 'EndpointTest', receipts: 'ReceiptTest', cache: 'CacheTest', endpoints: 'EndpointTest', schema: 'ContractTest', monorepo: 'BaselineTest', baseline: 'BaselineTest', candidate: 'BaselineTest', picker: 'BaselineTest', example: 'BaselineTest', manager: 'BaselineTest', windows: 'BaselineTest', gecko: 'BaselineTest', origins: 'OriginTest' })[suite] ?? 'HostingTest';
+  const testClass = ({ isolation: 'ConsumerTest', consumers: 'ConsumerTest', 'java-sdk': 'JavaTest', client: 'ClientTest', profiles: 'ProfileTest', media: 'MediaTest', adapter: 'EndpointTest', receipts: 'ReceiptTest', cache: 'CacheTest', endpoints: 'EndpointTest', schema: 'ContractTest', monorepo: 'BaselineTest', baseline: 'BaselineTest', candidate: 'BaselineTest', picker: 'BaselineTest', example: 'BaselineTest', manager: 'BaselineTest', windows: 'BaselineTest', gecko: 'BaselineTest', origins: 'OriginTest' })[suite] ?? 'HostingTest';
   if (suite === 'monorepo' || suite === 'candidate' || suite === 'picker' || suite === 'example' || suite === 'manager' || suite === 'windows' || suite === 'gecko') {
     // Own the entire disposable install. Refuse a pre-existing Dev even if it is disabled.
     const sdk = process.env.ANDROID_HOME;
@@ -230,6 +236,8 @@ try {
     '--max-workers=2', ...(direct
       ? ['-p', resolve(root, 'android'), ':app:connectedDeveloperAndroidTest', ':app:lintDeveloper']
       : ['-p', project, ':connectedDebugAndroidTest', 'lintDebug',
+    ...(suite === 'isolation' && ['standalone', 'coexist', 'survivor'].includes(process.env.MOKSHA_ISOLATION)
+      ? ['-Pandroid.testInstrumentationRunnerArguments.isolation=' + process.env.MOKSHA_ISOLATION] : []),
     ...(suite === 'consumers' && process.env.MOKSHA_DISPOSABLE_SAMPLES === '1'
       ? ['-Pandroid.testInstrumentationRunnerArguments.samples=disposable'] : []),
     ...(measured && suite === 'baseline' && process.env.MOKSHA_MEASURE_CACHE === '1'
@@ -245,6 +253,19 @@ try {
 
   const cases = checkedCases();
   let timing;
+  if (suite === 'isolation') {
+    const files = readdirSync(results, { recursive: true })
+      .filter(name => name.endsWith('.ConsumerTest-independentSessions.txt'))
+      .map(name => resolve(results, name)).filter(path => statSync(path).mtimeMs >= started);
+    timing = files.flatMap(file => [...readFileSync(file, 'utf8').matchAll(
+      /MokshaIsolation: (\w+) (\w+) readyMs=(\d+) idleFrames=(-?\d+)/g)]
+      .map(([, mode, target, ready, frames]) => ({ mode, target, readyMs: Number(ready), idleFrames: Number(frames) })));
+    const phase = process.env.MOKSHA_ISOLATION;
+    const expected = { standalone: 'kotlin,java,kotlin', coexist: 'java,kotlin', survivor: 'java' };
+    if (timing.map(row => row.target).join(',') !== expected[phase] ||
+        timing.some(row => row.mode !== phase || row.readyMs <= 0 || row.idleFrames < 0))
+      throw Error('Missing isolation measurements for ' + phase + ' (' + timing.length + ')');
+  }
   if (fixture) {
     const logs = readdirSync(results, { recursive: true })
       .filter(name => name.endsWith('.BaselineTest-localServiceRecovery.txt'))

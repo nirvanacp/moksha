@@ -24,7 +24,7 @@ class ConsumerTest {
 
     private fun screen(id: String, label: String, tap: Boolean = false) {
         fun find(node: AccessibilityNodeInfo): AccessibilityNodeInfo? {
-            if (node.isVisibleToUser && node.text?.toString() == label) return node
+            if (node.isVisibleToUser && node.text?.toString()?.lineSequence()?.any { it == label } == true) return node
             for (i in 0 until node.childCount) node.getChild(i)?.let { find(it) }?.let { return it }
             return null
         }
@@ -69,6 +69,82 @@ class ConsumerTest {
         screen(id, "Open notebook")
         screen(id, "Ready")
         shell("input keyevent KEYCODE_HOME")
+    }
+
+    @Test fun independentSessions() {
+        val first = "app.moksha.a06870666fafbf201b721.dev"
+        val second = "app.moksha.a338ffc3a736f95b58f36.dev"
+        val mode = InstrumentationRegistry.getArguments().getString("isolation")
+        check(mode in listOf("standalone", "coexist", "survivor"))
+        val packages = shell("pm list packages").lines()
+        check(("package:computer.nirvana.moksha.dev" in packages) == (mode == "coexist"))
+        check(("package:$first" in packages) == (mode != "survivor"))
+        fun start(id: String) = shell("am start -W -a android.intent.action.MAIN " +
+            "-c android.intent.category.LAUNCHER -f 0x10200000 -n $id/applet.MainActivity")
+        fun show(id: String, signed: Boolean) {
+            shell("am force-stop $id")
+            val began = SystemClock.elapsedRealtime()
+            start(id)
+            screen(id, if (signed) "Fixture active" else "Fixture empty")
+            val elapsed = SystemClock.elapsedRealtime() - began
+            fun frames() = Regex("Total frames rendered: ([0-9]+)")
+                .find(shell("dumpsys gfxinfo $id"))?.groupValues?.get(1)?.toLong() ?: error("Missing frames")
+            ui.waitForIdle(350, 3000)
+            val from = frames()
+            SystemClock.sleep(2000)
+            android.util.Log.i("MokshaIsolation", "$mode ${if (id == first) "kotlin" else "java"} readyMs=$elapsed idleFrames=${frames()-from}")
+        }
+        if (mode == "standalone") {
+            show(first, false)
+            screen(first, "Toggle bookmark", true)
+            screen(first, "Bookmark: confirmed")
+            screen(first, "Fixture active")
+            shell("input keyevent KEYCODE_HOME")
+            ui.waitForIdle(500, 4000)
+        }
+        show(second, false)
+        if (mode != "survivor") show(first, true)
+        if (mode == "standalone") start(second)
+        if (mode != "standalone") return
+
+        val rotation = shell("settings get system user_rotation").toInt()
+        val locked = shell("settings get system accelerometer_rotation") == "0"
+        try {
+            check(ui.setRotation((rotation + 1) % 4))
+            ui.waitForIdle(500, 4000)
+            screen(second, "Fixture empty")
+        } finally {
+            try { ui.setRotation(rotation) } finally {
+                if (!locked) ui.setRotation(android.app.UiAutomation.ROTATION_UNFREEZE)
+            }
+        }
+        ui.waitForIdle(500, 4000)
+        screen(second, "Fixture empty")
+        val split = "dumpsys activity service SystemUIService WMShell splitscreen"
+        fun task(id: String) = Regex("ActivityRecord[^{]*\\{[^}]*" + Regex.escape("$id/applet.MainActivity") +
+            " t([0-9]+)").find(shell("dumpsys activity activities"))?.groupValues?.get(1) ?: error("No sample task")
+        val top = task(second)
+        val side = task(first)
+        try {
+            shell("$split moveToSideStage $side 1")
+            waitFor("The two samples did not enter split screen") {
+                val windows = shell("dumpsys activity activities").lines()
+                fun visible(id: String, task: String) = windows.any {
+                    it.contains("* Task{") && it.contains("#$task ") && it.contains(":$id ") &&
+                        it.contains("visible=true") && it.contains("mode=multi-window")
+                }
+                visible(first, side) && visible(second, top)
+            }
+            shell("am send-trim-memory $first RUNNING_LOW")
+            shell("am send-trim-memory $second RUNNING_LOW")
+            ui.waitForIdle(500, 4000)
+        } finally {
+            shell("$split exitSplitScreen $top")
+        }
+        start(first)
+        screen(first, "Fixture active")
+        start(second)
+        screen(second, "Fixture empty")
     }
 
     @Test fun restoreKotlin() = restore("app.moksha.a60fa5234f656724ee233.dev")

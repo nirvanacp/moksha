@@ -51,6 +51,14 @@ MOKSHA_DISPOSABLE_SAMPLES=1 ANDROID_SERIAL="$serial" npm run verify:android -- -
 
 Use `android/gradlew -p <sample-directory> assembleRelease` with `MOKSHA_HOME` pointing at this checkout to build an unsigned release APK. Keep signing and distribution separate.
 
+### Standalone session isolation
+
+Build the manager developer APK first. On the assigned API 37 emulator, leave the Dev slot empty. The isolation suite builds two disposable apps and uses a local HTML page to set a synthetic session in one profile. It checks the other profile before and after installing the manager, rotates the display, opens split screen and checks that one app keeps working after the others are removed. The runner removes its own installs. No packager or website login is needed.
+
+```sh
+ANDROID_SERIAL="$serial" npm run verify:android -- --suite isolation --device "$serial" --application computer.nirvana.moksha.dev
+```
+
 ## Checks
 
 ```sh
