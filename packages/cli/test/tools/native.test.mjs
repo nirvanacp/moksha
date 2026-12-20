@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createNative, prepareNative } from '../../tools/applet/native.mjs';
 
-for (const target of ['kotlin', 'java', 'flutter']) {
+for (const target of ['kotlin', 'java', 'flutter', 'react-native']) {
   test(target + ' embedded applet binds its assets and rejects mismatched inputs', async t => {
     const dir = await mkdtemp(join(tmpdir(), 'moksha-native-'));
     t.after(() => rm(dir, { recursive: true, force: true }));

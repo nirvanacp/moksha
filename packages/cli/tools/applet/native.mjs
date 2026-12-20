@@ -1,3 +1,5 @@
+import { localArtifacts } from '../artifacts.mjs';
+import { TOOLS_VERSION } from './compat.mjs';
 import { build } from 'esbuild';
 import { createHash } from 'node:crypto';
 import { readFile, writeFile, mkdir, access, cp, lstat } from 'node:fs/promises';
@@ -11,7 +13,7 @@ import { CHECKOUT } from '../checkout.mjs';
 
 const templates = fileURLToPath(new URL('../../templates/native/', import.meta.url));
 const hash = value => createHash('sha256').update(value).digest('hex');
-const native = ['kotlin', 'java', 'flutter'];
+const native = ['kotlin', 'java', 'flutter', 'react-native'];
 const validName = /^[A-Za-z][A-Za-z0-9_]{0,79}$/;
 const root = () => {
   const path = process.env.MOKSHA_HOME || CHECKOUT;
@@ -26,7 +28,7 @@ export async function isNative(directory) {
 
 export async function createNative(directory, options) {
   const { target, origin = 'https://example.com', name = 'Reading room', id = 'example.reader.' + target } = options;
-  if (!native.includes(target) || (options.language && options.language !== target)) throw Error('Use kotlin, java or flutter with --mode embedded');
+  if (!native.includes(target) || (options.language && options.language !== target)) throw Error('Use kotlin, java, flutter or react-native with --mode embedded');
   if (!/^[a-z][a-z0-9_.-]{2,99}$/.test(id) || !name.trim() || name.length > 80 || /[<>&@?%\\'"\x00-\x1f]/.test(name))
     throw Error('Choose a lowercase applet ID and a plain display name');
   const url = new URL(origin);
@@ -54,6 +56,29 @@ export async function createNative(directory, options) {
   const flutter = target === 'flutter';
   const ignore = '.gradle/\n.kotlin/\nbuild/\nlocal.properties\n';
   await writeFile(join(dir, '.gitignore'), ignore + (flutter ? '.dart_tool/\n.flutter-plugins*\n' : ''));
+  if (target === 'react-native') {
+    const sdk = await localArtifacts(TOOLS_VERSION, true, true);
+    await sdk.stage(dir);
+    await writeFile(join(dir, '.gitignore'), ignore + 'node_modules/\n.cxx/\n');
+    const pkg = JSON.parse(await readFile(join(templates, 'react-native/package.json'), 'utf8'));
+    Object.assign(pkg.dependencies, sdk.dependencies);
+    await writeFile(join(dir, 'package.json'), JSON.stringify(pkg, null, 2) + '\n');
+    for (const file of [
+      'index.js', 'metro.config.js', 'babel.config.js', 'android/build.gradle',
+      'android/settings.gradle', 'android/gradle.properties', 'android/app/build.gradle',
+      'android/app/src/main/AndroidManifest.xml', 'android/app/src/main/java/applet/MainActivity.kt',
+      'android/app/src/main/java/applet/MainApplication.kt',
+    ]) await template('react-native/' + file, file);
+    await template('page.ts');
+    const wrapper = 'android/gradle/wrapper/gradle-wrapper.jar';
+    for (const path of ['android/gradlew', wrapper]) await cp(join(root(), path), join(dir, path));
+    const properties = wrapper.replace('.jar', '.properties');
+    const config = await readFile(join(root(), properties), 'utf8');
+    await writeFile(join(dir, properties), config
+      .replace(/gradle-[\d.]+-bin\.zip/, 'gradle-9.6.0-bin.zip')
+      .replace(/distributionSha256Sum=.*/, 'distributionSha256Sum=bbaeb2fef8710818cf0e261201dab964c572f92b942812df0c3620d62a529a01'));
+    return { directory: dir, target, appletId: id, mode: 'embedded' };
+  }
   const prefix = flutter ? 'flutter/' : '';
   for (const file of ['build.gradle.kts', 'settings.gradle.kts']) await template(prefix + file, file);
   for (const file of ['gradle.properties', 'page.ts']) await template(file);
@@ -165,8 +190,15 @@ export async function buildNative(directory) {
     run(gradle, ['-p', join(root(), 'android'), ...flags, 'exportAndroidSdk']);
     flags.push('-PmokshaFlutterEngine=' + engineRevision);
   }
-  run(gradle, ['-p', dir, ...flags, 'assembleDeveloper', 'lintDeveloper']);
-  const output = join(dir, 'build/outputs/apk/developer');
+  const reactNative = result.target === 'react-native';
+  if (reactNative) {
+    run('npm', [existsSync(join(dir, 'package-lock.json')) ? 'ci' : 'install', '--ignore-scripts', '--no-audit', '--no-fund']);
+    run(gradle, ['-p', join(root(), 'android'), ...flags, 'exportAndroidSdk']);
+    run(join(dir, 'android/gradlew'), ['-p', join(dir, 'android'), ...flags, ':app:assembleDeveloper', ':app:lintDeveloper']);
+  } else {
+    run(gradle, ['-p', dir, ...flags, 'assembleDeveloper', 'lintDeveloper']);
+  }
+  const output = join(dir, reactNative ? 'android/app' : '.', 'build/outputs/apk/developer');
   const metadata = JSON.parse(await readFile(join(output, 'output-metadata.json'), 'utf8'));
   if (!metadata.applicationId.endsWith('.dev') || metadata.elements.length !== 1) throw Error('Unexpected developer variant');
   return { ...result, applicationId: metadata.applicationId, apk: join(output, metadata.elements[0].outputFile) };
