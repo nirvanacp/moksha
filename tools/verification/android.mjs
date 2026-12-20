@@ -132,7 +132,12 @@ try {
           commands: {
             activate: () => ({ steps: [{ op: 'click', input: 'trusted', target: { css: 'button' } }] })
           },
-          readers: { rows: feed({ max: 100 }), secured: feed({ max: 100 }), account: value(doc => doc.body.dataset.owner ?? null) },
+          readers: { rows: feed({ max: 100 }), secured: feed({ max: 100 }), account: value(doc => doc.body.dataset.owner ?? null),
+            receipt: value(doc => {
+              const count = Number(doc.querySelector('button').dataset.count);
+              return count === 2 ? { target: 'control', submissionId: 'second', attemptId: 'second-try',
+                revision: '3', accepted: true } : null;
+            }) },
           start(page) {
             page.onDocument(doc => {
               const main = doc.querySelector('main');

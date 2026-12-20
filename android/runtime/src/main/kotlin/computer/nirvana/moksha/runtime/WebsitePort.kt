@@ -160,8 +160,12 @@ internal class WebsitePort(
         val url: String,
         val turn: Long,
         val lease: InputLease,
-        val finish: () -> Unit
+        val attempt: ReceiptStore.Attempt,
+        val reader: String?,
+        val complete: (ActionLane.Observation?) -> Unit
     ) {
+        var readId: String? = null
+        fun finish() = complete(null)
         var index = 0
         var completed = -1
         var permitted = false
@@ -177,6 +181,7 @@ internal class WebsitePort(
         arguments: JSONObject,
         toggle: Boolean,
         deadline: Long,
+        evidenceReader: String? = null,
         done: (ActionLane.Result) -> Unit
     ): Boolean {
         val url = page.url ?: return false
@@ -186,12 +191,13 @@ internal class WebsitePort(
             encoded.toByteArray().size > Versions.MAX_BYTES / 2) return false
         val id = (++serial).toString()
         val args = JSONObject(encoded).put("receipt", id).put("target", attempt.target)
+            .put("submissionId", attempt.submission).put("attemptId", attempt.attempt)
         return lane.submit(ActionLane.Job(proof, attempt, toggle, deadline, {
             !closed && reply != null && turn == expectedTurn && page.url == url &&
                 page.isAttachedToWindow && hidden()
         }, { lease, finish ->
             check(active == null)
-            active = Execution(id, url, expectedTurn, lease) { finish(null) }
+            active = Execution(id, url, expectedTurn, lease, attempt, evidenceReader, finish)
             call("invoke", JSONObject().put("command", attempt.command).put("args", args), id)
         }, { outcome ->
             if (active?.id == id) {
@@ -205,7 +211,7 @@ internal class WebsitePort(
 
     private fun authorize(params: JSONObject, trusted: Boolean): Boolean {
         val action = active ?: return false
-        if (action.id != params.optString("callId") || action.url != page.url ||
+        if (action.readId != null || action.id != params.optString("callId") || action.url != page.url ||
             action.turn != turn || !hidden()) return false
         if (!trusted) {
             val step = params.optInt("completedSteps", -1)
@@ -229,9 +235,34 @@ internal class WebsitePort(
 
     private fun finishCommand(params: JSONObject): Boolean {
         val action = active ?: return false
-        if (action.id != params.optString("callId")) return false
-        active = null
-        action.finish()
+        val callId = params.optString("callId")
+        val attempt = action.attempt
+        if (callId == action.readId) {
+            active = null
+            val value = params.optJSONObject("value")
+            val revision = value?.opt("revision") as? String
+            val accepted = value?.opt("accepted") as? Boolean
+            val matches = params.optBoolean("ok") && action.url == page.url && action.turn == turn &&
+                value?.opt("target") == attempt.target && value.opt("submissionId") == attempt.submission &&
+                value.opt("attemptId") == attempt.attempt && revision?.toULongOrNull() != null && accepted != null
+            if (matches) action.complete(ActionLane.Observation(ReceiptStore.Evidence.INDEPENDENT_READ,
+                checkNotNull(revision), checkNotNull(accepted)))
+            else action.finish()
+            return true
+        }
+        if (action.id != callId || action.readId != null) return false
+        if (action.reader != null && params.optBoolean("ok") && action.lease.inputPossible &&
+            action.url == page.url && action.turn == turn && hidden()) {
+            val readId = (++serial).toString()
+            action.readId = readId
+            val args = JSONObject().put("target", attempt.target).put("submissionId", attempt.submission)
+                .put("attemptId", attempt.attempt)
+            val spec = JSONObject().put("reader", action.reader).put("args", args)
+            call("read", JSONObject().put("spec", spec), readId)
+        } else {
+            active = null
+            action.finish()
+        }
         return true
     }
 
@@ -263,10 +294,14 @@ internal class WebsitePort(
         if (query.privateRows) verifyAccount(::attach) else attach(null)
     }
 
-    fun verifyAccount(done: (OwnerGate.Proof?) -> Unit) {
+    fun verifyAccount(done: (OwnerGate.Proof?) -> Unit) = prove(true, done)
+
+    fun recheck(done: (OwnerGate.Proof?) -> Unit) = prove(false, done)
+
+    private fun prove(reset: Boolean, done: (OwnerGate.Proof?) -> Unit) {
         val gate = owner ?: return done(null)
         if (closed || account != null) return done(null)
-        lockAccount()
+        if (reset) lockAccount()
         val url = page.url
         if (reply == null || url == null) return done(null)
         if (!observe(url, turn)) return done(null)
@@ -303,7 +338,7 @@ internal class WebsitePort(
         main.removeCallbacksAndMessages(pending)
         account = null
         val proof = gate.observed(pending.challenge, gate.approvedReader, params.opt("value") as? String)
-        if (proof != null) {
+        if (proof != null && proof !== verified) {
             val result = JSONObject(bridge.reportBrowser(context,
                 JSONObject().put("kind", "owner").put("epoch", proof.epoch)
                     .put("generation", generation).put("turn", turn).toString()))

@@ -114,6 +114,27 @@ class EndpointTest {
                     it.layer.page.evaluateJavascript("Number(document.querySelector('button').dataset.count)") { read.complete(it) }
                 }
                 assertEquals("1", read.get(5, TimeUnit.SECONDS))
+                val verified = attempt.copy(submission = "second", attempt = "second-try", beforeRevision = "2")
+                fun submit(expected: ReceiptStore.Attempt, status: String) {
+                    scenario.onActivity {
+                        assertTrue(port.perform(lane, owner, expected, JSONObject(), false,
+                            android.os.SystemClock.elapsedRealtime() + 8000, "receipt") { results.add(it) })
+                    }
+                    assertEquals(status, results.poll(10, TimeUnit.SECONDS)?.status)
+                }
+                scenario.onActivity {
+                    assertTrue(port.perform(lane, owner, verified, JSONObject(), false,
+                        android.os.SystemClock.elapsedRealtime() + 8000, "receipt") { results.add(it) })
+                }
+                assertEquals("conflict", results.poll(10, TimeUnit.SECONDS)?.fault)
+                assertEquals(1, dispatches)
+                scenario.onActivity { assertTrue(lane.consume(owner, attempt) { results.add(it) }) }
+                assertEquals("uncertain", results.poll(10, TimeUnit.SECONDS)?.status)
+                submit(verified, "confirmed")
+                submit(verified, "confirmed")
+                assertEquals(2, dispatches)
+                submit(verified.copy(submission = "third", attempt = "third-try"), "uncertain")
+                assertEquals(3, dispatches)
             } finally {
                 scenario.onActivity { lane.close(); port.close(); bridge.close() }
             }
