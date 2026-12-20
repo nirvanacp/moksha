@@ -74,8 +74,10 @@ class FeedClient(transport: Transport, private val onTerminal: (ClientFailure) -
 
     override fun close() {
         if (!stopped.compareAndSet(false, true)) return
+        // Complete normal disposal before retiring the transport. Otherwise
+        // cancelled acknowledgements can race close and report a watch error.
+        live.values.toList().forEach { it.close() }
         frames.close()
-        live.values.forEach { it.close() }
     }
 
     inner class Watch internal constructor(
@@ -199,7 +201,7 @@ class FeedClient(transport: Transport, private val onTerminal: (ClientFailure) -
                 refreshing?.completeExceptionally(reason ?: ClientFailure(FailureCode.cancelled))
                 committed = null
             }
-            if (!frames.isClosed) frames.request(Operation.unsubscribe, ticket().toString())
+            if (!stopped.get() && !frames.isClosed) frames.request(Operation.unsubscribe, ticket().toString())
             if (reason == null) disposed.complete(Unit)
             else {
                 disposed.completeExceptionally(reason)
