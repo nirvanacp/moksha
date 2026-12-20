@@ -41,7 +41,7 @@ const suites = new Map([
   ]],
   ['profiles', ['isolatedSignOut']],
   ['media', ['stalledProvidersReleaseDecoders', 'sharedDecodeAndRevocation', 'trimCancelsHiddenWork', 'saturatedQueueMakesProgress']],
-  ['client', ['roundTripAndLifecycle', 'boundedDeliveryAndStaleReplies', 'closingInterruptsUnansweredExchange', 'feedDeliveryAndRefresh', 'embeddedDomLifecycle', 'storageAndServices']],
+  ['client', ['roundTripAndLifecycle', 'boundedDeliveryAndStaleReplies', 'closingInterruptsUnansweredExchange', 'feedDeliveryAndRefresh', 'embeddedDomLifecycle', 'storageAndServices', 'publicKotlinSession']],
   ['adapter', ['adapterPublishesDomChanges', 'liveAccountControlsReplay', 'grantDrivesPageCommand']],
   ['receipts', ['navigationAfterInput', 'serializedEffectsAndSupersededToggles', 'cancellationAroundDispatch', 'interruptedInputNeverReplays', 'expiredGrantDoesNotClick', 'oneBrowserEffectAfterLostConfirmation']],
   ['cache', ['bindingOwnershipAndDisposal', 'privateProofAndExpiry', 'publicExpiryClockAndKeyLoss', 'lateReadsLoseToLiveAndRevocation', 'damagedCacheAndByteLimit', 'evictionAndProfileIsolation']],
@@ -163,7 +163,7 @@ try {
     writeFileSync(resolve(project, 'build/probe-adapter/moksha.json'), JSON.stringify({
       appletId: 'main', revision: '1', target: 'kotlin', entry: 'Main', pageModule: 'reader.js',
       origins: ['https://example.invalid'], contexts: [{ id: 'main', startUrl: 'https://example.invalid/', lazy: true }],
-      routes: ['home'], capabilities: [], feeds: { rows: { context: 'main' } }, commands: {},
+      routes: ['home', 'edit'], capabilities: ['storage'], feeds: { rows: { context: 'main' } }, commands: {},
       services: [], classification: 'memory',
     }));
   }

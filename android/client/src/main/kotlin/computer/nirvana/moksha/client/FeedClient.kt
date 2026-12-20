@@ -83,6 +83,8 @@ class FeedClient(transport: Transport, private val onTerminal: (ClientFailure) -
         private val apply: (Snapshot) -> Unit, private val error: (ClientFailure) -> Unit
     ) : Closeable {
         private val closed = AtomicBoolean()
+        private val disposed = CompletableFuture<Unit>()
+        fun onClosed(listener: Runnable) { disposed.thenRun(listener) }
         private val timer = Handler(Looper.getMainLooper())
         private val rows = ArrayList<Row>()
         private var scope = emptyList<String>()
@@ -193,7 +195,7 @@ class FeedClient(transport: Transport, private val onTerminal: (ClientFailure) -
                 committed = null
             }
             if (!frames.isClosed) frames.request(Operation.unsubscribe, ticket().toString())
-            if (reason != null) error(reason)
+            if (reason != null) error(reason) else disposed.complete(Unit)
         }
 
         override fun close() = finish(null)

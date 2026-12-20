@@ -1,0 +1,143 @@
+package computer.nirvana.moksha.client
+
+import android.app.Activity
+import android.os.Handler
+import android.os.Looper
+import android.view.View
+import android.widget.FrameLayout
+import computer.nirvana.moksha.contracts.*
+import computer.nirvana.moksha.runtime.*
+import org.json.JSONArray
+import org.json.JSONObject
+import org.json.JSONTokener
+import java.io.Closeable
+import java.util.UUID
+import java.util.concurrent.CompletableFuture
+
+/** Shared Android binding. Codecs belong to the applet and need no knowledge of renderer frames. */
+fun interface Decoder<T> { fun decode(json: String): T }
+interface Codec<T> : Decoder<T> { fun encode(value: T): String }
+data class Document<T>(val revision: String, val value: T)
+data class Destination @JvmOverloads constructor(val name: String, val parameters: String = "{}")
+enum class Mode { PUSH, REPLACE, OPEN, SELECT }
+
+class NativeSession private constructor(
+    private val assets: EmbeddedAssets, private val window: EmbeddedRuntime.Window,
+    private val feeds: FeedClient, val initial: Destination
+) : Closeable {
+    companion object {
+        private val main = Handler(Looper.getMainLooper())
+
+        private fun destination(value: JSONObject) =
+            Destination(value.getString("name"), value.getJSONObject("parameters").toString())
+
+        fun open(activity: Activity, slot: String, assets: EmbeddedAssets, services: Map<String, LocalService>,
+                 restore: Set<String>, terminal: (ClientFailure) -> Unit): CompletableFuture<NativeSession> {
+            check(Looper.myLooper() == main.looper)
+            val ready = CompletableFuture<NativeSession>()
+            try {
+                val window = EmbeddedRuntime(assets.configuration, restore, services).attach(activity, slot)
+                val feeds = FeedClient(EmbeddedTransport(window), terminal)
+                ready.whenComplete { _, error -> if (error != null) feeds.close() }
+                val open = JSONObject().put("contracts", JSONArray().put(Versions.SDK_CONTRACT))
+                    .put("appletId", assets.applet).put("lifetime", UUID.randomUUID().toString())
+                    .put("features", JSONObject(assets.configuration).getJSONArray("capabilities"))
+                feeds.frames.request(Operation.open, open.toString()).whenComplete { body, fault ->
+                    if (fault != null) ready.completeExceptionally(fault)
+                    else try {
+                        val route = destination(JSONObject(body).getJSONObject("route"))
+                        ready.complete(NativeSession(assets, window, feeds, route))
+                    } catch (_: Exception) {
+                        ready.completeExceptionally(ClientFailure(FailureCode.outOfSync))
+                    }
+                }
+            } catch (_: Exception) {
+                ready.completeExceptionally(ClientFailure(FailureCode.invalidInput))
+            }
+            return ready
+        }
+    }
+
+    val closed get() = feeds.frames.isClosed
+
+    /** Mount on the Activity thread after opening. Only the site URL from the packaged manifest can start. */
+    fun mount(context: String, container: FrameLayout, foreground: View, color: Int, error: (String) -> Unit) {
+        check(Looper.myLooper() == main.looper)
+        if (closed) throw ClientFailure(FailureCode.contextReplaced)
+        assets.mount(window, context, container, foreground, color) { if (!closed) error(it) }.start()
+    }
+
+    fun showWebsite(context: String, visible: Boolean): CompletableFuture<Boolean> {
+        val result = CompletableFuture<Boolean>()
+        main.post {
+            if (result.isDone) return@post
+            if (closed || window.closed) result.completeExceptionally(ClientFailure(FailureCode.contextReplaced))
+            else try {
+                window.reveal(context, visible)
+                result.complete(true)
+            } catch (_: IllegalStateException) {
+                result.completeExceptionally(ClientFailure(FailureCode.unavailable))
+            }
+        }
+        return result
+    }
+
+    fun observe(query: Query, range: Bounds, apply: (Snapshot) -> Unit, error: (ClientFailure) -> Unit) =
+        feeds.observe(query, range, apply, error)
+
+    private fun <T> call(op: Operation, body: JSONObject, decode: (JSONObject) -> T): CompletableFuture<T> {
+        val pending = feeds.frames.request(op, body.toString())
+        val answer = CompletableFuture<T>()
+        answer.whenComplete { _, _ -> if (answer.isCancelled) pending.cancel(false) }
+        pending.whenComplete { raw, error ->
+            if (error != null) answer.completeExceptionally(error)
+            else if (!answer.isDone) try {
+                answer.complete(decode(JSONObject(raw)))
+            } catch (_: Exception) {
+                answer.completeExceptionally(ClientFailure(FailureCode.invalidInput))
+            }
+        }
+        return answer
+    }
+
+    fun navigate(target: Destination, mode: Mode): CompletableFuture<Destination> = try {
+        val destination = JSONObject().put("name", target.name).put("parameters", JSONObject(target.parameters))
+        call(Operation.navigate, JSONObject().put("mode", mode.name.lowercase()).put("destination", destination),
+            ::destination)
+    } catch (_: Exception) { failed(FailureCode.invalidInput) }
+
+    fun back() = call(Operation.back, JSONObject()) { it.getBoolean("handled") }
+
+    private fun address(collection: String, key: String) = JSONObject().put("collection", collection).put("key", key)
+
+    private fun json(value: Any) = if (value is String) JSONObject.quote(value) else value.toString()
+    private fun parse(raw: String): Any {
+        require(raw.length <= Versions.MAX_BYTES)
+        val tokens = JSONTokener(raw)
+        val value = tokens.nextValue()
+        require(tokens.nextClean().code == 0)
+        return value
+    }
+
+    fun <T> get(collection: String, key: String, decode: Decoder<T>): CompletableFuture<Document<T>?> =
+        call(Operation.storageGet, address(collection, key)) {
+            if (it.isNull("revision")) null
+            else Document(it.getString("revision"), decode.decode(json(it.get("value"))))
+        }
+
+    fun <T> put(collection: String, key: String, value: T, expected: String?, codec: Codec<T>): CompletableFuture<String> =
+        try {
+            val input = address(collection, key).put("value", parse(codec.encode(value)))
+                .put("expectedRevision", expected ?: JSONObject.NULL)
+            call(Operation.storagePut, input) { it.getString("revision") }
+        } catch (_: Exception) { failed(FailureCode.invalidInput) }
+
+    fun <A, R> service(name: String, operation: String, arguments: A, codec: Codec<A>,
+                       decode: Decoder<R>): CompletableFuture<R> = try {
+        val input = JSONObject().put("service", name).put("operation", operation)
+            .put("arguments", parse(codec.encode(arguments)))
+        call(Operation.service, input) { decode.decode(json(it.get("value"))) }
+    } catch (_: Exception) { failed(FailureCode.invalidInput) }
+
+    override fun close() = feeds.close()
+}

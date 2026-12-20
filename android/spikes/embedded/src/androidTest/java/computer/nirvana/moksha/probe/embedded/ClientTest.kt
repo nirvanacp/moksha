@@ -1,6 +1,9 @@
 package computer.nirvana.moksha.probe.embedded
 
-import computer.nirvana.moksha.client.FeedClient
+import computer.nirvana.moksha.client.*
+import computer.nirvana.moksha.sdk.FeedState
+import computer.nirvana.moksha.sdk.Session
+import kotlinx.coroutines.*
 import computer.nirvana.moksha.client.Snapshot
 import computer.nirvana.moksha.contracts.Query
 import computer.nirvana.moksha.contracts.Bounds
@@ -288,6 +291,51 @@ class ClientTest {
             assertEquals(42, JSONObject(client.request(Operation.service, service.toString()).waitFor()).getInt("value"))
             failure(client.request(Operation.service, service.put("service", "other").toString()), FailureCode.permissionDenied)
             client.close()
+        }
+    }
+
+    @Test fun publicKotlinSession() {
+        ActivityScenario.launch(ProbeActivity::class.java).use { scenario ->
+            lateinit var activity: ProbeActivity
+            scenario.onActivity { activity = it }
+            fun hash(name: String) = java.security.MessageDigest.getInstance("SHA-256")
+                .digest(activity.assets.open(name).use { it.readBytes() }).joinToString("") { "%02x".format(it) }
+            val codec = object : Codec<String> {
+                override fun encode(value: String) = JSONObject.quote(value)
+                override fun decode(json: String) = org.json.JSONTokener(json).nextValue() as String
+            }
+            val config = hash("moksha.json")
+            val module = hash("reader.js")
+            val key = java.util.UUID.randomUUID().toString()
+            runBlocking {
+                withTimeout(15000) {
+                    suspend fun openSession() = Session.open(activity, config, module)
+                    val broken = runCatching { Session.open(activity, "bad", module) }
+                    assertEquals(FailureCode.invalidInput, (broken.exceptionOrNull() as ClientFailure).code)
+                    val pending = launch(start = CoroutineStart.UNDISPATCHED) { openSession().close() }
+                    pending.cancelAndJoin()
+                    val session = openSession()
+                    session.use {
+                        assertEquals("home", it.initial.name)
+                        assertEquals("edit", it.navigate(Destination("edit")).name)
+                        assertTrue(it.back())
+                        assertNull(it.get("notes", key, codec))
+                        val revision = it.put("notes", key, "saved", null, codec)
+                        assertEquals(Document(revision, "saved"), it.get("notes", key, codec))
+                        val query = Query("main", "rows", emptyMap(), "memory", emptyList(), "memory")
+                        val sub = it.observe(query, Bounds(0, 3), Decoder { raw -> raw })
+                        assertEquals(FeedState.Loading, sub.states.value)
+                        sub.setVisibleRange(0, 4)
+                        sub.close()
+                        assertEquals(FeedState.Closed, sub.states.value)
+                        val abandoned = it.observe(query, Bounds(0, 1), Decoder { raw -> raw })
+                        it.close()
+                        assertEquals(FeedState.Closed, abandoned.states.value)
+                    }
+                    assertTrue(session.closed)
+                    openSession().use { assertEquals("saved", it.get("notes", key, codec)?.value) }
+                }
+            }
         }
     }
 }

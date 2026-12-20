@@ -1,0 +1,108 @@
+package computer.nirvana.moksha.sdk
+
+import android.app.Activity
+import android.view.View
+import android.widget.FrameLayout
+import computer.nirvana.moksha.client.*
+import computer.nirvana.moksha.contracts.*
+import computer.nirvana.moksha.runtime.EmbeddedAssets
+import computer.nirvana.moksha.runtime.LocalService
+import kotlinx.coroutines.*
+import kotlinx.coroutines.flow.*
+import java.io.Closeable
+import java.util.Collections
+import java.util.concurrent.CompletableFuture
+import kotlin.coroutines.resumeWithException
+
+private suspend fun <T> CompletableFuture<T>.awaitResult(release: (T) -> Unit = {}): T =
+    suspendCancellableCoroutine { continuation ->
+        continuation.invokeOnCancellation { cancel(false) }
+        whenComplete { value, fault ->
+            if (fault != null) continuation.resumeWithException(fault)
+            else continuation.resume(value) { _, resource, _ -> release(resource) }
+        }
+    }
+
+data class Item<T>(val id: String, val value: T)
+sealed interface FeedState<out T> {
+    data object Loading : FeedState<Nothing>
+    data object Closed : FeedState<Nothing>
+    data class Failed(val failure: ClientFailure) : FeedState<Nothing>
+    data class Rows<T>(val revision: String, val start: Int, val total: Int, val complete: Boolean,
+                       val items: List<Item<T>>) : FeedState<T>
+}
+
+class Subscription<T> internal constructor(private val handle: FeedClient.Watch,
+                                           private val current: MutableStateFlow<FeedState<T>>) : Closeable {
+    val states = current.asStateFlow()
+    init { handle.onClosed { current.value = FeedState.Closed } }
+    suspend fun refresh() = handle.refresh().awaitResult()
+    suspend fun setVisibleRange(start: Int, endExclusive: Int) {
+        handle.setVisibleRange(Bounds(start, endExclusive)).awaitResult()
+    }
+    override fun close() {
+        handle.close()
+        current.value = FeedState.Closed
+    }
+}
+
+/** One Activity slot. Observe from a lifecycle-bound coroutine and close the subscription on disposal. */
+class Session private constructor(private val client: NativeSession, val failure: StateFlow<ClientFailure?>) : Closeable {
+    companion object {
+        suspend fun open(activity: Activity, configurationHash: String, moduleHash: String,
+                         slot: String = "main", services: Map<String, LocalService> = emptyMap(),
+                         restore: Set<String> = emptySet()): Session {
+            val assets = withContext(Dispatchers.IO) {
+                try { EmbeddedAssets.load(activity.assets, configurationHash, moduleHash, services.keys) }
+                catch (error: CancellationException) { throw error }
+                catch (_: Exception) { throw ClientFailure(FailureCode.invalidInput) }
+            }
+            val failure = MutableStateFlow<ClientFailure?>(null)
+            var acquired: NativeSession? = null
+            try {
+                return withContext(Dispatchers.Main.immediate) {
+                    val pending = NativeSession.open(activity, slot, assets, services, restore) { failure.value = it }
+                    val opened = pending.awaitResult { it.close() }
+                    acquired = opened
+                    Session(opened, failure.asStateFlow())
+                }
+            } catch (cancelled: CancellationException) {
+                acquired?.close()
+                throw cancelled
+            }
+        }
+    }
+
+    val initial get() = client.initial
+    val closed get() = client.closed
+
+    suspend fun mount(context: String, container: FrameLayout, foreground: View, color: Int,
+                      error: (String) -> Unit) = withContext(Dispatchers.Main.immediate) {
+        client.mount(context, container, foreground, color, error)
+    }
+
+    suspend fun <T> observe(query: Query, range: Bounds, decode: Decoder<T>): Subscription<T> {
+        val current = MutableStateFlow<FeedState<T>>(FeedState.Loading)
+        val handle = client.observe(query, range, { snapshot ->
+            val rows = snapshot.rows.map { Item(it.id, decode.decode(it.json)) }
+            val state = FeedState.Rows(snapshot.revision, snapshot.start, snapshot.total, snapshot.complete,
+                Collections.unmodifiableList(rows))
+            current.update { if (it is FeedState.Closed) it else state }
+        }, { fault -> current.update { if (it is FeedState.Closed) it else FeedState.Failed(fault) } })
+            .awaitResult { it.close() }
+        return Subscription(handle, current)
+    }
+
+    suspend fun navigate(target: Destination, mode: Mode = Mode.PUSH) = client.navigate(target, mode).awaitResult()
+    suspend fun back() = client.back().awaitResult()
+    suspend fun showWebsite(context: String, visible: Boolean = true) = client.showWebsite(context, visible).awaitResult()
+
+    suspend fun <T> get(collection: String, key: String, decoder: Decoder<T>) =
+        client.get(collection, key, decoder).awaitResult()
+    suspend fun <T> put(collection: String, key: String, value: T, expected: String?, codec: Codec<T>) =
+        withContext(Dispatchers.Default) { client.put(collection, key, value, expected, codec).awaitResult() }
+    suspend fun <A, R> call(service: String, operation: String, arguments: A, codec: Codec<A>, decoder: Decoder<R>) =
+        withContext(Dispatchers.Default) { client.service(service, operation, arguments, codec, decoder).awaitResult() }
+
+    override fun close() = client.close()
+}
