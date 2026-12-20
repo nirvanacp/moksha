@@ -102,6 +102,7 @@ class Session private constructor(private val client: NativeSession, val failure
     }
 
     suspend fun navigate(target: Destination, mode: Mode = Mode.PUSH) = client.navigate(target, mode).awaitResult()
+    suspend fun diagnostic(category: String, elapsedMs: Int) = client.diagnostic(category, elapsedMs).awaitResult()
     suspend fun back() = client.back().awaitResult()
     suspend fun showWebsite(context: String, visible: Boolean = true) = client.showWebsite(context, visible).awaitResult()
 

@@ -292,6 +292,12 @@ class ToolkitBridge(private val activity: Activity, private val host: ToolkitHos
             }
             "refresh" -> watch().refresh().thenApply { JSONObject().put("revision", it) }
             "setVisibleRange" -> watch().setVisibleRange(range(body)).thenApply { JSONObject() }
+            "diagnostic" -> {
+                val elapsed = body.opt("elapsedMs")
+                val category = body.opt("category")
+                if (body.length() != 2 || elapsed !is Int || category !is String) return failed(FailureCode.invalidInput)
+                client.diagnostic(category, elapsed).thenApply { JSONObject() }
+            }
             "back" -> client.back().thenApply { JSONObject().put("handled", it) }
             "navigate" -> {
                 val route = body.getJSONObject("destination")

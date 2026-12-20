@@ -4,6 +4,9 @@ import android.os.Handler
 import android.os.Looper
 import computer.nirvana.moksha.runtime.EmbeddedRuntime
 import computer.nirvana.moksha.runtime.RendererBridge
+import computer.nirvana.moksha.runtime.DebugRuns
+import computer.nirvana.moksha.runtime.DebugLayer
+import computer.nirvana.moksha.runtime.DebugStage
 import java.io.Closeable
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.atomic.AtomicBoolean
@@ -30,13 +33,19 @@ class EmbeddedTransport(private val window: EmbeddedRuntime.Window) : Transport 
 
     override fun start() = RendererBridge.startRequest()
 
-    override fun exchange(frame: String, started: Long): CompletableFuture<String> {
+    internal fun diagnostics() = window.diagnostics()
+
+    override fun exchange(frame: String, started: Long) = send(frame, started, null, 0)
+
+    internal fun send(frame: String, started: Long, run: DebugRuns.Run?, op: Int): CompletableFuture<String> {
+        run?.event(DebugLayer.TRANSPORT, DebugStage.REQUEST, op, bytes = frame.toByteArray().size)
         val result = CompletableFuture<String>()
         main.post {
             if (closed.get() || window.closed || result.isCancelled) {
                 result.cancel(false)
             } else {
                 try {
+                    run?.event(DebugLayer.RUNTIME, DebugStage.REQUEST, op)
                     window.exchange(frame, started, result)
                 } catch (failure: RuntimeException) {
                     result.completeExceptionally(failure)

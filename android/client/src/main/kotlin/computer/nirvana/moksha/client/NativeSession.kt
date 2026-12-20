@@ -146,6 +146,15 @@ class NativeSession private constructor(
             decode = ::destination)
     } catch (_: Exception) { failed(FailureCode.invalidInput) }
 
+    fun diagnostic(category: String, elapsedMs: Int): CompletableFuture<Unit> {
+        val run = window.diagnostics()
+        return call(Operation.diagnostic, JSONObject().put("category", category).put("elapsedMs", elapsedMs)) {
+            run?.event(computer.nirvana.moksha.runtime.DebugLayer.UI,
+                computer.nirvana.moksha.runtime.DebugStage.valueOf(category.uppercase()), duration = elapsedMs.toLong())
+            Unit
+        }
+    }
+
     fun back() = call(Operation.back, JSONObject()) { it.getBoolean("handled") }
 
     private fun address(collection: String, key: String) = JSONObject().put("collection", collection).put("key", key)

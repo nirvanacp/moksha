@@ -73,6 +73,24 @@ class ClientTest {
             fun value(name: String, input: String = "{}") = call(name, input).getJSONObject("value")
             assertEquals("incompatible", call("open", """{"contract":9}""").getJSONObject("error").getString("code"))
             assertEquals("home", value("open", """{"contract":1}""").getJSONObject("route").getString("name"))
+            val debug = computer.nirvana.moksha.runtime.DebugRuns
+            val run = debug.start(activity, activity.packageName, computer.nirvana.moksha.runtime.DebugEngine.WEBVIEW)
+            try {
+                value("diagnostic", """{"category":"render","elapsedMs":111}""")
+                assertEquals("invalidInput", call("diagnostic", """{"category":"unregistered","elapsedMs":1}""")
+                    .getJSONObject("error").getString("code"))
+                assertEquals("invalidInput", call("diagnostic", """{"category":"render","elapsedMs":1,"url":"canary"}""")
+                    .getJSONObject("error").getString("code"))
+                run.close()
+                debug.preview(activity, activity.packageName).waitFor()
+                val entries = debug.recent(activity, activity.packageName, 100)
+                assertTrue(entries.any { it.optString("stage") == "RENDER" && it.optInt("duration") == 111 })
+                val first = entries.first { it.optString("stage") == "REQUEST" }.getInt("op")
+                assertTrue(entries.filter { it.optInt("op") == first }.map { it.getString("layer") }
+                    .containsAll(listOf("CLIENT", "TRANSPORT", "RUNTIME")))
+            } finally {
+                debug.delete(activity, activity.packageName).waitFor()
+            }
             val push = """{"mode":"push","destination":{"name":"edit","parameters":{}}}"""
             assertEquals("edit", value("navigate", push).getString("name"))
             assertTrue(value("back").getBoolean("handled"))

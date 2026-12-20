@@ -319,6 +319,10 @@ final class MokshaSession {
           'parameters': destination.parameters
         }
       }));
+  Future<void> diagnostic(String category, int elapsedMs) async {
+    await _call('diagnostic', {'category': category, 'elapsedMs': elapsedMs});
+  }
+
   Future<bool> back() async => (await _call('back', {}))['handled'];
   Future<bool> showWebsite(String context, {bool visible = true}) async =>
       (await _call(

@@ -74,6 +74,8 @@ class EmbeddedRuntime @JvmOverloads constructor(
         internal val configuration: String,
         private val documents: AppDocuments
     ) : DefaultLifecycleObserver, android.content.ComponentCallbacks2, Closeable {
+        private val packageName = (owner as Activity).packageName
+        fun diagnostics() = DebugRuns.current(packageName)
         internal val visible get() = owner?.lifecycle?.currentState?.isAtLeast(Lifecycle.State.STARTED) == true
 
         override fun onConfigurationChanged(newConfig: android.content.res.Configuration) = Unit
@@ -115,7 +117,12 @@ class EmbeddedRuntime @JvmOverloads constructor(
 
         fun verifyAccount(context: String, done: (Boolean) -> Unit) {
             check(Looper.myLooper() == Looper.getMainLooper())
-            actions[context]?.verify(done) ?: done(false)
+            val run = diagnostics()
+            val verified: (Boolean) -> Unit = {
+                run?.event(DebugLayer.RUNTIME, if (it) DebugStage.VERIFIED else DebugStage.REVOKED)
+                done(it)
+            }
+            actions[context]?.verify(verified) ?: verified(false)
         }
 
         fun revision(context: String, command: String, target: String, done: (String?) -> Unit) {
@@ -126,7 +133,17 @@ class EmbeddedRuntime @JvmOverloads constructor(
         fun action(identity: Submission, arguments: String?, consume: Boolean, done: (String?, String?) -> Unit) {
             check(Looper.myLooper() == Looper.getMainLooper())
             val site = actions[identity.context] ?: return done(null, "unavailable")
+            val run = diagnostics()
+            val op = run?.operation() ?: 0
             fun receipt(status: String) {
+                val stage = when (status) {
+                    "pending" -> DebugStage.PENDING
+                    "confirmed" -> DebugStage.CONFIRMED
+                    "cancelled" -> DebugStage.CANCELLED
+                    "uncertain" -> DebugStage.UNCERTAIN
+                    else -> DebugStage.FAILED
+                }
+                run?.event(DebugLayer.RENDERER, stage, op)
                 signal?.invoke("action", org.json.JSONObject().put("submissionId", identity.submissionId)
                     .put("attemptId", identity.attemptId).put("status", status))
             }

@@ -74,6 +74,7 @@ class Session private constructor(private val client: NativeSession, private val
         client.mount(context, container, foreground, color, error::accept)
     fun showWebsite(context: String, visible: Boolean) = client.showWebsite(context, visible)
     fun navigate(destination: Destination, mode: Mode) = client.navigate(destination, mode)
+    fun diagnostic(category: String, elapsedMs: Int) = client.diagnostic(category, elapsedMs).thenAccept {}
     fun back() = client.back()
     fun actionRevision(context: String, command: String, target: String) =
         client.actionRevision(context, command, target)

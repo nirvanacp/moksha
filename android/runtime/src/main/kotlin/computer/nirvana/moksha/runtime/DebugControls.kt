@@ -33,6 +33,7 @@ object DebugControls {
             choices.getOrNull(0)?.let { choice -> builder.setPositiveButton(choice.title) { _, _ -> choice.perform() } }
             choices.getOrNull(1)?.let { choice -> builder.setNeutralButton(choice.title) { _, _ -> choice.perform() } }
             choices.getOrNull(2)?.let { choice -> builder.setNegativeButton(choice.title) { _, _ -> choice.perform() } }
+            if (choices.size < 3) builder.setNegativeButton("Cancel", null)
             builder.show()
         }
     }
@@ -71,8 +72,26 @@ object DebugControls {
         layout.marginEnd = margin
         decor.addView(button, layout)
         lifecycle.addObserver(object : DefaultLifecycleObserver, Runnable {
+            private var metrics: android.view.Window.OnFrameMetricsAvailableListener? = null
+            private fun frames(run: DebugRuns.Run?) {
+                if (run == null) {
+                    metrics?.let { activity.window.removeOnFrameMetricsAvailableListener(it) }
+                    metrics = null
+                } else if (metrics == null && activity.window.isActive) {
+                    val listener = android.view.Window.OnFrameMetricsAvailableListener { _, frame, dropped ->
+                        val duration = frame.getMetric(android.view.FrameMetrics.TOTAL_DURATION)
+                        val budget = if (Build.VERSION.SDK_INT >= 31)
+                            frame.getMetric(android.view.FrameMetrics.DEADLINE) else 16_666_667L
+                        if (duration > budget && budget > 0) DebugRuns.current(owner)?.event(
+                            DebugLayer.UI, DebugStage.FRAME, duration = duration / 1_000_000, count = dropped)
+                    }
+                    activity.window.addOnFrameMetricsAvailableListener(listener, main)
+                    metrics = listener
+                }
+            }
             override fun run() {
                 val run = DebugRuns.current(owner)
+                frames(run)
                 @Suppress("DEPRECATION")
                 val top = (decor.rootWindowInsets?.systemWindowInsetTop ?: 0) + margin
                 if (top != layout.topMargin) {
@@ -93,11 +112,13 @@ object DebugControls {
                 button.post(this)
             }
             override fun onStop(ownerLifecycle: LifecycleOwner) {
+                frames(null)
                 unwatch(owner, this)
                 button.removeCallbacks(this)
                 DebugRuns.current(owner)?.event(DebugLayer.SYSTEM, DebugStage.BACKGROUND)
             }
             override fun onDestroy(ownerLifecycle: LifecycleOwner) {
+                frames(null)
                 unwatch(owner, this)
                 button.removeCallbacks(this)
                 decor.removeView(button)

@@ -356,7 +356,7 @@ impl Host {
                 starts: manifest.contexts.iter().map(|c| (c.id.clone(), c.start_url.clone())).collect(),
                 origins: manifest.origins.clone(), rules: manifest.website_routes.clone(), feeds: manifest.feeds.clone(),
                 routes: manifest.screens.clone().unwrap_or_else(|| vec!["home".into()]),
-                capabilities: vec![],
+                capabilities: vec!["diagnostics".into()],
             };
             let key = Endpoint::Document(document_id.into());
             let response = self.renderers.bind(key.clone(), policy)

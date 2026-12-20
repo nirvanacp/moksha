@@ -23,6 +23,7 @@ class FileFailure internal constructor(val code: FailureCode) : RuntimeException
 class WindowFiles internal constructor(
     activity: Activity, private val capabilities: Set<String>, private val lifetimeMs: Long = 300000
 ) : Closeable {
+    private val packageName = activity.packageName
     private val main = Handler(Looper.getMainLooper())
     private val resolver = activity.applicationContext.contentResolver
     private var registry = (activity as? ActivityResultRegistryOwner)?.activityResultRegistry
@@ -84,8 +85,20 @@ class WindowFiles internal constructor(
     }
 
     fun pick(types: List<String>, multiple: Boolean): CompletableFuture<List<FileGrant>> {
+        val run = DebugRuns.current(packageName)
+        val op = run?.operation() ?: 0
+        run?.event(DebugLayer.RUNTIME, DebugStage.PICKER, op)
         val mime = types.toTypedArray()
         return runOnMain { result ->
+            if (run != null) result.whenComplete { grants, fault ->
+                val stage = when {
+                    fault is FileFailure && fault.code == FailureCode.permissionDenied -> DebugStage.DENIED
+                    result.isCancelled || (fault == null && grants.isNullOrEmpty()) -> DebugStage.CANCELLED
+                    fault != null -> DebugStage.ERROR
+                    else -> DebugStage.GRANTED
+                }
+                run.event(DebugLayer.RUNTIME, stage, op, count = grants?.size, code = (fault as? FileFailure)?.code)
+            }
             if ("files" !in capabilities) throw FileFailure(FailureCode.permissionDenied)
             if (mime.size !in 1..16 || mime.any { !it.matches(Regex("[a-zA-Z0-9.+*-]+/[a-zA-Z0-9.+*-]+")) })
                 throw FileFailure(FailureCode.invalidInput)

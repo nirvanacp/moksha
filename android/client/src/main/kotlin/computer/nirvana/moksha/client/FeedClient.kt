@@ -27,7 +27,7 @@ class Snapshot internal constructor(
 )
 
 /** Apply snapshots to a bounded state holder on the client worker. Never block for UI work. */
-class FeedClient(transport: Transport, private val onTerminal: (ClientFailure) -> Unit) : Closeable {
+class FeedClient(private val transport: Transport, private val onTerminal: (ClientFailure) -> Unit) : Closeable {
     private val live = ConcurrentHashMap<String, Watch>()
     private val stopped = AtomicBoolean()
     val frames = FrameClient(transport, ::receive) { fault ->
@@ -147,6 +147,11 @@ class FeedClient(transport: Transport, private val onTerminal: (ClientFailure) -
 
         @Synchronized private fun commit(value: Snapshot) {
             if (closed.get()) return
+            (transport as? EmbeddedTransport)?.diagnostics()?.let { run ->
+                run.event(computer.nirvana.moksha.runtime.DebugLayer.CLIENT,
+                    if (value.ageMs == "0") computer.nirvana.moksha.runtime.DebugStage.BATCH
+                    else computer.nirvana.moksha.runtime.DebugStage.CACHE, count = value.rows.size)
+            }
             val old = committed
             committed = value
             if (old != null && old.scope != value.scope)

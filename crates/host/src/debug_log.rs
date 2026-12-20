@@ -49,6 +49,21 @@ pub fn shell(applet_id: &str, entry: LogEntry) {
     send(applet_id, "SHELL", &entry.ev, entry.d);
 }
 
+pub fn measurement(applet: &str, body: &Value) {
+    if on(applet) {
+        let event = match body["category"].as_str() {
+            Some("render") => "emit.timing",
+            Some("ready") => "ui.ready",
+            Some("input") => "input",
+            Some("retry") => "ui.retry",
+            Some("cache") => "store.cached",
+            Some("resync") => "reset",
+            _ => return,
+        };
+        send(applet, "UI", event, Some(json!({"duration":body["elapsedMs"]})));
+    }
+}
+
 pub fn document(applet_id: &str, src: &str, entries: Vec<LogEntry>) {
     let layer = if src == "client" { "UI" } else { "PAGE" };
     for entry in entries.into_iter().take(200) {
@@ -74,6 +89,8 @@ fn project(layer: &str, event: &str, data: Option<&Value>) -> Option<Value> {
         "applet.open" | "watch.open" | "context.start" | "agent.start" => "OPEN",
         "applet.close" | "context.release" | "watch.unsubscribe" => "CLOSE",
         "context.navigated" | "route" => "NAVIGATE",
+        "ui.ready" => "READY",
+        "ui.retry" => "RETRY",
         "page.call" | "op" => "REQUEST",
         "page.result" => "REPLY",
         "service.result" => "SERVICE",

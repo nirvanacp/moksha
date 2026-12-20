@@ -1,6 +1,8 @@
 package computer.nirvana.moksha.client
 
 import android.os.SystemClock
+import computer.nirvana.moksha.runtime.DebugLayer
+import computer.nirvana.moksha.runtime.DebugStage
 import computer.nirvana.moksha.contracts.FailureCode
 import computer.nirvana.moksha.contracts.Operation
 import computer.nirvana.moksha.contracts.Versions
@@ -86,6 +88,21 @@ class FrameClient(
     internal fun exchange(operation: Operation, body: String, timeoutMs: Int,
                           accepted: (String) -> Unit): CompletableFuture<String> {
         val result = CompletableFuture<String>()
+        val embedded = transport as? EmbeddedTransport
+        val run = embedded?.diagnostics()
+        val op = run?.operation() ?: 0
+        if (run != null) {
+            val start = run.elapsed
+            val layer = if (operation == Operation.service) DebugLayer.SERVICE else DebugLayer.CLIENT
+            run.event(layer, DebugStage.REQUEST, op, depth = worker.queue.size)
+            result.whenComplete { _, fault ->
+                run.event(layer, when {
+                    result.isCancelled -> DebugStage.CANCELLED
+                    fault != null -> DebugStage.ERROR
+                    else -> DebugStage.REPLY
+                }, op, duration = run.elapsed - start, code = (fault as? ClientFailure)?.code)
+            }
+        }
         fun reject(code: FailureCode): CompletableFuture<String> {
             result.completeExceptionally(ClientFailure(code))
             return result
@@ -112,7 +129,8 @@ class FrameClient(
                     val remaining = deadline - SystemClock.elapsedRealtime()
                     if (remaining <= 0) throw ClientFailure(FailureCode.deadline)
                     if (result.isDone || closed.get()) return@enqueue
-                    val exchange = transport.exchange(message, started)
+                    val exchange = if (run == null) transport.exchange(message, started)
+                        else embedded.send(message, started, run, op)
                     // Local handlers are independent of renderer ordering. Never hold
                     // the event and navigation worker while one is running.
                     if (operation == Operation.service) {

@@ -44,6 +44,9 @@ impl Host {
         let input = wire::decode_frame(raw.as_bytes())?;
         let body = &input["body"];
         match reply["operation"].as_str() {
+            Some("diagnostic") => {
+                crate::debug_log::measurement(applet, body);
+            }
             Some("observe") => {
                 let ticket = reply["body"].clone();
                 let context = body["query"]["context"]

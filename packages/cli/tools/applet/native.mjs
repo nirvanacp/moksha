@@ -37,7 +37,7 @@ export async function createNative(directory, options) {
   const app = {
     appletId: id, revision: '1', target, entry: 'MainActivity', origins: [origin],
     contexts: [{ id: 'main', startUrl: url.href, lazy: false }], routes: ['home', 'notes'],
-    pageModule: 'reader.js', capabilities: ['storage', 'services', 'files', 'media'],
+    pageModule: 'reader.js', capabilities: ['storage', 'services', 'files', 'media', 'diagnostics'],
     feeds: { entries: { context: 'main', fields: { title: 'string' } } },
     commands: { select: { context: 'main', actionClass: 'once', accountReader: 'principal', evidenceReader: 'receipt' } },
     services: ['summary'], classification: 'memory',

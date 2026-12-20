@@ -390,6 +390,14 @@ impl Client {
         }
         match op {
             Operation::StorageGet | Operation::StoragePut | Operation::Service if embedded => Ok(Value::Null),
+            Operation::Diagnostic => {
+                if !matches!(body["category"].as_str(), Some("render" | "ready" | "input" | "retry" | "cache" | "resync"))
+                    || !matches!(body["elapsedMs"].as_u64(), Some(0..=1_800_000))
+                {
+                    return Err(Fault::InvalidInput);
+                }
+                Ok(json!({}))
+            }
             Operation::Observe => self.streams.observe(body, &self.policy.feeds),
             Operation::Acknowledge
             | Operation::SetVisibleRange
