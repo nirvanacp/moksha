@@ -1,8 +1,9 @@
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdtempSync, rmSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
+import { contentHash } from '../packages/cli/tools/artifacts.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const output = path.join(root, 'target/local');
@@ -11,16 +12,26 @@ const packages = [];
 const version = JSON.parse(readFileSync(path.join(root, 'package.json'))).version;
 const sha = data => createHash('sha256').update(data).digest('hex');
 for (const directory of ['contracts', 'packages/web', 'packages/page', 'packages/react', 'packages/cli']) {
-  const cwd = path.join(root, directory);
-  const [pkg] = JSON.parse(execFileSync('npm', ['pack', '--json', '--ignore-scripts', '--workspaces=false',
-    '--pack-destination', output], { cwd, encoding: 'utf8' }));
-  if (pkg.version !== version) throw new Error('Version mismatch in ' + directory);
-  const content = createHash('sha256');
-  for (const file of pkg.files.sort((a,b) => a.path.localeCompare(b.path))) {
-    content.update(JSON.stringify([file.path, sha(readFileSync(path.join(cwd, file.path)))]));
+  const source = path.join(root, directory);
+  const cli = directory === 'packages/cli';
+  const cwd = cli ? mkdtempSync(path.join(output, 'cli-')) : source;
+  let pkg;
+  try {
+    if (cli) {
+      for (const file of ['package.json', 'LICENSE', 'bin', 'tools']) {
+        cpSync(path.join(source, file), path.join(cwd, file), { recursive: true });
+      }
+      cpSync(path.join(root, 'go/servelet'), path.join(cwd, 'go/servelet'), { recursive: true });
+      cpSync(path.join(root, 'factory/servelets/templates'), path.join(cwd, 'templates'), { recursive: true });
+    }
+    [pkg] = JSON.parse(execFileSync('npm', ['pack', '--json', '--ignore-scripts', '--workspaces=false',
+      '--pack-destination', output], { cwd, encoding: 'utf8' }));
+  } finally {
+    if (cli) rmSync(cwd, { recursive: true, force: true });
   }
+  if (pkg.version !== version) throw new Error('Version mismatch in ' + directory);
   packages.push({ name: pkg.name, version, target: directory, abi: 'js', file: pkg.filename,
-    sha256: sha(readFileSync(path.join(output, pkg.filename))), contentHash: content.digest('hex') });
+    sha256: sha(readFileSync(path.join(output, pkg.filename))), contentHash: await contentHash(root, path.basename(directory)) });
 }
 writeFileSync(path.join(output, 'manifest.json'), JSON.stringify({ version, packages }, null, 2) + '\n');
 console.log('Local artifacts: ' + packages.map(pkg => pkg.name).join(', '));

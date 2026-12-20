@@ -12,7 +12,7 @@ If the supplied copy ends before **Releases**, read the missing rules from disk.
 2. **Applet** covers website adapters, screens, rules and data. Read the applet repository's instructions and matching exported kit (`factory/AGENTS.md` and its `factory/applets/AGENTS.md` relative to that repository). Resolve by manifest id with `node tools/workspace.mjs applets`. Discovery stops six levels below the configured applets directory, including owner and repository.
 3. **Servelet** covers the applet's Go/SQLite backend. Read the matching kit's `factory/servelets/AGENTS.md` and the owning repository's instructions. Check applet-local and shared servelet locations.
 
-Use the applet's matching exported Factory kit. If unavailable, locate the corresponding version before relying on version-specific instructions. For explicit integration use the selected Moksha workspace and identify any mismatch. Keep project choices outside generated files.
+While Factory export is unavailable, use the owner's instructions, the local CLI help, the reference applet and the Go library README. Once available, use the applet's matching exported Factory kit. If unavailable, locate the corresponding version before relying on version-specific instructions. For explicit integration use the selected Moksha workspace and identify any mismatch. Keep project choices outside generated files.
 
 ### Precedence
 

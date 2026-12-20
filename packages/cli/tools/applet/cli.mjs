@@ -8,13 +8,11 @@ import { importCookies } from './cookies.mjs';
 import { manageService } from './services.mjs';
 import { createApplet } from './create.mjs';
 import { exportKit } from './kit.mjs';
-import { publishApplet } from './publish.mjs';
-import { listRepository, releaseApplet } from './release.mjs';
-import { ciAssets, ciPlan, ciVerify } from './ci.mjs';
+import { listRepository } from './release.mjs';
 
 class UsageError extends Error { constructor(message) { super(message); this.code = 'USAGE'; } }
 
-const FLAGS = ['json', 'local', 'debug', 'verify', 'dry-run', 'ci'];
+const FLAGS = ['json', 'local', 'debug'];
 function parse(args, permitted) {
   const positional = [], options = {};
   for (let i = 0; i < args.length; i++) {
@@ -92,35 +90,12 @@ async function main(args) {
       if (positional.length > 1) throw new UsageError('applets takes at most one repository directory');
       return ['applets', await listRepository(positional[0] ?? '.')];
     }
-    case 'publish': {
-      const { positional, options } = parse(args.slice(1), ['json', 'verify', 'servelets']);
-      return [options.verify ? 'publish --verify' : 'publish', await publishApplet(one(positional, 'applet directory'), { verify: !!options.verify, servelets: options.servelets })];
-    }
-    case 'release': {
-      const { positional, options } = parse(args.slice(1), ['json', 'dry-run', 'servelets']);
-      return [options['dry-run'] ? 'release --dry-run' : 'release', await releaseApplet(one(positional, 'applet directory'), { dryRun: !!options['dry-run'], servelets: options.servelets })];
-    }
-    case 'ci': {
-      const required = {
-        plan: [],
-        verify: ['path'],
-        assets: ['path', 'out', 'repository-id', 'repository', 'commit', 'tag', 'run'],
-      };
-      const optional = { plan: ['source', 'tag'], verify: ['source', 'servelets'], assets: ['source'] };
-      if (!Object.hasOwn(required, action)) throw new UsageError('Use ci plan|verify|assets');
-      const { positional, options } = parse(args.slice(2), ['json', ...required[action], ...optional[action]]);
-      if (positional.length) throw new UsageError(`ci ${action} takes no positional arguments`);
-      const missing = required[action].filter(name => !options[name]);
-      if (missing.length) throw new UsageError(`ci ${action} needs ${missing.map(name => `--${name}`).join(', ')}`);
-      const run = { plan: ciPlan, verify: ciVerify, assets: ciAssets }[action];
-      return [`ci ${action}`, await run(options)];
-    }
     default:
       throw new UsageError(command ? `Unknown command ${command}` : help);
   }
 }
 
-/** Runs `hacklet <noun> <args>`; the top-level `hacklet` command calls it with the arguments after the noun. */
+/** Runs `moksha <noun> <args>`; the top-level `moksha` command calls it with the arguments after the noun. */
 export async function run(args) {
   await runNoun(args, help, main, { warnings: true });
 }

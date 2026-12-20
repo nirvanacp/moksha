@@ -7,5 +7,4 @@ dist/
 *.sqlite3-*
 *.pem
 
-# The guidance kit: npm run check:example in the Moksha root writes it from the framework submodule.
-/hacklet/
+/.moksha/

@@ -599,7 +599,7 @@ async function guidanceWarning(base, installedSdk) {
       if (typeof kit?.sdk !== 'string' || !kit.sdk) return 'Invalid factory/kit.json: missing SDK version';
       if (kit.sdk !== installedSdk) {
         return 'Builder kit ' + kit.sdk + ' differs from installed SDK ' + installedSdk +
-          '. Check for a linked framework or export the matching kit with npx moksha applet kit export --out <empty-directory>.';
+          '. Use a kit matching the installed local SDK.';
       }
       return;
     } catch (error) {

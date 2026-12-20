@@ -13,21 +13,15 @@ export function toolError(code, message) { return Object.assign(new Error(messag
  * beside the packages, or null when they run from an installed package.
  */
 export const MOKSHA_ROOT = process.env.MOKSHA_HOME || CHECKOUT;
-/** The package directory. A packed package carries its own `go/servelet` and `templates` (see prepack.mjs). */
+// build-local stages both directories in the packed CLI.
 const PACKAGE_ROOT = fileURLToPath(new URL('../../', import.meta.url));
 
-/**
- * `repository` in the Moksha checkout when these tools run from one, otherwise the package's own
- * copy `own`. The checkout wins, so a packed copy left in the package directory by `npm pack`
- * never hides later edits to the Go library or the templates. `marker` is a file that only the
- * real directory has.
- */
 function repositoryOr(repository, own, marker) {
-  if (MOKSHA_ROOT) {
-    const checkout = path.join(MOKSHA_ROOT, repository);
-    if (existsSync(path.join(checkout, marker))) return checkout;
+  const base = MOKSHA_ROOT ? path.join(MOKSHA_ROOT, repository) : path.join(PACKAGE_ROOT, own);
+  if (!path.isAbsolute(base) || !existsSync(path.join(base, marker))) {
+    throw toolError('LOCAL_BUILD', 'Set MOKSHA_HOME to the workspace and run npm run build:local there.');
   }
-  return path.join(PACKAGE_ROOT, own);
+  return base;
 }
 
 export const GO_LIBRARY = repositoryOr(path.join('go', 'servelet'), path.join('go', 'servelet'), 'go.mod');

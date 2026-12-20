@@ -17,7 +17,7 @@ export const recordName = id => `applet-${id}.release.json`;
 const PACKAGE = '@moksha/cli';
 const SDK = '@moksha/web';
 const LOCKFILE = 'package-lock.json';
-const INSTALL = 'Run npm ci in the applet repository and use npx moksha applet';
+const INSTALL = 'Run npm ci in the applet repository and use node node_modules/@moksha/cli/bin/moksha.mjs applet';
 const insideNodeModules = file => file.split(path.sep).includes('node_modules');
 
 /**
@@ -26,7 +26,7 @@ const insideNodeModules = file => file.split(path.sep).includes('node_modules');
  * refuses a workspace checkout or a linked package (whose real path is outside `node_modules`)
  * and, with `requireLockfile`, a missing, untracked or changed `package-lock.json` at the root of
  * the applet repository, and tools or an SDK installed over it (`npm install --no-save` of another
- * copy, as `link-framework` does), which npm records in `node_modules/.package-lock.json` with a
+ * copy), which npm records in `node_modules/.package-lock.json` with a
  * different source than the committed lockfile names.
  */
 export async function installedTools(base, { requireLockfile }) {

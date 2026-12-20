@@ -1,7 +1,33 @@
-import { readFile, mkdir, writeFile } from 'node:fs/promises';
+import { readFile, mkdir, writeFile, readdir } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import path from 'node:path';
 import { CHECKOUT } from './checkout.mjs';
+
+// Hash build inputs separately from archive bytes so source edits invalidate local consumers.
+export async function contentHash(home, target) {
+  const hash = createHash('sha256');
+  const dir = target === 'contracts' ? target : 'packages/' + target;
+  async function add(file) {
+    const data = await readFile(path.join(home, file));
+    hash.update(JSON.stringify([file, data.length])).update(data);
+  }
+  async function tree(base) {
+    for (const entry of (await readdir(path.join(home, base), { withFileTypes: true })).sort((a,b) => a.name < b.name ? -1 : 1)) {
+      const file = base + '/' + entry.name;
+      if (entry.isDirectory()) await tree(file);
+      else if (entry.isFile()) await add(file);
+    }
+  }
+  for (const file of ['package-lock.json', 'tsconfig.base.json', 'tools/build-local.mjs', dir + '/package.json', dir + '/LICENSE']) await add(file);
+  if (target === 'cli') {
+    for (const sub of ['packages/cli/bin', 'packages/cli/tools', 'go/servelet', 'factory/servelets/templates']) await tree(sub);
+  } else {
+    await add(dir + '/tsconfig.json');
+    await add('packages/cli/build.mjs');
+    await tree(dir + '/src');
+  }
+  return hash.digest('hex');
+}
 
 export async function localArtifacts(version, react) {
   const home = process.env.MOKSHA_HOME || CHECKOUT;
@@ -15,6 +41,8 @@ export async function localArtifacts(version, react) {
     const item = index.packages.find(p => p.name === name);
     const file = 'moksha-' + target + '-' + version + '.tgz';
     if (index.version !== version || item?.version !== version || item.file !== file) throw new Error(hint);
+    const current = await contentHash(home, target).catch(() => { throw new Error(hint); });
+    if (current !== item.contentHash) throw new Error('Stale ' + name + '. ' + hint);
     const data = await readFile(path.join(dir, file)).catch(() => { throw new Error(hint); });
     if (createHash('sha256').update(data).digest('hex') !== item.sha256) throw new Error('Artifact mismatch. ' + hint);
     files.set(name, { file, data });

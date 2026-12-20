@@ -24,6 +24,6 @@ A note is `{ "id", "title", "body", "revision", "createdAtMs", "updatedAtMs" }`.
 ## Build and check
 
 ```sh
-npx moksha servelet check .
-npx moksha servelet run . --port 8790
+node "$MOKSHA_HOME/packages/cli/bin/moksha.mjs" servelet check .
+node "$MOKSHA_HOME/packages/cli/bin/moksha.mjs" servelet run . --port 8790
 ```

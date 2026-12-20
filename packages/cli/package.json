@@ -6,7 +6,9 @@
   "license": "MIT",
   "files": [
     "tools",
-    "bin"
+    "bin",
+    "go/servelet",
+    "templates"
   ],
   "bin": {
     "moksha": "bin/moksha.mjs"

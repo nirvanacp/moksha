@@ -29,7 +29,7 @@ const help = `moksha servelet
   run <directory> [--port 8790] [--database <file>]
                                                  serves the module on 127.0.0.1 over HTTP;
                                                  default database <directory>/dist/run.sqlite3
-build needs Go 1.24 or later on PATH. It writes dist/go.work, which adds the Hacklet Go library,
+build needs Go 1.24 or later on PATH. It writes dist/go.work, which adds the Moksha Go library,
 then runs go mod download, go vet and go build for GOOS=wasip1 GOARCH=wasm.
 check and run execute the servelet's code in Node with no time limit; run only servelets
 you trust. Every command accepts --json.`;
