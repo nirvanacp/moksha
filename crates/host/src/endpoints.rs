@@ -416,6 +416,23 @@ mod tests {
         json!({"kind":"request","operation":"open","contract":CONTRACT,"id":"1","timeoutMs":100,
             "body":{"appletId":name,"contracts":[CONTRACT],"features":["storage","share"],"lifetime":"ui"}})
     }
+    #[test]
+    fn panic_retires_only_the_interrupted_renderer() {
+        let attach = || crate::with_renderer("", |r| r.attach(policy("test")).unwrap());
+        let one = attach();
+        let two = attach();
+        assert_ne!(one, two);
+        let reply = crate::with_renderer(&one, |_| panic!("interrupted update"));
+        assert_eq!(reply, r#"{"transportError":"contextReplaced"}"#);
+        let remaining = crate::with_renderer(&two, |r| {
+            let a = r.connected(&Endpoint::Embedded(one.clone()));
+            let b = r.connected(&Endpoint::Embedded(two.clone()));
+            format!("{a}/{b}")
+        });
+        assert_eq!(remaining, "false/true");
+        crate::embedded(&two, "", 0);
+    }
+
     fn send(reg: &mut Registry, key: &Endpoint, frame: &Value) -> Value {
         let reply = reg.request(key, &frame.to_string(), mono_ms()).unwrap();
         wire::decode_frame(reply.as_bytes()).unwrap()

@@ -49,6 +49,19 @@ use std::{
 // All dispatch calls come from the runtime's UI thread, which owns the host.
 thread_local! {
     static HOST: RefCell<Host> = RefCell::new(Host::default());
+    // Shell restart and embedded renderer retirement are independent.
+    static EMBEDDED: RefCell<endpoints::Registry> = RefCell::new(endpoints::Registry::default());
+}
+
+fn with_renderer(handle: &str, run: impl FnOnce(&mut endpoints::Registry) -> String) -> String {
+    EMBEDDED.with(|cell| {
+        let mut registry = cell.borrow_mut();
+        catch_unwind(AssertUnwindSafe(|| run(&mut registry))).unwrap_or_else(|_| {
+            // Never reuse a client whose transition was interrupted.
+            registry.retire(&endpoints::Endpoint::Embedded(handle.into()));
+            r#"{"transportError":"contextReplaced"}"#.into()
+        })
+    })
 }
 
 pub use host::mono_ms as renderer_clock;
@@ -58,8 +71,7 @@ pub use host::mono_ms as renderer_clock;
 pub fn embedded(handle: &str, message: &str, started: u64) -> String {
     use endpoints::{Endpoint, Policy};
     use moksha_contracts::wire::decode_applet;
-    HOST.with(|host| {
-        let registry = &mut host.borrow_mut().renderers;
+    with_renderer(handle, |registry| {
         let result = if handle.is_empty() {
             decode_applet(message.as_bytes()).and_then(Policy::try_from).and_then(|p| registry.attach(p))
         } else if message.is_empty() {
@@ -74,9 +86,9 @@ pub fn embedded(handle: &str, message: &str, started: u64) -> String {
 
 /// Reports originate in the browser driver, never the renderer RPC.
 pub fn observe_browser(handle: &str, context: &str, observation: &str) -> String {
-    HOST.with(|host| {
+    with_renderer(handle, |registry| {
         let key = endpoints::Endpoint::Embedded(handle.into());
-        host.borrow_mut().renderers.report(&key, context, observation)
+        registry.report(&key, context, observation)
             .unwrap_or_else(|code| serde_json::json!({"transportError":code}).to_string())
     })
 }
