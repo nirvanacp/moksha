@@ -64,6 +64,25 @@ class EmbeddedRuntime(private val configuration: String, safeScreens: Set<String
         }
         private val layers = mutableMapOf<String, Surface>()
         val closed get() = owner == null
+        private var eventSink: ((String) -> Unit)? = null
+        private var retired: (() -> Unit)? = null
+
+        /** Only the SDK transport binds here. A window has exactly one endpoint. */
+        fun connect(events: (String) -> Unit, onClosed: () -> Unit) {
+            check(Looper.myLooper() == Looper.getMainLooper())
+            check(!closed && eventSink == null)
+            eventSink = events
+            retired = onClosed
+        }
+
+        internal fun deliver(event: org.json.JSONObject) {
+            if (!closed) eventSink?.invoke(event.toString())
+        }
+
+        fun exchange(frame: String, started: Long): String {
+            check(!closed && eventSink != null)
+            return bridge.request(frame, started)
+        }
 
         internal fun mount(
             context: String,
@@ -141,6 +160,9 @@ class EmbeddedRuntime(private val configuration: String, safeScreens: Set<String
             check(Looper.myLooper() == Looper.getMainLooper())
             val current = owner ?: return
             owner = null
+            eventSink = null
+            val notify = retired
+            retired = null
             current.lifecycle.removeObserver(this)
             current.savedStateRegistry.unregisterSavedStateProvider(key)
             var failure: Throwable? = null
@@ -152,6 +174,7 @@ class EmbeddedRuntime(private val configuration: String, safeScreens: Set<String
                 }
             }
             layers.clear()
+            notify?.invoke()
             failure?.let { throw it }
         }
     }

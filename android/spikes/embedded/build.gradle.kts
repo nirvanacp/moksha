@@ -8,6 +8,7 @@ android {
     compileSdk = 37
     sourceSets.getByName("main").kotlin.srcDir("../../../contracts/generated/android")
     sourceSets.getByName("main").kotlin.srcDir("../../runtime/src/main/kotlin")
+    sourceSets.getByName("main").kotlin.srcDir("../../client/src/main/kotlin")
     sourceSets.getByName("main").jniLibs.srcDir("../../runtime/build/generated/moksha/developer/jniLibs")
     sourceSets.getByName("androidTest").assets.srcDir("../../../contracts/test/traces")
     sourceSets.getByName("androidTest").assets.srcDir("build/probe-adapter")

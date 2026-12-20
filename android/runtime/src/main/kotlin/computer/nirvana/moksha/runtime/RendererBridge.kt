@@ -14,7 +14,7 @@ class RendererBridge private constructor(
         init { System.loadLibrary("moksha_host") }
 
         @JvmStatic private external fun clock(): Long
-        internal fun startRequest(): Long = clock()
+        fun startRequest(): Long = clock()
         @JvmStatic private external fun exchange(handle: String, message: String, started: Long): String
 
         @JvmStatic private external fun observe(handle: String, context: String, message: String): String
@@ -104,6 +104,11 @@ class RendererBridge private constructor(
         require(frame.length in 1..Versions.MAX_BYTES)
         val raw = exchange(handle, frame, started)
         val response = JSONObject(raw)
+        // A stale caller can receive contextReplaced while the real owner is still live.
+        if (response.optString("transportError") == "serviceFailure") {
+            close()
+            return raw
+        }
         if (response.optString("kind") != "reply") return raw
         when (response.getString("operation")) {
             "observe" -> {
