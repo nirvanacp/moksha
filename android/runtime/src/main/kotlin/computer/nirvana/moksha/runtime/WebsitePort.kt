@@ -413,6 +413,8 @@ internal class WebsitePort(
         watch.sequence = seq
         if (data.optString("status") == "error") {
             watch.revision = 0
+            if (!watch.syncing) refresh(id)
+            watch.syncing = true
             failure("readerFailed")
             return false
         }
@@ -422,7 +424,6 @@ internal class WebsitePort(
         when (kind) {
             "snapshot" -> {
                 change.put("upserts", data.getJSONObject("records"))
-                watch.syncing = false
                 watch.complete = false
             }
             "patch" -> change.put("baseRevision", watch.revision)
@@ -433,7 +434,13 @@ internal class WebsitePort(
         change.put("complete", watch.complete)
         watch.revision = seq
         val applied = dispatch(driver(watch.ticket, "publish", change))
-        if (!applied) watch.revision = 0L
+        if (applied) {
+            watch.syncing = false
+        } else {
+            watch.revision = 0L
+            if (!watch.syncing) refresh(id)
+            watch.syncing = true
+        }
         return applied
     }
 

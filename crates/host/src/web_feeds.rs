@@ -19,6 +19,7 @@ pub struct Binding {
     revision: u64,
     complete: bool,
     retry: Option<u64>,
+    resyncing: bool,
 }
 
 impl Host {
@@ -84,6 +85,7 @@ impl Host {
                         revision: 0,
                         complete: false,
                         retry: None,
+                        resyncing: false,
                     },
                 );
                 self.start_context(applet, context, now);
@@ -106,10 +108,14 @@ impl Host {
                     let context = self.web_feeds[&name].context.clone();
                     self.store_resync(applet, &context, &name, now);
                 } else {
-                    if reply["operation"] == "acknowledge" {
-                        self.web_feeds.get_mut(&name).unwrap().retry = None;
+                    if self
+                        .session(applet)
+                        .is_some_and(|s| s.suspended_at_ms.is_some())
+                    {
+                        self.web_feeds.get_mut(&name).unwrap().retry = Some(0);
+                    } else {
+                        self.web_drain(&name);
                     }
-                    self.web_drain(&name);
                 }
             }
             _ => {}
@@ -215,6 +221,18 @@ impl Host {
         }
     }
 
+    fn resync_once(&mut self, name: &str) {
+        let Some(b) = self.web_feeds.get_mut(name) else {
+            return;
+        };
+        if b.resyncing {
+            return;
+        }
+        b.resyncing = true;
+        let (app, context) = (b.applet.clone(), b.context.clone());
+        self.store_resync(&app, &context, name, mono_ms());
+    }
+
     #[allow(clippy::too_many_arguments)]
     pub fn web_emit(
         &mut self,
@@ -246,14 +264,13 @@ impl Host {
         }
         let Ok(data) = wire::decode(raw.as_bytes()) else {
             b.revision = 0;
+            self.resync_once(name);
             self.web_deliver(name, Err(Fault::InvalidInput));
-            if kind == EmitKind::Patch {
-                self.store_resync(applet, context, name, mono_ms());
-            }
             return;
         };
         if data["status"] == "error" {
             b.revision = 0;
+            self.resync_once(name);
             self.web_deliver(name, Err(Fault::Unavailable));
             return;
         }
@@ -290,15 +307,14 @@ impl Host {
         let result = self.renderers.report(&key, context, &event.to_string());
         if result.is_ok() {
             b.revision = seq;
+            b.resyncing = false;
             if suspended {
                 b.retry = Some(0);
             }
         } else {
             // The page cursor already advanced. Never synthesize a base from a skipped change.
             b.revision = 0;
-            if kind == EmitKind::Patch {
-                self.store_resync(applet, context, name, mono_ms());
-            }
+            self.resync_once(name);
         }
         self.web_deliver(name, result);
     }
@@ -386,7 +402,7 @@ mod tests {
         assert_eq!(first[0]["upserts"], json!({"x":{"label":"one"}}));
         emit(&mut h, 2, "patch", json!({"upsert":{"x":{"label":"two"}}}));
         assert!(events(&mut h).is_empty());
-        let mut ack = ticket;
+        let mut ack = ticket.clone();
         ack["revision"] = json!("1");
         ack["sequence"] = json!("1");
         send(&mut h, "3", "acknowledge", ack);
@@ -420,6 +436,35 @@ mod tests {
         h.session_mut(APPLET).unwrap().suspended_at_ms = None;
         h.web_tick(30000);
         assert_eq!(events(&mut h)[0]["upserts"]["x"]["label"], 10);
+        let mut ack = ticket;
+        h.session_mut(APPLET).unwrap().suspended_at_ms = Some(1);
+        emit(
+            &mut h,
+            11,
+            "snapshot",
+            json!({"order":["x"],"records":{"x":{"label":11}}}),
+        );
+        ack["revision"] = json!("10");
+        ack["sequence"] = json!("3");
+        let result = send(&mut h, "4", "acknowledge", ack);
+        assert_eq!(result, json!({}));
+        assert!(events(&mut h).is_empty());
+        h.session_mut(APPLET).unwrap().suspended_at_ms = None;
+        h.web_tick(31000);
+        assert_eq!(events(&mut h)[0]["upserts"]["x"]["label"], 11);
+        emit(&mut h, 12, "snapshot", json!({"order":["x"],"records":{}}));
+        assert!(h.web_feeds[&name].resyncing);
+        emit(
+            &mut h,
+            13,
+            "snapshot",
+            json!({"order":["x"],"records":{"x":{"label":13}}}),
+        );
+        assert!(!h.web_feeds[&name].resyncing);
+        let recovery = events(&mut h);
+        assert_eq!(recovery.len(), 2);
+        assert!(recovery[0]["code"].is_string());
+        assert_eq!(recovery[1]["upserts"]["x"]["label"], 13);
         h.retire_document(&ui);
         assert!(h.web_feeds.is_empty());
         assert!(h.session(APPLET).unwrap().subscriptions.is_empty());

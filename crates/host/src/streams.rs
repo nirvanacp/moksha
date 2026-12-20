@@ -35,6 +35,7 @@ struct Stream {
     dirty: bool,
     retries: u8,
     pending: Option<Pending>,
+    deferred: Option<Pending>,
     updated: u64,
     owner: u64,
 }
@@ -69,6 +70,7 @@ impl Stream {
         self.table = Default::default();
         self.scope = None;
         self.pending = None;
+        self.deferred = None;
         self.offset = 0;
         self.dirty = false;
         self.retries = 0;
@@ -148,6 +150,7 @@ impl Streams {
                 dirty: false,
                 retries: 0,
                 pending: None,
+                deferred: None,
                 updated: 0,
                 owner,
             },
@@ -174,16 +177,22 @@ impl Streams {
                 self.live.remove(id);
             }
             Operation::Acknowledge => {
-                let p = stream.pending.as_ref().ok_or(Fault::OutOfSync)?;
-                if body["sequence"]
-                    .as_str()
-                    .and_then(|s| s.parse::<u64>().ok())
-                    != Some(p.sequence)
-                    || body["revision"]
+                let matches = |p: &Pending| {
+                    body["sequence"]
                         .as_str()
-                        .and_then(|s| s.parse::<u64>().ok())
-                        != Some(p.revision)
-                {
+                        .and_then(|v| v.parse::<u64>().ok())
+                        == Some(p.sequence)
+                        && body["revision"]
+                            .as_str()
+                            .and_then(|v| v.parse::<u64>().ok())
+                            == Some(p.revision)
+                };
+                if stream.deferred.as_ref().is_some_and(matches) {
+                    // An acknowledgement from before suspension must never release newer credit.
+                    stream.deferred = None;
+                    return Ok(json!({}));
+                }
+                if !stream.pending.as_ref().is_some_and(matches) {
                     return Err(Fault::OutOfSync);
                 }
                 stream.pending = None;
@@ -262,7 +271,9 @@ impl Streams {
         }
         if defer {
             // No frame was handed to a renderer. Resume with the latest full window.
-            s.pending = None;
+            if s.pending.is_some() {
+                s.deferred = s.pending.take();
+            }
             s.retries = 0;
             return Ok("null".into());
         }
