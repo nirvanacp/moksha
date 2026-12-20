@@ -1,5 +1,9 @@
 package computer.nirvana.moksha
 
+import computer.nirvana.moksha.runtime.DebugRuns
+import computer.nirvana.moksha.runtime.DebugLayer
+import computer.nirvana.moksha.runtime.DebugStage
+import org.json.JSONObject
 import android.os.Handler
 import android.os.Looper
 import android.os.Trace
@@ -59,6 +63,20 @@ object NativeBridge {
         } finally {
             if (!posted) completions.release()
         }
+    }
+
+    // Called directly from Rust, possibly on main. Never wait for a dispatch slot.
+    @JvmStatic fun onDiagnostic(payload: String) {
+        if (payload.length > 1024) return
+        try {
+            val data = JSONObject(payload)
+            val run = DebugRuns.current(data.getString("owner")) ?: return
+            val stage = DebugStage.valueOf(data.getString("stage"))
+            val layer = DebugLayer.valueOf(data.getString("layer"))
+            run.event(layer, stage, duration = data.optLong("duration", -1).takeIf { it >= 0 },
+                count = data.optInt("count", -1).takeIf { it >= 0 },
+                bytes = data.optInt("bytes", -1).takeIf { it >= 0 })
+        } catch (_: Exception) { /* Diagnostics must never interrupt host dispatch. */ }
     }
 
     @JvmStatic fun onStorageResult(result: String) = deliver { it.receive(result) }

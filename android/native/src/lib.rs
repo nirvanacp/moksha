@@ -138,6 +138,9 @@ impl Bridge {
 }
 
 impl EventSink for Bridge {
+    fn diagnostic(&self, json: String) {
+        self.call(jni_str!("onDiagnostic"), json);
+    }
     fn storage_result(&self, json: String) {
         self.call(jni_str!("onStorageResult"), json);
     }

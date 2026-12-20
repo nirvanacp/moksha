@@ -133,7 +133,6 @@ impl Host {
                 self.documents = Documents::default();
                 self.light_registry = light_registry;
                 self.applets = Applets::load(Path::new(&files_dir), light_registry);
-                debug_log::configure(Path::new(&files_dir), Path::new(&cache_dir), &device);
                 self.device = device;
                 self.files_dir = Some(files_dir.into());
                 self.transfers.clear();
@@ -263,14 +262,11 @@ impl Host {
             ShellEvent::GrantEnded { view, grant, used } => self.grant_ended(&view, grant, used, now),
             ShellEvent::DebugLog { applet_id, on } => debug_log::set(&applet_id, on),
             ShellEvent::Log { applet_id, entry } => debug_log::shell(&applet_id, entry),
-            // The log thread answers both; without it, an export is answered here.
-            ShellEvent::ExportLog { applet_id } => {
-                if !debug_log::export(&applet_id) {
-                    self.out.push(ShellCommand::LogExported { applet_id, path: None });
-                }
-            }
+            // Android owns the journal, preview and URI grants. Never export through RPC.
+            ShellEvent::ExportLog { applet_id } => self.out.push(ShellCommand::LogExported { applet_id, path: None }),
             ShellEvent::DeleteLog { applet_id } => {
-                debug_log::delete(&applet_id);
+                debug_log::set(&applet_id, false);
+                self.out.push(ShellCommand::LogDeleted { applet_id });
             }
             ShellEvent::LogExportDone { applet_id, path } => self.out.push(ShellCommand::LogExported { applet_id, path }),
             ShellEvent::LogDeleted { applet_id } => self.out.push(ShellCommand::LogDeleted { applet_id }),
@@ -283,7 +279,6 @@ impl Host {
     /// Turns the applet's debug log off and deletes it, as erasing its data or removing it does.
     fn forget_log(applet_id: &str) {
         debug_log::set(applet_id, false);
-        debug_log::delete(applet_id);
     }
 
     /// A service request ended: its duration and `outcome` (status or error code), when logged.
@@ -1086,8 +1081,7 @@ impl Host {
             _ => self.documents.next_generation(&view),
         };
         if debug_log::on(&view.applet_id) {
-            let (origin, path) = debug_log::origin_and_path(&view.applet_id, &reported.url);
-            let data = json!({ "id": id, "origin": origin, "path": path, "sameDocument": same_document, "reload": reload });
+            let data = json!({ "sameDocument": same_document, "reload": reload });
             debug_log::host(&view.applet_id, "context.navigated", data);
         }
         self.foreground_event(

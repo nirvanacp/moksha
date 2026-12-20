@@ -7,9 +7,6 @@ export { debug } from "@moksha/web/internal/debug.js";
 const TIMING_MS = 20_000;
 /** `page.beat` goes once a second for this many seconds after the agent starts. */
 const BEATS = 30;
-/** A GraphQL operation name: letters and underscores only, so an id (which has digits) never passes. */
-const OPERATION = /^[A-Za-z_]{1,80}$/;
-
 let timing = false;
 let netting = false;
 let beating = false;
@@ -70,44 +67,18 @@ function pagePerformance(): Performance | null {
   }
 }
 
-/** The operation name of a GraphQL request (`/graphql/<id>/HomeTimeline` gives `HomeTimeline`), or null for any other request. */
-function graphqlOperation(url: string): string | null {
-  let path: string;
-  try {
-    path = new URL(url).pathname;
-  } catch {
-    return null;
-  }
-  const at = path.indexOf("/graphql/");
-  if (at < 0) return null;
-  const segments = path.slice(at + 9).split("/").filter(Boolean);
-  const op = segments[segments.length - 1] ?? "";
-  return OPERATION.test(op) ? op : "?";
-}
-
-/**
- * Logs `page.net` for each GraphQL request the document makes until `TIMING_MS` after the agent starts:
- * `{ op, start, responseEnd, ms }`, its operation name and its times in ms from the navigation's
- * start. Never the URL, its ids or its query. A `PerformanceObserver` with `buffered: true` sees the
- * requests made before the agent started. At the window's end the resource buffers (the agent's
- * and, on Gecko, the page world's) are read too, and a request the observer did not report is
- * logged with `via: "buffer"`, so an engine whose observer cannot see the page's requests still
- * logs those the buffer kept.
- */
+/** Measure resource latency without inspecting request URLs or operation names. */
 function startNet(): void {
   if (netting || typeof performance === "undefined") return;
   netting = true;
   const seen = new Set<string>();
   let open = true;
-  const log = (entry: PerformanceEntry, via?: "buffer") => {
-    const op = graphqlOperation(entry.name);
-    if (op === null) return;
-    const start = Math.round(entry.startTime);
-    const key = `${op}@${start}`;
-    if (seen.has(key)) return;
+  const log = (entry: PerformanceEntry) => {
+    const ms = Math.round(entry.duration);
+    const key = `${entry.startTime}@${ms}`;
+    if (seen.size >= 200 || seen.has(key)) return;
     seen.add(key);
-    const responseEnd = Math.round((entry as PerformanceResourceTiming).responseEnd);
-    debug.add("page.net", { op, start, responseEnd, ms: responseEnd - start, ...(via ? { via } : {}) });
+    debug.add("page.net", { ms });
   };
   try {
     if (typeof PerformanceObserver === "function" && PerformanceObserver.supportedEntryTypes?.includes("resource") === true) {
@@ -128,7 +99,7 @@ function startNet(): void {
     for (const source of [performance, pagePerformance()]) {
       if (!source) continue;
       try {
-        for (const entry of source.getEntriesByType("resource")) log(entry, "buffer");
+        for (const entry of source.getEntriesByType("resource")) log(entry);
       } catch {
         // The page world's buffer may be out of reach; the observer's entries stand.
       }

@@ -4,6 +4,7 @@
 -keep class computer.nirvana.moksha.runtime.ReceiptStore { native <methods>; }
 -keep class computer.nirvana.moksha.NativeBridge {
     native <methods>;
+    public static void onDiagnostic(java.lang.String);
     public static void onStorageResult(java.lang.String);
     public static void onServeletResult(java.lang.String);
 }
