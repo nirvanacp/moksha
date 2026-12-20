@@ -11,4 +11,7 @@ android {
     }
 }
 
-dependencies { implementation(libs.androidx.webkit) }
+dependencies {
+    api(libs.androidx.lifecycle.common)
+    implementation(libs.androidx.webkit)
+}

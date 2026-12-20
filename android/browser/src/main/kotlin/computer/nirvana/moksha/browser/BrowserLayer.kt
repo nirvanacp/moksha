@@ -1,0 +1,122 @@
+package computer.nirvana.moksha.browser
+
+import android.app.Activity
+import android.graphics.drawable.ColorDrawable
+import android.os.Looper
+import android.view.View
+import android.view.ViewGroup
+import android.webkit.WebView
+import android.widget.FrameLayout
+import androidx.annotation.ColorInt
+import androidx.lifecycle.DefaultLifecycleObserver
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleOwner
+
+/** One window owns both surfaces. Covering keeps the document laid out and running. */
+class BrowserLayer private constructor(
+    activity: Activity,
+    private val lifecycle: Lifecycle,
+    private val foreground: View,
+    @ColorInt background: Int,
+    configure: (WebView) -> Unit,
+    private val retire: () -> Unit
+) : DefaultLifecycleObserver, AutoCloseable {
+    companion object {
+        fun attach(
+            activity: Activity,
+            container: FrameLayout,
+            foreground: View,
+            @ColorInt background: Int,
+            configure: (WebView) -> Unit,
+            retire: () -> Unit
+        ): BrowserLayer {
+            checkMain()
+            require(activity is LifecycleOwner) { "The host Activity must own its lifecycle" }
+            val lifecycle = activity.lifecycle
+            require(lifecycle.currentState != Lifecycle.State.DESTROYED)
+            require(container.childCount == 0 && foreground.parent == null && foreground !== container)
+            require(background ushr 24 == 255) { "The foreground must have an opaque backing" }
+            val layer = BrowserLayer(activity, lifecycle, foreground, background, configure, retire)
+            try {
+                container.addView(layer.root, -1, -1)
+                lifecycle.addObserver(layer)
+                return layer
+            } catch (error: Throwable) {
+                layer.close()
+                throw error
+            }
+        }
+
+        private fun checkMain() = check(Looper.myLooper() == Looper.getMainLooper())
+    }
+
+    val root = FrameLayout(activity)
+    private val cover = FrameLayout(activity)
+    val page = WebView(activity)
+    var closed = false
+        private set
+    private var lastFocus: View? = null
+
+    init {
+        try {
+            // Select the profile before attaching the WebView or touching its settings.
+            configure(page)
+            root.addView(page, -1, -1)
+            cover.background = ColorDrawable(background)
+            cover.isClickable = true
+            cover.isFocusableInTouchMode = true
+            cover.addView(foreground, -1, -1)
+            root.addView(cover, -1, -1)
+            reveal(false)
+            page.onPause()
+        } catch (error: Throwable) {
+            close()
+            throw error
+        }
+    }
+
+    fun reveal(show: Boolean) {
+        checkMain()
+        check(!closed)
+        if (show && cover.visibility == View.VISIBLE) lastFocus = cover.findFocus()
+        page.importantForAccessibility = if (show) View.IMPORTANT_FOR_ACCESSIBILITY_AUTO
+            else View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
+        page.isFocusable = show
+        page.isFocusableInTouchMode = show
+        cover.visibility = if (show) View.GONE else View.VISIBLE
+        if (show) {
+            page.requestFocus()
+        } else {
+            if (lastFocus?.takeIf { it.isShown }?.requestFocus() != true) cover.requestFocus()
+            lastFocus = null
+        }
+    }
+
+    override fun onResume(owner: LifecycleOwner) {
+        if (!closed) page.onResume()
+    }
+
+    override fun onPause(owner: LifecycleOwner) {
+        if (!closed) page.onPause()
+    }
+
+    override fun onDestroy(owner: LifecycleOwner) = close()
+
+    override fun close() {
+        checkMain()
+        if (closed) return
+        closed = true
+        lifecycle.removeObserver(this)
+        lastFocus = null
+        try {
+            retire()
+        } finally {
+            (root.parent as? ViewGroup)?.removeView(root)
+            cover.removeView(foreground)
+            root.removeAllViews()
+            page.webChromeClient = null
+            page.stopLoading()
+            page.destroy()
+        }
+    }
+}

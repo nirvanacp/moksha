@@ -25,6 +25,7 @@ android {
 androidComponents.beforeVariants { it.enable = it.buildType == "debug" }
 dependencies {
     implementation(project(":browser"))
+    implementation(libs.androidx.activity)
     implementation(libs.androidx.webkit)
     androidTestImplementation(libs.androidx.junit)
     androidTestImplementation(libs.androidx.test.runner)

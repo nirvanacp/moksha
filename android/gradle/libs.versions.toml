@@ -13,6 +13,7 @@ espressoCore = "3.5.1"
 testRunner = "1.5.2"
 
 [libraries]
+androidx-lifecycle-common = { module = "androidx.lifecycle:lifecycle-common", version = "2.8.7" }
 androidx-activity = { module = "androidx.activity:activity", version = "1.11.0" }
 compose-foundation = { module = "androidx.compose.foundation:foundation", version = "1.9.5" }
 androidx-test-runner = { group = "androidx.test", name = "runner", version.ref = "testRunner" }

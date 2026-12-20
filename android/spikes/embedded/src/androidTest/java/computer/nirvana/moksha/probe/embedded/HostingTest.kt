@@ -86,8 +86,17 @@ class HostingTest {
                 SystemClock.sleep(50)
             }
             assertEquals("1", state.get(1, TimeUnit.SECONDS))
+            lateinit var previous: ProbeActivity
+            scenario.onActivity { previous = it }
             scenario.recreate()
-            scenario.onActivity { ready = it.result }
+            scenario.onActivity {
+                assertTrue(previous.layer.closed)
+                assertEquals(null, previous.layer.root.parent)
+                previous.layer.close()
+                assertEquals(1, previous.retirements)
+                assertFalse(it.layer.closed)
+                ready = it.result
+            }
             assertTrue(ready.get(30, TimeUnit.SECONDS))
         }
     }

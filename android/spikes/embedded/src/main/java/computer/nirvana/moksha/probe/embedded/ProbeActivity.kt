@@ -1,6 +1,7 @@
 package computer.nirvana.moksha.probe.embedded
 
-import android.app.Activity
+import androidx.activity.ComponentActivity
+import computer.nirvana.moksha.browser.BrowserLayer
 import android.graphics.Color
 import android.os.Bundle
 import android.net.Uri
@@ -10,28 +11,31 @@ import android.webkit.WebView
 import android.widget.*
 import java.util.concurrent.CompletableFuture
 
-class ProbeActivity : Activity() {
+class ProbeActivity : ComponentActivity() {
     val pickerReady = CompletableFuture<Unit>()
     val result = CompletableFuture<Boolean>()
     internal lateinit var layer: BrowserLayer
         private set
     private lateinit var status: TextView
 
-    override fun onCreate(state: Bundle?) {
-        super.onCreate(state)
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
         status = TextView(this).apply {
             text = "Waiting for the page"
             setBackgroundColor(Color.WHITE)
             setTextColor(Color.BLACK)
         }
-        layer = BrowserLayer(this, status)
-        setContentView(layer.root)
+        val container = FrameLayout(this)
+        setContentView(container)
+        layer = BrowserLayer.attach(this, container, status, Color.WHITE, configure = { page ->
+            page.settings.apply {
+                javaScriptEnabled = true
+                allowFileAccess = false
+                allowContentAccess = false
+                blockNetworkLoads = true
+            }
+        }, retire = { retirements++ })
         val browser = layer.page
-        browser.settings.apply {
-            javaScriptEnabled = true
-            allowFileAccess = false
-            blockNetworkLoads = true
-        }
         val journeys = intent.getBooleanExtra("journeys", false)
         browser.webChromeClient = object : WebChromeClient() {
             private var chooserCancelled = false
@@ -82,18 +86,6 @@ class ProbeActivity : Activity() {
         browser.loadDataWithBaseURL(origin, html, "text/html", "utf-8", origin)
     }
 
-    override fun onResume() {
-        super.onResume()
-        layer.resume()
-    }
-
-    override fun onPause() {
-        layer.pause()
-        super.onPause()
-    }
-
-    override fun onDestroy() {
-        layer.close()
-        super.onDestroy()
-    }
+    var retirements = 0
+        private set
 }
