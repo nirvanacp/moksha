@@ -108,14 +108,16 @@ async function findBuild(directory) {
 const describeMismatches = mismatches => (mismatches ?? []).map(m => `  ${m.field} ${m.applet} → ${m.host}`).join('\n');
 
 /**
- * Sends the build to the device and reports the receipt's status. A bundle the device's Moksha
- * classifies as incompatible is listed there but cannot launch, so that fails here too.
+ * A first incompatible install can create a disabled entry. A rejected upgrade keeps the live revision.
  */
 export async function installApplet(directory, options = {}) {
   const { appletId, importFile } = await findBuild(directory);
   const device = new Device(options);
   const name = path.basename(importFile);
   const receipt = await device.submit(name, await readFile(importFile, 'utf8'));
+  if (!receipt.ok && receipt.code === 'APPLET_INCOMPATIBLE') {
+    throw toolError('APPLET_INCOMPATIBLE', `Moksha rejected ${appletId}. The installed applet was not changed.`);
+  }
   if (!receipt.ok) throw toolError('PACKAGE_REJECTED', `Moksha rejected ${appletId}: ${receipt.code ? `${receipt.code} ` : ''}${receipt.error ?? 'no reason given'}`);
   if (receipt.status === 'incompatible') {
     const needs = receipt.direction === 'newer' ? 'needs a newer version of Moksha' : 'needs an update';

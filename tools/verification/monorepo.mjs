@@ -123,5 +123,21 @@ async function installFixture(dir, options) {
   if (current.status !== 'current' || !installed.some(entry => entry.appletId === id && entry.status === 'current')) {
     throw Error('New web applet not activated');
   }
+  // Submit bad replacements under the live ID. The instrumentation then cold-starts that exact revision.
+  const original = JSON.parse(await readFile(built.importFile, 'utf8'));
+  const damaged = structuredClone(original);
+  damaged.bundle.files[0].sha256 = '0'.repeat(64);
+  const duplicate = structuredClone(original);
+  duplicate.entries.push(duplicate.entries[0]);
+  legacy.bundle.manifest.id = id;
+  const device = new Device(options);
+  for (const [payload, code] of [[damaged, 'ENVELOPE_INVALID'], [duplicate, 'ENVELOPE_INVALID'], [legacy, 'APPLET_INCOMPATIBLE']]) {
+    const rejected = await device.submit('applet-' + id + '.bundle.json', JSON.stringify(payload));
+    if (rejected.ok !== false || rejected.code !== code) throw Error('Unexpected replacement receipt for ' + code);
+    const active = deviceStatus(id, options).installed.find(entry => entry.appletId === id);
+    if (active?.status !== 'current' || active.revision !== current.revision || active.name !== name) {
+      throw Error('Rejected bundle changed the installed applet');
+    }
+  }
   return name;
 }

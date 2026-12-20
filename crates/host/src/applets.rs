@@ -337,10 +337,11 @@ impl Applets {
         Ok((revision, previous))
     }
 
-    /// Lists an incompatible bundle in place of any installed revision of the same applet.
-    /// Returns the replaced revision, whose files the caller removes once no view uses them.
-    pub fn record_incompatible(&mut self, bundle: IncompatibleBundle) -> Result<Option<u64>, String> {
-        let previous = self.installed.get(&bundle.id).and_then(revision_of);
+    /// Only a first install can create a disabled placeholder. A failed upgrade never owns the old files.
+    pub fn record_incompatible(&mut self, bundle: IncompatibleBundle) -> Result<(), String> {
+        if self.installed.contains_key(&bundle.id) {
+            return Err("Cannot replace an installed applet with an incompatible bundle".into());
+        }
         let installed = Installed::Incompatible {
             revision: None,
             name: bundle.name,
@@ -349,8 +350,7 @@ impl Applets {
             mismatches: bundle.mismatches,
             origins: Vec::new(),
         };
-        self.replace(&bundle.id, installed)?;
-        Ok(previous)
+        self.replace(&bundle.id, installed)
     }
 
     /// Deletes a revision's files that the index no longer lists.
