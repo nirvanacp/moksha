@@ -9,6 +9,10 @@ import computer.nirvana.moksha.runtime.WebsitePort
 import computer.nirvana.moksha.runtime.LaunchCache
 import computer.nirvana.moksha.runtime.LaunchQuery
 import computer.nirvana.moksha.runtime.OwnerGate
+import android.view.InputDevice
+import android.view.MotionEvent
+import computer.nirvana.moksha.runtime.ActionLane
+import computer.nirvana.moksha.runtime.ReceiptStore
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.*
@@ -33,6 +37,86 @@ class EndpointTest {
         assertEquals(0, ready.getJSONArray("capabilities").length())
         assertEquals(id, ready.getJSONArray("contexts").getString(0))
         return ready.getString("session")
+    }
+
+    @Test fun grantDrivesPageCommand() {
+        val instr = InstrumentationRegistry.getInstrumentation()
+        val script = instr.context.assets.open("reader.js").bufferedReader().use { it.readText() }
+        val origin = "https://example.invalid"
+        val gate = OwnerGate("local", "main", origin, "account") {}
+        val journal = ReceiptStore(instr.targetContext, java.util.UUID.randomUUID().toString(), gate)
+        val lane = ActionLane(gate, journal)
+        ActivityScenario.launch(ProbeActivity::class.java).use { scenario ->
+            lateinit var ready: CompletableFuture<Boolean>
+            scenario.onActivity { ready = it.result }
+            assertTrue(ready.get(30, TimeUnit.SECONDS))
+            lateinit var port: WebsitePort
+            lateinit var bridge: RendererBridge
+            val live = CompletableFuture<Unit>()
+            val proof = CompletableFuture<OwnerGate.Proof?>()
+            val results = java.util.concurrent.LinkedBlockingQueue<ActionLane.Result>()
+            var dispatches = 0
+            scenario.onActivity {
+                bridge = RendererBridge.attach(config("main").replace("example.org", "example.invalid"))
+                val session = open(bridge, "main")
+                val page = it.layer.page
+                port = WebsitePort(page, bridge, "main", 1, origin, script, { live.complete(Unit) },
+                    { error -> live.completeExceptionally(IllegalStateException(error)) }, gate, "local",
+                    setOf("activate"), { !page.isFocusable }) { events ->
+                    val tap = events.getJSONObject(0)
+                    check(tap.getString("type") == "tap" && events.length() == 1)
+                    val density = page.resources.displayMetrics.density
+                    val x = tap.getDouble("x").toFloat() * density
+                    val y = tap.getDouble("y").toFloat() * density
+                    check(x >= 0 && y >= 0 && x < page.width && y < page.height)
+                    val now = android.os.SystemClock.uptimeMillis()
+                    dispatches++
+                    for (action in listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP)) {
+                        val event = MotionEvent.obtain(now, now, action, x, y, 0)
+                        event.source = InputDevice.SOURCE_TOUCHSCREEN
+                        try { page.dispatchTouchEvent(event) } finally { event.recycle() }
+                    }
+                }
+                assertTrue(JSONObject(bridge.request("""{
+                  "contract":1,"id":"2","kind":"request","operation":"observe","timeoutMs":1000,"session":"$session",
+                  "body":{"query":{"context":"main","feed":"rows","arguments":{},"ownerScope":"memory",
+                  "projection":["label"],"cache":"memory"},"range":{"start":0,"end":1}}
+                }""")).has("body"))
+                val html = """<meta name="viewport" content="width=device-width">
+                    <body data-owner="active"><main>Ready</main>
+                    <button style="position:fixed;inset:0;width:100%;height:100%" data-count="0"
+                    onclick="if(event.isTrusted)this.dataset.count=String(Number(this.dataset.count)+1)">Tap</button>"""
+                page.loadDataWithBaseURL("$origin/", html, "text/html", "UTF-8", "$origin/")
+            }
+            try {
+                live.get(10, TimeUnit.SECONDS)
+                scenario.onActivity { port.verifyAccount { proof.complete(it) } }
+                val owner = checkNotNull(proof.get(10, TimeUnit.SECONDS))
+                val attempt = ReceiptStore.Attempt("submission", "attempt", "activate", "control", "1")
+                scenario.onActivity {
+                    val deadline = android.os.SystemClock.elapsedRealtime() + 8000
+                    assertFalse(port.perform(lane, owner, attempt.copy(command = "other"), JSONObject(), false, deadline) {})
+                    it.layer.reveal(true)
+                    assertFalse(port.perform(lane, owner, attempt, JSONObject(), false, deadline) {})
+                    it.layer.reveal(false)
+                }
+                repeat(2) {
+                    scenario.onActivity {
+                        assertTrue(port.perform(lane, owner, attempt, JSONObject(), false,
+                            android.os.SystemClock.elapsedRealtime() + 8000) { results.add(it) })
+                    }
+                    assertEquals("uncertain", results.poll(10, TimeUnit.SECONDS)?.status)
+                }
+                assertEquals(1, dispatches)
+                val read = CompletableFuture<String>()
+                scenario.onActivity {
+                    it.layer.page.evaluateJavascript("Number(document.querySelector('button').dataset.count)") { read.complete(it) }
+                }
+                assertEquals("1", read.get(5, TimeUnit.SECONDS))
+            } finally {
+                scenario.onActivity { lane.close(); port.close(); bridge.close() }
+            }
+        }
     }
 
     @Test fun liveAccountControlsReplay() {

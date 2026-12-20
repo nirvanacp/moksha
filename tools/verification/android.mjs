@@ -17,7 +17,7 @@ if (['monorepo', 'candidate', 'example', 'baseline'].includes(suite) && !process
 }
 const suites = new Map([
   ['media', ['sharedDecodeAndRevocation', 'trimCancelsHiddenWork', 'saturatedQueueMakesProgress']],
-  ['adapter', ['adapterPublishesDomChanges', 'liveAccountControlsReplay']],
+  ['adapter', ['adapterPublishesDomChanges', 'liveAccountControlsReplay', 'grantDrivesPageCommand']],
   ['receipts', ['serializedEffectsAndSupersededToggles', 'cancellationAroundDispatch', 'interruptedInputNeverReplays', 'expiredGrantDoesNotClick', 'oneBrowserEffectAfterLostConfirmation']],
   ['cache', ['privateProofAndExpiry', 'publicExpiryClockAndKeyLoss', 'lateReadsLoseToLiveAndRevocation', 'damagedCacheAndByteLimit', 'evictionAndProfileIsolation']],
   ['endpoints', ['isolatesAndRetires', 'replayScreenHistory', 'staleBrowserEvents', 'projectedDomRows']],
@@ -64,6 +64,9 @@ try {
       stdin: { resolveDir: root, contents: `
         import { startAgent, definePageModule, feed, value } from '@moksha/page';
         startAgent(definePageModule({
+          commands: {
+            activate: () => ({ steps: [{ op: 'click', input: 'trusted', target: { css: 'button' } }] })
+          },
           readers: { rows: feed({ max: 100 }), account: value(doc => doc.body.dataset.owner ?? null) },
           start(page) {
             page.onDocument(doc => {

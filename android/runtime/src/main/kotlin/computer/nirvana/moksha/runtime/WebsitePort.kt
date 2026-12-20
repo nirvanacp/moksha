@@ -10,6 +10,7 @@ import androidx.webkit.WebViewFeature
 import computer.nirvana.moksha.contracts.Versions
 import java.io.Closeable
 import org.json.JSONObject
+import org.json.JSONArray
 
 /** One main-frame document. Install before loading and retire before replacing the page. */
 @SuppressLint("RequiresFeature") // Both features are required before installing either hook.
@@ -23,7 +24,10 @@ internal class WebsitePort(
     private val deliver: (JSONObject) -> Unit,
     private val failure: (String) -> Unit,
     private val owner: OwnerGate? = null,
-    private val profile: String = ""
+    private val profile: String = "",
+    private val commands: Set<String> = emptySet(),
+    private val hidden: () -> Boolean = { false },
+    private val dispatchInput: ((JSONArray) -> Unit)? = null
 ) : Closeable {
     private val binding = JSONObject(bridge.reportBrowser(context, """{"kind":"binding"}"""))
     private val document = binding.getString("documentId")
@@ -134,6 +138,86 @@ internal class WebsitePort(
         return true
     }
 
+    private class Execution(
+        val id: String,
+        val url: String,
+        val turn: Long,
+        val lease: InputLease,
+        val finish: () -> Unit
+    ) {
+        var index = 0
+        var completed = -1
+        var permitted = false
+    }
+    private var active: Execution? = null
+
+    /** The loader supplies the declared command set and a hidden-view input driver.
+     * Page completion alone is insufficient to confirm a durable effect. */
+    fun perform(
+        lane: ActionLane,
+        proof: OwnerGate.Proof,
+        attempt: ReceiptStore.Attempt,
+        arguments: JSONObject,
+        toggle: Boolean,
+        deadline: Long,
+        done: (ActionLane.Result) -> Unit
+    ): Boolean {
+        val url = page.url ?: return false
+        val expectedTurn = turn
+        val encoded = arguments.toString()
+        if (closed || reply == null || !hidden() || owner?.accepts(proof) != true || attempt.command !in commands ||
+            encoded.toByteArray().size > Versions.MAX_BYTES / 2) return false
+        val id = (++serial).toString()
+        val args = JSONObject(encoded).put("receipt", id).put("target", attempt.target)
+        return lane.submit(ActionLane.Job(proof, attempt, toggle, deadline, {
+            !closed && reply != null && turn == expectedTurn && page.url == url &&
+                page.isAttachedToWindow && hidden()
+        }, { lease, finish ->
+            check(active == null)
+            active = Execution(id, url, expectedTurn, lease) { finish(null) }
+            call("invoke", JSONObject().put("command", attempt.command).put("args", args), id)
+        }, { outcome ->
+            if (active?.id == id) {
+                active = null
+                reply?.postMessage(JSONObject().put("type", "event").put("documentId", document)
+                    .put("name", "cancel").put("data", JSONObject().put("callId", id)).toString())
+            }
+            done(outcome)
+        }))
+    }
+
+    private fun authorize(params: JSONObject, trusted: Boolean): Boolean {
+        val action = active ?: return false
+        if (action.id != params.optString("callId") || action.url != page.url ||
+            action.turn != turn || !hidden()) return false
+        if (!trusted) {
+            val step = params.optInt("completedSteps", -1)
+            if (step <= action.completed || params.optString("state") !in setOf("dispatched", "navigating")) return false
+            return action.lease.step(action.index++) {
+                action.completed = step
+                action.permitted = true
+            }
+        }
+        val send = dispatchInput ?: return false
+        val events = params.optJSONArray("events") ?: return false
+        if (!action.permitted || events.length() !in 1..32) return false
+        action.permitted = false
+        return try {
+            action.lease.step(action.index++) { send(events) }
+        } catch (_: Exception) {
+            action.finish()
+            false
+        }
+    }
+
+    private fun finishCommand(params: JSONObject): Boolean {
+        val action = active ?: return false
+        if (action.id != params.optString("callId")) return false
+        active = null
+        action.finish()
+        return true
+    }
+
     private class PendingProof(
         val call: String,
         val url: String,
@@ -149,7 +233,7 @@ internal class WebsitePort(
     fun verifyAccount(done: (OwnerGate.Proof?) -> Unit) {
         val gate = owner ?: return done(null)
         if (closed || account != null) return done(null)
-        gate.invalidate()
+        lockAccount()
         val url = page.url
         if (reply == null || url == null) return done(null)
         if (!observe(url, turn)) return done(null)
@@ -167,6 +251,7 @@ internal class WebsitePort(
         val pending = account
         account = null
         owner?.invalidate()
+        active?.finish()
         if (pending != null) {
             main.removeCallbacksAndMessages(pending)
             pending.done(null)
@@ -222,6 +307,7 @@ internal class WebsitePort(
             if (reply != null || message.getInt("protocol") != Versions.PROTOCOL ||
                 !observe(message.getString("url"), 0)) return
             reply = channel
+            binding.getJSONObject("limits").put("trustedInput", dispatchInput != null)
             channel.postMessage(binding.put("generation", generation).toString())
             watches.forEach { (id, watch) -> open(id, watch.spec) }
             return
@@ -229,17 +315,25 @@ internal class WebsitePort(
         if (channel !== reply || message.optString("documentId") != document ||
             message.optString("type") != "request") return
         val params = message.getJSONObject("params")
-        val applied = when (message.getString("method")) {
+        val method = message.getString("method")
+        val applied = when (method) {
+            "page.progress" -> authorize(params, false)
+            "page.input" -> authorize(params, true)
             "page.emit" -> emit(params)
             "page.result" -> {
-                if (!finishAccount(params) && !params.getBoolean("ok")) failure("readerFailed")
+                if (!finishAccount(params) && !finishCommand(params) && !params.getBoolean("ok")) failure("readerFailed")
                 true
             }
             else -> false
         }
-        channel.postMessage(JSONObject().put("type", "response").put("documentId", document)
+        val response = JSONObject().put("type", "response").put("documentId", document)
             .put("requestId", message.getLong("requestId"))
-            .put("result", JSONObject().put("applied", applied)).toString())
+        if (!applied && method != "page.emit") {
+            response.put("error", JSONObject().put("code", "RETIRED").put("message", "Request refused"))
+        } else {
+            response.put("result", JSONObject().put("applied", applied))
+        }
+        channel.postMessage(response.toString())
     }
 
     private fun emit(params: JSONObject): Boolean {
