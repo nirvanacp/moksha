@@ -27,6 +27,7 @@ async function installFixture(dir, options) {
   const checks = extra ? JSON.parse(await readFile(join(process.env.MOKSHA_SERVELETS_DIR, extra, 'checks.json'), 'utf8')) : [];
   if (extra && (!Array.isArray(checks) || !checks.length)) throw Error('Expected service checks');
   const history = JSON.parse(await readFile(new URL('../../contracts/test/traces/history.json', import.meta.url), 'utf8'));
+  const recovery = JSON.parse(await readFile(new URL('../../contracts/test/traces/lost-confirmation.json', import.meta.url), 'utf8'));
   const manifest = {
     feeds: { rows: { context: 'primary' } },
     websiteRoutes: [{ id: 'root', pattern: '/', screen: 'home', context: 'primary', onError: 'website' }],
@@ -66,6 +67,7 @@ async function installFixture(dir, options) {
       await watch.close();
       await renderer.close();
       status.textContent = 'Reading';
+      const recovery = ${JSON.stringify(recovery)};
       const path = '/v1/notes';
       const get = () => client.services.request('notes', path + '/${id}');
       const first = await get();
@@ -75,11 +77,11 @@ async function installFixture(dir, options) {
         let effects = 0;
         const pending = await client.actions.perform('notes', 'create', true, () => true,
           async () => { effects++; }, () => 'confirm');
-        if (effects !== 0 || pending.state !== 'unknown' || !pending.checked) throw Error('Duplicate action');
+        if (Number(first.status === 200) !== recovery.effects || effects !== recovery.retryEffects || pending.state !== 'unknown' || !pending.checked) throw Error('Duplicate action');
         const receipts = await client.actions.lookup('notes', 'create');
-        if (receipts.length !== 1 || receipts[0].state !== 'unknown') throw Error('Missing receipt');
+        if (receipts.length !== recovery.unresolved || receipts[0].state !== 'unknown') throw Error('Missing receipt');
         await pending.checked();
-        if ((await client.actions.lookup('notes', 'create')).length) throw Error('Receipt remained');
+        if ((await client.actions.lookup('notes', 'create')).length !== recovery.remainingAfterReview) throw Error('Receipt remained');
         status.textContent = 'Recovered note';
         return;
       }
@@ -90,7 +92,7 @@ async function installFixture(dir, options) {
       }
       status.textContent = 'Writing';
       const grant = await client.actions.begin('notes', 'create', true);
-      if (!grant.submission) throw Error('Missing grant');
+      if (Number(Boolean(grant.submission)) !== recovery.grants) throw Error('Missing grant');
       const created = await client.services.request('notes', path, {
         method: 'POST', body: { id: '${id}', title: 'Test', body: 'Local' }
       });

@@ -153,6 +153,9 @@ class ReceiptTest {
     }
 
     @Test fun oneBrowserEffectAfterLostConfirmation() {
+        val trace = runner.context.assets.open("lost-confirmation.json").bufferedReader().use {
+            org.json.JSONObject(it.readText())
+        }
         ActivityScenario.launch(ProbeActivity::class.java).use { scenario ->
             lateinit var ready: CompletableFuture<Boolean>
             scenario.onActivity { ready = it.result }
@@ -198,7 +201,9 @@ class ReceiptTest {
                 lease.retire()
             }
             ledger.interrupted(owner, attempt, true)
-            assertFalse(checkNotNull(ledger.grant(owner, attempt)).execute)
+            val retry = checkNotNull(ledger.grant(owner, attempt))
+            assertEquals(trace.getInt("retryEffects"), if (retry.execute) 1 else 0)
+            assertEquals(trace.getInt("grants"), listOf(permission, retry).count { it.execute })
             val until = SystemClock.elapsedRealtime() + 5000
             var count = 0
             while (count == 0 && SystemClock.elapsedRealtime() < until) {
@@ -209,9 +214,15 @@ class ReceiptTest {
                 count = read.get(2, TimeUnit.SECONDS).toInt()
                 if (count == 0) SystemClock.sleep(16)
             }
-            assertEquals(1, count)
+            assertEquals(trace.getInt("effects"), count)
             // A changing DOM alone does not confirm a durable write.
-            assertEquals("uncertain", ledger.lookup(owner, attempt)?.status)
+            val outstanding = listOfNotNull(ledger.lookup(owner, attempt))
+            assertEquals(trace.getInt("unresolved"), outstanding.count { it.status == "uncertain" })
+            assertEquals("uncertain", ledger.consume(owner, attempt)?.status)
+            val remaining = runCatching { ledger.lookup(owner, attempt) }.getOrElse {
+                if (it.message == "conflict") null else throw it
+            }
+            assertEquals(trace.getInt("remainingAfterReview"), listOfNotNull(remaining).size)
         }
     }
 
