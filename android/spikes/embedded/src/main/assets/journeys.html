@@ -74,7 +74,49 @@ async function exercise() {
   }
   await Promise.all([...images.children].map(image => image.decode()));
   check('images', [...images.children].every(image => image.naturalWidth === 48));
-  document.title = checks.size === 8 ? 'Passed' : 'Failed';
+  // Two independent iframe documents exercise route isolation without network access.
+  const frames = await Promise.all(['first', 'second'].map(name => new Promise(resolve => {
+    const frame = document.createElement('iframe');
+    frame.onload = () => resolve(frame);
+    frame.srcdoc = '<p>' + name + '</p>';
+    document.body.append(frame);
+  })));
+  await new Promise(resolve => {
+    frames[0].onload = resolve;
+    frames[0].contentWindow.location.replace('about:blank#redirected');
+  });
+  check('redirect', frames[0].contentWindow.location.hash === '#redirected');
+  check('isolation', frames[1].contentDocument.body.textContent === 'second');
+
+  // 100 ms of silence, unsigned 8-bit mono PCM at 8 kHz.
+  const audio = new Audio();
+  const bytes = new Uint8Array(844).fill(128);
+  const header = new DataView(bytes.buffer);
+  for (const [offset, tag] of [[0,'RIFF'],[8,'WAVEfmt '],[36,'data']]) {
+    bytes.set(new TextEncoder().encode(tag), offset);
+  }
+  for (const [offset, value] of [[4,836],[16,16],[24,8000],[28,8000],[40,800]]) {
+    header.setUint32(offset, value, true);
+  }
+  for (const [offset, value] of [[20,1],[22,1],[32,1],[34,8]]) {
+    header.setUint16(offset, value, true);
+  }
+  await new Promise((resolve, reject) => {
+    audio.onloadedmetadata = resolve;
+    audio.onerror = reject;
+    audio.src = URL.createObjectURL(new Blob([bytes], {type:'audio/wav'}));
+    audio.load();
+  });
+  check('media', Math.abs(audio.duration - 0.1) < 0.01);
+  URL.revokeObjectURL(audio.src);
+  const picker = document.createElement('input');
+  picker.type = 'file';
+  picker.style.cssText = 'position:fixed;inset:0;width:100%;height:100%;z-index:10';
+  document.body.append(picker);
+  picker.oncancel = () => {
+    document.title = checks.size === 11 && picker.files.length === 0 ? 'Passed' : 'Failed';
+  };
+  document.title = 'Choose';
 }
 exercise().catch(() => { document.title = 'Failed'; });
 </script>

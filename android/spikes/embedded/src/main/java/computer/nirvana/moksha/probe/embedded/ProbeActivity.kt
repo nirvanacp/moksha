@@ -3,12 +3,15 @@ package computer.nirvana.moksha.probe.embedded
 import android.app.Activity
 import android.graphics.Color
 import android.os.Bundle
+import android.net.Uri
+import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
 import android.webkit.WebView
 import android.widget.*
 import java.util.concurrent.CompletableFuture
 
 class ProbeActivity : Activity() {
+    val pickerReady = CompletableFuture<Unit>()
     val result = CompletableFuture<Boolean>()
     internal lateinit var layer: BrowserLayer
         private set
@@ -31,10 +34,28 @@ class ProbeActivity : Activity() {
         }
         val journeys = intent.getBooleanExtra("journeys", false)
         browser.webChromeClient = object : WebChromeClient() {
+            private var chooserCancelled = false
+
+            override fun onShowFileChooser(
+                webView: WebView,
+                callback: ValueCallback<Array<Uri>>,
+                params: FileChooserParams
+            ): Boolean {
+                chooserCancelled = true
+                callback.onReceiveValue(null)
+                return true
+            }
+
             override fun onReceivedTitle(view: WebView, title: String?) {
                 if (isDestroyed || result.isDone) return
                 when (title) {
-                    "Passed", "Failed" -> result.complete(journeys && title == "Passed")
+                    "Choose" -> {
+                        layer.reveal(true)
+                        view.postVisualStateCallback(1, object : WebView.VisualStateCallback() {
+                            override fun onComplete(requestId: Long) { pickerReady.complete(Unit) }
+                        })
+                    }
+                    "Passed", "Failed" -> result.complete(journeys && chooserCancelled && title == "Passed")
                     "Ready" -> view.evaluateJavascript("scrollTo(0,document.body.scrollHeight)", null)
                     "Loaded" -> view.evaluateJavascript("button.click()", null)
                     "Changed" -> view.evaluateJavascript(

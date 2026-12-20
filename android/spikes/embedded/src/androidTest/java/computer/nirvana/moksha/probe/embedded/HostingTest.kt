@@ -2,6 +2,8 @@ package computer.nirvana.moksha.probe.embedded
 
 import android.content.Intent
 import android.view.View
+import android.view.MotionEvent
+import android.os.SystemClock
 import androidx.lifecycle.Lifecycle
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -53,7 +55,28 @@ class HostingTest {
         val launch = Intent(context, ProbeActivity::class.java).putExtra("journeys", journeys)
         ActivityScenario.launch<ProbeActivity>(launch).use { activity ->
             lateinit var outcome: CompletableFuture<Boolean>
-            activity.onActivity { outcome = it.result }
+            lateinit var picker: CompletableFuture<Unit>
+            activity.onActivity {
+                outcome = it.result
+                picker = it.pickerReady
+            }
+            if (journeys) {
+                picker.get(10, TimeUnit.SECONDS)
+                val point = IntArray(2)
+                activity.onActivity {
+                    val page = it.layer.page
+                    page.getLocationOnScreen(point)
+                    point[0] += page.width / 2
+                    point[1] += page.height / 2
+                }
+                val start = SystemClock.uptimeMillis()
+                for (action in listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP)) {
+                    val event = MotionEvent.obtain(start, SystemClock.uptimeMillis(), action,
+                        point[0].toFloat(), point[1].toFloat(), 0)
+                    try { InstrumentationRegistry.getInstrumentation().sendPointerSync(event) }
+                    finally { event.recycle() }
+                }
+            }
             assertTrue(outcome.get(30, TimeUnit.SECONDS))
         }
     }
