@@ -26,7 +26,9 @@ async function installFixture(dir, options) {
   }
   const checks = extra ? JSON.parse(await readFile(join(process.env.MOKSHA_SERVELETS_DIR, extra, 'checks.json'), 'utf8')) : [];
   if (extra && (!Array.isArray(checks) || !checks.length)) throw Error('Expected service checks');
+  const history = JSON.parse(await readFile(new URL('../../contracts/test/traces/history.json', import.meta.url), 'utf8'));
   const manifest = {
+    screens: ['home', 'edit', 'preview', 'details'],
     schemaVersion: 7, id, name, origins: ['https://example.com'],
     contexts: [{ id: 'primary', startUrl: 'https://example.com/' }],
     foreground: { kind: 'web', entry: 'index.html' },
@@ -47,6 +49,14 @@ async function installFixture(dir, options) {
       status.textContent = 'Connecting';
       const client = await connect();
       client.ready();
+      const renderer = await client.openRenderer();
+      if (renderer.ready.route.name !== 'home') throw Error('Incorrect initial route');
+      for (const [mode, name, expected] of ${JSON.stringify(history)}) {
+        const route = await renderer.navigate(name === null ? { mode } : { mode, destination: { name, parameters: {} } });
+        if (route.name !== expected) throw Error('Wrong screen after ' + mode);
+      }
+      if (await renderer.back()) throw Error('Unexpected root history');
+      await renderer.close();
       status.textContent = 'Reading';
       const path = '/v1/notes';
       const get = () => client.services.request('notes', path + '/${id}');

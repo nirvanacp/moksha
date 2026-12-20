@@ -1,3 +1,4 @@
+import { openRenderer, type Renderer } from "./renderer.js";
 import { createSecrets } from "./secrets.js";
 import { createOutbound } from "./outbound.js";
 import { createActions } from "./receipts.js";
@@ -191,6 +192,7 @@ export function openSession(transport: Transport, url: string): Promise<Session>
 
 /** The connected client: the applet's contexts, the website's presentation, Back, saved state, storage, services, notifications and user actions. */
 export interface Hacklet {
+  openRenderer(options?: Parameters<typeof openRenderer>[1]): Promise<Renderer>;
   readonly appletId: string;
   readonly revision: number;
   readonly manifest: Manifest;
@@ -331,6 +333,7 @@ function createHacklet(session: Session): Hacklet {
   /** The context last sent with `context.active`; undefined before the first. */
   let activeSent: string | null | undefined;
   return {
+    openRenderer: options => openRenderer(session, options),
     outbound: createOutbound(session),
     media: {
       save: input => optionalRequest<{ saveId: number }>(session, "media.save", input, USER_ACTION_DEADLINE_MS),

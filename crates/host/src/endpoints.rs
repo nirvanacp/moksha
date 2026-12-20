@@ -104,6 +104,15 @@ impl Registry {
         Ok(handle)
     }
     pub fn bind(&mut self, key: Endpoint, policy: Policy) -> Result<(), Fault> {
+        if policy.routes.is_empty()
+            || policy.routes.len() > 256
+            || policy
+                .routes
+                .iter()
+                .any(|r| r.is_empty() || r.chars().count() > 256)
+        {
+            return Err(Fault::InvalidInput);
+        }
         if self.clients.contains_key(&key) {
             return Ok(());
         }

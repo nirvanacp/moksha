@@ -105,6 +105,13 @@ pub(crate) fn parse_bundle(envelope: &ImportEnvelope) -> Result<Bundle, ErrorBod
     let value = serde_json::to_value(&envelope.bundle).map_err(|e| invalid(e.to_string()))?;
     let bundle: Bundle = serde_json::from_value(value).map_err(|e| invalid(format!("Invalid bundle: {e}")))?;
     crate::outbound::validate(&bundle.manifest).map_err(|e| invalid(e.into()))?;
+    if let Some(screens) = &bundle.manifest.screens {
+        let mut names = HashSet::new();
+        if screens.is_empty() || screens.len() > 256 ||
+            screens.iter().any(|s| s.is_empty() || s.chars().count() > 256 || !names.insert(s)) {
+            return Err(invalid("Invalid renderer screens".into()));
+        }
+    }
     let contexts = &bundle.manifest.contexts;
     if contexts.is_empty() {
         return Err(invalid("manifest.contexts must have at least one entry".into()));

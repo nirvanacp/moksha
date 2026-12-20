@@ -1049,6 +1049,8 @@ pub struct Manifest {
     pub name: String,
     pub origins: Vec<String>,
     pub foreground: Foreground,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub screens: Option<Vec<String>>,
     pub contexts: Vec<Context>,
     pub capabilities: Capabilities,
     #[serde(default, skip_serializing_if = "Option::is_none")]

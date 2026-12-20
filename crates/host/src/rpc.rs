@@ -349,7 +349,7 @@ impl Host {
                 applet: view.applet_id.clone(),
                 contexts: manifest.contexts.iter().map(|c| c.id.clone()).collect(),
                 origins: manifest.origins.clone(), rules: vec![],
-                routes: vec!["home".into()],
+                routes: manifest.screens.clone().unwrap_or_else(|| vec!["home".into()]),
                 capabilities: vec![],
             };
             let key = Endpoint::Document(document_id.into());

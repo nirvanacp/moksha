@@ -162,6 +162,7 @@ export interface Event {
 }
 
 export type ForegroundMethod =
+  | "runtime.request"
   | "ui.ready"
   | "action.record" | "storage.get" | "storage.list" | "storage.commit"
   | "services.request"

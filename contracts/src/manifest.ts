@@ -13,6 +13,7 @@ export interface Manifest {
   foreground: Foreground;
   /** One WebView each, with its own history. The first is active at launch. */
   contexts: Context[];
+  screens?: string[];
   capabilities: Capabilities;
   shell?: { accent?: string; icon?: string };
 }
@@ -148,7 +149,7 @@ export function parseManifest(json: unknown, exists: (relativePath: string) => b
   const fail = (path: string, message: string) => { errors.push({ path, message }); };
 
   if (!isObject(json)) return { errors: [{ path: "", message: "manifest must be an object" }] };
-  allowKeys(json, "", ["schemaVersion", "id", "name", "origins", "foreground", "contexts", "capabilities", "shell"], fail);
+  allowKeys(json, "", ["schemaVersion", "id", "name", "origins", "foreground", "contexts", "screens", "capabilities", "shell"], fail);
 
   if (json.schemaVersion !== MANIFEST_SCHEMA_VERSION) fail("/schemaVersion", `must be ${MANIFEST_SCHEMA_VERSION}`);
   if (typeof json.id !== "string" || !ID.test(json.id)) fail("/id", "must match [a-z0-9-]+, at most 64 characters");
@@ -167,6 +168,13 @@ export function parseManifest(json: unknown, exists: (relativePath: string) => b
     }
   }
 
+  if (json.screens !== undefined) {
+    const screens = stringArray(json.screens, "/screens", fail);
+    if (screens.length < 1 || screens.length > 256 || new Set(screens).size !== screens.length ||
+        screens.some(s => s.length === 0 || [...s].length > 256)) {
+      fail("/screens", "must list between 1 and 256 unique, nonempty screen names of up to 256 characters");
+    }
+  }
   const contextIds = new Set<string>();
   if (!Array.isArray(json.contexts)) fail("/contexts", "must be an array");
   else {
