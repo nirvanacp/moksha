@@ -55,5 +55,11 @@ test("screen allowlist rejects missing names, duplicates and overflows", () => {
   for (const screens of [[], [""], ["a", "a"], ["a".repeat(257)], [false]]) {
     assert(parseManifest({ ...base, screens }, () => true).errors.some(e => e.path.startsWith("/screens")));
   }
+  const valid = { context: "a" };
+  assert(parseManifest({ ...base, feeds: { rows: valid } }, () => true).manifest);
+  for (const feeds of [null, [], { "": valid }, { rows: { context: "unknown" } },
+    { rows: { context: "a", cache: "public" } }, Object.fromEntries(Array.from({ length: 257 }, (_, i) => ["r" + i, valid]))]) {
+    assert(parseManifest({ ...base, feeds }, () => true).errors.some(e => e.path === "/feeds"));
+  }
   assert(parseManifest({ ...base, screens: ["home", "item"] }, () => true).manifest);
 });

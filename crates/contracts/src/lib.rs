@@ -1039,7 +1039,7 @@ pub enum Compatibility {
 }
 
 // ---------------------------------------------------------------------------------------------
-// Manifest (schema 6) and bundle (format 3)
+// Manifest (schema 7) and bundle (format 4)
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -1051,6 +1051,8 @@ pub struct Manifest {
     pub foreground: Foreground,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub screens: Option<Vec<String>>,
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub feeds: std::collections::BTreeMap<String, Value>,
     pub contexts: Vec<Context>,
     pub capabilities: Capabilities,
     #[serde(default, skip_serializing_if = "Option::is_none")]

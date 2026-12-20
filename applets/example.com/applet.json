@@ -15,6 +15,7 @@
       "startUrl": "https://example.com/"
     }
   ],
+  "feeds": { "links": { "context": "primary" } },
   "capabilities": {},
   "build": {
     "foreground": {

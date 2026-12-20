@@ -14,6 +14,8 @@ export interface Manifest {
   /** One WebView each, with its own history. The first is active at launch. */
   contexts: Context[];
   screens?: string[];
+  /** Approved memory collection readers and the context that owns each one. */
+  feeds?: Record<string, { context: string }>;
   capabilities: Capabilities;
   shell?: { accent?: string; icon?: string };
 }
@@ -149,7 +151,7 @@ export function parseManifest(json: unknown, exists: (relativePath: string) => b
   const fail = (path: string, message: string) => { errors.push({ path, message }); };
 
   if (!isObject(json)) return { errors: [{ path: "", message: "manifest must be an object" }] };
-  allowKeys(json, "", ["schemaVersion", "id", "name", "origins", "foreground", "contexts", "screens", "capabilities", "shell"], fail);
+  allowKeys(json, "", ["schemaVersion", "id", "name", "origins", "foreground", "contexts", "screens", "feeds", "capabilities", "shell"], fail);
 
   if (json.schemaVersion !== MANIFEST_SCHEMA_VERSION) fail("/schemaVersion", `must be ${MANIFEST_SCHEMA_VERSION}`);
   if (typeof json.id !== "string" || !ID.test(json.id)) fail("/id", "must match [a-z0-9-]+, at most 64 characters");
@@ -192,6 +194,16 @@ export function parseManifest(json: unknown, exists: (relativePath: string) => b
       if (context.start !== undefined && context.start !== "eager" && context.start !== "lazy") fail(`${at}/start`, "must be eager or lazy");
       else if (i === 0 && context.start === "lazy") fail(`${at}/start`, "the first context cannot be lazy");
     });
+  }
+
+  if (json.feeds !== undefined) {
+    if (!isObject(json.feeds) || Object.keys(json.feeds).length > 256) fail("/feeds", "expected up to 256 named feeds");
+    else for (const [name, declaration] of Object.entries(json.feeds)) {
+      if (!/^[A-Za-z][A-Za-z0-9_.-]{0,63}$/.test(name) || !isObject(declaration) ||
+          Object.keys(declaration).length !== 1 || typeof declaration.context !== "string" || !contextIds.has(declaration.context)) {
+        fail("/feeds", "each feed needs a page reader name and one declared context");
+      }
+    }
   }
 
   if (!isObject(json.capabilities)) fail("/capabilities", "must be an object");

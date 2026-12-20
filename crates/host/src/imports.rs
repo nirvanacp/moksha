@@ -99,7 +99,7 @@ fn verify_files(envelope: &ImportEnvelope) -> Result<VerifiedFiles, String> {
     Ok(VerifiedFiles(files))
 }
 
-/// The full schema 6 parse, and the manifest rules the host relies on.
+/// The full schema 7 parse, and the manifest rules the host relies on.
 pub(crate) fn parse_bundle(envelope: &ImportEnvelope) -> Result<Bundle, ErrorBody> {
     let invalid = |message: String| ErrorBody::new(ErrorCode::InvalidArgument, message);
     let value = serde_json::to_value(&envelope.bundle).map_err(|e| invalid(e.to_string()))?;
@@ -119,6 +119,14 @@ pub(crate) fn parse_bundle(envelope: &ImportEnvelope) -> Result<Bundle, ErrorBod
     let mut ids = HashSet::new();
     if let Some(context) = contexts.iter().find(|c| !is_id(&c.id) || !ids.insert(c.id.as_str())) {
         return Err(invalid(format!("manifest context id {} is invalid or repeats", context.id)));
+    }
+    if bundle.manifest.feeds.len() > 256 || bundle.manifest.feeds.iter().any(|(name, declaration)| {
+        name.len() > 64 || !name.starts_with(|c: char| c.is_ascii_alphabetic()) ||
+            !name.bytes().all(|c| c.is_ascii_alphanumeric() || b"_.-".contains(&c)) ||
+            declaration.as_object().is_none_or(|obj| obj.len() != 1) ||
+            declaration["context"].as_str().is_none_or(|id| !ids.contains(id))
+    }) {
+        return Err(invalid("Invalid renderer feed".into()));
     }
     // A service id names the servelet's folder in the bundle and its data, so it is a plain id.
     if let Some(service) = bundle.manifest.capabilities.services.iter().flatten().find(|s| !is_id(&s.id)) {
