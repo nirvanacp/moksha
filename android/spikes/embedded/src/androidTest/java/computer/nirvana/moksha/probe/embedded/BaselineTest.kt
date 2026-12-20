@@ -53,9 +53,19 @@ class BaselineTest {
     }
 
     private fun click(label: String) {
-        var item = await(label)
-        while (!item.isClickable) item = checkNotNull(item.parent)
-        check(item.performAction(AccessibilityNodeInfo.ACTION_CLICK)) { "Could not click $label" }
+        val deadline = SystemClock.elapsedRealtime() + 30000
+        while (SystemClock.elapsedRealtime() < deadline) {
+            // The incoming screen can replace a label while walking to its clickable parent.
+            var item = find(label)
+            while (item != null && !item.isClickable) item = item.parent
+            if (item != null && item.refresh() && item.isVisibleToUser && item.isEnabled && item.isClickable) {
+                check(item.performAction(AccessibilityNodeInfo.ACTION_CLICK)) { "Could not click $label" }
+                return
+            }
+            if (android.os.Build.VERSION.SDK_INT >= 33) ui.clearCache()
+            SystemClock.sleep(50)
+        }
+        error("Missing clickable control for $label")
     }
 
     // gfxinfo uses the monotonic clock. Completed frames include unrelated animations.
@@ -125,7 +135,7 @@ class BaselineTest {
         val selected = selectedTab(settings)
         val home = selected.actionList.single { it.label?.toString() == "Return to Settings home" }
         check(selected.performAction(home.id))
-        await("Appearance")
+        await("No account needed. Your settings stay on this phone.")
         click("Applets, tab, 1 of 5")
         await("Example")
         val themes = listOf("Light theme. Crisp white", "Dimmed theme. Soft dark slate",
@@ -141,7 +151,7 @@ class BaselineTest {
                 check(item.stateDescription?.toString() == "Selected") { "Theme selection missing for $theme" }
             }
             shell("input keyevent KEYCODE_BACK")
-            await("Appearance")
+            await("No account needed. Your settings stay on this phone.")
             click("Applets, tab, 1 of 5")
             await("Example")
             click("Search")
@@ -166,7 +176,50 @@ class BaselineTest {
         }
     }
 
+    @Test fun readerAccessibilityActivation() {
+        val button = freshReaderButton()
+        check(button.performAction(AccessibilityNodeInfo.ACTION_CLICK))
+        await("Links checked")
+    }
+
     @Test fun readerKeyboardActivation() {
+        pressEnter(freshReaderButton())
+        await("Links checked")
+    }
+
+    private fun pressEnter(button: AccessibilityNodeInfo) {
+        check(button.performAction(AccessibilityNodeInfo.ACTION_FOCUS))
+        val deadline = SystemClock.elapsedRealtime() + 5000
+        while (button.refresh() && !button.isFocused && SystemClock.elapsedRealtime() < deadline) {
+            SystemClock.sleep(50)
+        }
+        check(button.isFocused)
+        shell("input keyevent KEYCODE_ENTER")
+    }
+
+    @Test fun keyboardAndServicePicker() {
+        for (keyboard in listOf(true, false)) {
+            shell("am force-stop $dev")
+            shell("am start -W -n $dev/computer.nirvana.moksha.MainActivity")
+            await("Runtime baseline")
+            ui.waitForIdle(350, 5000)
+            click("Runtime baseline")
+            await("Automatic request blocked")
+            ui.waitForIdle(350, 5000)
+            var button = await("Choose document")
+            while (!button.isClickable) button = checkNotNull(button.parent)
+            if (keyboard) pressEnter(button) else check(button.performAction(AccessibilityNodeInfo.ACTION_CLICK))
+            val until = SystemClock.elapsedRealtime() + 10000
+            while (ui.rootInActiveWindow?.packageName?.toString()?.endsWith(".documentsui") != true) {
+                check(SystemClock.elapsedRealtime() < until) { "Picker did not open, keyboard=$keyboard" }
+                SystemClock.sleep(100)
+            }
+            shell("input keyevent KEYCODE_BACK")
+            await("Reuse blocked")
+        }
+    }
+
+    private fun freshReaderButton(): AccessibilityNodeInfo {
         shell("am force-stop $dev")
         check(shell("pidof $dev").isBlank())
         shell("am start -W -n $dev/computer.nirvana.moksha.MainActivity")
@@ -181,14 +234,7 @@ class BaselineTest {
         }
         check(find("Links checked") == null)
         check(button.isEnabled && button.isClickable)
-        check(button.performAction(AccessibilityNodeInfo.ACTION_FOCUS))
-        val deadline = SystemClock.elapsedRealtime() + 5000
-        while (button.refresh() && !button.isFocused && SystemClock.elapsedRealtime() < deadline) {
-            SystemClock.sleep(50)
-        }
-        check(button.isFocused)
-        shell("input keyevent KEYCODE_ENTER")
-        await("Links checked")
+        return button
     }
 
     @Test fun windowSwitchAndRotation() {
@@ -197,18 +243,45 @@ class BaselineTest {
         val initial = ui.rootInActiveWindow.windowId
         val rotation = shell("settings get system user_rotation").trim().toInt()
         val locked = shell("settings get system accelerometer_rotation").trim() == "0"
-        val start = InstrumentationRegistry.getInstrumentation().targetContext.resources.configuration.orientation
+        val displays = InstrumentationRegistry.getInstrumentation().targetContext
+            .getSystemService(android.hardware.display.DisplayManager::class.java)
+        fun actual() = displays.getDisplay(android.view.Display.DEFAULT_DISPLAY).rotation
+        val start = actual()
         fun rotate(to: Int) {
             check(ui.setRotation(to))
+            val until = SystemClock.elapsedRealtime() + 10000
+            while (actual() != to) {
+                check(SystemClock.elapsedRealtime() < until) { "Display did not rotate to $to" }
+                SystemClock.sleep(50)
+            }
             ui.waitForIdle(500, 5000)
             if (android.os.Build.VERSION.SDK_INT >= 33) ui.clearCache()
         }
+        fun landscape(): Boolean {
+            val bounds = android.graphics.Rect()
+            ui.rootInActiveWindow.getBoundsInScreen(bounds)
+            check(!bounds.isEmpty)
+            return bounds.width() > bounds.height()
+        }
+        // Rotation is reported by Display before the app window finishes relayout.
+        fun awaitLayout(expected: Boolean) {
+            val deadline = SystemClock.elapsedRealtime() + 10000
+            while (SystemClock.elapsedRealtime() < deadline) {
+                if (android.os.Build.VERSION.SDK_INT >= 33) ui.clearCache()
+                val root = ui.rootInActiveWindow
+                if (root?.windowId == initial && root.packageName.toString() == dev && landscape() == expected) return
+                SystemClock.sleep(100)
+            }
+            error("Original window did not resize, expected landscape=$expected")
+        }
+        val initialLandscape = landscape()
         try {
-            rotate((rotation + 1) % 4)
+            rotate((start + 1) % 4)
             await("Links checked")
-            check(InstrumentationRegistry.getInstrumentation().targetContext.resources.configuration.orientation != start)
+            awaitLayout(!initialLandscape)
             check(ui.rootInActiveWindow.windowId == initial)
-            rotate(rotation)
+            rotate(start)
+            awaitLayout(initialLandscape)
             await("Links checked")
             shell("am start -W -n $manager")
             await("Example")
@@ -222,10 +295,11 @@ class BaselineTest {
             click("Appearance")
             await("Light theme. Crisp white")
             shell("input keyevent KEYCODE_BACK")
-            await("Appearance")
+            await("No account needed. Your settings stay on this phone.")
         } finally {
-            rotate(rotation)
-            if (!locked) check(ui.setRotation(android.app.UiAutomation.ROTATION_UNFREEZE))
+            try { rotate(rotation) } finally {
+                if (!locked) check(ui.setRotation(android.app.UiAutomation.ROTATION_UNFREEZE))
+            }
         }
     }
 
@@ -246,6 +320,7 @@ class BaselineTest {
     }
 
     @Test fun bundledReader() {
+        shell("am force-stop $dev")
         shell("am start -W -n $dev/computer.nirvana.moksha.MainActivity")
         await("Example")
         ui.waitForIdle(350, 5000)
@@ -301,7 +376,10 @@ class BaselineTest {
         check(!bounds.isEmpty)
         val frameStart = System.nanoTime()
         val ready = SystemClock.elapsedRealtime()
-        tap(bounds)
+        if (InstrumentationRegistry.getArguments().getString("accessibility") == "1") {
+            check(find("Confirmed row 1") == null)
+            click("Inspect row 1")
+        } else tap(bounds)
         await("Confirmed row 1")
         val confirmed = SystemClock.elapsedRealtime()
         SystemClock.sleep(150)

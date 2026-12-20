@@ -41,6 +41,8 @@ internal class Views(private val activity: Activity, private val listener: Liste
 
         /** Starts another app for a tapped link. Returns false when no app can handle it. */
         fun handOff(intent: Intent): Boolean
+        fun acceptsActivation(page: Page): Boolean
+        fun activated(page: Page)
         fun windowInFront(): Boolean
         fun windowVisible(): Boolean
         fun presentsWebsite(page: Page?): Boolean

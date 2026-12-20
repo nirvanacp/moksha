@@ -4,6 +4,7 @@ import android.animation.ValueAnimator
 import android.view.View
 import android.view.ViewGroup
 import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import android.widget.FrameLayout
 import computer.nirvana.moksha.R
 import java.util.function.Predicate
@@ -141,6 +142,14 @@ class Nav(private val content: FrameLayout, private val builder: Builder, privat
         val position = entry.scrollY
         if (scroll != null && scroll.scrollY != position) {
             scroll.post { if (shown === next) scroll.scrollTo(0, position) }
+        }
+        // A departing editor stays attached during the slide. Retire its IME before
+        // another screen takes focus so Back cannot be consumed by the old editor.
+        if (previous !== next) {
+            previous?.findFocus()?.takeIf { it.onCheckIsTextEditor() }?.let { editor ->
+                ViewCompat.getWindowInsetsController(editor)?.hide(WindowInsetsCompat.Type.ime())
+                editor.clearFocus()
+            }
         }
         shown = next
         if (next.parent !== content) {

@@ -31,7 +31,7 @@ internal class MainActivity : WindowActivity() {
                 if (bracket >= 0) {
                     val head = link.substring(0, end - 1)
                     if (head.count { it == "([{"[bracket] } > head.count { it == last }) break
-                } else if (last !in ".,;:!?>'\\\"") break
+                } else if (last !in ".,;:!?>'\"") break
                 end--
             }
             return link.substring(0, end)

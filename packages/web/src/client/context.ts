@@ -218,10 +218,10 @@ export interface ContextHandle {
   /**
    * Lets this hidden page use one website feature once within `GRANT_MS` (5 s): enter fullscreen,
    * start a download, open a window, hand a link to another app or ask for the location. Call it
-   * from the user's tap, then make the page do it, for example
+   * from the user's activation handler, then make the page do it, for example
    * `await ctx.allow("fullscreen"); await ctx.click(playButton, { input: "trusted" })`. A revealed
    * context needs no grant and answers `expiresInMs: 0`. Rejects with `USER_ACTION_REQUIRED`
-   * without a fresh tap. Needs `limits.grants`.
+   * without a fresh user activation. Needs `limits.grants`.
    */
   allow(grant: GrantKind): Promise<GrantResult>;
   /** Runs when a grant of this context ends: `used`, or expired or cleared unused. */

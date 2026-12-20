@@ -2277,6 +2277,14 @@ internal class Shell(
         return visible
     }
 
+    override fun activated(page: Views.Page) {
+        if (acceptsActivation(page)) actions.tapped()
+    }
+
+    override fun acceptsActivation(page: Views.Page): Boolean =
+        !destroyed && inFront && page === foregroundPage() && revealedPage == null &&
+            popup == null && customView == null && ui.pages.top() == null
+
     override fun windowInFront(): Boolean {
         return inFront
     }
@@ -2567,7 +2575,8 @@ internal class Shell(
         owner.requestPermissions(
             arrayOf<String>(permission),
             Consumer { granted: MutableSet<String>? ->
-                if (granted != null && granted.contains(permission)) exportToDownloads(appletId)
+                if (granted == null || destroyed || activity.isFinishing) return@Consumer
+                if (granted.contains(permission)) exportToDownloads(appletId)
                 else Toast.makeText(
                     activity,
                     appName() + " needs storage access to save to Downloads",

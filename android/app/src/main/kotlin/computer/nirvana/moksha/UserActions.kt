@@ -39,9 +39,9 @@ import java.util.function.Consumer
 import kotlin.math.min
 
 /**
- * What the applet UI may start only from the user's tap: picking files, saving, sharing, opening
- * another app, turning on notifications and granting a hidden page one feature. Each action needs a fresh tap on the applet UI and
- * uses it up. Picked files stay `content:` URIs in the shell, under random ids; the applet holds
+ * Picking files, saving, sharing, opening another app, enabling notifications or granting a
+ * feature to a hidden page consumes one foreground touch or activation key.
+ * Picked files stay `content:` URIs in the shell, under random ids; the applet holds
  * only the ids, and nothing is copied into applet storage.
   */
 internal class UserActions(
@@ -68,7 +68,7 @@ internal class UserActions(
 
     // -----------------------------------------------------------------------------------------
     // The tap gate
-    /** The user lifted a finger on the applet UI. */
+    /** A touch or activation key reached the foreground applet. */
     fun tapped() {
         lastTapAt = SystemClock.uptimeMillis()
         tapUsed = false
@@ -126,7 +126,7 @@ internal class UserActions(
                 done(
                     token,
                     "USER_ACTION_REQUIRED",
-                    "The action needs a fresh tap on the applet",
+                    "The action needs a fresh user interaction with the applet",
                     null
                 )
             )
@@ -462,6 +462,7 @@ internal class UserActions(
     }
 
     fun clear() {
+        tapUsed = true
         generated.clear()
         files.clear()
         if (prompt != null && prompt!!.isShowing()) prompt!!.cancel()

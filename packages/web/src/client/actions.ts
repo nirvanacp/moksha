@@ -21,30 +21,30 @@ export interface Files {
   cancel(input: { transferId: number }): Promise<void | Unavailable>;
   save(input: { transferId: number }): Promise<{ saved: boolean } | Unavailable>;
   share(input: { transferId: number }): Promise<{ opened: true } | Unavailable>;
-  /** Opens Android's picker; resolves with no files when the user cancels. Needs a fresh tap. */
+  /** Opens Android's picker; resolves with no files when the user cancels. Needs a fresh user activation. */
   pick(options?: FilesPick): Promise<PickedFile[]>;
   /** Lets go of picked files. */
   release(ids: ReadonlyArray<string>): Promise<void>;
 }
 
 export interface Downloads {
-  /** Saves an https URL with the cookies of `context`, or a `data:` URL, to Downloads. Needs a fresh tap. */
+  /** Saves an https URL with the cookies of `context`, or a `data:` URL, to Downloads. Needs a fresh user activation. */
   save(input: DownloadSave): Promise<void>;
 }
 
 export interface Links {
-  /** Opens a mailto, tel, sms, smsto, geo, intent or https URL in another app. Needs a fresh tap. */
+  /** Opens a mailto, tel, sms, smsto, geo, intent or https URL in another app. Needs a fresh user activation. */
   openExternal(url: string): Promise<void>;
 }
 
 /**
- * Actions only the user may start. Each runs only within 3 seconds of a tap on the applet UI, so
- * call it straight from the tap's handler; otherwise it rejects with `USER_ACTION_REQUIRED`.
+ * Actions only the user may start. A foreground touch or activation key (including an accessibility
+ * button press) allows one action within 3 seconds. Otherwise it rejects with `USER_ACTION_REQUIRED`.
  */
 interface UserActions {
   readonly files: Files;
   readonly downloads: Downloads;
-  /** Opens Android's share sheet. Needs a fresh tap. */
+  /** Opens Android's share sheet. Needs a fresh user activation. */
   share(input: ShareInput): Promise<void>;
   readonly links: Links;
 }

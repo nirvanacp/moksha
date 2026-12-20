@@ -15,6 +15,8 @@ import android.security.KeyChainException
 import android.view.View
 import android.view.ViewGroup
 import android.view.ViewTreeObserver.OnWindowFocusChangeListener
+import android.view.KeyEvent
+import android.view.MotionEvent
 import android.view.accessibility.AccessibilityNodeProvider
 import android.webkit.ClientCertRequest
 import android.webkit.ConsoleMessage
@@ -108,6 +110,7 @@ internal class WebViewPage private constructor(
 
     /** Counts documents started, so a `route` step can see that the site answered with a load of its own. */
     private var documents = 0
+    private var appletProvider: AppletAccessibility? = null
     private var destroyed = false
     private var rendererLost = false
     private var dialogFocus: OnWindowFocusChangeListener? = null
@@ -560,8 +563,38 @@ internal class WebViewPage private constructor(
                     applyClip()
                 }
 
+                override fun dispatchTouchEvent(event: MotionEvent): Boolean {
+                    if (event.actionMasked == MotionEvent.ACTION_DOWN) appletProvider?.cancel()
+                    return super.dispatchTouchEvent(event)
+                }
+
+                override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+                    if (event.action == KeyEvent.ACTION_DOWN) appletProvider?.cancel()
+                    val handled = super.dispatchKeyEvent(event)
+                    if (handled && page.isForeground() && isShown && hasFocus() && hasWindowFocus() &&
+                        event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0 &&
+                        event.hasNoModifiers() && !event.isCanceled && !onCheckIsTextEditor()) {
+                        when (event.keyCode) {
+                            KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER,
+                            KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_SPACE -> listener.activated(page)
+                        }
+                    }
+                    return handled
+                }
+
                 override fun getAccessibilityNodeProvider(): AccessibilityNodeProvider? {
-                    return if (page.isContext() && !shown) null else super.getAccessibilityNodeProvider()
+                    if (page.isContext() && !shown) return null
+                    val delegate = super.getAccessibilityNodeProvider() ?: return null
+                    if (!page.isForeground()) return delegate
+                    val existing = appletProvider
+                    if (existing?.provider === delegate) return existing
+                    lateinit var next: AppletAccessibility
+                    next = AppletAccessibility(this, delegate) {
+                        !destroyed && !rendererLost && appletProvider === next &&
+                            isShown && hasWindowFocus() && listener.acceptsActivation(page)
+                    }
+                    appletProvider = next
+                    return next
                 }
             }
         }
@@ -725,6 +758,7 @@ internal class WebViewPage private constructor(
                 page.startedTraced = true
                 Perf.mark(page.role + ".pageStarted")
             }
+            appletProvider = null
             endNativeDialog()
             page.sharedReload = false
             page.reloadRequested = page.sharedReload

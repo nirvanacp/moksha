@@ -240,7 +240,7 @@ object SearchScreen {
         field.input.post(Runnable {
             val keyboard =
                 ctx.context.getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager?
-            if (keyboard != null) keyboard.showSoftInput(
+            if (field.input.isAttachedToWindow && field.input.hasFocus()) keyboard?.showSoftInput(
                 field.input,
                 InputMethodManager.SHOW_IMPLICIT
             )

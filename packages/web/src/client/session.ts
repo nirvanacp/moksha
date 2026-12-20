@@ -249,8 +249,8 @@ export interface Hacklet {
   readonly services: Services;
   readonly notifications: Notifications;
   /**
-   * Picked files. Opening the picker is a user action: it runs only within 3 seconds of a tap on
-   * the applet UI, so call it straight from the tap's handler, or it rejects with `USER_ACTION_REQUIRED`.
+   * Picked files. Opening the picker is a user action: call it directly from a foreground
+   * button handler within 3 seconds of activation. Otherwise it rejects with `USER_ACTION_REQUIRED`.
    */
   readonly files: Files;
   /** Saves to Downloads; a user action. */

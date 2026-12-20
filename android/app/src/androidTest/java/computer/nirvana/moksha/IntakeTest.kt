@@ -24,6 +24,11 @@ class IntakeTest {
         return bytes.toByteArray()
     }
 
+    @Test fun linkTrimmingPreservesBackslash() {
+        val link = "https://example.com/path\\"
+        assertEquals(link, MainActivity.trimLink(link + "\"."))
+    }
+
     @Test fun archivePrioritizesPublishedAndCountsSkippedFiles() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val parent = NioFiles.createTempDirectory(context.cacheDir.toPath(), "intake").toFile()

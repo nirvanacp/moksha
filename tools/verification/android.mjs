@@ -12,7 +12,7 @@ if (!/^emulator-\d+$/.test(device) || device !== process.env.ANDROID_SERIAL) {
   throw new Error('Pass the assigned emulator in both --device and ANDROID_SERIAL');
 }
 if (application !== 'computer.nirvana.moksha.dev') throw new Error('Only Moksha Dev is supported');
-if (['monorepo', 'candidate', 'example', 'baseline', 'manager', 'gecko', 'windows'].includes(suite) && !process.env.ANDROID_HOME) {
+if (['monorepo', 'candidate', 'picker', 'example', 'baseline', 'manager', 'gecko', 'windows'].includes(suite) && !process.env.ANDROID_HOME) {
   throw Error('Set ANDROID_HOME to the Android SDK directory before running ' + suite);
 }
 const suites = new Map([
@@ -27,6 +27,7 @@ const suites = new Map([
     'handoffRequiresAnExternalDestination',
     'lateResultAfterCancellationIsIgnored',
     'launcherDropsRemovedAndIncompatibleEntries',
+    'linkTrimmingPreservesBackslash',
     'notificationLinksStayOnDeclaredOrigins',
     'providerBoundariesAndDiagnosticRedaction',
     'reentrantCancelCannotAnswerTwice',
@@ -44,7 +45,8 @@ const suites = new Map([
   ['schema', ['generatedModelsFromJava']],
   ['monorepo', ['localServiceRecovery']],
   ['origins', ['controlledResponses']],
-  ['example', ['bundledReader', 'readerKeyboardActivation']],
+  ['picker', ['keyboardAndServicePicker']],
+  ['example', ['bundledReader', 'readerKeyboardActivation', 'readerAccessibilityActivation']],
   ['manager', ['managerIntentsAndAppearance']],
   ['windows', ['windowSwitchAndRotation']],
   ['gecko', ['geckoReader']],
@@ -57,7 +59,7 @@ const suites = new Map([
 if (suite === 'core' || suite === 'shell') {
   if (!process.env.ANDROID_HOME) throw Error('Set ANDROID_HOME for Android suites');
   const groups = suite === 'shell'
-    ? ['shell-direct', 'manager', 'windows', 'gecko', 'profiles', 'monorepo', 'embedded-probe', 'endpoints', 'adapter']
+    ? ['shell-direct', 'manager', 'windows', 'example', 'picker', 'gecko', 'profiles', 'monorepo', 'embedded-probe', 'endpoints', 'adapter']
     : ['schema', 'endpoints', 'cache', 'media', 'receipts', 'adapter', 'monorepo', 'example', 'candidate'];
   const start = Date.now();
   for (const group of groups) {
@@ -177,8 +179,8 @@ try {
       throw Error('Shell instrumentation needs empty Dev and Dev test slots');
     }
   }
-  const testClass = ({ profiles: 'ProfileTest', media: 'MediaTest', adapter: 'EndpointTest', receipts: 'ReceiptTest', cache: 'CacheTest', endpoints: 'EndpointTest', schema: 'ContractTest', monorepo: 'BaselineTest', baseline: 'BaselineTest', candidate: 'BaselineTest', example: 'BaselineTest', manager: 'BaselineTest', windows: 'BaselineTest', gecko: 'BaselineTest', origins: 'OriginTest' })[suite] ?? 'HostingTest';
-  if (suite === 'monorepo' || suite === 'candidate' || suite === 'example' || suite === 'manager' || suite === 'windows' || suite === 'gecko') {
+  const testClass = ({ profiles: 'ProfileTest', media: 'MediaTest', adapter: 'EndpointTest', receipts: 'ReceiptTest', cache: 'CacheTest', endpoints: 'EndpointTest', schema: 'ContractTest', monorepo: 'BaselineTest', baseline: 'BaselineTest', candidate: 'BaselineTest', picker: 'BaselineTest', example: 'BaselineTest', manager: 'BaselineTest', windows: 'BaselineTest', gecko: 'BaselineTest', origins: 'OriginTest' })[suite] ?? 'HostingTest';
+  if (suite === 'monorepo' || suite === 'candidate' || suite === 'picker' || suite === 'example' || suite === 'manager' || suite === 'windows' || suite === 'gecko') {
     // Own the entire disposable install. Refuse a pre-existing Dev even if it is disabled.
     const sdk = process.env.ANDROID_HOME;
     const adb = (...args) => execFileSync(resolve(sdk, 'platform-tools/adb'), ['-s', device, ...args],
@@ -197,7 +199,9 @@ try {
     };
   }
   const fixture = suite === 'monorepo' ? await (await import('./monorepo.mjs')).prepare(root, { device, application }) : null;
-  if (suite === 'candidate') await (await import('./candidate.mjs')).prepare(root, { device, application });
+  if (suite === 'candidate' || suite === 'picker') {
+    await (await import('./candidate.mjs')).prepare(root, { device, application, picker: suite === 'picker' });
+  }
   started = Date.now();
   const measured = process.env.MOKSHA_MEASURE_WORK === '1' && ['baseline', 'candidate'].includes(suite);
   const run = spawnSync(resolve(root, 'android/gradlew'), [
@@ -206,6 +210,7 @@ try {
       : ['-p', project, ':connectedDebugAndroidTest', 'lintDebug',
     ...(measured && suite === 'baseline' && process.env.MOKSHA_MEASURE_CACHE === '1'
       ? ['-Pandroid.testInstrumentationRunnerArguments.measureCache=1'] : []),
+    ...(process.env.MOKSHA_ACCESSIBILITY === '1' ? ['-Pandroid.testInstrumentationRunnerArguments.accessibility=1'] : []),
     ...(measured ? ['-Pandroid.testInstrumentationRunnerArguments.measureWork=1'] : []),
     ...(fixture ? ['-Pandroid.testInstrumentationRunnerArguments.fixtureName=' + fixture] : []),
     '-Pandroid.testInstrumentationRunnerArguments.class=' +
@@ -248,7 +253,7 @@ try {
       timing.work = { rows, extractionUs, deliveryMs, pages, valueBytes, buttons, renderUs };
     }
   }
-  console.log(JSON.stringify({ suite, device, timing, application: suite === 'baseline' || suite === 'candidate' || suite === 'example' || suite === 'manager' || suite === 'windows' || suite === 'gecko' || fixture ? application : expected, cases, elapsedMs: Date.now() - started }));
+  console.log(JSON.stringify({ suite, device, timing, application: suite === 'baseline' || suite === 'candidate' || suite === 'picker' || suite === 'example' || suite === 'manager' || suite === 'windows' || suite === 'gecko' || fixture ? application : expected, cases, elapsedMs: Date.now() - started }));
 } finally {
   try {
     if (started && existsSync(results)) {
