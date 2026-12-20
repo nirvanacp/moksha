@@ -154,6 +154,14 @@ class NativeSession private constructor(
     fun verifyAccount(context: String): CompletableFuture<Boolean> =
         onWindow { window.verifyAccount(context, it::complete) }
 
+    fun actionRevision(context: String, command: String, target: String): CompletableFuture<String> =
+        onWindow { result ->
+            window.revision(context, command, target) { revision ->
+                if (revision != null) result.complete(revision)
+                else result.completeExceptionally(ClientFailure(FailureCode.unavailable))
+            }
+        }
+
     fun perform(identity: Submission, arguments: String): Action {
         val outcome = action(identity, arguments, false)
         return Action(identity, outcome) { onWindow { it.complete(window.cancel(identity)) } }

@@ -112,6 +112,9 @@ class Session private constructor(private val client: NativeSession, val failure
     suspend fun <A, R> call(service: String, operation: String, arguments: A, codec: Codec<A>, decoder: Decoder<R>, timeoutMs: Int = 15000) =
         withContext(Dispatchers.Default) { client.service(service, operation, arguments, codec, decoder, timeoutMs).awaitResult() }
 
+    suspend fun actionRevision(context: String, command: String, target: String) =
+        client.actionRevision(context, command, target).awaitResult()
+
     suspend fun verifyAccount(context: String) = client.verifyAccount(context).awaitResult()
     suspend fun lookup(identity: Submission) = client.lookup(identity).awaitResult()
     suspend fun markReviewed(identity: Submission) = client.markReviewed(identity).awaitResult()

@@ -111,8 +111,10 @@ public final class MainActivity extends ComponentActivity {
                 button(body, "View website", () -> client.showWebsite("main", true));
                 button(body, "Toggle bookmark", () -> client.verifyAccount("main").thenCompose(verified -> {
                     if (!verified) throw new IllegalStateException();
+                    return client.actionRevision("main", "select", "page");
+                }).thenCompose(before -> {
                     String id = UUID.randomUUID().toString();
-                    Submission submission = new Submission("main", "select", "page", id, id, "0");
+                    Submission submission = new Submission("main", "select", "page", id, id, before);
                     return client.perform(submission, true, empty).getOutcome().thenComposeAsync(receipt -> {
                         status.setText("Bookmark: " + receipt.getStatus());
                         if ("confirmed".equals(receipt.getStatus())) return client.markReviewed(submission);

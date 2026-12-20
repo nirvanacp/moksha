@@ -119,7 +119,7 @@ class MainActivity : ComponentActivity() {
             Button("Toggle bookmark") {
                 check(verifyAccount("main"))
                 val id = UUID.randomUUID().toString()
-                val submission = Submission("main", "select", "page", id, id, "0")
+                val submission = Submission("main", "select", "page", id, id, actionRevision("main", "select", "page"))
                 val receipt = perform(submission, Unit, Empty).await()
                 status = "Bookmark: " + receipt.status
                 if (receipt.status == "confirmed") markReviewed(submission)

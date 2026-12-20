@@ -82,6 +82,11 @@ class EmbeddedRuntime @JvmOverloads constructor(
             actions[context]?.verify(done) ?: done(false)
         }
 
+        fun revision(context: String, command: String, target: String, done: (String?) -> Unit) {
+            check(Looper.myLooper() == Looper.getMainLooper())
+            actions[context]?.revision(command, target, done) ?: done(null)
+        }
+
         fun action(identity: Submission, arguments: String?, consume: Boolean, done: (String?, String?) -> Unit) {
             check(Looper.myLooper() == Looper.getMainLooper())
             val site = actions[identity.context] ?: return done(null, "unavailable")

@@ -155,6 +155,34 @@ internal class WebsitePort(
         return true
     }
 
+    private class Baseline(val id: String, val url: String, val turn: Long,
+                           val proof: OwnerGate.Proof, val done: (String?) -> Unit)
+    private var baseline: Baseline? = null
+
+    fun revision(reader: String, target: String, proof: OwnerGate.Proof, done: (String?) -> Unit) {
+        val url = page.url
+        if (closed || url == null || reply == null || !hidden() || baseline != null ||
+            owner?.accepts(proof) != true) return done(null)
+        val pending = Baseline((++serial).toString(), url, turn, proof, done)
+        baseline = pending
+        main.postAtTime({ if (baseline === pending) endBaseline(null) }, pending,
+            android.os.SystemClock.uptimeMillis() + 5000)
+        val args = JSONObject().put("target", target)
+        val spec = JSONObject().put("reader", reader).put("args", args)
+        call("read", JSONObject().put("spec", spec), pending.id)
+    }
+
+    private fun endBaseline(params: JSONObject?) {
+        val pending = baseline ?: return
+        baseline = null
+        main.removeCallbacksAndMessages(pending)
+        val value = params?.optJSONObject("value")?.opt("revision") as? String
+        pending.done(value?.takeIf {
+            params.optBoolean("ok") && it.toULongOrNull()?.toString() == it && !closed &&
+                page.url == pending.url && turn == pending.turn && hidden() && owner?.accepts(pending.proof) == true
+        })
+    }
+
     private class Execution(
         val id: String,
         val url: String,
@@ -165,6 +193,7 @@ internal class WebsitePort(
         val complete: (ActionLane.Observation?) -> Unit
     ) {
         var readId: String? = null
+        var retries = 0
         fun finish() = complete(null)
         var index = 0
         var completed = -1
@@ -206,7 +235,13 @@ internal class WebsitePort(
                     finish(null)
                 } else call("invoke", JSONObject().put("command", attempt.command).put("args", args), id)
             }
-            if (revalidate) recheck(::dispatch) else dispatch(proof)
+            if (revalidate && evidenceReader != null) {
+                revision(evidenceReader, attempt.target, proof) {
+                    if (active?.id == id) {
+                        if (it == attempt.beforeRevision) recheck(::dispatch) else finish(null)
+                    }
+                }
+            } else if (revalidate) recheck(::dispatch) else dispatch(proof)
         }, { outcome ->
             if (active?.id == id) {
                 active = null
@@ -242,17 +277,32 @@ internal class WebsitePort(
     }
 
     private fun finishCommand(params: JSONObject): Boolean {
+        if (baseline?.id == params.optString("callId")) {
+            endBaseline(params)
+            return true
+        }
         val action = active ?: return false
         val callId = params.optString("callId")
         val attempt = action.attempt
         if (callId == action.readId) {
-            active = null
             val value = params.optJSONObject("value")
             val revision = value?.opt("revision") as? String
             val accepted = value?.opt("accepted") as? Boolean
             val matches = params.optBoolean("ok") && action.url == page.url && action.turn == turn &&
                 value?.opt("target") == attempt.target && value.opt("submissionId") == attempt.submission &&
                 value.opt("attemptId") == attempt.attempt && revision?.toULongOrNull() != null && accepted != null
+            // WebView can acknowledge input before the document processes it.
+            // Retry only the independent read, never the browser action.
+            if (!matches && params.optBoolean("ok") && revision == attempt.beforeRevision &&
+                action.retries < 3 && action.url == page.url && action.turn == turn && hidden()) {
+                action.readId = ""
+                main.postDelayed({
+                    if (active === action && action.url == page.url && action.turn == turn && hidden())
+                        readEvidence(action)
+                }, 50L shl action.retries++)
+                return true
+            }
+            active = null
             if (matches) action.complete(ActionLane.Observation(ReceiptStore.Evidence.INDEPENDENT_READ,
                 checkNotNull(revision), checkNotNull(accepted)))
             else action.finish()
@@ -261,17 +311,22 @@ internal class WebsitePort(
         if (action.id != callId || action.readId != null) return false
         if (action.reader != null && params.optBoolean("ok") && action.lease.inputPossible &&
             action.url == page.url && action.turn == turn && hidden()) {
-            val readId = (++serial).toString()
-            action.readId = readId
-            val args = JSONObject().put("target", attempt.target).put("submissionId", attempt.submission)
-                .put("attemptId", attempt.attempt)
-            val spec = JSONObject().put("reader", action.reader).put("args", args)
-            call("read", JSONObject().put("spec", spec), readId)
+            readEvidence(action)
         } else {
             active = null
             action.finish()
         }
         return true
+    }
+
+    private fun readEvidence(action: Execution) {
+        val attempt = action.attempt
+        val readId = (++serial).toString()
+        action.readId = readId
+        val args = JSONObject().put("target", attempt.target).put("submissionId", attempt.submission)
+            .put("attemptId", attempt.attempt)
+        val spec = JSONObject().put("reader", action.reader).put("args", args)
+        call("read", JSONObject().put("spec", spec), readId)
     }
 
     private class PendingProof(
@@ -327,6 +382,7 @@ internal class WebsitePort(
         val pending = account
         account = null
         owner?.invalidate()
+        endBaseline(null)
         active?.finish()
         if (pending != null) {
             main.removeCallbacksAndMessages(pending)

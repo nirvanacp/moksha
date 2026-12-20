@@ -35,6 +35,14 @@ internal class SiteActions(
         }
     }
 
+    fun revision(command: String, target: String, done: (String?) -> Unit) {
+        val reader = commands[command]?.opt("evidenceReader") as? String
+        val proof = owner
+        if (closed || reader == null || proof == null || target.isBlank() || target.length > 256)
+            return done(null)
+        port.revision(reader, target, proof, done)
+    }
+
     fun submit(identity: Submission, arguments: String, done: (ActionLane.Result) -> Unit) {
         val declaration = commands[identity.command]
         if (closed || context != identity.context || declaration == null)

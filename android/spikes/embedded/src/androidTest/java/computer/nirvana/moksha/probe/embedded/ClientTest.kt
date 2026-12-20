@@ -4,6 +4,8 @@ import computer.nirvana.moksha.client.*
 import computer.nirvana.moksha.sdk.FeedState
 import computer.nirvana.moksha.sdk.Session
 import kotlinx.coroutines.*
+import kotlinx.coroutines.flow.first
+import computer.nirvana.moksha.runtime.Submission
 import computer.nirvana.moksha.client.Snapshot
 import computer.nirvana.moksha.contracts.Query
 import computer.nirvana.moksha.contracts.Bounds
@@ -357,6 +359,44 @@ class ClientTest {
                         sub.setVisibleRange(0, 4)
                         sub.close()
                         assertEquals(FeedState.Closed, sub.states.value)
+                        val live = session.observe(query, Bounds(0, 3), Decoder { raw -> raw })
+                        withContext(Dispatchers.Main) {
+                            val root = android.widget.FrameLayout(activity)
+                            activity.addContentView(root, android.view.ViewGroup.LayoutParams(-1, -1))
+                            session.mount("main", root, android.widget.TextView(activity), android.graphics.Color.WHITE) {}
+                            fun browser(view: android.view.View): android.webkit.WebView? = when (view) {
+                                is android.webkit.WebView -> view
+                                is android.view.ViewGroup -> (0 until view.childCount).firstNotNullOfOrNull {
+                                    browser(view.getChildAt(it))
+                                }
+                                else -> null
+                            }
+                            val page = checkNotNull(browser(root))
+                            val url = "https://example.invalid/"
+                            page.stopLoading()
+                            page.loadDataWithBaseURL(url, """<meta name=viewport content='width=device-width'>
+                                <body data-owner=first><main>Kotlin</main>
+                                <button data-count=1 style="position:fixed;inset:0;width:100%;height:100%"
+                                onclick="if(event.isTrusted)this.dataset.count=String(Number(this.dataset.count)+1)">Tap</button>""",
+                                "text/html", "UTF-8", url)
+                        }
+                        live.states.first { it is FeedState.Rows }
+                        assertTrue(session.verifyAccount("main"))
+                        val before = session.actionRevision("main", "activate", "control")
+                        assertEquals("2", before)
+                        val stale = Submission("main", "activate", "control", "stale", "old", "0")
+                        val args = object : Codec<Unit> {
+                            override fun encode(value: Unit) = "{}"
+                            override fun decode(json: String) = Unit
+                        }
+                        assertEquals("cancelled", session.perform(stale, Unit, args).await().status)
+                        assertEquals(before, session.actionRevision("main", "activate", "control"))
+                        session.markReviewed(stale)
+                        val fresh = Submission("main", "activate", "control", "second", "second-try", before)
+                        assertEquals("confirmed", session.perform(fresh, Unit, args).await().status)
+                        assertEquals("confirmed", session.lookup(fresh)?.status)
+                        assertEquals("confirmed", session.markReviewed(fresh)?.status)
+                        live.close()
                         val abandoned = it.observe(query, Bounds(0, 1), Decoder { raw -> raw })
                         it.close()
                         assertEquals(FeedState.Closed, abandoned.states.value)

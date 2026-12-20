@@ -74,6 +74,9 @@ class Session private constructor(private val client: NativeSession) : Closeable
     fun showWebsite(context: String, visible: Boolean) = client.showWebsite(context, visible)
     fun navigate(destination: Destination, mode: Mode) = client.navigate(destination, mode)
     fun back() = client.back()
+    fun actionRevision(context: String, command: String, target: String) =
+        client.actionRevision(context, command, target)
+
     fun verifyAccount(context: String) = client.verifyAccount(context)
     fun <T> perform(identity: Submission, arguments: T, codec: Codec<T>) =
         client.perform(identity, codec.encode(arguments))

@@ -108,6 +108,7 @@ public class JavaTest {
                         public String decode(String value) { return value; }
                     };
                     assertTrue(await(session.verifyAccount("main")));
+                    assertEquals(id.getBeforeRevision(), await(session.actionRevision("main", "activate", "control")));
                     assertFalse(await(session.lookup(id)).isPresent());
                     assertEquals("confirmed", await(session.perform(id, "", args).getOutcome()).getStatus());
                     assertEquals("confirmed", await(session.lookup(id)).get().getStatus());

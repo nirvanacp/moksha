@@ -138,7 +138,7 @@ try {
             receipt: value(doc => {
               const count = Number(doc.querySelector('button').dataset.count);
               return count === 2 ? { target: 'control', submissionId: 'second', attemptId: 'second-try',
-                revision: '3', accepted: true } : null;
+                revision: '3', accepted: true } : { revision: String(count + 1) };
             }) },
           start(page) {
             page.onDocument(doc => {

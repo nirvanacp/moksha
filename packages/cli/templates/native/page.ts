@@ -10,7 +10,7 @@ startAgent(definePageModule({
     entries: feed({ max: 12 }),
     // A public demo has no signed-in account. Replace this reader for account-bound actions.
     principal: value(doc => doc.querySelector('#moksha-sample') ? 'public-demo' : null),
-    receipt: value(() => result),
+    receipt: value(() => result ?? { revision: String(revision) }),
   },
   commands: {
     select: (_context, args) => {
