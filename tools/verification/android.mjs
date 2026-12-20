@@ -13,6 +13,7 @@ if (!/^emulator-\d+$/.test(device) || device !== process.env.ANDROID_SERIAL) {
 }
 if (application !== 'computer.nirvana.moksha.dev') throw new Error('Only Moksha Dev is supported');
 const suites = new Map([
+  ['origins', ['controlledResponses']],
   ['baseline', ['referenceFeedRoundTrip']],
   ['fixture-selftest', ['exercisesLocalJourneyFixtures']],
   ['embedded-probe', ['loadsAndUpdatesBehindOpaqueNativeScreen', 'revealResumeAndRecreate']],
@@ -54,7 +55,7 @@ try {
     const metadata = resolve(project, 'build/outputs/apk', folder, 'output-metadata.json');
     if (JSON.parse(readFileSync(metadata)).applicationId !== id) throw new Error('Unexpected probe ID');
   }
-  const testClass = suite === 'baseline' ? 'BaselineTest' : 'HostingTest';
+  const testClass = ({ baseline: 'BaselineTest', origins: 'OriginTest' })[suite] ?? 'HostingTest';
   const started = Date.now();
   const run = spawnSync(resolve(root, 'android/gradlew'), [
     '-p', project, 'connectedDebugAndroidTest', 'lintDebug', '--max-workers=2',
