@@ -1,5 +1,5 @@
 import { execFileSync, spawnSync } from 'node:child_process';
-import { mkdirSync, readFileSync, readdirSync, statSync } from 'node:fs';
+import { existsSync, unlinkSync, mkdirSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 
@@ -27,6 +27,7 @@ const results = resolve(project, 'build/outputs/androidTest-results/connected/de
 const lock = resolve(root, 'target/verification.lock');
 mkdirSync(resolve(root, 'target'), { recursive: true });
 const { DatabaseSync } = await import('node:sqlite');
+let started;
 const db = new DatabaseSync(lock + '.sqlite');
 try {
   try {
@@ -56,7 +57,7 @@ try {
     if (JSON.parse(readFileSync(metadata)).applicationId !== id) throw new Error('Unexpected probe ID');
   }
   const testClass = ({ baseline: 'BaselineTest', origins: 'OriginTest' })[suite] ?? 'HostingTest';
-  const started = Date.now();
+  started = Date.now();
   const run = spawnSync(resolve(root, 'android/gradlew'), [
     '-p', project, 'connectedDebugAndroidTest', 'lintDebug', '--max-workers=2',
     '-Pandroid.testInstrumentationRunnerArguments.class=' +
@@ -82,11 +83,22 @@ try {
       .filter(name => name.endsWith('.BaselineTest-referenceFeedRoundTrip.txt'))
       .map(name => resolve(results, name)).filter(path => statSync(path).mtimeMs >= started);
     const sample = logs.length === 1 && readFileSync(logs[0], 'utf8')
-      .match(/MokshaBaseline: coldMs=(\d+) openMs=(\d+) confirmMs=(\d+)/);
+      .match(/MokshaBaseline: coldMs=(\d+) openMs=(\d+) confirmMs=(\d+) frames=(\d+) longestNs=(\d+)/);
     if (!sample) throw new Error('Missing baseline measurement');
-    timing = { coldMs: Number(sample[1]), openMs: Number(sample[2]), confirmMs: Number(sample[3]) };
+    timing = { coldMs: Number(sample[1]), openMs: Number(sample[2]), confirmMs: Number(sample[3]),
+      frames: Number(sample[4]), longestNs: Number(sample[5]) };
   }
   console.log(JSON.stringify({ suite, device, timing, application: suite === 'baseline' ? application : expected, cases, elapsedMs: Date.now() - started }));
 } finally {
-  db.close();
+  try {
+    if (started && existsSync(results)) {
+      for (const name of readdirSync(results, { recursive: true })) {
+        if (!/(^|\/)logcat-[^/]+\.txt$/.test(name)) continue;
+        const path = resolve(results, name);
+        if (statSync(path).mtimeMs >= started) unlinkSync(path);
+      }
+    }
+  } finally {
+    db.close();
+  }
 }

@@ -28,37 +28,43 @@ private class Origin : Closeable {
                 if (server.isClosed) break else throw error
             }
             workers.execute {
-                peer.use {
-                    it.soTimeout = 3000
-                    val input = it.getInputStream().bufferedReader()
-                    val path = input.readLine()?.split(" ")?.getOrNull(1)
-                    var second = false
-                    while (true) {
-                        val header = input.readLine() ?: break
-                        if (header.isEmpty()) break
-                        if (header.startsWith("Cookie:", true) && header.contains("fixture=second")) second = true
-                    }
-                    val owner = if (second) "second" else "first"
-                    var status = "200 OK"
-                    var extra = ""
-                    val body = when (path) {
-                        "/start" -> {
-                            status = "302 Found"
-                            extra = "Location: /feed\r\nSet-Cookie: fixture=first; Path=/\r\n"
-                            ""
+                try {
+                    peer.use {
+                        it.soTimeout = 3000
+                        val input = it.getInputStream().bufferedReader()
+                        val path = input.readLine()?.split(" ")?.getOrNull(1)
+                        var second = false
+                        while (true) {
+                            val header = input.readLine() ?: break
+                            if (header.isEmpty()) break
+                            if (header.startsWith("Cookie:", true) && header.contains("fixture=second")) second = true
                         }
-                        "/feed" -> "<body><form><input name=draft></form><output>$owner</output></body>"
-                        "/slow" -> {
-                            requested.countDown()
-                            if (!release.await(15, TimeUnit.SECONDS)) status = "504 Timeout"
-                            owner
+                        val owner = if (second) "second" else "first"
+                        var status = "200 OK"
+                        var extra = ""
+                        val body = when (path) {
+                            "/start" -> {
+                                status = "302 Found"
+                                extra = "Location: /feed\r\nSet-Cookie: fixture=first; Path=/\r\n"
+                                ""
+                            }
+                            "/feed" -> "<body><form><input name=draft></form><output>$owner</output></body>"
+                            "/slow" -> {
+                                requested.countDown()
+                                if (!release.await(15, TimeUnit.SECONDS)) status = "504 Timeout"
+                                owner
+                            }
+                            "/reject" -> { status = "409 Conflict"; "rejected" }
+                            else -> { status = "404 Not Found"; "" }
                         }
-                        "/reject" -> { status = "409 Conflict"; "rejected" }
-                        else -> { status = "404 Not Found"; "" }
+                        val response = "HTTP/1.1 $status\r\n${extra}Content-Type: text/html\r\n" +
+                            "Cache-Control: no-store\r\nConnection: close\r\nContent-Length: ${body.length}\r\n\r\n$body"
+                        it.getOutputStream().write(response.toByteArray())
                     }
-                    val response = "HTTP/1.1 $status\r\n${extra}Content-Type: text/html\r\n" +
-                        "Cache-Control: no-store\r\nConnection: close\r\nContent-Length: ${body.length}\r\n\r\n$body"
-                    it.getOutputStream().write(response.toByteArray())
+                } catch (_: java.net.SocketTimeoutException) {
+                    // A speculative browser connection can stay idle.
+                } catch (_: SocketException) {
+                    // Navigation can close a socket before the response is written.
                 }
             }
         }

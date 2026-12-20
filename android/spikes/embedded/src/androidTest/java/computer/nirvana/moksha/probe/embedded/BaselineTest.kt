@@ -3,6 +3,8 @@ package computer.nirvana.moksha.probe.embedded
 import android.os.ParcelFileDescriptor
 import android.os.SystemClock
 import android.util.Log
+import android.view.InputDevice
+import android.view.MotionEvent
 import android.view.accessibility.AccessibilityNodeInfo
 import androidx.test.platform.app.InstrumentationRegistry
 import org.junit.Test
@@ -47,6 +49,23 @@ class BaselineTest {
         check(item.performAction(AccessibilityNodeInfo.ACTION_CLICK)) { "Could not click $label" }
     }
 
+    // gfxinfo uses the monotonic clock. Completed frames include unrelated animations.
+    private fun frameDurations(start: Long): List<Long> {
+        var intended = -1
+        var completed = -1
+        return shell("dumpsys gfxinfo $dev framestats").lineSequence().mapNotNull { line ->
+            val fields = line.split(',')
+            if (fields.first() == "Flags") {
+                intended = fields.indexOf("IntendedVsync")
+                completed = fields.indexOf("FrameCompleted")
+            }
+            if (fields.first() != "0") return@mapNotNull null
+            val begin = fields.getOrNull(intended)?.toLongOrNull() ?: return@mapNotNull null
+            val end = fields.getOrNull(completed)?.toLongOrNull() ?: return@mapNotNull null
+            if (begin >= start && end > begin && end <= System.nanoTime()) end - begin else null
+        }.toList()
+    }
+
     @Test fun referenceFeedRoundTrip() {
         shell("am force-stop $dev")
         check(shell("pidof $dev").isBlank())
@@ -58,10 +77,20 @@ class BaselineTest {
         val bounds = android.graphics.Rect()
         await("Inspect row 1").getBoundsInScreen(bounds)
         check(!bounds.isEmpty)
+        val frameStart = System.nanoTime()
         val ready = SystemClock.elapsedRealtime()
-        shell("input tap ${bounds.centerX()} ${bounds.centerY()}")
+        val down = SystemClock.uptimeMillis()
+        for (action in listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP)) {
+            val event = MotionEvent.obtain(down, SystemClock.uptimeMillis(), action,
+                bounds.exactCenterX(), bounds.exactCenterY(), 0)
+            event.source = InputDevice.SOURCE_TOUCHSCREEN
+            try { check(ui.injectInputEvent(event, true)) } finally { event.recycle() }
+        }
         await("Confirmed row 1")
         val confirmed = SystemClock.elapsedRealtime()
-        Log.i("MokshaBaseline", "coldMs=${ready-start} openMs=${ready-opened} confirmMs=${confirmed-ready}")
+        SystemClock.sleep(150)
+        val frames = frameDurations(frameStart)
+        check(frames.isNotEmpty()) { "No completed Dev frames after input" }
+        Log.i("MokshaBaseline", "coldMs=${ready-start} openMs=${ready-opened} confirmMs=${confirmed-ready} frames=${frames.size} longestNs=${frames.max()}")
     }
 }

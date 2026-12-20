@@ -3,7 +3,9 @@
 Use a disposable thread-owned emulator with an empty Dev slot. Keep a separate Git
 worktree of Moksha at `75fe925acf6a69afb4f452b152083a07720072bd` with its pinned
 framework `489326a7cac14058a8b299c60338b2aaeb319efa`. Use its setup instructions
-to build the developer variant. Set REFERENCE to its absolute directory and
+to build the developer variant. Set MOKSHA_REFERENCE_APK_SHA256 to the original
+recorded digest and MOKSHA_REFERENCE_APK to the retained copy outside Gradle outputs.
+Never calculate the expected digest from the file under test. Set REFERENCE to its absolute directory and
 ANDROID_SERIAL to the assigned emulator. Run these commands in the candidate checkout.
 Check the developer APK metadata and the recorded artifact hash before installation.
 Do not install over any existing app. The hash comparison below checks the installed
@@ -13,8 +15,9 @@ APK again before the driver stops its process.
 set -eu
 : "${REFERENCE:?}" "${ANDROID_HOME:?}" "${ANDROID_SERIAL:?}"
 dev=computer.nirvana.moksha.dev
-apk="$REFERENCE/android/app/build/outputs/apk/developer/app-developer.apk"
-export MOKSHA_REFERENCE_APK_SHA256="$(shasum -a 256 "$apk" | cut -d ' ' -f1)"
+apk="${MOKSHA_REFERENCE_APK:?}"
+export MOKSHA_REFERENCE_APK_SHA256="${MOKSHA_REFERENCE_APK_SHA256:?}"
+test "$(shasum -a 256 "$apk" | cut -d ' ' -f1)" = "$MOKSHA_REFERENCE_APK_SHA256"
 test "$("$ANDROID_HOME/cmdline-tools/latest/bin/apkanalyzer" manifest application-id "$apk")" = "$dev"
 "$ANDROID_HOME/platform-tools/adb" -s "$ANDROID_SERIAL" install "$apk"
 sdk="$REFERENCE/hacklet/packages/hacklet"

@@ -24,6 +24,20 @@ class HostingTest {
     }
 
     @Test fun revealResumeAndRecreate() {
+        val ui = InstrumentationRegistry.getInstrumentation().uiAutomation
+        val original = ui.serviceInfo
+        val filtered = ui.serviceInfo.apply {
+            flags = flags and android.accessibilityservice.AccessibilityServiceInfo.FLAG_INCLUDE_NOT_IMPORTANT_VIEWS.inv()
+        }
+        ui.serviceInfo = filtered
+        try {
+            verifyCoveredBrowser(ui)
+        } finally {
+            ui.serviceInfo = original
+        }
+    }
+
+    private fun verifyCoveredBrowser(ui: android.app.UiAutomation) {
         ActivityScenario.launch(ProbeActivity::class.java).use { scenario ->
             lateinit var ready: CompletableFuture<Boolean>
             scenario.onActivity { ready = it.result }
@@ -51,6 +65,17 @@ class HostingTest {
             }
             painted.get(10, TimeUnit.SECONDS)
             tapCenter(scenario)
+            SystemClock.sleep(400) // Allow any leaked click to reach the renderer.
+            val tree = (1..60).firstNotNullOfOrNull {
+                ui.rootInActiveWindow?.takeIf { node -> node.packageName == "computer.nirvana.moksha.probe.embedded.dev" }
+                    ?: run { SystemClock.sleep(50); null }
+            } ?: error("No active probe accessibility window")
+            check(tree.findAccessibilityNodeInfosByText("40 rows, saved once").isNotEmpty())
+            fun hasBrowser(node: android.view.accessibility.AccessibilityNodeInfo): Boolean {
+                if (node.className == "android.webkit.WebView") return true
+                return (0 until node.childCount).any { node.getChild(it)?.let(::hasBrowser) == true }
+            }
+            assertFalse(hasBrowser(tree))
             val deadline = SystemClock.elapsedRealtime() + 5000
             while (!state.isDone && SystemClock.elapsedRealtime() < deadline) {
                 scenario.onActivity {
