@@ -124,17 +124,34 @@ class Session private constructor(private val client: NativeSession, val failure
     override fun close() = client.close()
 }
 
+sealed interface ActionState {
+    data object Pending : ActionState
+    data class Completed(val receipt: Receipt) : ActionState
+    data class Failed(val failure: ClientFailure) : ActionState
+}
+
 class ActionHandle internal constructor(private val action: Action) {
     val identity = action.identity
-    private val current = MutableStateFlow(Receipt(identity.submissionId, identity.attemptId, "pending"))
+    private val current = MutableStateFlow<ActionState>(ActionState.Pending)
     val states = current.asStateFlow()
+    private val completed = CompletableFuture<Receipt>()
     init {
         action.outcome.whenComplete { result, fault ->
-            val error = (fault as? ClientFailure)?.code ?: FailureCode.uncertainExecution
-            current.value = result ?: Receipt(identity.submissionId, identity.attemptId, "uncertain",
-                Present(Fault(error.name, "reconcile")))
+            if (result != null) {
+                current.value = ActionState.Completed(result)
+                completed.complete(result)
+            } else {
+                val failure = fault as? ClientFailure ?: ClientFailure(FailureCode.uncertainExecution)
+                current.value = ActionState.Failed(failure)
+                completed.completeExceptionally(failure)
+            }
         }
     }
-    suspend fun await(): Receipt = checkNotNull(action.outcome.thenApply { it }.awaitResult())
+    suspend fun await(): Receipt = suspendCancellableCoroutine { waiter ->
+        completed.whenComplete { receipt, failure ->
+            if (failure != null) waiter.resumeWithException(failure)
+            else waiter.resumeWith(Result.success(receipt))
+        }
+    }
     suspend fun cancel() = action.cancel().awaitResult()
 }

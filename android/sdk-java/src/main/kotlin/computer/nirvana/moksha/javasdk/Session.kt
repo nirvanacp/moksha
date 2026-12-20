@@ -10,6 +10,7 @@ import computer.nirvana.moksha.contracts.*
 import computer.nirvana.moksha.runtime.EmbeddedAssets
 import computer.nirvana.moksha.runtime.LocalService
 import computer.nirvana.moksha.runtime.Submission
+import computer.nirvana.moksha.runtime.FileGrant
 import java.io.Closeable
 import java.util.Collections
 import java.util.Optional
@@ -21,7 +22,7 @@ import java.util.concurrent.atomic.AtomicReference
 import java.util.function.Consumer
 
 /** APK assets load on the supplied background executor. No caller should block the UI awaiting a future. */
-class Session private constructor(private val client: NativeSession) : Closeable {
+class Session private constructor(private val client: NativeSession, private val background: Executor) : Closeable {
     class Builder(private val configHash: String, private val moduleHash: String) {
         private var slot = "main"
         private val services = mutableMapOf<String, LocalService>()
@@ -54,7 +55,7 @@ class Session private constructor(private val client: NativeSession) : Closeable
                         result.whenComplete { _, _ -> if (result.isCancelled) pending.cancel(false) }
                         pending.whenComplete { client, error ->
                             if (error != null) result.completeExceptionally(error)
-                            else if (!result.complete(Session(client))) client.close()
+                            else if (!result.complete(Session(client, background))) client.close()
                         }
                     }
                 }
@@ -65,7 +66,7 @@ class Session private constructor(private val client: NativeSession) : Closeable
         }
     }
 
-    val files get() = client.files
+    val files = Files(client)
     val initial get() = client.initial
     val closed get() = client.closed
 
@@ -79,7 +80,7 @@ class Session private constructor(private val client: NativeSession) : Closeable
 
     fun verifyAccount(context: String) = client.verifyAccount(context)
     fun <T> perform(identity: Submission, arguments: T, codec: Codec<T>) =
-        client.perform(identity, codec.encode(arguments))
+        ActionHandle(client.perform(identity, codec.encode(arguments)))
     fun lookup(identity: Submission) = map(client.lookup(identity)) { Optional.ofNullable(it) }
     fun markReviewed(identity: Submission) = client.markReviewed(identity)
     fun <T> get(collection: String, key: String, decoder: Decoder<T>): CompletableFuture<Optional<TypedValue<T>>> =
@@ -87,9 +88,29 @@ class Session private constructor(private val client: NativeSession) : Closeable
             Optional.ofNullable(doc?.let { TypedValue(it.revision, it.value) })
         }
     fun <T> put(collection: String, key: String, value: T, expected: String?, codec: Codec<T>) =
-        client.put(collection, key, value, expected, codec)
+        encode { client.put(collection, key, value, expected, codec) }
     @JvmOverloads fun <A, R> call(service: String, operation: String, arguments: A, codec: Codec<A>, decoder: Decoder<R>, timeoutMs: Int = 15000) =
-        client.service(service, operation, arguments, codec, decoder, timeoutMs)
+        encode { client.service(service, operation, arguments, codec, decoder, timeoutMs) }
+
+    private fun <T> encode(start: () -> CompletableFuture<T>): CompletableFuture<T> {
+        val result = CompletableFuture<T>()
+        try {
+            background.execute {
+                if (result.isDone) return@execute
+                val pending = try { start() } catch (_: Exception) {
+                    result.completeExceptionally(ClientFailure(FailureCode.invalidInput))
+                    return@execute
+                }
+                result.whenComplete { _, _ -> if (result.isCancelled) pending.cancel(false) }
+                pending.whenComplete { value, error ->
+                    if (error == null) result.complete(value) else result.completeExceptionally(error)
+                }
+            }
+        } catch (_: RejectedExecutionException) {
+            result.completeExceptionally(ClientFailure(FailureCode.overload))
+        }
+        return result
+    }
 
     /** Supply a UI executor for Views. Only the newest undelivered window is retained. */
     fun <T> observe(source: Feed<T>, start: Int, endExclusive: Int, executor: Executor,
@@ -119,6 +140,24 @@ class Session private constructor(private val client: NativeSession) : Closeable
     }
 
     override fun close() = client.close()
+}
+
+class Files internal constructor(private val client: NativeSession) {
+    fun pick(types: List<String>, multiple: Boolean) = client.files.pick(types, multiple)
+    fun preview(file: FileGrant, width: Int, height: Int) = client.files.preview(file, width, height)
+    fun release(file: FileGrant) = client.files.release(file)
+}
+
+class ActionHandle internal constructor(private val action: Action) {
+    val identity get() = action.identity
+    val outcome = CompletableFuture<Receipt>()
+    init {
+        action.outcome.whenComplete { receipt, failure ->
+            if (receipt != null) outcome.complete(receipt)
+            else outcome.completeExceptionally(failure as? ClientFailure ?: ClientFailure(FailureCode.uncertainExecution))
+        }
+    }
+    fun cancel() = action.cancel()
 }
 
 private fun <T, R> map(input: CompletableFuture<T>, transform: (T) -> R): CompletableFuture<R> {
