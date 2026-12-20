@@ -8,143 +8,131 @@ import android.os.Looper
 import androidx.core.content.FileProvider
 import org.json.JSONObject
 import java.io.File
-import java.io.FileInputStream
 import java.io.IOException
 import java.util.UUID
 import java.util.function.Consumer
 
-internal class GeneratedFiles(activity: WindowActivity, answer: Consumer<JSONObject?>) {
-    private val activity: WindowActivity
+/** The native host owns the input file. Only finished exports receive a temporary read grant. */
+internal class GeneratedFiles(
+    private val activity: WindowActivity,
     private val answer: Consumer<JSONObject?>
+) {
     private val main = Handler(Looper.getMainLooper())
-    private val grants: MutableSet<File> = HashSet<File>()
+    private val grants = mutableSetOf<File>()
     private var code = 47000
     private var pending: File? = null
-    private var token: Long = 0
+    private var token = 0L
+    private var timeout: Runnable? = null
+    @Volatile private var generation = 0L
 
-    init {
-        this.activity = activity
-        this.answer = answer
-        activity.export = this
-    }
+    init { activity.export = this }
 
     fun deliver(action: JSONObject, token: Long) {
         val file = File(action.optString("path"))
         val mime = action.optString("mime")
+        if (!file.isFile || pending != null) return fail(token)
         try {
             if (action.optBoolean("share")) {
-                // The chooser reads after the RPC returns. Move the completed transfer into the read-only grant directory.
-                val dir = File(activity.getCacheDir(), "shared-exports/" + UUID.randomUUID())
-                if (!dir.mkdirs()) throw IOException()
-                val link = File(dir, file.getName())
-                try {
-                    if (!file.renameTo(link)) throw IOException()
-                    val uri = FileProvider.getUriForFile(
-                        activity!!,
-                        activity.getPackageName() + ".logs",
-                        link
-                    )
-                    val send =
-                        Intent(Intent.ACTION_SEND).setType(mime).putExtra(Intent.EXTRA_STREAM, uri)
-                            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                    send.setClipData(ClipData.newRawUri(file.getName(), uri))
-                    activity.startActivity(Intent.createChooser(send, null))
-                } catch (failure: Exception) {
-                    release(link)
-                    throw failure
-                }
-                grants.add(link)
-                main.postDelayed(Runnable { release(link) }, 300000)
-                answer.accept(
-                    UserActions.done(
-                        token,
-                        null,
-                        null,
-                        UserActions.`object`("opened", true)
-                    )
-                )
-            } else {
-                this.token = token
-                pending = file
-                code = if (code == 49999) 47000 else code + 1
-                activity.startActivityForResult(
-                    Intent(Intent.ACTION_CREATE_DOCUMENT)
-                        .addCategory(Intent.CATEGORY_OPENABLE).setType(mime)
-                        .putExtra(Intent.EXTRA_TITLE, file.getName()), code
-                )
-                main.postDelayed(Runnable {
-                    if (pending === file) {
-                        pending = null
-                        fail(token)
-                    }
-                }, action.optLong("remainingMs"))
+                share(file, mime)
+                answer.accept(UserActions.done(token, null, null, JSONObject().put("opened", true)))
+                return
             }
-        } catch (ignored: Exception) {
-            pending = null
+            this.token = token
+            pending = file
+            code = if (code == 49999) 47000 else code + 1
+            val deadline = Runnable {
+                if (pending === file) {
+                    resetPicker()
+                    fail(token)
+                }
+            }
+            timeout = deadline
+            main.postDelayed(deadline, action.getLong("remainingMs"))
+            activity.startActivityForResult(
+                Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
+                    .setType(mime).putExtra(Intent.EXTRA_TITLE, file.name), code
+            )
+        } catch (_: Exception) {
+            resetPicker()
             fail(token)
         }
     }
 
+    private fun share(file: File, mime: String) {
+        val dir = File(activity.cacheDir, "shared-exports/" + UUID.randomUUID())
+        if (!dir.mkdirs()) throw IOException()
+        val link = File(dir, file.name)
+        try {
+            if (!file.renameTo(link)) throw IOException()
+            val uri = FileProvider.getUriForFile(activity, activity.packageName + ".logs", link)
+            val send = Intent(Intent.ACTION_SEND).setType(mime).putExtra(Intent.EXTRA_STREAM, uri)
+                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            send.clipData = ClipData.newRawUri(file.name, uri)
+            activity.startActivity(Intent.createChooser(send, null))
+        } catch (failure: Exception) {
+            release(link)
+            throw failure
+        }
+        grants.add(link)
+        main.postDelayed({ release(link) }, 300000)
+    }
+
     fun result(requestCode: Int, resultCode: Int, data: Intent?): Boolean {
-        if (requestCode != code || pending == null) return false
-        val file = pending
+        val file = pending ?: return false
+        if (requestCode != code) return false
         val current = token
-        pending = null
-        if (resultCode != Activity.RESULT_OK || data == null || data.getData() == null) {
-            answer.accept(
-                UserActions.done(
-                    current,
-                    null,
-                    null,
-                    UserActions.`object`("saved", false)
-                )
-            )
+        val owner = generation
+        resetPicker()
+        val uri = data?.data
+        if (resultCode != Activity.RESULT_OK || uri == null) {
+            saved(current, false)
             return true
         }
-        val uri = data.getData()
-        UserActions.IO.execute(Runnable {
-            if ("content" != uri!!.getScheme()) {
-                fail(current)
-                return@Runnable
-            }
-            try {
-                FileInputStream(file).use { input ->
-                    activity.getContentResolver().openOutputStream(uri, "wt").use { output ->
+        if (uri.scheme != "content") {
+            fail(current)
+            return true
+        }
+        val resolver = activity.applicationContext.contentResolver
+        UserActions.IO.execute {
+            if (owner != generation) return@execute
+            val success = try {
+                file.inputStream().use { input ->
+                    if (generation != owner) return@execute
+                    resolver.openOutputStream(uri, "wt").use { output ->
                         if (output == null) throw IOException()
                         val bytes = ByteArray(65536)
-                        var n: Int
-                        while ((input.read(bytes).also { n = it }) >= 0) {
-                            if (!file!!.exists()) throw IOException()
-                            output.write(bytes, 0, n)
+                        while (true) {
+                            val count = input.read(bytes)
+                            if (count < 0) break
+                            if (owner != generation || !file.exists()) throw IOException()
+                            output.write(bytes, 0, count)
                         }
                     }
                 }
-            } catch (ignored: Exception) {
-                fail(current)
-                return@Runnable
+                true
+            } catch (_: Exception) {
+                false
             }
-            answer.accept(
-                UserActions.done(
-                    current,
-                    null,
-                    null,
-                    UserActions.`object`("saved", true)
-                )
-            )
-        })
+            main.post {
+                if (owner == generation) {
+                    if (success) saved(current, true) else fail(current)
+                }
+            }
+        }
         return true
     }
 
-    private fun fail(token: Long) {
-        answer.accept(
-            UserActions.done(
-                token,
-                "FILE_UNAVAILABLE",
-                "File delivery failed",
-                null
-            )
-        )
+    private fun resetPicker() {
+        pending = null
+        timeout?.let(main::removeCallbacks)
+        timeout = null
     }
+
+    private fun saved(token: Long, saved: Boolean) =
+        answer.accept(UserActions.done(token, null, null, JSONObject().put("saved", saved)))
+
+    private fun fail(token: Long) =
+        answer.accept(UserActions.done(token, "FILE_UNAVAILABLE", "File delivery failed", null))
 
     private fun release(link: File) {
         grants.remove(link)
@@ -153,7 +141,9 @@ internal class GeneratedFiles(activity: WindowActivity, answer: Consumer<JSONObj
     }
 
     fun clear() {
-        pending = null
-        for (link in HashSet<File>(grants)) release(link)
+        generation++
+        resetPicker()
+        main.removeCallbacksAndMessages(null)
+        grants.toList().forEach(::release)
     }
 }

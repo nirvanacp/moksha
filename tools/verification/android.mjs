@@ -31,6 +31,7 @@ const suites = new Map([
     'providerBoundariesAndDiagnosticRedaction',
     'reentrantCancelCannotAnswerTwice',
     'referenceListIsParsedAndTruncatedInputRejected',
+    'saveCancelShareAndRetire',
     'serviceRequiresAnHttpsOrigin',
     'validateFullBatchBeforeDispatch',
   ]],
