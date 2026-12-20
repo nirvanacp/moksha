@@ -81,8 +81,17 @@ class EmbeddedRuntime @JvmOverloads constructor(
         override fun onLowMemory() = files.trim()
         override fun onTrimMemory(level: Int) = files.trim()
 
+        // Each APK owns one profile for this applet. Keep the browser's jar
+        // inside WebView and never read or copy individual cookies.
+        internal var cookies: android.webkit.CookieManager? = null
+        private fun flushProfile() {
+            val profile = cookies ?: return
+            java.util.concurrent.CompletableFuture.runAsync { profile.flush() }
+        }
+
         override fun onStop(owner: LifecycleOwner) {
             if (closed) return
+            flushProfile()
             bridge.lockAccounts()
             files.trim()
         }
@@ -225,6 +234,7 @@ class EmbeddedRuntime @JvmOverloads constructor(
             check(Looper.myLooper() == Looper.getMainLooper())
             val current = owner ?: return
             owner = null
+            cookies = null
             files.close()
             documents.close()
             eventSink = null

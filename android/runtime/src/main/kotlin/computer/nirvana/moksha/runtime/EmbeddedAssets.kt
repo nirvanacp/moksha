@@ -111,6 +111,7 @@ class EmbeddedAssets private constructor(
         }
         site.layer = window.mount(context, container, foreground, background, configure = { page ->
             WebViewCompat.setProfile(page, profile)
+            window.cookies = WebViewCompat.getProfile(page).cookieManager
             page.settings.apply {
                 allowFileAccess = false
                 allowContentAccess = false
