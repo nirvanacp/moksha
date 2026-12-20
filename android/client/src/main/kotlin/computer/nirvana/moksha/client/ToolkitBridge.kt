@@ -123,7 +123,7 @@ class ToolkitBridge(private val activity: Activity, private val host: ToolkitHos
                     result.completeExceptionally(ClientFailure(if (closed) FailureCode.contextReplaced else FailureCode.invalidInput))
                     return@post
                 }
-                NativeSession.open(activity, "toolkit", loaded, services, restore) { fault ->
+                NativeSession.open(activity, "toolkit", loaded, services, restore, { name, data -> emit(name, data) }) { fault ->
                     main.post { if (!closed) { emit("retired", fault.code.name); close() } }
                 }.whenComplete { client, failure -> main.post settle@{
                     opening = false
@@ -135,7 +135,6 @@ class ToolkitBridge(private val activity: Activity, private val host: ToolkitHos
                     session = client
                     try {
                         client.presentation(::present)
-                        client.signals { name, payload -> emit(name, payload) }
                         val manifest = JSONObject(loaded.configuration)
                         val contexts = manifest.getJSONArray("contexts")
                         for (i in 0 until contexts.length()) {

@@ -59,8 +59,14 @@ public class JavaTest {
             CompletableFuture<String> shown = new CompletableFuture<>();
             try (Session session = await(builder.slot("java").open(activity, pool, shown::completeExceptionally))) {
                 assertEquals("home", session.getInitial().getName());
-                assertEquals("edit", await(session.navigate(new Destination("edit"), Mode.PUSH)).getName());
-                assertTrue(await(session.back()));
+                CopyOnWriteArrayList<String> routes = new CopyOnWriteArrayList<>();
+                try (java.io.Closeable registration = session.onSignal(event -> {
+                    if (event instanceof SessionSignal.Route route) routes.add(route.getDestination().getName());
+                })) {
+                    assertEquals("edit", await(session.navigate(new Destination("edit"), Mode.PUSH)).getName());
+                    assertTrue(await(session.back()));
+                }
+                assertEquals(java.util.Arrays.asList("edit", "home"), routes);
                 String key = UUID.randomUUID().toString();
                 Codec<Integer> numbers = new Codec<Integer>() {
                     public Integer decode(String raw) { return Integer.parseInt(raw); }

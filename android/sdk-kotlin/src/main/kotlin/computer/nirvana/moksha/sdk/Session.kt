@@ -121,6 +121,9 @@ class Session private constructor(private val client: NativeSession, val failure
     fun <T> perform(identity: Submission, arguments: T, codec: Codec<T>) =
         ActionHandle(client.perform(identity, arguments, codec))
 
+    /** Main-thread session changes. Close the registration to unsubscribe. */
+    fun onSignal(listener: (SessionSignal) -> Unit): Closeable = client.onSignal(listener)
+
     override fun close() = client.close()
 }
 

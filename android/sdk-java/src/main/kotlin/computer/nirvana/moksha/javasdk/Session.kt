@@ -139,6 +139,9 @@ class Session private constructor(private val client: NativeSession, private val
         return result
     }
 
+    /** Main-thread session changes. Close the registration to unsubscribe. */
+    fun onSignal(listener: Consumer<SessionSignal>): Closeable = client.onSignal(listener::accept)
+
     override fun close() = client.close()
 }
 

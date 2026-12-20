@@ -383,7 +383,12 @@ internal class WebsitePort(
         val next = pending.nextRead
         if (next.waiters.isEmpty()) return
         if (proof == null || owner?.accepts(proof) != true) next.finish(null)
-        else recheck { fresh -> next.finish(fresh) }
+        else {
+            // A callback may already have begun a new read after these callers queued.
+            val started = account
+            if (started != null) started.join { fresh -> next.finish(fresh) }
+            else recheck { fresh -> next.finish(fresh) }
+        }
     }
 
     private fun recheck(done: (OwnerGate.Proof?) -> Unit) = verify(false, done)

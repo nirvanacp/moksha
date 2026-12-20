@@ -21,7 +21,15 @@ data class Document<T>(val revision: String, val value: T)
 data class Destination @JvmOverloads constructor(val name: String, val parameters: String = "{}")
 enum class Mode { PUSH, REPLACE, OPEN, SELECT }
 
+sealed interface SessionSignal {
+    data class Route(val destination: Destination) : SessionSignal
+    data class Account(val context: String, val epoch: String, val verified: Boolean) : SessionSignal
+    data class ActionChanged(val receipt: Receipt) : SessionSignal
+    data class Status(val code: FailureCode) : SessionSignal
+}
+
 class NativeSession private constructor(
+    private val observers: java.util.concurrent.CopyOnWriteArrayList<(SessionSignal) -> Unit>,
     private val assets: EmbeddedAssets, private val window: EmbeddedRuntime.Window,
     private val feeds: FeedClient, val initial: Destination, internal val ready: String
 ) : Closeable {
@@ -32,12 +40,33 @@ class NativeSession private constructor(
             Destination(value.getString("name"), value.getJSONObject("parameters").toString())
 
         fun open(activity: Activity, slot: String, assets: EmbeddedAssets, services: Map<String, LocalService>,
-                 restore: Set<String>, terminal: (ClientFailure) -> Unit): CompletableFuture<NativeSession> {
+                 restore: Set<String>, signal: ((String, JSONObject) -> Unit)? = null,
+                 terminal: (ClientFailure) -> Unit): CompletableFuture<NativeSession> {
             check(Looper.myLooper() == main.looper)
             val ready = CompletableFuture<NativeSession>()
             try {
                 val window = EmbeddedRuntime(assets.configuration, restore, services).attach(activity, slot)
-                val feeds = FeedClient(EmbeddedTransport(window), terminal)
+                val observers = java.util.concurrent.CopyOnWriteArrayList<(SessionSignal) -> Unit>()
+                window.signal = signal ?: { name, data ->
+                    if (observers.isNotEmpty()) {
+                        val event = when (name) {
+                            "route" -> SessionSignal.Route(destination(data))
+                            "account" -> SessionSignal.Account(data.getString("context"),
+                                data.getString("ownerEpoch"), data.getBoolean("verified"))
+                            "action" -> SessionSignal.ActionChanged(Receipt(data.getString("submissionId"),
+                                data.getString("attemptId"), data.getString("status")))
+                            "status" -> SessionSignal.Status(FailureCode.valueOf(data.getString("code")))
+                            else -> null
+                        }
+                        if (event != null) for (observer in observers) {
+                            try { observer(event) } catch (_: RuntimeException) { observers.remove(observer) }
+                        }
+                    }
+                }
+                val feeds = FeedClient(EmbeddedTransport(window)) { fault ->
+                    observers.clear()
+                    terminal(fault)
+                }
                 ready.whenComplete { _, error -> if (error != null) feeds.close() }
                 val open = JSONObject().put("contracts", JSONArray().put(Versions.SDK_CONTRACT))
                     .put("appletId", assets.applet).put("lifetime", UUID.randomUUID().toString())
@@ -46,7 +75,7 @@ class NativeSession private constructor(
                     if (fault != null) ready.completeExceptionally(fault)
                     else try {
                         val route = destination(JSONObject(body).getJSONObject("route"))
-                        ready.complete(NativeSession(assets, window, feeds, route, body))
+                        ready.complete(NativeSession(observers, assets, window, feeds, route, body))
                     } catch (_: Exception) {
                         ready.completeExceptionally(ClientFailure(FailureCode.outOfSync))
                     }
@@ -58,7 +87,13 @@ class NativeSession private constructor(
         }
     }
 
-    internal fun signals(observer: (String, JSONObject) -> Unit) { window.signal = observer }
+    /** Called on the main thread. Close the registration when its screen leaves. */
+    fun onSignal(observer: (SessionSignal) -> Unit): Closeable {
+        check(!closed)
+        observers.add(observer)
+        if (closed) observers.remove(observer)
+        return Closeable { observers.remove(observer) }
+    }
     internal fun presentation(observer: (String, Boolean) -> Unit) { window.presentation = observer }
     internal fun cover(context: String) = window.reveal(context, false)
 
@@ -193,7 +228,10 @@ class NativeSession private constructor(
             }
         }
 
-    override fun close() = feeds.close()
+    override fun close() {
+        observers.clear()
+        feeds.close()
+    }
 }
 
 /** Cancelling the waiter alone does not roll back input. Request cancellation and inspect the receipt. */

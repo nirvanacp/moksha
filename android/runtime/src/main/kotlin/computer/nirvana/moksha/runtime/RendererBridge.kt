@@ -153,7 +153,11 @@ class RendererBridge private constructor(
             }
             "navigate" -> routeChanged?.invoke(response.getJSONObject("body"))
             "back" -> if (response.getJSONObject("body").getBoolean("handled")) {
-                routeChanged?.invoke(JSONObject(reportBrowser("", """{"kind":"currentRoute"}""")))
+                routeChanged?.let { notify ->
+                    val route = JSONObject(reportBrowser("", """{"kind":"currentRoute"}"""))
+                    if (!route.has("transportError") && route.opt("name") is String &&
+                        route.optJSONObject("parameters") != null) notify(route)
+                }
             }
             "close" -> retirePorts()
         }

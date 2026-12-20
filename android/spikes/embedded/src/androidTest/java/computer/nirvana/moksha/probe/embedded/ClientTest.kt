@@ -118,6 +118,7 @@ class ClientTest {
             }
             assertTrue(rows().getJSONObject("upserts").toString().contains("Toolkit"))
             assertTrue(value("verifyAccount", context).getBoolean("verified"))
+            assertTrue(value("verifyAccount", context).getBoolean("verified"))
             assertTrue(value("showWebsite", context).getBoolean("handled"))
             scenario.onActivity { assertEquals(android.view.View.IMPORTANT_FOR_ACCESSIBILITY_AUTO, panel.importantForAccessibility) }
             lateinit var replacement: android.view.View
@@ -509,8 +510,14 @@ class ClientTest {
                     val session = openSession()
                     session.use {
                         assertEquals("home", it.initial.name)
+                        val changes = java.util.concurrent.CopyOnWriteArrayList<String>()
+                        val registration = it.onSignal { event ->
+                            if (event is SessionSignal.Route) changes.add(event.destination.name)
+                        }
                         assertEquals("edit", it.navigate(Destination("edit")).name)
                         assertTrue(it.back())
+                        registration.close()
+                        assertEquals(listOf("edit", "home"), changes)
                         assertNull(it.get("notes", key, codec))
                         val revision = it.put("notes", key, "saved", null, codec)
                         assertEquals(Document(revision, "saved"), it.get("notes", key, codec))
