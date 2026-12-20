@@ -58,6 +58,7 @@ class NativeSession private constructor(
         }
     }
 
+    val files get() = window.files
     val closed get() = feeds.frames.isClosed
 
     /** Mount on the Activity thread after opening. Only the site URL from the packaged manifest can start. */

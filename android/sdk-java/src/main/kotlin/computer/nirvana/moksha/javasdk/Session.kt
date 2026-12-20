@@ -65,6 +65,7 @@ class Session private constructor(private val client: NativeSession) : Closeable
         }
     }
 
+    val files get() = client.files
     val initial get() = client.initial
     val closed get() = client.closed
 

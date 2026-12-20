@@ -8,6 +8,7 @@ import computer.nirvana.moksha.contracts.*
 import computer.nirvana.moksha.runtime.EmbeddedAssets
 import computer.nirvana.moksha.runtime.LocalService
 import computer.nirvana.moksha.runtime.Submission
+import computer.nirvana.moksha.runtime.FileGrant
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
 import java.io.Closeable
@@ -73,6 +74,12 @@ class Session private constructor(private val client: NativeSession, val failure
             }
         }
     }
+
+    suspend fun pickFiles(types: List<String>, multiple: Boolean = false) =
+        client.files.pick(types, multiple).awaitResult { grants -> grants.forEach { client.files.release(it) } }
+    suspend fun preview(file: FileGrant, width: Int, height: Int) =
+        client.files.preview(file, width, height).awaitResult()
+    suspend fun release(file: FileGrant) = client.files.release(file).awaitResult()
 
     val initial get() = client.initial
     val closed get() = client.closed

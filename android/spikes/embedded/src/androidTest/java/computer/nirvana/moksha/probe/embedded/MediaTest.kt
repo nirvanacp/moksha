@@ -1,5 +1,10 @@
 package computer.nirvana.moksha.probe.embedded
 
+import androidx.test.core.app.ActivityScenario
+import computer.nirvana.moksha.runtime.FileFailure
+import computer.nirvana.moksha.runtime.FileGrant
+import computer.nirvana.moksha.runtime.WindowFiles
+import computer.nirvana.moksha.contracts.FailureCode
 import android.graphics.Bitmap
 import android.os.Looper
 import androidx.test.platform.app.InstrumentationRegistry
@@ -19,6 +24,55 @@ class MediaTest {
         val out = ByteArrayOutputStream()
         Bitmap.createBitmap(1024, 512, Bitmap.Config.ARGB_8888).compress(Bitmap.CompressFormat.PNG, 100, out)
         return out.toByteArray()
+    }
+
+    @Test fun grantsExpireAndStayInWindow() {
+        ActivityScenario.launch(ProbeActivity::class.java).use { scenario ->
+            val context = InstrumentationRegistry.getInstrumentation().targetContext
+            val file = java.io.File(context.cacheDir, "test-images/test.png")
+            file.parentFile!!.mkdirs()
+            file.writeBytes(image())
+            val uri = androidx.core.content.FileProvider.getUriForFile(context, context.packageName + ".fixture", file)
+            lateinit var first: WindowFiles
+            lateinit var second: WindowFiles
+            lateinit var short: WindowFiles
+            lateinit var grant: FileGrant
+            lateinit var expired: FileGrant
+            val allowed = setOf("media", "files")
+            scenario.onActivity {
+                first = WindowFiles(it, allowed)
+                second = WindowFiles(it, allowed)
+                short = WindowFiles(it, allowed, 25)
+                assertThrows(FileFailure::class.java) { first.grant(listOf(android.net.Uri.fromFile(file))) }
+                grant = first.grant(listOf(uri, uri)).single()
+                expired = short.grant(listOf(uri)).single()
+            }
+            fun denied(owner: WindowFiles, item: FileGrant, code: FailureCode = FailureCode.permissionDenied) {
+                val error = assertThrows(java.util.concurrent.ExecutionException::class.java) {
+                    owner.preview(item, 64, 32).get(5, TimeUnit.SECONDS)
+                }
+                assertEquals(code, (error.cause as FileFailure).code)
+            }
+            try {
+                denied(second, grant)
+                val bitmap = first.preview(grant, 64, 32).get(5, TimeUnit.SECONDS)
+                assertTrue(bitmap.width in 64..128)
+                assertTrue(first.release(grant).get(5, TimeUnit.SECONDS))
+                denied(first, grant)
+                android.os.SystemClock.sleep(30)
+                denied(short, expired)
+                scenario.onActivity {
+                    grant = first.grant(listOf(uri)).single()
+                    first.clear()
+                }
+                denied(first, grant)
+                scenario.onActivity { first.close() }
+                denied(first, grant, FailureCode.contextReplaced)
+            } finally {
+                main { first.close(); second.close(); short.close() }
+                file.delete()
+            }
+        }
     }
 
     @Test fun stalledProvidersReleaseDecoders() {

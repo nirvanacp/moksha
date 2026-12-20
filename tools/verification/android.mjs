@@ -40,7 +40,7 @@ const suites = new Map([
     'validateFullBatchBeforeDispatch',
   ]],
   ['profiles', ['isolatedSignOut']],
-  ['media', ['stalledProvidersReleaseDecoders', 'sharedDecodeAndRevocation', 'trimCancelsHiddenWork', 'saturatedQueueMakesProgress']],
+  ['media', ['grantsExpireAndStayInWindow', 'stalledProvidersReleaseDecoders', 'sharedDecodeAndRevocation', 'trimCancelsHiddenWork', 'saturatedQueueMakesProgress']],
   ['java-sdk', ['publicJavaSession']],
   ['client', ['roundTripAndLifecycle', 'boundedDeliveryAndStaleReplies', 'closingInterruptsUnansweredExchange', 'feedDeliveryAndRefresh', 'embeddedDomLifecycle', 'storageAndServices', 'publicKotlinSession']],
   ['adapter', ['adapterPublishesDomChanges', 'liveAccountControlsReplay', 'grantDrivesPageCommand']],

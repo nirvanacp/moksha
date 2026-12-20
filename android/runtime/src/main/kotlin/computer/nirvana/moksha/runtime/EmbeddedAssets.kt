@@ -115,7 +115,7 @@ class EmbeddedAssets private constructor(
                 setGeolocationEnabled(false)
                 mediaPlaybackRequiresUserGesture = true
             }
-            val gate = reader?.let { OwnerGate(profile, context, origin, it) {} }
+            val gate = reader?.let { OwnerGate(profile, context, origin, it, window.files::clear) }
             val port = WebsitePort(page, window.bridge, context, ++site.generation, origin,
                 module, window::deliver, failure, gate, profile, commands.keys,
                 hidden = { !page.isFocusable && page.isAttachedToWindow },

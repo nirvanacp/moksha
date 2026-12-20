@@ -23,6 +23,7 @@ android {
 dependencies {
     implementation(project(":browser"))
     implementation(libs.androidx.webkit)
+    implementation(libs.androidx.activity)
     implementation(libs.androidx.savedstate)
     api(libs.androidx.lifecycle.common)
 }

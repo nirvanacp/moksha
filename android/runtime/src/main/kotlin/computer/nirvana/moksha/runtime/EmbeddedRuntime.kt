@@ -73,6 +73,8 @@ class EmbeddedRuntime @JvmOverloads constructor(
                 layer.close()
             }
         }
+        val files = WindowFiles(owner as Activity, org.json.JSONObject(configuration)
+            .getJSONArray("capabilities").let { names -> (0 until names.length()).map(names::getString).toSet() })
         internal val actions = mutableMapOf<String, SiteActions>()
 
         fun verifyAccount(context: String, done: (Boolean) -> Unit) {
@@ -194,6 +196,7 @@ class EmbeddedRuntime @JvmOverloads constructor(
             check(Looper.myLooper() == Looper.getMainLooper())
             val current = owner ?: return
             owner = null
+            files.close()
             documents.close()
             eventSink = null
             val notify = retired
