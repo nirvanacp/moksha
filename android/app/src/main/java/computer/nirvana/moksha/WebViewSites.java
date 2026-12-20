@@ -8,6 +8,7 @@ import android.os.Looper;
 import android.webkit.CookieManager;
 import android.webkit.WebStorage;
 import android.webkit.WebView;
+import androidx.annotation.OptIn;
 import androidx.webkit.Profile;
 import androidx.webkit.ProfileStore;
 import androidx.webkit.WebViewFeature;
@@ -50,9 +51,11 @@ final class WebViewSites extends SiteData {
     /** Whether this WebView can keep separate profiles. */
     static boolean profilesSupported() { return WebFeatures.has(WebViewFeature.MULTI_PROFILE); }
 
+    @OptIn(markerClass = Profile.ExperimentalPreconnect.class)
     static boolean canPreconnect() { return profilesSupported() && WebFeatures.has(WebViewFeature.PRECONNECT); }
 
-    @SuppressLint({"RequiresFeature", "UnsafeOptInUsageError"})
+    @OptIn(markerClass = Profile.ExperimentalPreconnect.class)
+    @SuppressLint("RequiresFeature")
     void preconnect(String origin) {
         Profile target = ProfileStore.getInstance().getProfile(profile);
         if (target != null) target.preconnect(origin);
