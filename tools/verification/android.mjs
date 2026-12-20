@@ -83,13 +83,13 @@ try {
           commands: {
             activate: () => ({ steps: [{ op: 'click', input: 'trusted', target: { css: 'button' } }] })
           },
-          readers: { rows: feed({ max: 100 }), account: value(doc => doc.body.dataset.owner ?? null) },
+          readers: { rows: feed({ max: 100 }), secured: feed({ max: 100 }), account: value(doc => doc.body.dataset.owner ?? null) },
           start(page) {
             page.onDocument(doc => {
               const main = doc.querySelector('main');
-              const publish = () => page.feed('rows').publish([
+              const publish = () => ['rows', 'secured'].forEach(name => page.feed(name).publish([
                 {key: 'first', value: {label: main.textContent, other: 'omitted'}}
-              ], {complete: true});
+              ], {complete: true}));
               publish();
               new MutationObserver(publish).observe(main, {childList: true});
             });

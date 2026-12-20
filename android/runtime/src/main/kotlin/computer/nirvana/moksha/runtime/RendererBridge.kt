@@ -76,6 +76,10 @@ class RendererBridge private constructor(
         ports[context] = port
     }
 
+    internal fun forget(id: String) {
+        subscriptions.remove(id)
+    }
+
     internal fun detach(context: String, port: WebsitePort) {
         ports.remove(context, port)
     }

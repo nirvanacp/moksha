@@ -341,11 +341,15 @@ mod tests {
         let (page_id, generation) = (page.id.clone(), page.generation);
         let open = json!({"contract":1,"id":"1","kind":"request","operation":"open","timeoutMs":1000,
             "body":{"appletId":APPLET,"contracts":[1],"lifetime":"view","features":[]}});
-        let ready = h.web_request(APPLET, &doc, &open.to_string(), mono_ms()).unwrap();
+        let ready = h
+            .web_request(APPLET, &doc, &open.to_string(), mono_ms())
+            .unwrap();
         let session = wire::decode_frame(ready.as_bytes()).unwrap()["body"]["session"].clone();
         let send = |h: &mut Host, id: &str, op: &str, body: Value| {
             let frame = json!({"contract":1,"kind":"request","id":id,"session":session,"operation":op,"timeoutMs":1000,"body":body});
-            let raw = h.web_request(APPLET, &doc, &frame.to_string(), mono_ms()).unwrap();
+            let raw = h
+                .web_request(APPLET, &doc, &frame.to_string(), mono_ms())
+                .unwrap();
             wire::decode_frame(raw.as_bytes()).unwrap()["body"].clone()
         };
         let ticket = send(

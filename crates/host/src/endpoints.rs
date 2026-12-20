@@ -191,6 +191,20 @@ impl Registry {
             return Err(Fault::PermissionDenied);
         }
         let before = client.presentation.scope(context, &client.policy.origins);
+        if data["kind"] == "owner" && matches!(key, Endpoint::Embedded(_)) {
+            let epoch = data["epoch"].as_u64().ok_or(Fault::InvalidInput)?;
+            if epoch != 0
+                && before
+                    != Some((
+                        data["generation"].as_u64().ok_or(Fault::InvalidInput)?,
+                        data["turn"].as_u64().ok_or(Fault::InvalidInput)?,
+                    ))
+            {
+                return Err(Fault::ContextReplaced);
+            }
+            client.streams.owner(context, epoch);
+            return Ok("{}".into());
+        }
         if data["kind"] == "binding" {
             // Expose only limits supported by the read adapter. In particular the
             // full shell's input, file and permission grants do not apply here.

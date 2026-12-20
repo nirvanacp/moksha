@@ -135,6 +135,13 @@ class EndpointTest {
             lateinit var port: WebsitePort
             lateinit var bridge: RendererBridge
             val live = CompletableFuture<Unit>()
+            val privateEvent = CompletableFuture<JSONObject>()
+            lateinit var session: String
+            fun subscribe(id: Int) = JSONObject(bridge.request("""{
+                "contract":1,"id":"$id","kind":"request","operation":"observe","timeoutMs":1000,"session":"$session",
+                "body":{"query":{"context":"main","feed":"secured","arguments":{},"ownerScope":"account",
+                "projection":["label"],"cache":"private"},"range":{"start":0,"end":1}}
+            }"""))
             fun verify(): OwnerGate.Proof? {
                 val result = CompletableFuture<OwnerGate.Proof?>()
                 scenario.onActivity { port.verifyAccount { result.complete(it) } }
@@ -148,16 +155,21 @@ class EndpointTest {
                 changed.get(10, TimeUnit.SECONDS)
             }
             scenario.onActivity {
-                bridge = RendererBridge.attach(config("main").replace("example.org", "example.invalid"))
-                val session = open(bridge, "main")
+                bridge = RendererBridge.attach(config("main").replace("example.org", "example.invalid")
+                    .replace(""""feeds":{""", """"feeds":{"secured":{"context":"main","cache":"private"},"""))
+                session = open(bridge, "main")
                 val page = it.layer.page
-                port = WebsitePort(page, bridge, "main", 1, origin, script, { live.complete(Unit) },
+                port = WebsitePort(page, bridge, "main", 1, origin, script, { event ->
+                    val body = event.getJSONObject("body")
+                    if (body.getLong("ownerEpoch") == 0L) live.complete(Unit) else privateEvent.complete(body)
+                },
                     { error -> live.completeExceptionally(IllegalStateException(error)) }, gate, "local")
                 assertTrue(JSONObject(bridge.request("""{
                   "contract":1,"id":"2","kind":"request","operation":"observe","timeoutMs":1000,"session":"$session",
                   "body":{"query":{"context":"main","feed":"rows","arguments":{},"ownerScope":"memory",
                   "projection":["label"],"cache":"memory"},"range":{"start":0,"end":1}}
                 }""")).has("body"))
+                assertEquals("ownerChanged", subscribe(3).getJSONObject("body").getString("code"))
                 page.loadDataWithBaseURL("$origin/", "<body data-owner='a'><main>Live</main></body>", "text/html", "UTF-8", "$origin/")
             }
             try {
@@ -187,10 +199,21 @@ class EndpointTest {
                     }
                     val active = checkNotNull(binding.get(10, TimeUnit.SECONDS))
                     assertEquals("Stored", displayed.get(10, TimeUnit.SECONDS))
+                    scenario.onActivity { assertEquals("reply", subscribe(4).getString("kind")) }
+                    val body = privateEvent.get(10, TimeUnit.SECONDS)
+                    assertTrue(body.getLong("ownerEpoch") > again.epoch)
+                    assertEquals("Live", body.getJSONObject("upserts").getJSONObject("first").getString("label"))
+                    scenario.onActivity {
+                        assertTrue(active.applyFeed(body, null))
+                        assertEquals(2, port.activeWatches)
+                    }
                     change("b")
                     val other = checkNotNull(verify())
                     scenario.onActivity {
                         assertEquals(1, cleared)
+                        assertFalse(active.applyFeed(body, null))
+                        assertEquals(1, port.activeWatches)
+                        assertEquals(1, bridge.activeSubscriptions)
                         assertFalse(active.publish("2", rows, null))
                         worker.close()
                         assertEquals(1, cleared)

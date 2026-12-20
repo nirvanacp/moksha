@@ -104,6 +104,17 @@ internal class LaunchWorker(context: Context, applet: String, private val gate: 
             }
         }
 
+        /** Check the epoch again when a queued first window reaches the UI. */
+        fun applyFeed(body: JSONObject, anchor: String?): Boolean {
+            if (body.getLong("ownerEpoch") != (proof?.epoch ?: 0L) || body.getString("kind") != "snapshot" ||
+                body.optInt("start", -1) != 0 || body.optInt("offset", -1) != 0 || body.getBoolean("truncated")) return false
+            val ids = body.getJSONArray("orderedIds")
+            val upserts = body.getJSONObject("upserts")
+            val rows = JSONArray()
+            for (index in 0 until ids.length()) rows.put(upserts.getJSONObject(ids.getString(index)))
+            return publish(body.getString("revision"), rows, anchor)
+        }
+
         /** Call just before committing a complete live projection. Disk refusal is nonfatal. */
         fun publish(revision: String, rows: JSONArray, anchor: String?): Boolean {
             check(Looper.myLooper() == main.looper)

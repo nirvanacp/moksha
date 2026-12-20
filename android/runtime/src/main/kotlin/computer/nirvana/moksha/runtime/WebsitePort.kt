@@ -37,11 +37,13 @@ internal class WebsitePort(
     private val watches = mutableMapOf<String, Watch>()
     private var reply: JavaScriptReplyProxy? = null
     private var closed = false
+    private var verified: OwnerGate.Proof? = null
+    private var revocation: Closeable? = null
     private var serial = 0L
     private var turn = 0L
     private val injection: androidx.webkit.ScriptHandler
 
-    private class Watch(val ticket: JSONObject, val spec: JSONObject) {
+    private class Watch(val ticket: JSONObject, val spec: JSONObject, val proof: OwnerGate.Proof?) {
         var pending: Runnable? = null
         var sequence = 0L
         var revision = 0L
@@ -91,7 +93,12 @@ internal class WebsitePort(
         require(spec.has("reader"))
         val id = ticket.getString("subscriptionId")
         check(id !in watches)
-        watches[id] = Watch(ticket, spec)
+        val epoch = spec.optLong("ownerEpoch", 0)
+        spec.remove("ownerEpoch")
+        val proof = if (epoch == 0L) null else checkNotNull(verified?.takeIf {
+            it.epoch == epoch && owner?.accepts(it) == true
+        })
+        watches[id] = Watch(ticket, spec, proof)
         if (reply != null) open(id, spec)
     }
 
@@ -138,6 +145,10 @@ internal class WebsitePort(
             failure(event.getString("transportError"))
             return false
         }
+        val watch = watches[event.getString("stream")] ?: return false
+        val proof = watch.proof
+        if (proof != null && (owner?.accepts(proof) != true ||
+            event.getJSONObject("body").getLong("ownerEpoch") != proof.epoch)) return false
         schedule(event.getString("stream"), 2010)
         deliver(event)
         return true
@@ -291,6 +302,27 @@ internal class WebsitePort(
         main.removeCallbacksAndMessages(pending)
         account = null
         val proof = gate.observed(pending.challenge, gate.approvedReader, params.opt("value") as? String)
+        if (proof != null) {
+            val result = JSONObject(bridge.reportBrowser(context,
+                JSONObject().put("kind", "owner").put("epoch", proof.epoch)
+                    .put("generation", generation).put("turn", turn).toString()))
+            if (result.has("transportError")) {
+                gate.invalidate()
+                pending.done(null)
+                return true
+            }
+            verified = proof
+            revocation = gate.onRevoked {
+                verified = null
+                revocation?.close()
+                revocation = null
+                bridge.reportBrowser(context, """{"kind":"owner","epoch":0}""")
+                watches.filterValues { it.proof === proof }.keys.forEach { id ->
+                    unwatch(id)
+                    bridge.forget(id)
+                }
+            }
+        }
         pending.done(proof)
         return true
     }
@@ -363,6 +395,7 @@ internal class WebsitePort(
         val view = params.getJSONObject("view")
         if (params.getLong("incarnation") != generation || view.getLong("generation") != generation ||
             !observe(view.getString("url"), view.getLong("n"))) return false
+        if (watch.proof != null && owner?.accepts(watch.proof) != true) return false
         val seq = params.getLong("seq")
         if (seq <= watch.sequence) return false
         val kind = params.getString("kind")

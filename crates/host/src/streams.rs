@@ -17,6 +17,7 @@ const MAX_RETRIES: u8 = 3;
 pub struct Streams {
     live: HashMap<String, Stream>,
     serial: u64,
+    owners: HashMap<String, u64>,
 }
 struct Pending {
     sequence: u64,
@@ -35,6 +36,7 @@ struct Stream {
     retries: u8,
     pending: Option<Pending>,
     updated: u64,
+    owner: u64,
 }
 
 #[derive(Deserialize)]
@@ -74,6 +76,19 @@ impl Stream {
 }
 
 impl Streams {
+    /// The trusted account reader owns this transition. Old tickets are
+    /// retired, even when the new owner has the same account name.
+    pub fn owner(&mut self, context: &str, epoch: u64) {
+        if epoch == 0 {
+            self.owners.remove(context);
+        } else {
+            self.owners.insert(context.to_owned(), epoch);
+        }
+        self.live.retain(|_, s| {
+            s.observation.query.context != context || s.owner == 0 || s.owner == epoch
+        });
+    }
+
     pub fn reader(&self, context: &str, data: &Value) -> Result<String, Fault> {
         let id = data["subscriptionId"].as_str().ok_or(Fault::InvalidInput)?;
         let stream = self.live.get(id).ok_or(Fault::ContextReplaced)?;
@@ -81,7 +96,11 @@ impl Streams {
         if q.context != context || data["lifetime"] != stream.lifetime {
             return Err(Fault::ContextReplaced);
         }
-        Ok(json!({"reader":q.feed, "args":q.arguments}).to_string())
+        let mut spec = json!({"reader":q.feed, "args":q.arguments});
+        if stream.owner != 0 {
+            spec["ownerEpoch"] = json!(stream.owner.to_string());
+        }
+        Ok(spec.to_string())
     }
 
     pub fn observe(
@@ -93,9 +112,20 @@ impl Streams {
             serde_json::from_value(body.clone()).map_err(|_| Fault::InvalidInput)?;
         let q = &observation.query;
         let declaration = declarations.get(&q.feed).ok_or(Fault::MissingTarget)?;
-        if declaration["context"] != q.context || q.cache != "memory" || q.owner_scope != "memory" {
+        let policy = declaration
+            .get("cache")
+            .and_then(Value::as_str)
+            .unwrap_or("memory");
+        if declaration["context"] != q.context || q.cache != policy {
             return Err(Fault::PermissionDenied);
         }
+        let owner = match policy {
+            "memory" | "public" if q.owner_scope == policy => 0,
+            "private" if q.owner_scope == "account" => {
+                *self.owners.get(&q.context).ok_or(Fault::OwnerChanged)?
+            }
+            _ => return Err(Fault::PermissionDenied),
+        };
         if !range_ok(&observation.range) || q.projection.len() > 128 {
             return Err(Fault::InvalidInput);
         }
@@ -119,6 +149,7 @@ impl Streams {
                 retries: 0,
                 pending: None,
                 updated: 0,
+                owner,
             },
         );
         Ok(response)
@@ -177,6 +208,7 @@ impl Streams {
     }
 
     pub fn invalidate(&mut self, context: &str) {
+        self.owner(context, 0);
         for s in self
             .live
             .values_mut()
@@ -261,7 +293,7 @@ impl Streams {
         let revision = s.table.revision();
         let seq = s.sequence + 1;
         let mut body = json!({"subscriptionId":id,"context":context,"lifetime":lifetime,
-            "generation":scope.0.to_string(),"turn":scope.1.to_string(),"ownerEpoch":"0",
+            "generation":scope.0.to_string(),"turn":scope.1.to_string(),"ownerEpoch":s.owner.to_string(),
             "kind":"snapshot","sequence":seq.to_string(),"revision":revision.to_string(),
             "ageMs":now.saturating_sub(s.updated).to_string(),"complete":batch.complete,"truncated":batch.more,
             "start":batch.start,"total":batch.total,"offset":s.offset,
