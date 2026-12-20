@@ -214,6 +214,8 @@ class BaselineTest {
             ui.serviceInfo = info
             val deadline = SystemClock.elapsedRealtime() + 5000
             var found = false
+            val previous = android.graphics.Rect()
+            var stableSince = 0L
             while (SystemClock.elapsedRealtime() < deadline) {
                 val keyboard = ui.windows.firstOrNull { it.type == android.view.accessibility.AccessibilityWindowInfo.TYPE_INPUT_METHOD }
                 if (keyboard != null) {
@@ -223,6 +225,14 @@ class BaselineTest {
                             node.contentDescription?.toString().equals("Go", true))) {
                             val bounds = android.graphics.Rect()
                             node.getBoundsInScreen(bounds)
+                            // The IME exposes keys during its slide-in animation.
+                            if (bounds.isEmpty) return false
+                            if (bounds != previous) {
+                                previous.set(bounds)
+                                stableSince = SystemClock.elapsedRealtime()
+                                return false
+                            }
+                            if (SystemClock.elapsedRealtime() - stableSince < 500) return false
                             tap(bounds)
                             return true
                         }
@@ -288,7 +298,15 @@ class BaselineTest {
                 }
                 SystemClock.sleep(100)
             }
+            // The IME can consume Back after a keyboard submission. Only
+            // dismiss again if DocumentsUI still owns the foreground window.
+            fun pickerOpen() = ui.rootInActiveWindow?.packageName?.toString()?.endsWith(".documentsui") == true
+            ui.waitForIdle(350, 5000)
+            check(pickerOpen())
             shell("input keyevent KEYCODE_BACK")
+            val closing = SystemClock.elapsedRealtime() + 2000
+            while (pickerOpen() && SystemClock.elapsedRealtime() < closing) SystemClock.sleep(100)
+            if (pickerOpen()) shell("input keyevent KEYCODE_BACK")
             await("Reuse blocked ${index + 1} $label")
         }
         click("Show website")

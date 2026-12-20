@@ -36,7 +36,9 @@ try {
   const ids = new Set();
   for (const target of ['kotlin', 'java', 'flutter', 'react-native']) {
     const base = join(dir, target);
-    applet('create', base, '--target', target, '--mode', 'embedded');
+    // Pin the fixture identity independently of template defaults. Only these
+    // four disposable package names may be installed or removed by this suite.
+    applet('create', base, '--target', target, '--mode', 'embedded', '--id', 'example.reader.' + target);
     if (device && ['flutter', 'react-native'].includes(target)) addVectors(base, target);
     const check = applet('check', base);
     const build = applet('build', base);
