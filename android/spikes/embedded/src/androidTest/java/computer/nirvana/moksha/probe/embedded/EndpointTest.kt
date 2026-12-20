@@ -2,6 +2,7 @@ package computer.nirvana.moksha.probe.embedded
 
 import androidx.test.platform.app.InstrumentationRegistry
 import computer.nirvana.moksha.runtime.RendererBridge
+import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.*
 import org.junit.Test
@@ -11,7 +12,7 @@ class EndpointTest {
         "appletId":"$id","revision":"1","target":"kotlin","entry":"Main",
         "origins":["https://example.org"],"contexts":[
             {"id":"$id","startUrl":"https://example.org/","lazy":true}],
-        "routes":["home"],"capabilities":[],"feeds":{},"commands":{},
+        "routes":["home","edit","preview","details"],"capabilities":[],"feeds":{},"commands":{},
         "services":[],"classification":"memory"
     }"""
 
@@ -24,6 +25,32 @@ class EndpointTest {
         assertEquals(0, ready.getJSONArray("capabilities").length())
         assertEquals(id, ready.getJSONArray("contexts").getString(0))
         return ready.getString("session")
+    }
+
+    @Test fun replayScreenHistory() {
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val trace = instrumentation.context.assets.open("history.json").bufferedReader().use {
+            JSONArray(it.readText())
+        }
+        instrumentation.runOnMainSync {
+            RendererBridge.attach(config("main")).use { bridge ->
+                val session = open(bridge, "main")
+                for (index in 0 until trace.length()) {
+                    val step = trace.getJSONArray(index)
+                    val body = JSONObject().put("mode", step.getString(0))
+                    if (!step.isNull(1)) {
+                        body.put("destination", JSONObject().put("name", step.getString(1))
+                            .put("parameters", JSONObject()))
+                    }
+                    val request = JSONObject().put("contract", 1).put("kind", "request")
+                        .put("session", session).put("id", (index + 2).toString())
+                        .put("operation", "navigate").put("timeoutMs", 1000).put("body", body)
+                    val reply = JSONObject(bridge.request(request.toString()))
+                    assertEquals("reply", reply.getString("kind"))
+                    assertEquals(step.getString(2), reply.getJSONObject("body").getString("name"))
+                }
+            }
+        }
     }
 
     @Test fun isolatesAndRetires() {

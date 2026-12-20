@@ -11,6 +11,7 @@ mod files;
 mod flows;
 mod github;
 mod gitlab;
+mod history;
 mod host;
 mod imports;
 mod journal;

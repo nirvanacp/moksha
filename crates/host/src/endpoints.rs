@@ -64,6 +64,7 @@ struct Client {
     policy: Policy,
     session: String,
     granted: Vec<String>,
+    history: crate::history::History,
     last_serial: Option<u64>,
     seen: HashSet<String>,
     bytes: usize,
@@ -99,6 +100,7 @@ impl Registry {
                 policy,
                 session: String::new(),
                 granted: vec![],
+                history: Default::default(),
                 last_serial: None,
                 seen: HashSet::new(),
                 bytes: 0,
@@ -215,7 +217,9 @@ impl Client {
             if !self.policy.routes.contains(&route.name) {
                 return Err(Fault::MissingTarget);
             }
-            self.session = token()?;
+            let session = token()?;
+            self.history.open(route.clone())?;
+            self.session = session;
             self.granted = self
                 .policy
                 .capabilities
@@ -242,6 +246,13 @@ impl Client {
             return Err(Fault::PermissionDenied);
         }
         match op {
+            Operation::Navigate => {
+                let request =
+                    serde_json::from_value(body.clone()).map_err(|_| Fault::InvalidInput)?;
+                let current = self.history.navigate(request, &self.policy.routes)?;
+                serde_json::to_value(current).map_err(|_| Fault::InvalidInput)
+            }
+            Operation::Back => Ok(json!({"handled":self.history.back()})),
             Operation::Close => Ok(json!({})),
             _ => Err(Fault::Unavailable),
         }

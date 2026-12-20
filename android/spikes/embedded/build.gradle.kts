@@ -6,6 +6,7 @@ android {
     sourceSets.getByName("main").kotlin.srcDir("../../../contracts/generated/android")
     sourceSets.getByName("main").kotlin.srcDir("../../runtime/src/main/kotlin")
     sourceSets.getByName("main").jniLibs.srcDir("../../app/build/generated/moksha/developer/jniLibs")
+    sourceSets.getByName("androidTest").assets.srcDir("../../../contracts/test/traces")
     defaultConfig {
         applicationId = "computer.nirvana.moksha.probe.embedded.dev"
         minSdk = 26

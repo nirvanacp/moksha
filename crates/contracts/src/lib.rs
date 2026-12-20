@@ -9,6 +9,7 @@ use serde_json::{Map, Value};
 
 pub mod generated;
 pub mod wire;
+pub mod routes;
 pub use generated::{ErrorCode, compat};
 
 /// The host's version table, sent to every document in `bound`.
