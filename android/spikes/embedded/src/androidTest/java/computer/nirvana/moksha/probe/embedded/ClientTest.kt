@@ -67,6 +67,7 @@ class ClientTest {
             assertEquals(2, stored.getJSONArray("value").length())
             value("observe", """{"id":"read","query":{"context":"main","feed":"rows","arguments":{},
                 "ownerScope":"memory","projection":[],"cache":"memory"},"range":{"start":0,"end":5}}""")
+            lateinit var panel: android.view.View
             val context = """{"context":"main"}"""
             scenario.onActivity { owner ->
                 fun page(view: android.view.View): android.webkit.WebView? = when (view) {
@@ -75,7 +76,9 @@ class ClientTest {
                     else -> null
                 }
                 val root = owner.findViewById<android.widget.FrameLayout>(android.R.id.content)
-                val site = checkNotNull(page(root.getChildAt(0)))
+                panel = root.getChildAt(0)
+                assertEquals(android.view.View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS, panel.importantForAccessibility)
+                val site = checkNotNull(page(panel))
                 site.stopLoading()
                 val url = "https://example.invalid/"
                 site.loadDataWithBaseURL(url, "<body data-owner=first><main>Toolkit</main></body>", "text/html", "UTF-8", url)
@@ -98,9 +101,13 @@ class ClientTest {
             assertTrue(rows().getJSONObject("upserts").toString().contains("Toolkit"))
             assertTrue(value("verifyAccount", context).getBoolean("verified"))
             assertTrue(value("showWebsite", context).getBoolean("handled"))
+            scenario.onActivity { assertEquals(android.view.View.IMPORTANT_FOR_ACCESSIBILITY_AUTO, panel.importantForAccessibility) }
             assertFalse(value("verifyAccount", context).getBoolean("verified"))
             assertTrue(value("showWebsite", """{"context":"main","visible":false}""").getBoolean("handled"))
             assertTrue(value("verifyAccount", context).getBoolean("verified"))
+            scenario.onActivity {
+                assertEquals(android.view.View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS, panel.importantForAccessibility)
+            }
             value("unsubscribe", """{"id":"read"}""")
             assertEquals("contextReplaced", call("refresh", """{"id":"read"}""").getJSONObject("error").getString("code"))
             scenario.onActivity {

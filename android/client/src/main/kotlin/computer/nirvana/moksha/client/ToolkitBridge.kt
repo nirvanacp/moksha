@@ -53,6 +53,8 @@ class ToolkitBridge(private val activity: Activity, private val host: ToolkitHos
     }
 
     private fun present(context: String, visible: Boolean) {
+        panels[context]?.importantForAccessibility = if (visible) View.IMPORTANT_FOR_ACCESSIBILITY_AUTO
+            else View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
         if (visible) {
             val panel = panels.getValue(context)
             if (shown != null && shown != context) session?.cover(checkNotNull(shown))
@@ -79,6 +81,7 @@ class ToolkitBridge(private val activity: Activity, private val host: ToolkitHos
     private fun mount(client: NativeSession, context: String) {
         if (panels.containsKey(context)) return
         val panel = FrameLayout(activity)
+        panel.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
         panels[context] = panel
         content.addView(panel, 0, FrameLayout.LayoutParams(-1, -1))
         try {
