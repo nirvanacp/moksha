@@ -65,6 +65,9 @@ class WindowFiles internal constructor(
         }
     }
 
+    /** Resolve only a live grant issued by this window. Preview still rechecks delivery. */
+    fun grantForHandle(handle: String): FileGrant? = current(handle)?.grant
+
     private fun current(handle: String) =
         entries[handle]?.takeIf { !closed && SystemClock.elapsedRealtime() < it.grant.expiresMs }
 

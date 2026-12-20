@@ -120,10 +120,21 @@ class ClientTest {
             assertTrue(value("verifyAccount", context).getBoolean("verified"))
             assertTrue(value("showWebsite", context).getBoolean("handled"))
             scenario.onActivity { assertEquals(android.view.View.IMPORTANT_FOR_ACCESSIBILITY_AUTO, panel.importantForAccessibility) }
+            lateinit var replacement: android.view.View
+            scenario.onActivity {
+                replacement = android.view.View(it)
+                it.setContentView(replacement)
+            }
+            androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().waitForIdleSync()
+            scenario.onActivity {
+                assertEquals(android.view.View.INVISIBLE, replacement.visibility)
+                assertTrue(panel.isAttachedToWindow)
+            }
             assertFalse(value("verifyAccount", context).getBoolean("verified"))
             assertTrue(value("showWebsite", """{"context":"main","visible":false}""").getBoolean("handled"))
             assertTrue(value("verifyAccount", context).getBoolean("verified"))
             scenario.onActivity {
+                assertEquals(android.view.View.VISIBLE, replacement.visibility)
                 assertEquals(android.view.View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS, panel.importantForAccessibility)
             }
             assertEquals(listOf(true, false, true), events.filter { it.optString("type") == "account" }

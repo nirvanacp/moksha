@@ -31,7 +31,6 @@ class ToolkitBridge(private val activity: Activity, private val host: ToolkitHos
     private val lifecycle = (activity as LifecycleOwner).lifecycle
     private val panels = mutableMapOf<String, FrameLayout>()
     private val pending = mutableSetOf<CompletableFuture<String>>()
-    private val documents = mutableMapOf<String, FileGrant>()
     private val actions = mutableMapOf<Submission, Action>()
     private val watches = mutableMapOf<String, FeedClient.Watch>()
     private val streams = mutableMapOf<String, Stream>()
@@ -43,8 +42,29 @@ class ToolkitBridge(private val activity: Activity, private val host: ToolkitHos
     private var shown: String? = null
     private val views = mutableMapOf<View, Int>()
 
+    private val layout = android.view.ViewTreeObserver.OnGlobalLayoutListener { syncPanels() }
+
+    // Toolkits may replace their root with setContentView while the site is visible.
+    private fun syncPanels() {
+        if (closed) return
+        for (panel in panels.values) {
+            if (panel.parent == null) content.addView(panel, 0)
+        }
+        val front = panels[shown] ?: return
+        views.keys.removeIf { it.parent !== content }
+        for (i in 0 until content.childCount) {
+            val child = content.getChildAt(i)
+            if (child !in panels.values) {
+                views.putIfAbsent(child, child.visibility)
+                child.visibility = View.INVISIBLE
+            }
+        }
+        if (content.getChildAt(content.childCount - 1) !== front) front.bringToFront()
+    }
+
     init {
         check(Looper.myLooper() == main.looper)
+        content.viewTreeObserver.addOnGlobalLayoutListener(layout)
         lifecycle.addObserver(this)
     }
 
@@ -56,17 +76,9 @@ class ToolkitBridge(private val activity: Activity, private val host: ToolkitHos
         panels[context]?.importantForAccessibility = if (visible) View.IMPORTANT_FOR_ACCESSIBILITY_AUTO
             else View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
         if (visible) {
-            val panel = panels.getValue(context)
             if (shown != null && shown != context) session?.cover(checkNotNull(shown))
-            for (i in 0 until content.childCount) {
-                val child = content.getChildAt(i)
-                if (child !in panels.values) {
-                    views.putIfAbsent(child, child.visibility)
-                    child.visibility = View.INVISIBLE
-                }
-            }
-            panel.bringToFront()
             shown = context
+            syncPanels()
         } else if (shown == context) {
             shown = null
             views.forEach { (view, visibility) ->
@@ -123,11 +135,7 @@ class ToolkitBridge(private val activity: Activity, private val host: ToolkitHos
                     session = client
                     try {
                         client.presentation(::present)
-                        client.signals { name, payload ->
-                            if (name == "account" && !payload.getBoolean("verified"))
-                                documents.entries.removeIf { it.value.expiresMs <= android.os.SystemClock.elapsedRealtime() }
-                            emit(name, payload)
-                        }
+                        client.signals { name, payload -> emit(name, payload) }
                         val manifest = JSONObject(loaded.configuration)
                         val contexts = manifest.getJSONArray("contexts")
                         for (i in 0 until contexts.length()) {
@@ -250,7 +258,7 @@ class ToolkitBridge(private val activity: Activity, private val host: ToolkitHos
     } ?: JSONObject.NULL)
 
     private fun preview(client: NativeSession, body: JSONObject): CompletableFuture<JSONObject> {
-        val grant = documents[body.getString("handle")] ?: return failed(FailureCode.permissionDenied)
+        val grant = client.files.grantForHandle(body.getString("handle")) ?: return failed(FailureCode.permissionDenied)
         val width = body.getInt("width")
         val height = body.getInt("height")
         if (width !in 1..256 || height !in 1..256) return failed(FailureCode.invalidInput)
@@ -318,16 +326,14 @@ class ToolkitBridge(private val activity: Activity, private val host: ToolkitHos
                 .thenApply { JSONObject().put("value", it) }
             "pickFiles" -> client.files.pick(strings(body.getJSONArray("types")), body.getBoolean("multiple")).thenApply { files ->
                 val list = JSONArray()
-                documents.entries.removeIf { it.value.expiresMs <= android.os.SystemClock.elapsedRealtime() }
                 files.forEach { file ->
-                    documents[file.handle] = file
                     list.put(JSONObject().put("handle", file.handle).put("expiresMs", file.expiresMs.toString()))
                 }
                 JSONObject().put("files", list)
             }
             "preview" -> preview(client, body)
             "releaseFile" -> {
-                val file = documents.remove(body.getString("handle")) ?: return failed(FailureCode.permissionDenied)
+                val file = client.files.grantForHandle(body.getString("handle")) ?: return failed(FailureCode.permissionDenied)
                 client.files.release(file).thenApply { JSONObject() }
             }
             else -> failed(FailureCode.unavailable)
@@ -354,7 +360,7 @@ class ToolkitBridge(private val activity: Activity, private val host: ToolkitHos
         try {
             require(data.length <= Versions.MAX_BYTES && data.toByteArray().size <= Versions.MAX_BYTES)
             val input = JSONObject(data)
-            val grant = if (operation == "preview") documents[input.getString("handle")] else null
+            val grant = if (operation == "preview") session?.files?.grantForHandle(input.getString("handle")) else null
             dispatch(operation, input).whenComplete { value, fault -> main.post {
                 pending.remove(result)
                 if (closed) result.completeExceptionally(ClientFailure(FailureCode.contextReplaced))
@@ -382,6 +388,7 @@ class ToolkitBridge(private val activity: Activity, private val host: ToolkitHos
         check(Looper.myLooper() == main.looper)
         if (closed) return
         closed = true
+        content.viewTreeObserver.takeIf { it.isAlive }?.removeOnGlobalLayoutListener(layout)
         lifecycle.removeObserver(this)
         shown?.let { present(it, false) }
         pending.toList().forEach { it.completeExceptionally(ClientFailure(FailureCode.contextReplaced)) }
@@ -390,7 +397,6 @@ class ToolkitBridge(private val activity: Activity, private val host: ToolkitHos
         watches.values.forEach { it.close() }
         watches.clear()
         actions.clear()
-        documents.clear()
         session?.close()
         session = null
         panels.values.forEach { content.removeView(it) }
