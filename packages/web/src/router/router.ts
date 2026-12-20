@@ -725,14 +725,14 @@ export function createRouter(hacklet: Hacklet, options: RouterOptions): Router {
     return (screenCache = screen);
   }
 
-  /** Writes the screen to the debug log when it changed: its route id and context, never its params. */
+  /** Writes the screen to the debug log when it changed: only the declared screen position. */
   function logScreen() {
     if (!debug.on) return;
     const screen = currentScreen();
     const text = screen ? `${screen.id} ${screen.context} ${screen.overlay}` : "";
     if (text === loggedScreen) return;
     loggedScreen = text;
-    debug.add("route");
+    debug.add("route", { route: screen ? manifest.screens?.indexOf(screen.id) : undefined });
   }
 
   let nextScreenKey = 1;

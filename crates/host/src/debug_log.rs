@@ -77,28 +77,15 @@ pub fn context_index(manifest: &moksha_contracts::Manifest, id: &str) -> Option<
         .ok()
 }
 
-fn fault(code: ErrorCode) -> FailureCode {
-    use ErrorCode::*;
-    match code {
-        Deadline => FailureCode::Deadline,
-        Retired | ContextReplaced => FailureCode::ContextReplaced,
-        RateLimited | QuotaExceeded | DocumentTooLarge | MessageTooLarge | PageTooLarge
-        | PatchTooLarge => FailureCode::Overload,
-        OriginNotDeclared | AuthenticationFailed | CertificateFailed | AuthRequired
-        | ProtectedField | Rejected | UserActionRequired => FailureCode::PermissionDenied,
-        TargetNotFound | NotFound => FailureCode::MissingTarget,
-        Conflict | PreconditionFailed | AmbiguousTarget => FailureCode::Conflict,
-        StorageFailure | ServiceFailure | ServiceUnreachable => FailureCode::ServiceFailure,
-        ProtocolMismatch | AppletIncompatible => FailureCode::Incompatible,
-        InvalidSteps | InvalidArgument | UnknownMethod | UnknownOperation | EnvelopeInvalid => {
-            FailureCode::InvalidInput
+fn result_stage(error: Option<ErrorCode>, dispatched: bool) -> &'static str {
+    match error {
+        Some(ErrorCode::Deadline | ErrorCode::Retired | ErrorCode::ContextReplaced)
+            if dispatched =>
+        {
+            "UNCERTAIN"
         }
-        NotActionable
-        | AsyncRead
-        | FileUnavailable
-        | ConfigurationRequired
-        | InputUnavailable
-        | NotReady => FailureCode::Unavailable,
+        Some(_) => "ERROR",
+        None => "REPLY",
     }
 }
 
@@ -163,12 +150,24 @@ impl Trace {
     }
 
     pub fn finish(&self, owner: &str, duration: u64, error: Option<ErrorCode>, dispatched: bool) {
-        let stage = match (error, dispatched) {
-            (Some(_), true) => "UNCERTAIN",
-            (Some(_), false) => "ERROR",
-            _ => "REPLY",
-        };
-        self.emit(owner, None, stage, error.map(fault), Some(duration));
+        self.emit(
+            owner,
+            None,
+            result_stage(error, dispatched),
+            error.map(ErrorCode::runtime_code),
+            Some(duration),
+        );
+    }
+
+    pub fn abandon(&self, owner: &str, duration: u64, dispatched: bool) {
+        let stage = if dispatched { "UNCERTAIN" } else { "CANCELLED" };
+        self.emit(
+            owner,
+            None,
+            stage,
+            Some(FailureCode::ContextReplaced),
+            Some(duration),
+        );
     }
 }
 
@@ -215,10 +214,20 @@ pub fn measurement(applet: &str, body: &Value) {
     }
 }
 
-pub fn document(applet_id: &str, src: &str, entries: Vec<LogEntry>) {
+pub fn document(applet_id: &str, src: &str, entries: Vec<LogEntry>, screens: usize) {
     let layer = if src == "client" { "UI" } else { "PAGE" };
     for entry in entries.into_iter().take(200) {
-        send(applet_id, layer, &entry.ev, entry.d);
+        if entry.ev == "route" && src == "client" {
+            let index = entry
+                .d
+                .as_ref()
+                .and_then(|d| d["route"].as_u64())
+                .and_then(|n| usize::try_from(n).ok())
+                .filter(|n| *n < screens);
+            navigation(applet_id, None, index);
+        } else {
+            send(applet_id, layer, &entry.ev, entry.d);
+        }
     }
 }
 
@@ -304,11 +313,14 @@ mod tests {
                 owner,
                 None,
                 "ERROR",
-                Some(fault(ErrorCode::Deadline)),
+                Some(ErrorCode::Deadline.runtime_code()),
                 Some(8),
             )
             .unwrap();
         assert_eq!(event["code"], "deadline");
+        assert_eq!(result_stage(Some(ErrorCode::Rejected), true), "ERROR");
+        assert_eq!(result_stage(Some(ErrorCode::Deadline), true), "UNCERTAIN");
+        assert_eq!(result_stage(Some(ErrorCode::Deadline), false), "ERROR");
         assert_eq!(event["op"], a.op);
         set(owner, false);
         set(owner, true);

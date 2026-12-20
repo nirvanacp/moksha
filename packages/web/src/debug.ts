@@ -11,7 +11,7 @@ const registered = new Set([
   "watch.open", "watch.subscribe", "input.failed", "input.cancelled", "input.unknown",
   "receipt.dispatching", "receipt.confirmed", "receipt.rejected", "receipt.unknown", "receipt.superseded",
 ]);
-const metrics = ["ms", "duration", "frame", "count", "records", "bytes"] as const;
+const metrics = ["ms", "duration", "frame", "count", "records", "bytes", "route"] as const;
 
 /**
  * The document's debug log, on while the user has the applet's log on (`limits.debugLog`).
@@ -36,7 +36,7 @@ export const debug: DebugLog = {
     const safe: Record<string, number> = {};
     for (const key of metrics) {
       const value = d?.[key];
-      const max = key === "bytes" ? 1073741824 : 1800000;
+      const max = key === "bytes" ? 1073741824 : key === "route" ? 65535 : 1800000;
       if (typeof value === "number" && Number.isSafeInteger(value) && value >= 0 && value <= max) safe[key] = value;
     }
     queue.push({ t: Date.now(), ev, d: safe });

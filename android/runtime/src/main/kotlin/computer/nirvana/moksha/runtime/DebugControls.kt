@@ -51,8 +51,12 @@ object DebugControls {
                 val version = activity.packageManager.getPackageInfo(activity.packageName, 0)
                 @Suppress("DEPRECATION")
                 val code = if (Build.VERSION.SDK_INT >= 28) version.longVersionCode.toInt() else version.versionCode
-                DebugRuns.start(activity, owner, DebugEngine.NATIVE, code)
-                activity.recreate()
+                val run = DebugRuns.start(activity, owner, DebugEngine.NATIVE, code)
+                run.started.thenAccept { ready ->
+                    if (ready) main.post {
+                        if (alive(activity) && DebugRuns.current(owner) === run) activity.recreate()
+                    }
+                }
             }
         }
     }

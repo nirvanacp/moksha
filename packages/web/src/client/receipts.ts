@@ -12,7 +12,7 @@ export function createActions(session: Session) {
     const pending = session.request<Receipt>("action.record", { ...decision, transition });
     if (!debug.on || transition === "consume") return pending;
     return pending.then(receipt => {
-      debug.add("receipt." + receipt.state);
+      if (receipt?.state) debug.add("receipt." + receipt.state);
       return receipt;
     });
   };

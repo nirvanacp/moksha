@@ -1076,7 +1076,7 @@ impl Host {
             if let Some((_, manifest)) = self.active_manifest(&view.applet_id) {
                 use moksha_contracts::routes::{classify, Match};
                 let route = match classify(&manifest.origins, &manifest.website_routes, &reported.url) {
-                    Match::Route { route_id, .. } => manifest.website_routes.iter().position(|r| r.id == route_id),
+                    Match::Route { screen, .. } => manifest.screens.as_ref().and_then(|screens| screens.iter().position(|s| s == screen)),
                     _ => None,
                 };
                 debug_log::navigation(&view.applet_id, debug_log::context_index(manifest, id), route);
@@ -1220,7 +1220,11 @@ impl Host {
         let message = HostMessage::Event { document_id: document_id.clone(), name: "retired".into(), data: json!({}) };
         self.post(view, &message);
         let Some(session) = self.contexts.sessions.get_mut(&view.applet_id) else { return };
-        session.take_calls(|c| c.foreground_document == document_id);
+        for (_, handle) in session.take_calls(|c| c.foreground_document == document_id) {
+            if let Some(trace) = handle.trace {
+                trace.abandon(&view.applet_id, mono_ms().saturating_sub(handle.started_ms), handle.dispatched);
+            }
+        }
         let calls = session.take_calls(|c| c.context_document == document_id);
         for (_, handle) in calls {
             self.fail_call(&view.applet_id, &handle, ErrorBody::new(ErrorCode::ContextReplaced, "The page changed before the call finished"));

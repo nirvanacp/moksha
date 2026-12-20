@@ -90,12 +90,10 @@ object DebugRuns {
     internal fun recover(dir: File, app: Context, lost: Int? = null) {
         if (!dir.isDirectory || dir.name in streams || !DebugSchema.validId(dir.name)) return
         val recorded = dir.lastModified()
-        val file = File(dir, "events-0.jsonl")
-        if (!file.isFile || file.length() == 0L) {
-            if (segments(dir).none { it.length() > 0L }) {
-                dir.deleteRecursively()
-                return
-            }
+        val latest = File(dir, "events-0.jsonl")
+        val file = segments(dir).lastOrNull { it.length() > 0 } ?: run {
+            dir.deleteRecursively()
+            return
         }
         if (file.length() > SEGMENT) return
         val last = java.io.RandomAccessFile(file, "rw").use { input ->
@@ -130,7 +128,7 @@ object DebugRuns {
             .put("ms", last.getLong("ms")).put("layer", "SYSTEM")
             .put("stage", if (crash == 0) "INTERRUPTED" else "CRASH")
         if (crash != 0) marker.put("exit", crash)
-        Journal(dir, file.length()).use { journal ->
+        Journal(dir, latest.length()).use { journal ->
             if (lost != null) {
                 journal.append(JSONObject().put("run", dir.name).put("seq", last.getInt("seq") + 1)
                     .put("ms", last.getLong("ms")).put("layer", "SYSTEM").put("stage", "DROPPED").put("count", lost))
@@ -161,11 +159,13 @@ object DebugRuns {
                 streams[run.id] = journal
                 journal.append(first)
                 known.add(dir.parentFile!!.name)
+                run.started.complete(true)
             } catch (_: Exception) {
                 streams.remove(run.id)?.let { journal ->
                     runCatching { journal.close() }
                     runCatching { journal.dir.deleteRecursively() }
                 }
+                run.started.complete(false)
                 run.stop(DebugStage.FAILED)
                 failureNotice(app)
             }
@@ -184,6 +184,7 @@ object DebugRuns {
 
     class Run internal constructor(internal val owner: String, private val app: Context,
                                    private val stopped: () -> Unit) : Closeable {
+        internal val started = CompletableFuture<Boolean>()
         val id = DebugSchema.id()
         private val start = SystemClock.elapsedRealtime()
         val elapsed get() = (SystemClock.elapsedRealtime() - start).coerceIn(0, LIMIT_MS)

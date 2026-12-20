@@ -840,7 +840,9 @@ impl Host {
                         Role::Foreground => "client".to_string(),
                         Role::Context(id) => format!("page:{id}"),
                     };
-                    debug_log::document(applet_id, &src, entries);
+                    let screens = self.active_manifest(applet_id)
+                        .and_then(|(_, manifest)| manifest.screens.as_ref()).map_or(0, Vec::len);
+                    debug_log::document(applet_id, &src, entries, screens);
                 }
                 ok()
             }

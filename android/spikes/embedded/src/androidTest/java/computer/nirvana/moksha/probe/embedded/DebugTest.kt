@@ -101,6 +101,11 @@ class DebugTest {
             assertTrue(report.interrupted)
             assertEquals(2, report.lines)
             assertFalse(file.readText().contains("partial-canary"))
+            file.writeText(file.readLines().first() + "\n")
+            assertTrue(file.renameTo(File(dir, "events-1.jsonl")))
+            DebugRuns.submit { DebugRuns.recover(dir, app) }.await()
+            assertTrue(file.isFile)
+            assertEquals(2, DebugRuns.preview(app, owner).await().lines)
             assertNull(DebugRuns.current(owner))
         } finally { DebugRuns.delete(app, owner).await() }
     }
