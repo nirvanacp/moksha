@@ -3,7 +3,7 @@ import { spawnSync } from 'node:child_process';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { SERVELET_ABI } from '@moksha/contracts';
-import { GO_LIBRARY, readServelet, toolError } from './locate.mjs';
+import { goLibrary, readServelet, toolError } from './locate.mjs';
 
 const LIBRARY_MODULE = 'github.com/nirvanacp/moksha/go/servelet';
 const HOST_IMPORTS = ['sql', 'sql_reply', 'log'];
@@ -44,9 +44,47 @@ async function requirements(directory) {
   return modules;
 }
 
+// Read just the section sizes and counts needed by the Android compiler budget.
+// WebAssembly.Module still validates types, instruction streams and the full encoding.
+export function checkCompilationLimits(bytes) {
+  const invalid = message => { throw toolError('INVALID_MODULE', message); };
+  if (bytes.length > 32 * 1024 * 1024) invalid('Servelet exceeds 32 MiB');
+  let offset = 8;
+  function u32(end) {
+    let value = 0;
+    for (let shift = 0; shift <= 28; shift += 7) {
+      if (offset >= end) invalid('Truncated module length');
+      const byte = bytes[offset++];
+      if (shift === 28 && byte > 15) invalid('Invalid module length');
+      value += (byte & 127) * 2 ** shift;
+      if (byte < 128) return value;
+    }
+  }
+  while (offset < bytes.length) {
+    const section = bytes[offset++];
+    const size = u32(bytes.length);
+    const end = offset + size;
+    if (end > bytes.length) invalid('Truncated module section');
+    if (section === 3 && u32(end) > 50_000) invalid('Too many defined functions');
+    if (section === 11 && u32(end) > 250_000) invalid('Too many data segments');
+    if (section === 10) {
+      const count = u32(end);
+      if (end - offset > 16 * 1024 * 1024) invalid('Code section exceeds 16 MiB');
+      if (count > 50_000) invalid('Too many function bodies');
+      for (let i = 0; i < count; i++) {
+        const length = u32(end);
+        if (length > 1024 * 1024) invalid('Function body exceeds 1 MiB');
+        if (offset + length > end) invalid('Truncated function body');
+        offset += length;
+      }
+    }
+    offset = end;
+  }
+}
+
 /** Checks that the module is a servelet reactor: its imports are WASI or `let`, its exports are ABI 1. */
 export function inspectModule(bytes) {
-  if (bytes.length > 32 * 1024 * 1024) throw toolError('INVALID_MODULE', 'Servelet exceeds 32 MiB');
+  checkCompilationLimits(bytes);
   let module;
   try { module = new WebAssembly.Module(bytes); }
   catch (error) { throw toolError('INVALID_MODULE', `Not a WebAssembly module: ${error.message}`); }
@@ -72,7 +110,7 @@ export async function buildServelet(target, output) {
   const out = output ?? path.join(directory, 'dist');
   await mkdir(out, { recursive: true });
   const work = path.join(out, 'go.work');
-  await writeFile(work, `go ${MIN_GO.join('.')}\n\nuse (\n\t${JSON.stringify(directory)}\n\t${JSON.stringify(GO_LIBRARY)}\n)\n`);
+  await writeFile(work, `go ${MIN_GO.join('.')}\n\nuse (\n\t${JSON.stringify(directory)}\n\t${JSON.stringify(goLibrary())}\n)\n`);
   const environment = { GOWORK: work, GOOS: 'wasip1', GOARCH: 'wasm', CGO_ENABLED: '0', GOFLAGS: '' };
   if (modules.length) go(['mod', 'download', ...modules], directory, environment);
   go(['vet', '.'], directory, environment);

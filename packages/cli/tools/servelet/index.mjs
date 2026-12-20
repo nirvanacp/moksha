@@ -1,4 +1,4 @@
-export { GO_LIBRARY, MOKSHA_ROOT, TEMPLATES, locateServelet, readServelet, serveletsRoot, toolError } from './locate.mjs';
+export { goLibrary, MOKSHA_ROOT, templates, locateServelet, readServelet, serveletsRoot, toolError } from './locate.mjs';
 export { createServelet } from './create.mjs';
 export { buildServelet, inspectModule } from './build.mjs';
 export { checkServelet } from './check.mjs';

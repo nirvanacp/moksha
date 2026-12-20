@@ -1,7 +1,7 @@
 import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { ENGINE_CHOICES, RUNTIME_CHOICES, SERVELET_CHOICES, requireImplemented } from '@moksha/contracts';
-import { TEMPLATES, toolError } from './locate.mjs';
+import { templates, toolError } from './locate.mjs';
 
 const ID = /^[a-z0-9-]{1,64}$/;
 
@@ -34,10 +34,11 @@ export async function createServelet(target, options = {}) {
   if (!(await isEmpty(directory))) throw toolError('TARGET_EXISTS', `${directory} is not empty`);
 
   const files = new Map();
-  const base = path.join(TEMPLATES, 'go-default');
+  const root = templates();
+  const base = path.join(root, 'go-default');
   for (const file of await readdir(base)) files.set(file === 'gitignore' ? '.gitignore' : file, path.join(base, file));
   if (framework !== 'default') {
-    for (const file of ['main.go', 'go.mod']) files.set(file, path.join(TEMPLATES, `go-${framework}`, file));
+    for (const file of ['main.go', 'go.mod']) files.set(file, path.join(root, `go-${framework}`, file));
   }
   const replace = text => text
     .replaceAll('__ID__', id).replaceAll('__NAME__', JSON.stringify(name).slice(1, -1))

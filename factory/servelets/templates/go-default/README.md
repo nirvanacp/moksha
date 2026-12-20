@@ -24,6 +24,7 @@ A note is `{ "id", "title", "body", "revision", "createdAtMs", "updatedAtMs" }`.
 ## Build and check
 
 ```sh
-node "$MOKSHA_HOME/packages/cli/bin/moksha.mjs" servelet check .
-node "$MOKSHA_HOME/packages/cli/bin/moksha.mjs" servelet run . --port 8790
+# Run from the applet root with the local SDK installed.
+node node_modules/@moksha/cli/bin/moksha.mjs servelet check servelets/__ID__
+node node_modules/@moksha/cli/bin/moksha.mjs servelet run servelets/__ID__ --port 8790
 ```

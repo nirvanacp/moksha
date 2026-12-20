@@ -24,8 +24,8 @@ function repositoryOr(repository, own, marker) {
   return base;
 }
 
-export const GO_LIBRARY = repositoryOr(path.join('go', 'servelet'), path.join('go', 'servelet'), 'go.mod');
-export const TEMPLATES = repositoryOr(path.join('factory', 'servelets', 'templates'), 'templates', path.join('go-default', 'main.go'));
+export const goLibrary = () => repositoryOr(path.join('go', 'servelet'), path.join('go', 'servelet'), 'go.mod');
+export const templates = () => repositoryOr(path.join('factory', 'servelets', 'templates'), 'templates', path.join('go-default', 'main.go'));
 
 async function isDirectory(directory) {
   try { return (await stat(directory)).isDirectory(); } catch { return false; }
