@@ -145,7 +145,9 @@ class ReceiptTest {
         val read = ReceiptStore.Evidence.INDEPENDENT_READ
         assertEquals("outOfSync", runCatching { restored.settle(verified, attempt, read, "7", true) }.exceptionOrNull()?.message)
         assertEquals("confirmed", restored.settle(verified, attempt, read, "8", true)?.status)
-        restored.consume(verified, attempt)
+        assertEquals("confirmed", restored.consume(verified, attempt)?.status)
+        assertEquals("confirmed", restored.consume(verified, attempt)?.status)
+        assertEquals("conflict", runCatching { restored.consume(verified, attempt.copy(target = "other-target")) }.exceptionOrNull()?.message)
         assertEquals("conflict", runCatching { restored.grant(verified, attempt) }.exceptionOrNull()?.message)
         assertTrue(checkNotNull(restored.grant(verified, other)).execute)
     }

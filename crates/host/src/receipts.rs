@@ -91,7 +91,9 @@ fn run(db: &mut Connection, request: Request, process: &str) -> Result<Value, Fa
         PRIMARY KEY(app,owner,submission),UNIQUE(app,owner,attempt));
         CREATE TABLE IF NOT EXISTS spent(
             app TEXT NOT NULL,owner TEXT NOT NULL,submission TEXT NOT NULL,attempt TEXT NOT NULL,
+            resource TEXT NOT NULL,base TEXT NOT NULL,state TEXT NOT NULL,
             PRIMARY KEY(app,owner,submission),UNIQUE(app,owner,attempt)) WITHOUT ROWID;
+        CREATE INDEX IF NOT EXISTS outstanding ON grants(app,owner);
         CREATE INDEX IF NOT EXISTS unsettled ON grants(app,state);
         CREATE INDEX IF NOT EXISTS blocking ON grants(app,owner,resource,state,consumed);").map_err(storage)?;
     tx.execute(
@@ -148,8 +150,8 @@ fn run(db: &mut Connection, request: Request, process: &str) -> Result<Value, Fa
                 // Remember both opaque IDs permanently. Evicting a marker would let
                 // a delayed duplicate reissue a previously authorized effect.
                 tx.execute(
-                    "INSERT INTO spent(app,owner,submission,attempt) VALUES(?,?,?,?)",
-                    params![i.app, i.owner, i.submission, i.attempt],
+                    "INSERT INTO spent(app,owner,submission,attempt,resource,base,state) VALUES(?,?,?,?,?,?,?)",
+                    params![i.app, i.owner, i.submission, i.attempt, i.resource, i.before_revision, state],
                 )
                 .map_err(storage)?;
                 tx.execute(
@@ -180,6 +182,17 @@ fn run(db: &mut Connection, request: Request, process: &str) -> Result<Value, Fa
             )
             .map_err(storage)?;
         if spent {
+            // A lost consume reply is safe to replay only for the exact reviewed action.
+            if matches!(transition, Transition::Consume) {
+                let status:String = tx.query_row("SELECT state FROM spent
+                    WHERE app=? AND owner=? AND submission=? AND attempt=? AND resource=? AND base=?",
+                    params![i.app,i.owner,i.submission,i.attempt,i.resource,i.before_revision],
+                    |row| row.get(0)).optional().map_err(storage)?.ok_or(Fault::Conflict)?;
+                tx.commit().map_err(storage)?;
+                return Ok(
+                    json!({"execute":false,"receipt":{"submissionId":i.submission,"attemptId":i.attempt,"status":status}}),
+                );
+            }
             return Err(Fault::Conflict);
         }
         if matches!(transition, Transition::Lookup) {
@@ -200,8 +213,15 @@ fn run(db: &mut Connection, request: Request, process: &str) -> Result<Value, Fa
         if blocked {
             return Err(Fault::Conflict);
         }
-        // Backpressure applies to unresolved work. Successful actions do not
-        // consume dispatch capacity while awaiting explicit user review.
+        // Bound the review backlog separately. Never silently consume an unseen
+        // result. Consuming reviewed receipts frees slots even at the limit.
+        let full: bool = tx
+            .query_row(
+                "SELECT EXISTS(SELECT 1 FROM grants WHERE app=? AND owner=? LIMIT 1 OFFSET 4095)",
+                params![i.app, i.owner],
+                |row| row.get(0),
+            )
+            .map_err(storage)?;
         let (active, unresolved): (i64, i64) = tx
             .query_row(
                 "SELECT count(*) FILTER(WHERE state='dispatched'),count(*)
@@ -210,7 +230,7 @@ fn run(db: &mut Connection, request: Request, process: &str) -> Result<Value, Fa
                 |r| Ok((r.get(0)?, r.get(1)?)),
             )
             .map_err(storage)?;
-        if active >= 64 || unresolved >= 256 {
+        if full || active >= 64 || unresolved >= 256 {
             return Err(Fault::Overload);
         }
         tx.execute("INSERT INTO grants(app,owner,resource,submission,attempt,process,lease,before_revision,state)
@@ -264,6 +284,23 @@ mod tests {
             assert_eq!(run(&mut db, grant, "p").unwrap()["execute"], true);
             run(&mut db,command(n,json!({"kind":"evidence","source":"siteOutcome","revision":"4","accepted":true})),"p").unwrap();
         }
+        db.execute_batch("WITH RECURSIVE seq(n) AS (VALUES(300) UNION ALL SELECT n+1 FROM seq WHERE n<4095)
+            INSERT INTO grants SELECT app,owner,resource,'extra-s'||n,'extra-a'||n,process,lease,before_revision,state,consumed
+            FROM (SELECT * FROM grants LIMIT 1),seq;").unwrap();
+        assert_eq!(
+            run(&mut db, command(4096, json!({"kind":"grant"})), "p"),
+            Err(Fault::Overload)
+        );
+        run(&mut db, command(0, json!({"kind":"consume"})), "p").unwrap();
+        assert_eq!(
+            run(&mut db, command(4096, json!({"kind":"grant"})), "p").unwrap()["execute"],
+            true
+        );
+        db.execute(
+            "DELETE FROM grants WHERE submission LIKE 'extra-s%' OR state='dispatched'",
+            [],
+        )
+        .unwrap();
         for n in 0..300 {
             run(&mut db, command(n, json!({"kind":"consume"})), "p").unwrap();
         }
@@ -311,7 +348,14 @@ mod tests {
             run(&mut db, evidence("independentRead", "5"), "two"),
             Err(Fault::Conflict)
         );
-        run(&mut db, req(json!({"kind":"consume"})), "two").unwrap();
+        let consumed = run(&mut db, req(json!({"kind":"consume"})), "two").unwrap();
+        assert_eq!(
+            run(&mut db, req(json!({"kind":"consume"})), "three").unwrap(),
+            consumed
+        );
+        let mut wrong = req(json!({"kind":"consume"}));
+        wrong.identity.resource = "other".into();
+        assert_eq!(run(&mut db, wrong, "three"), Err(Fault::Conflict));
         assert_eq!(run(&mut db, grant(), "two"), Err(Fault::Conflict));
     }
 
