@@ -1,0 +1,60 @@
+package computer.nirvana.probe.embedded
+
+import android.app.Activity
+import android.graphics.Color
+import android.os.Bundle
+import android.view.ViewGroup
+import android.webkit.WebChromeClient
+import android.webkit.WebView
+import android.widget.*
+import java.util.concurrent.CompletableFuture
+
+class ProbeActivity : Activity() {
+    val result = CompletableFuture<Boolean>()
+    private lateinit var browser: WebView
+    private lateinit var status: TextView
+
+    override fun onCreate(state: Bundle?) {
+        super.onCreate(state)
+        browser = WebView(this)
+        status = TextView(this).apply {
+            text = "Waiting for the page"
+            setBackgroundColor(Color.WHITE)
+            setTextColor(Color.BLACK)
+        }
+        setContentView(FrameLayout(this).apply {
+            addView(browser, -1, -1)
+            addView(status, -1, -1)
+        })
+        browser.settings.apply {
+            javaScriptEnabled = true
+            allowFileAccess = false
+            blockNetworkLoads = true
+        }
+        browser.webChromeClient = object : WebChromeClient() {
+            override fun onReceivedTitle(view: WebView, title: String?) {
+                if (isDestroyed || result.isDone) return
+                when (title) {
+                    "Ready" -> view.evaluateJavascript("scrollTo(0,document.body.scrollHeight)", null)
+                    "Loaded" -> view.evaluateJavascript("button.click()", null)
+                    "Changed" -> view.evaluateJavascript(
+                        "frames >= 2 && scrollY > 0 && list.childElementCount === 40 && writes === 1 && button.textContent === 'Saved'"
+                    ) { value ->
+                        if (!isDestroyed) {
+                            status.text = if (value == "true") "40 rows, saved once" else "Probe failed"
+                            result.complete(value == "true" && status.isShown && view.isAttachedToWindow)
+                        }
+                    }
+                }
+            }
+        }
+        val html = assets.open("probe.html").bufferedReader().use { it.readText() }
+        browser.loadDataWithBaseURL("https://example.invalid/", html, "text/html", "utf-8", null)
+    }
+
+    override fun onDestroy() {
+        (browser.parent as? ViewGroup)?.removeView(browser)
+        browser.destroy()
+        super.onDestroy()
+    }
+}
