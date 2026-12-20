@@ -8,7 +8,7 @@ import { importCookies } from './cookies.mjs';
 import { manageService } from './services.mjs';
 import { buildNative, createNative, isNative, prepareNative } from './native.mjs';
 import { createApplet } from './create.mjs';
-import { exportKit } from './kit.mjs';
+import { exportKit, verifyKit, api } from './kit.mjs';
 import { listRepository } from './release.mjs';
 
 class UsageError extends Error { constructor(message) { super(message); this.code = 'USAGE'; } }
@@ -29,6 +29,9 @@ function parse(args, permitted) {
 }
 
 const help = [
+  'moksha applet kit export --out <empty-directory> [--target <stack>|servelet] (default web)',
+  'moksha applet kit verify <directory> [--target <stack>|servelet]',
+  'moksha applet kit api --json',
   'moksha applet create <directory> --target web|react-web --mode hosted [--origin <https://host>] [--id <id>] [--name <name>] [--language javascript|typescript]',
   'moksha applet create <directory> --target kotlin|java|flutter|react-native --mode embedded [--origin <https://host>] [--id <id>] [--name <name>]',
   'moksha applet prepare <directory>     generate embedded Android assets and bindings',
@@ -96,9 +99,14 @@ async function main(args) {
       return [`service ${action}`, await manageService(action, one(positional, 'applet directory'), options)];
     }
     case 'kit': {
-      const { positional, options } = parse(args.slice(2), ['json', 'out']);
+      if (action === 'api' && args.slice(2).every(arg => arg === '--json')) return ['kit api', api()];
+      if (action === 'verify') {
+        const { positional, options } = parse(args.slice(2), ['json', 'target']);
+        return ['kit verify', await verifyKit(one(positional, 'kit directory'), options.target)];
+      }
+      const { positional, options } = parse(args.slice(2), ['json', 'out', 'target']);
       if (action !== 'export' || positional.length || !options.out) throw new UsageError('Use kit export --out <directory>');
-      return ['kit export', await exportKit(options.out)];
+      return ['kit export', await exportKit(options.out, options.target)];
     }
     case 'applets': {
       const { positional } = parse(args.slice(1), ['json']);

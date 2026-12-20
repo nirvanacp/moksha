@@ -1,0 +1,95 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdtemp, rm, symlink, writeFile, readFile, mkdir } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join, posix } from 'node:path';
+import { targets, api, exportKit, verifyKit, contents, VERSIONS } from '../../tools/applet/kit.mjs';
+
+async function scratch(t) {
+  const dir = await mkdtemp(join(tmpdir(), 'factory-check-'));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  return dir;
+}
+
+function lint(files) {
+  const index = JSON.parse(files.get('kit.json'));
+  const owners = new Set();
+  for (const [name, body] of files) {
+    if (!name.endsWith('.md')) continue;
+    assert.doesNotMatch(body, /\.developer\b|\.agents\/|\/Users\/|platform developer|npm publish|git push|AGENTS\.local/);
+    for (const [, id] of body.matchAll(/\*\*([A-Z]+-\d+)\*\*/g)) {
+      assert(!owners.has(id), 'Duplicate owner ' + id);
+      owners.add(id);
+    }
+    for (const [, ref] of body.matchAll(/\]\(([^)]+)\)/g)) {
+      const resolved = posix.join(posix.dirname(name), ref);
+      assert(!ref.startsWith('/') && files.has(resolved), name + ' -> ' + ref);
+    }
+    for (const [, key, number] of body.matchAll(/\b(protocol|manifestSchema|bundleFormat|adapterApi|sessionState)\s+(\d+)\b/gi)) {
+      assert.equal(VERSIONS.compat[key], Number(number));
+    }
+    assert.doesNotMatch(body, /private (?:cached )?rows (?:may|can) appear immediately|automatically replay|shared sign-in by default/i);
+  }
+  for (const id of ['SAFE-01', 'DOM-01', 'DATA-02', 'ACT-03', 'UI-03', 'PERF-02', 'GO-03', 'QA-01']) assert(owners.has(id));
+  assert.equal(Object.keys(index.tasks).length, 10);
+  for (const [name, skill] of Object.entries(index.tasks)) {
+    const route = files.get(skill);
+    assert(route.startsWith('---\nname: ' + name + '\ndescription: '));
+    for (const marker of ['Excludes ', 'Inputs include ', '1. ', '2. ', '3. Run ', 'Return ']) assert(route.includes(marker));
+    const initial = ['AGENTS.md', 'common/safety.md', skill, index.stack,
+      index.target === 'servelet' ? 'servelets/AGENTS.md' : 'applets/AGENTS.md'];
+    assert(initial.map(p => files.get(p)).join(' ').split(/\s+/).length <= 2000);
+  }
+  const stacks = [...files.keys()].filter(name => name.startsWith('stacks/'));
+  assert.deepEqual(stacks, index.target === 'servelet' ? [] : [index.stack]);
+  if (stacks.length) {
+    const mode = index.target.includes('web') ? 'hosted' : 'embedded';
+    assert(files.get(index.stack).includes('--target ' + index.target + ' --mode ' + mode));
+  }
+}
+
+test('Factory routes only the chosen stack and coherent contract', async t => {
+  const root = await scratch(t);
+  assert.deepEqual([...targets].sort(), ['flutter', 'java', 'kotlin', 'react-native', 'react-web', 'servelet', 'web']);
+  for (const op of Object.keys(api().operations)) assert(api().signatures['request.' + op]);
+  for (const target of targets) {
+    const dir = join(root, target);
+    await exportKit(dir, target);
+    const files = await contents(target);
+    lint(files);
+    assert.equal((await verifyKit(dir)).target, target);
+    await assert.rejects(verifyKit(dir, target === 'web' ? 'java' : 'web'));
+    await assert.rejects(exportKit(dir, target));
+    const index = JSON.parse(await readFile(join(dir, 'kit.json')));
+    for (const key of ['sdk', 'format', 'contractHash', 'compat', 'tasks']) {
+      await writeFile(join(dir, 'kit.json'), JSON.stringify({ ...index, [key]: null }, null, 2) + '\n');
+      await assert.rejects(verifyKit(dir));
+    }
+  }
+});
+
+test('Factory rejects tampering, platform instructions and output redirects', async t => {
+  const root = await scratch(t);
+  const dir = join(root, 'kit');
+  await assert.rejects(exportKit(dir, '../web'));
+  await mkdir(join(root, 'empty'));
+  await symlink(join(root, 'empty'), join(root, 'redirect'));
+  await assert.rejects(exportKit(join(root, 'redirect/child')));
+  await exportKit(dir);
+  await mkdir(join(dir, '.agents'));
+  await assert.rejects(verifyKit(dir));
+  await rm(join(dir, '.agents'), { recursive: true });
+  const file = join(dir, 'AGENTS.md');
+  await writeFile(file, 'changed');
+  await assert.rejects(verifyKit(dir));
+  await rm(file);
+  await assert.rejects(verifyKit(dir));
+  await symlink(join(dir, 'kit.json'), file);
+  await assert.rejects(verifyKit(dir));
+  for (const invalid of ['[bad](../outside.md)', '[bad](missing.md)', '**SAFE-01**', 'protocol 99',
+    'Private rows may appear immediately', '.agents/skills']) {
+    const files = await contents('kotlin');
+    files.set('AGENTS.md', invalid);
+    assert.throws(() => lint(files));
+  }
+});

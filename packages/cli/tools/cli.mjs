@@ -53,7 +53,7 @@ if (flags.unknown) {
   try {
     const { localArtifacts } = await import('./artifacts.mjs');
     await localArtifacts(version, true);
-    console.log(JSON.stringify({ ok: true, version, node: process.versions.node, targets: ['web', 'react-web', 'kotlin', 'java'] }));
+    console.log(JSON.stringify({ ok: true, version, node: process.versions.node, targets: (await import('./applet/kit.mjs')).targets.filter(name => name !== 'servelet') }));
   } catch (error) {
     console.error(JSON.stringify({ ok: false, error: { code: 'LOCAL_BUILD', message: error.message } }));
     process.exitCode = 1;

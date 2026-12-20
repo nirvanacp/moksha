@@ -7,7 +7,7 @@ import { spawnSync } from 'node:child_process';
 import { dirname, resolve, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { decodeApplet } from '@moksha/contracts';
-import { emptyDirectory } from './kit.mjs';
+import { emptyDirectory, stageKit, verifyKit } from './kit.mjs';
 import { existsSync } from 'node:fs';
 import { CHECKOUT } from '../checkout.mjs';
 
@@ -53,6 +53,7 @@ export async function createNative(directory, options) {
       .replaceAll('__FOUNDATION__', target === 'kotlin' ? 'implementation(libs.compose.foundation)' : ''));
   }
   await writeFile(join(dir, 'moksha.json'), JSON.stringify(app, null, 2) + '\n');
+  await stageKit(dir, target);
   const flutter = target === 'flutter';
   const ignore = '.moksha/sdk/\n.gradle/\n.kotlin/\nbuild/\nlocal.properties\n';
   await writeFile(join(dir, '.gitignore'), ignore + (flutter ? '.dart_tool/\n.flutter-plugins*\n' : ''));
@@ -133,6 +134,8 @@ export async function prepareNative(directory, emit = false) {
   const config = await readFile(join(dir, 'moksha.json'), 'utf8');
   const app = decodeApplet(config);
   validate(app);
+  const kit = join(dir, 'factory');
+  if (await lstat(kit).catch(error => { if (error.code !== 'ENOENT') throw error; })) await verifyKit(kit, app.target);
   const packed = await build({ entryPoints: [join(dir, 'page.ts')], nodePaths: [join(root(), 'node_modules')],
     bundle: true, platform: 'browser', format: 'iife', target: 'es2022', write: false, logLevel: 'silent' });
   const script = packed.outputFiles[0].contents;

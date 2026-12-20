@@ -9,6 +9,10 @@
   },
   "packageManager": "npm@11.14.1",
   "scripts": {
+    "factory:check": "node tools/verification/factory.mjs",
+    "factory:export": "node packages/cli/bin/moksha.mjs applet kit export",
+    "factory:verify": "node packages/cli/bin/moksha.mjs applet kit verify",
+    "factory:api": "node packages/cli/bin/moksha.mjs applet kit api",
     "setup": "node tools/setup.mjs",
     "typecheck": "node packages/cli/build.mjs && node packages/cli/check-syntax.mjs",
     "check:sdks": "node tools/verification/sdks.mjs",

@@ -8,7 +8,8 @@
     "tools",
     "bin",
     "go/servelet",
-    "templates"
+    "templates",
+    "factory"
   ],
   "bin": {
     "moksha": "bin/moksha.mjs"

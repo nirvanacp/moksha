@@ -591,6 +591,20 @@ export async function checkApplet(directory, { servelets, lastBuild = true } = {
 // its guidance version does not determine runtime compatibility.
 async function guidanceWarning(base, installedSdk) {
   if (!installedSdk) return;
+  const local = path.join(base, 'factory');
+  if (existsSync(local)) {
+    const { verifyKit } = await import('./kit.mjs');
+    const kit = await verifyKit(local);
+    if (!['web', 'react-web'].includes(kit.target) || kit.sdk !== installedSdk) return 'Expected a matching hosted Factory kit';
+    const manifest = path.join(base, 'package.json');
+    if (existsSync(manifest)) {
+      const pkg = JSON.parse(await readFile(manifest, 'utf8'));
+      const dependencies = { ...pkg.devDependencies, ...pkg.dependencies };
+      const expected = dependencies['@moksha/react'] ? 'react-web' : 'web';
+      if (kit.target !== expected) return 'Expected a ' + expected + ' Factory kit';
+    }
+    return;
+  }
   let directory = base;
   for (let depth = 0; depth <= MAX_APPLET_DEPTH; depth++) {
     const file = path.join(directory, 'factory', 'kit.json');

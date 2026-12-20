@@ -45,5 +45,7 @@ export async function createServelet(target, options = {}) {
     .replaceAll('__MODULE__', `servelets/${id}`).replaceAll('__FRAMEWORK__', framework);
   await mkdir(directory, { recursive: true });
   for (const [file, source] of files) await writeFile(path.join(directory, file), replace(await readFile(source, 'utf8')));
+  const { stageKit } = await import('../applet/kit.mjs');
+  await stageKit(directory, 'servelet');
   return { serveletId: id, directory, language, framework, runtime, engine, files: [...files.keys()].sort() };
 }
