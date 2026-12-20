@@ -1,4 +1,5 @@
 import type { ActionLookup, ActionRecordParams, ActionReceipt as Receipt } from "@moksha/contracts";
+import { debug } from "../debug.js";
 import type { Session } from "./session.js";
 
 export type Verdict = "confirm" | "reject" | "unknown";
@@ -7,8 +8,14 @@ type Decision = Omit<ActionRecordParams, "transition">;
 /** Only a committed, newly granted decision may run. No automatic replay. */
 export function createActions(session: Session) {
   let sequence = 0;
-  const record = (decision: Decision, transition: "begin" | "consume" | Verdict) =>
-    session.request<Receipt>("action.record", { ...decision, transition });
+  const record = (decision: Decision, transition: "begin" | "consume" | Verdict) => {
+    const pending = session.request<Receipt>("action.record", { ...decision, transition });
+    if (!debug.on || transition === "consume") return pending;
+    return pending.then(receipt => {
+      debug.add("receipt." + receipt.state);
+      return receipt;
+    });
+  };
   return {
     async begin(scope: string, key: string, desired: boolean) {
       if (!session.bound.features?.actionJournal) throw new Error("Update Moksha to enable verified actions");

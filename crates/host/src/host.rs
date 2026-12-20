@@ -1073,8 +1073,14 @@ impl Host {
             _ => self.documents.next_generation(&view),
         };
         if debug_log::on(&view.applet_id) {
-            let data = json!({ "sameDocument": same_document, "reload": reload });
-            debug_log::host(&view.applet_id, "context.navigated", data);
+            if let Some((_, manifest)) = self.active_manifest(&view.applet_id) {
+                use moksha_contracts::routes::{classify, Match};
+                let route = match classify(&manifest.origins, &manifest.website_routes, &reported.url) {
+                    Match::Route { route_id, .. } => manifest.website_routes.iter().position(|r| r.id == route_id),
+                    _ => None,
+                };
+                debug_log::navigation(&view.applet_id, debug_log::context_index(manifest, id), route);
+            }
         }
         self.foreground_event(
             &view.applet_id,
@@ -1223,12 +1229,9 @@ impl Host {
 
     /// Answers the foreground request behind a page call, if the document that asked is still current.
     pub fn answer_call(&mut self, applet_id: &str, handle: &CallHandle, outcome: Result<Value, ErrorBody>) {
-        if debug_log::on(applet_id) {
-            let mut data = json!({ "context": handle.context_id, "op": handle.op, "ms": mono_ms().saturating_sub(handle.started_ms) });
-            if let Err(error) = &outcome {
-                data["code"] = json!(error.code);
-            }
-            debug_log::host(applet_id, "page.result", data);
+        if let Some(trace) = &handle.trace {
+            trace.finish(applet_id, mono_ms().saturating_sub(handle.started_ms),
+                outcome.as_ref().err().map(|error| error.code), handle.dispatched);
         }
         if let Some(watch) = &handle.watch {
             return self.watch_call_done(applet_id, handle, watch, outcome);

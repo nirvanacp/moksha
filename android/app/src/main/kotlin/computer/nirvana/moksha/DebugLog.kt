@@ -76,6 +76,7 @@ internal object DebugLog {
 
     fun log(id: String?, event: String?, vararg fields: Any?) {
         val run = DebugRuns.current(id ?: return) ?: return
+        fun field(key: String) = fields.indices.step(2).firstOrNull { fields[it] == key }?.let { fields.getOrNull(it + 1) }
         val stage = when (event) {
             "view.create", "view.revive" -> DebugStage.OPEN
             "view.destroy" -> DebugStage.CLOSE
@@ -84,18 +85,18 @@ internal object DebugLog {
             "context.reveal" -> DebugStage.REVEAL
             "context.cover" -> DebugStage.COVER
             "context.route" -> DebugStage.NAVIGATE
-            "input.trusted", "user.action" -> DebugStage.INPUT
+            "input.trusted" -> if (field("ok") == true) DebugStage.INPUT else DebugStage.DENIED
+            "user.action" -> DebugStage.INPUT
             "grant.start", "files.pick" -> DebugStage.PICKER
-            "grant.end" -> DebugStage.REPLY
+            "grant.end" -> if (field("used") == true) DebugStage.GRANTED else DebugStage.CANCELLED
             "view.reloadRequested" -> DebugStage.RETRY
             "view.killed" -> DebugStage.CRASH
             "website.block" -> DebugStage.DENIED
             "download.start" -> DebugStage.REQUEST
             else -> return
         }
-        val index = fields.indices.step(2).firstOrNull { fields[it] == "ms" }
-        val duration = index?.let { (fields.getOrNull(it + 1) as? Number)?.toLong() }
-        run.event(DebugLayer.SHELL, stage, duration = duration)
+        run.event(DebugLayer.SHELL, stage, duration = (field("ms") as? Number)?.toLong(),
+            count = field("events") as? Int)
     }
 
     fun logTo(id: String?, event: String?, vararg fields: Any?) {

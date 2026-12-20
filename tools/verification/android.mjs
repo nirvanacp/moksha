@@ -33,6 +33,7 @@ const suites = new Map([
     'denyLocalDestinationsBeforeOpeningSocket',
     'debugConsentFollowsShellTheme',
     'legacyDiagnosticCleanupIsScoped',
+    'hostedDiagnosticBoundary',
     'disappearingPageRestoresAccessibilityAndBackStack',
     'exportedCopyExpiresAndStagingIsPrivate',
     'failedSaveReturnsOnlyOpaqueFailure',

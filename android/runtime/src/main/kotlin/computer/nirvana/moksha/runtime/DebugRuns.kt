@@ -161,7 +161,8 @@ object DebugRuns {
             .put("ms", elapsed).put("layer", layer.name).put("stage", stage.name)
             .put("seq", serial.incrementAndGet())
 
-        fun operation(): Int = operations.incrementAndGet()
+        // Rust assigns odd numbers to hosted page calls.
+        fun operation(): Int = operations.addAndGet(2)
         fun event(layer: DebugLayer, stage: DebugStage, op: Int = 0, parent: Int = 0,
                   duration: Long? = null, count: Int? = null, bytes: Int? = null, depth: Int? = null,
                   context: Int? = null, route: Int? = null, code: FailureCode? = null) {

@@ -390,6 +390,10 @@ impl Host {
         self.start_context(applet_id, context, now);
         let budget_ms = self.limits.rpc_deadline_ms.min(self.limits.action_timeout_ms);
         let handle = CallHandle {
+            trace: if debug_log::on(applet_id) {
+                let index = self.active_manifest(applet_id).and_then(|(_, manifest)| debug_log::context_index(manifest, context));
+                debug_log::Trace::start(applet_id, index, false)
+            } else { None },
             receipt: None,
             foreground_document: String::new(),
             request_id: 0,

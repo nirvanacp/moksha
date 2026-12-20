@@ -44,6 +44,13 @@ impl Host {
         let input = wire::decode_frame(raw.as_bytes())?;
         let body = &input["body"];
         match reply["operation"].as_str() {
+            Some("navigate") if crate::debug_log::on(applet) => {
+                let index = self.active_manifest(applet).and_then(|(_, manifest)| {
+                    let screen = reply["body"]["name"].as_str()?;
+                    manifest.screens.as_ref()?.iter().position(|s| s == screen)
+                });
+                crate::debug_log::navigation(applet, None, index);
+            }
             Some("diagnostic") => {
                 crate::debug_log::measurement(applet, body);
             }

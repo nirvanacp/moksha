@@ -8,7 +8,8 @@ const registered = new Set([
   "agent.start", "emit.apply", "emit.timing", "error", "feed.parts", "feed.publish", "feed.trim",
   "frame.long", "input", "input.timing", "net.drop", "op", "page.beat", "page.net", "page.timing",
   "publish", "rejection", "reset", "route", "scroll.frames", "watch.continue", "watch.first",
-  "watch.open", "watch.subscribe",
+  "watch.open", "watch.subscribe", "input.failed", "input.cancelled", "input.unknown",
+  "receipt.dispatching", "receipt.confirmed", "receipt.rejected", "receipt.unknown", "receipt.superseded",
 ]);
 const metrics = ["ms", "duration", "frame", "count", "records", "bytes"] as const;
 

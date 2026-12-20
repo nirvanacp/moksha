@@ -1,5 +1,9 @@
 package computer.nirvana.moksha
 
+import computer.nirvana.moksha.runtime.DebugRuns
+import computer.nirvana.moksha.runtime.DebugLayer
+import computer.nirvana.moksha.runtime.DebugStage
+
 import android.app.Activity
 import android.app.AlertDialog
 import android.content.ComponentName
@@ -213,7 +217,7 @@ internal class UserActions(
             }
 
             "pickFiles" -> pick(
-                token,
+                appletId, token,
                 strings(action.optJSONArray("accept")),
                 action.optBoolean("multiple")
             )
@@ -258,8 +262,13 @@ internal class UserActions(
         }
     }
 
-    private fun pick(token: Long, accept: Array<String>, multiple: Boolean) {
+    private fun pick(appletId: String, token: Long, accept: Array<String>, multiple: Boolean) {
+        val run = DebugRuns.current(appletId)
+        val op = run?.operation() ?: 0
+        run?.event(DebugLayer.SHELL, DebugStage.PICKER, op)
         owner.chooseAppletFiles(accept, multiple, ValueCallback { uris: Array<Uri>? ->
+            run?.event(DebugLayer.SHELL, if (uris.isNullOrEmpty()) DebugStage.CANCELLED else DebugStage.GRANTED,
+                op, count = uris?.size)
             IO.execute(
                 Runnable {
                     val picked = JSONArray()

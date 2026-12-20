@@ -900,6 +900,9 @@ impl Host {
             return error(ErrorCode::NotReady, "The page the call is for has not bound yet");
         }
         let context_document = document.id.clone();
+        let position = if debug_log::on(applet_id) {
+            self.active_manifest(applet_id).and_then(|(_, manifest)| debug_log::context_index(manifest, &context))
+        } else { None };
         let Some(session) = self.contexts.sessions.get_mut(applet_id) else {
             return error(ErrorCode::Retired, "The applet is not active");
         };
@@ -918,6 +921,7 @@ impl Host {
         }
         let budget_ms = timeout_ms.unwrap_or(self.limits.rpc_deadline_ms).min(self.limits.action_timeout_ms);
         let handle = CallHandle {
+            trace: debug_log::Trace::start(applet_id, position, args.pointer("/args/receipt").is_some_and(Value::is_string)),
             receipt: args.pointer("/args/receipt").and_then(Value::as_str).map(str::to_owned),
             foreground_document: document_id.into(),
             request_id,
@@ -933,9 +937,6 @@ impl Host {
             started_ms: now,
             watch: None,
         };
-        if debug_log::on(applet_id) {
-            debug_log::host(applet_id, "page.call", json!({ "context": handle.context_id, "op": handle.op }));
-        }
         let op = handle.op.clone();
         let call_id = session.begin_call(handle);
         self.event(&target, "call", json!({ "callId": call_id, "op": op, "args": args, "deadlineMs": budget_ms }));
@@ -1005,6 +1006,9 @@ impl Host {
                 return error(ErrorCode::Retired, "The action is no longer current");
             }
             session.grants.remove(id);
+        }
+        if !handle.dispatched && let Some(trace) = &handle.trace {
+            trace.input(applet_id);
         }
         handle.dispatched = true;
         if state == CallState::Navigating {

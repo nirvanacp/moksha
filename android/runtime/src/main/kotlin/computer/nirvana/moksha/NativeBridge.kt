@@ -73,9 +73,14 @@ object NativeBridge {
             val run = DebugRuns.current(data.getString("owner")) ?: return
             val stage = DebugStage.valueOf(data.getString("stage"))
             val layer = DebugLayer.valueOf(data.getString("layer"))
-            run.event(layer, stage, duration = data.optLong("duration", -1).takeIf { it >= 0 },
-                count = data.optInt("count", -1).takeIf { it >= 0 },
-                bytes = data.optInt("bytes", -1).takeIf { it >= 0 })
+            fun measure(key: String): Int? {
+                if (!data.has(key)) return null
+                return (data.get(key) as Int).also { require(it >= 0) }
+            }
+            run.event(layer, stage, op = measure("op") ?: 0, parent = measure("parent") ?: 0,
+                context = measure("context"), route = measure("route"),
+                code = if (data.has("code")) computer.nirvana.moksha.contracts.FailureCode.valueOf(data.getString("code")) else null,
+                duration = measure("duration")?.toLong(), count = measure("count"), bytes = measure("bytes"))
         } catch (_: Exception) { /* Diagnostics must never interrupt host dispatch. */ }
     }
 

@@ -158,7 +158,7 @@ function serve(connection: Connection, module: PageModule | undefined, view: Vie
   view.bind(generation);
   startPageDebug(connection);
   if (debug.on) {
-    debug.add("agent.start", { generation, origin: location.origin, readers: Object.keys(module?.readers ?? {}).length, commands: Object.keys(module?.commands ?? {}).length });
+    debug.add("agent.start");
   }
   const calls = new Map<string, Call>();
   let queue: Promise<void> = Promise.resolve();

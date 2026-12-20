@@ -489,7 +489,9 @@ export function createContext(id: string, startUrl: string, session: Session, en
     inputs.delete(record.key);
     if (debug.on && record.log) {
       const told = commandOutcome(result, "cancel");
-      debug.add("input", { context: id, op: record.op, ms: record.started ? Date.now() - record.started : null, outcome: told.outcome, code: told.code, tries: 1 });
+      const event = told.outcome === "done" ? "input" : told.outcome === "retry" ? "input.unknown"
+        : told.code === "CANCELLED" ? "input.cancelled" : "input.failed";
+      debug.add(event, { ms: record.started ? Date.now() - record.started : null });
     }
     record.resolve(result);
     pendingChanged();

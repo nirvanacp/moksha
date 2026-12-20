@@ -110,6 +110,7 @@ impl ContextView {
 /// A page operation the foreground asked a context document to run (`page.call`). The foreground's
 /// request stays open until the context answers with `page.result` or the host fails the call.
 pub struct CallHandle {
+    pub trace: Option<crate::debug_log::Trace>,
     pub receipt: Option<String>,
     pub foreground_document: String,
     pub request_id: u64,

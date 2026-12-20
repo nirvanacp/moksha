@@ -1,6 +1,10 @@
 package computer.nirvana.moksha
 
 import android.view.View
+import computer.nirvana.moksha.runtime.DebugRuns
+import computer.nirvana.moksha.runtime.DebugEngine
+import org.json.JSONObject
+import java.util.concurrent.TimeUnit
 import androidx.test.core.app.ActivityScenario
 import android.view.ViewGroup
 import android.view.inspector.WindowInspector
@@ -49,6 +53,43 @@ class ManagerRuntimeTest {
             }
         } finally {
             instrumentation.runOnMainSync { Brand.setTheme(context, original) }
+        }
+    }
+
+    @Test fun hostedDiagnosticBoundary() {
+        assertEquals("computer.nirvana.moksha.dev", context.packageName)
+        val first = DebugRuns.start(context, "host-a", DebugEngine.WEBVIEW)
+        val second = DebugRuns.start(context, "host-b", DebugEngine.GECKO)
+        try {
+            fun send(stage: String, op: Int, parent: Int? = null, code: String? = null) {
+                NativeBridge.onDiagnostic(JSONObject().put("owner", "host-a").put("layer", "HOST")
+                    .put("op", op).put("stage", stage).put("parent", parent).put("context", 2)
+                    .put("route", 3).put("code", code).put("url", "private-canary").toString())
+            }
+            send("REQUEST", 1)
+            send("INPUT", 3, 1)
+            send("ERROR", 1, code = "deadline")
+            send("ERROR", 5, code = "other-canary")
+            DebugLog.log("host-b", "input.trusted", "ok", false, "events", 2)
+            first.close()
+            second.close()
+            // The worker serializes this no-op deletion after both journal closes.
+            DebugRuns.delete(context, "unused-test-barrier").get(10, TimeUnit.SECONDS)
+            val events = DebugRuns.recent(context, "host-a", 20)
+            val other = DebugRuns.recent(context, "host-b", 20)
+            assertEquals(5, events.size)
+            assertEquals(1, events[1].getInt("op"))
+            assertEquals(1, events[2].getInt("parent"))
+            assertEquals(2, events[2].getInt("context"))
+            assertEquals(3, events[2].getInt("route"))
+            assertEquals("deadline", events[3].getString("code"))
+            assertEquals(1, events[3].getInt("op"))
+            assertFalse(events.toString().contains("canary"))
+            assertEquals(3, other.size)
+            assertEquals("DENIED", other[1].getString("stage"))
+        } finally {
+            DebugRuns.delete(context, "host-a").get(10, TimeUnit.SECONDS)
+            DebugRuns.delete(context, "host-b").get(10, TimeUnit.SECONDS)
         }
     }
 
