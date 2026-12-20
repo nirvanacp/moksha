@@ -18,7 +18,7 @@ internal class WebsitePort(
     private val page: WebView,
     private val bridge: RendererBridge,
     private val context: String,
-    private val generation: Long,
+    private var generation: Long,
     private val origin: String,
     script: String,
     private val deliver: (JSONObject) -> Unit,
@@ -29,8 +29,9 @@ internal class WebsitePort(
     private val hidden: () -> Boolean = { false },
     private val dispatchInput: ((JSONArray) -> Unit)? = null
 ) : Closeable {
-    private val binding = JSONObject(bridge.reportBrowser(context, """{"kind":"binding"}"""))
-    private val document = binding.getString("documentId")
+    private fun bindDocument() = JSONObject(bridge.reportBrowser(context, """{"kind":"binding"}"""))
+    private var binding = bindDocument()
+    private var document = binding.getString("documentId")
     private val name = "__hackletBridge"
     private val main = android.os.Handler(android.os.Looper.getMainLooper())
     internal val activeWatches: Int get() = watches.size
@@ -357,6 +358,29 @@ internal class WebsitePort(
         }
         turn = next
         return true
+    }
+
+    /** Invalidate the old channel before trusting a hello from the next document. */
+    fun navigating(nextGeneration: Long) {
+        if (closed || reply == null) return
+        require(nextGeneration > generation)
+        lockAccount()
+        launches.toList().forEach { it.close() }
+        bridge.reportBrowser(context, """{"kind":"lost","generation":$generation}""")
+        reply = null
+        active = null
+        turn = 0L
+        generation = nextGeneration
+        binding = bindDocument()
+        document = binding.getString("documentId")
+        for (watch in watches.values) {
+            watch.pending?.let(main::removeCallbacks)
+            watch.pending = null
+            watch.sequence = 0
+            watch.revision = 0
+            watch.complete = false
+            watch.syncing = false
+        }
     }
 
     private fun receive(message: JSONObject, channel: JavaScriptReplyProxy) {

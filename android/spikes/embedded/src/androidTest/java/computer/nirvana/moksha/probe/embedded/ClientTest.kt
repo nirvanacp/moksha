@@ -4,6 +4,8 @@ import computer.nirvana.moksha.client.FeedClient
 import computer.nirvana.moksha.client.Snapshot
 import computer.nirvana.moksha.contracts.Query
 import computer.nirvana.moksha.contracts.Bounds
+import computer.nirvana.moksha.runtime.EmbeddedAssets
+import computer.nirvana.moksha.runtime.EmbeddedSite
 import androidx.test.core.app.ActivityScenario
 import computer.nirvana.moksha.client.ClientFailure
 import computer.nirvana.moksha.client.EmbeddedTransport
@@ -179,6 +181,66 @@ class ClientTest {
             client.frames.request(Operation.back, "{}").waitFor()
             stream.next("back")
             assertEquals(2, states.size)
+        }
+    }
+
+    @Test fun embeddedDomLifecycle() {
+        val assets = androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().context.assets
+        fun hash(name: String) = java.security.MessageDigest.getInstance("SHA-256")
+            .digest(assets.open(name).use { it.readBytes() }).joinToString("") { "%02x".format(it) }
+        val config = hash("moksha.json")
+        val script = hash("reader.js")
+        assertThrows(IllegalArgumentException::class.java) { EmbeddedAssets.load(assets, config, "", emptySet()) }
+        assertThrows(IllegalArgumentException::class.java) { EmbeddedAssets.load(assets, config, script, setOf("extra")) }
+        val module = EmbeddedAssets.load(assets, config, script, emptySet())
+        val states = java.util.concurrent.LinkedBlockingQueue<Snapshot>()
+        val failures = java.util.concurrent.ConcurrentLinkedQueue<String>()
+        lateinit var window: EmbeddedRuntime.Window
+        lateinit var site: EmbeddedSite
+        lateinit var client: FeedClient
+        val query = Query("main", "rows", emptyMap(), "memory", listOf("label"), "memory")
+        fun expect(label: String) {
+            val snapshot = checkNotNull(states.poll(12, TimeUnit.SECONDS)) { "No rows, failures $failures" }
+            assertEquals(label, JSONObject(snapshot.rows.single().json).getString("label"))
+        }
+        fun document(label: String) {
+            val url = "https://example.invalid/"
+            site.layer.page.loadDataWithBaseURL(url, "<main>$label</main>", "text/html", "UTF-8", url)
+        }
+        ActivityScenario.launch(ProbeActivity::class.java).use { scenario ->
+            scenario.onActivity { activity ->
+                window = EmbeddedRuntime(module.configuration, emptySet()).attach(activity, "browser")
+                client = FeedClient(EmbeddedTransport(window)) { failures.add(it.code.name) }
+            }
+            client.use {
+                client.frames.request(Operation.open, open).waitFor()
+                val watch = client.observe(query, Bounds(0, 3), { states.add(it) }, { failures.add(it.code.name) }).waitFor()
+                scenario.onActivity { activity ->
+                    val parent = android.widget.FrameLayout(activity)
+                    activity.layer.root.addView(parent, -1, -1)
+                    site = module.mount(window, "main", parent, android.widget.TextView(activity),
+                        android.graphics.Color.WHITE) { failures.add(it) }
+                    document("One")
+                }
+                expect("One")
+                scenario.onActivity {
+                    site.reveal(true)
+                    assertTrue(site.layer.page.isFocusable)
+                    site.reveal(false)
+                    assertFalse(site.layer.page.isFocusable)
+                    site.layer.page.evaluateJavascript("document.querySelector('main').textContent='Two'", null)
+                }
+                expect("Two")
+                scenario.onActivity { document("Three") }
+                expect("Three")
+                watch.close()
+                client.frames.request(Operation.back, "{}").waitFor()
+                scenario.onActivity {
+                    assertEquals(0, site.port!!.activeWatches)
+                    assertEquals(0, window.bridge.activeSubscriptions)
+                }
+                assertTrue(failures.toString(), failures.isEmpty())
+            }
         }
     }
 }

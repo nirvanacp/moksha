@@ -1,5 +1,5 @@
 import { execFileSync, spawnSync } from 'node:child_process';
-import { existsSync, unlinkSync, mkdirSync, readFileSync, readdirSync, statSync } from 'node:fs';
+import { existsSync, writeFileSync, unlinkSync, mkdirSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 
@@ -41,7 +41,7 @@ const suites = new Map([
   ]],
   ['profiles', ['isolatedSignOut']],
   ['media', ['stalledProvidersReleaseDecoders', 'sharedDecodeAndRevocation', 'trimCancelsHiddenWork', 'saturatedQueueMakesProgress']],
-  ['client', ['roundTripAndLifecycle', 'boundedDeliveryAndStaleReplies', 'closingInterruptsUnansweredExchange', 'feedDeliveryAndRefresh']],
+  ['client', ['roundTripAndLifecycle', 'boundedDeliveryAndStaleReplies', 'closingInterruptsUnansweredExchange', 'feedDeliveryAndRefresh', 'embeddedDomLifecycle']],
   ['adapter', ['adapterPublishesDomChanges', 'liveAccountControlsReplay', 'grantDrivesPageCommand']],
   ['receipts', ['navigationAfterInput', 'serializedEffectsAndSupersededToggles', 'cancellationAroundDispatch', 'interruptedInputNeverReplays', 'expiredGrantDoesNotClick', 'oneBrowserEffectAfterLostConfirmation']],
   ['cache', ['bindingOwnershipAndDisposal', 'privateProofAndExpiry', 'publicExpiryClockAndKeyLoss', 'lateReadsLoseToLiveAndRevocation', 'damagedCacheAndByteLimit', 'evictionAndProfileIsolation']],
@@ -122,7 +122,7 @@ try {
       throw new Error('Installed Dev APK does not match the reference');
     }
   }
-  if (suite === 'adapter') {
+  if (suite === 'adapter' || suite === 'client') {
     const { build } = await import('esbuild');
     await build({
       stdin: { resolveDir: root, contents: `
@@ -160,6 +160,12 @@ try {
       })();` },
       bundle: true, format: 'iife', outfile: resolve(project, 'build/probe-adapter/reader.js'),
     });
+    writeFileSync(resolve(project, 'build/probe-adapter/moksha.json'), JSON.stringify({
+      appletId: 'main', revision: '1', target: 'kotlin', entry: 'Main', pageModule: 'reader.js',
+      origins: ['https://example.invalid'], contexts: [{ id: 'main', startUrl: 'https://example.invalid/', lazy: true }],
+      routes: ['home'], capabilities: [], feeds: { rows: { context: 'main' } }, commands: {},
+      services: [], classification: 'memory',
+    }));
   }
   const build = spawnSync(resolve(root, 'android/gradlew'), [
     '--max-workers=2', ...(direct

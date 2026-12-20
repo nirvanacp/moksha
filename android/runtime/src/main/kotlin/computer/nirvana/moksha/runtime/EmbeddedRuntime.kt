@@ -30,7 +30,7 @@ class EmbeddedRuntime(private val configuration: String, safeScreens: Set<String
         val key = "computer.nirvana.moksha.window.$slot"
         val saved = registry.consumeRestoredStateForKey(key)?.getString("route")
         val bridge = RendererBridge.attach(configuration, recoverable, saved)
-        val window = Window(activity, key, bridge)
+        val window = Window(activity, key, bridge, configuration)
         try {
             registry.registerSavedStateProvider(key) {
                 Bundle().apply { bridge.checkpoint()?.let { putString("route", it) } }
@@ -51,7 +51,8 @@ class EmbeddedRuntime(private val configuration: String, safeScreens: Set<String
     class Window internal constructor(
         private var owner: SavedStateRegistryOwner?,
         private val key: String,
-        internal val bridge: RendererBridge
+        internal val bridge: RendererBridge,
+        internal val configuration: String
     ) : DefaultLifecycleObserver, Closeable {
         private class Surface(val controls: BrowserControls, val layer: BrowserLayer) : Closeable {
             var offline = false
@@ -92,7 +93,8 @@ class EmbeddedRuntime(private val configuration: String, safeScreens: Set<String
             configure: (WebView) -> Unit,
             retire: () -> Unit,
             onLost: () -> Unit = {},
-            recover: ((WebView) -> Unit)? = null
+            recover: ((WebView) -> Unit)? = null,
+            navigation: android.webkit.WebViewClient? = null
         ): BrowserLayer {
             check(Looper.myLooper() == Looper.getMainLooper())
             val activity = checkNotNull(owner) as Activity
@@ -103,7 +105,7 @@ class EmbeddedRuntime(private val configuration: String, safeScreens: Set<String
             val controls = BrowserControls(activity)
             container.addView(controls, -1, -1)
             try {
-                val layer = BrowserLayer.attach(activity, controls.content, foreground, background, configure, retire) {
+                val layer = BrowserLayer.attach(activity, controls.content, foreground, background, configure, retire, navigation) {
                     controls.hide()
                     if (recover != null) {
                         controls.show(R.string.moksha_lost, R.string.moksha_retry) {

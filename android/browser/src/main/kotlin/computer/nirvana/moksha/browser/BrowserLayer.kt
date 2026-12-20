@@ -21,6 +21,7 @@ class BrowserLayer private constructor(
     private val foreground: View,
     @ColorInt background: Int,
     private val configure: (WebView) -> Unit,
+    private val navigation: WebViewClient?,
     private val onLost: () -> Unit,
     private val retire: () -> Unit
 ) : DefaultLifecycleObserver, AutoCloseable {
@@ -32,6 +33,7 @@ class BrowserLayer private constructor(
             @ColorInt background: Int,
             configure: (WebView) -> Unit,
             retire: () -> Unit,
+            navigation: WebViewClient? = null,
             onLost: () -> Unit = {}
         ): BrowserLayer {
             checkMain()
@@ -40,7 +42,7 @@ class BrowserLayer private constructor(
             require(lifecycle.currentState != Lifecycle.State.DESTROYED)
             require(container.childCount == 0 && foreground.parent == null && foreground !== container)
             require(background ushr 24 == 255) { "The foreground must have an opaque backing" }
-            val layer = BrowserLayer(activity, lifecycle, foreground, background, configure, onLost, retire)
+            val layer = BrowserLayer(activity, lifecycle, foreground, background, configure, navigation, onLost, retire)
             try {
                 container.addView(layer.root, -1, -1)
                 lifecycle.addObserver(layer)
@@ -87,6 +89,18 @@ class BrowserLayer private constructor(
             // The caller installs its profile and settings before the first other WebView call.
             configure(next)
             next.webViewClient = object : WebViewClient() {
+                override fun onPageStarted(view: WebView, url: String, favicon: android.graphics.Bitmap?) {
+                    if (view === active) navigation?.onPageStarted(view, url, favicon)
+                }
+
+                override fun shouldOverrideUrlLoading(view: WebView, request: android.webkit.WebResourceRequest) =
+                    view !== active || navigation?.shouldOverrideUrlLoading(view, request) == true
+
+                override fun onReceivedError(view: WebView, request: android.webkit.WebResourceRequest,
+                                             error: android.webkit.WebResourceError) {
+                    if (view === active) navigation?.onReceivedError(view, request, error)
+                }
+
                 override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
                     if (view !== active) return true
                     cover.visibility = View.VISIBLE
