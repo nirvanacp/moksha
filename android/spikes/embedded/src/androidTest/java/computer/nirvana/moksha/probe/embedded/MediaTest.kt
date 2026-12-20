@@ -1,0 +1,123 @@
+package computer.nirvana.moksha.probe.embedded
+
+import android.graphics.Bitmap
+import android.os.Looper
+import androidx.test.platform.app.InstrumentationRegistry
+import computer.nirvana.moksha.runtime.MediaQueue
+import computer.nirvana.moksha.runtime.MediaQueue.Image
+import computer.nirvana.moksha.runtime.MediaQueue.Priority
+import java.io.ByteArrayOutputStream
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
+import org.junit.Assert.*
+import org.junit.Test
+
+class MediaTest {
+    private fun main(block: () -> Unit) = InstrumentationRegistry.getInstrumentation().runOnMainSync(block)
+    private fun image(): ByteArray {
+        val out = ByteArrayOutputStream()
+        Bitmap.createBitmap(1024, 512, Bitmap.Config.ARGB_8888).compress(Bitmap.CompressFormat.PNG, 100, out)
+        return out.toByteArray()
+    }
+
+    @Test fun sharedDecodeAndRevocation() {
+        val bytes = image()
+        val calls = AtomicInteger()
+        val key = Image("asset", 64, 32)
+        var current = true
+        val queue = MediaQueue({ current }) { _, _, _ ->
+            check(Looper.myLooper() != Looper.getMainLooper())
+            calls.incrementAndGet()
+            bytes
+        }
+        val ready = CountDownLatch(1)
+        val late = AtomicInteger()
+        try {
+            main {
+                val first = queue.request(key, Priority.NEARBY) { late.incrementAndGet() }
+                val second = queue.request(key, Priority.VISIBLE) {
+                    if (it != null && it.width in 64..128 && it.height in 32..64) ready.countDown()
+                }
+                assertNotEquals(first, second)
+                queue.release(checkNotNull(first))
+            }
+            assertTrue(ready.await(5, TimeUnit.SECONDS))
+            main {
+                assertNotNull(queue.request(key, Priority.VISIBLE) { late.incrementAndGet() })
+                current = false
+                assertNull(queue.request(key, Priority.VISIBLE) { late.incrementAndGet() })
+            }
+            main { queue.trim() }
+            assertEquals(1, calls.get())
+            assertEquals(0, late.get())
+        } finally { main { queue.close() } }
+    }
+
+    @Test fun trimCancelsHiddenWork() {
+        val started = CountDownLatch(1)
+        val stopped = CountDownLatch(1)
+        val released = CountDownLatch(56)
+        val queue = MediaQueue({ true }) { _, _, cancelled ->
+            started.countDown()
+            while (!cancelled.get()) Thread.sleep(5)
+            stopped.countDown()
+            null
+        }
+        val key = Image("hidden", 80, 80)
+        try {
+            main {
+                repeat(56) {
+                    assertNotNull(queue.request(key, Priority.NEARBY) {
+                        if (it == null) released.countDown()
+                    })
+                }
+                assertNull(queue.request(key, Priority.NEARBY) {})
+                val foreground = queue.request(key, Priority.VISIBLE) {}
+                queue.release(checkNotNull(foreground))
+            }
+            assertTrue(started.await(5, TimeUnit.SECONDS))
+            main { queue.trim() }
+            assertTrue(stopped.await(5, TimeUnit.SECONDS))
+            assertTrue(released.await(5, TimeUnit.SECONDS))
+        } finally { main { queue.close() } }
+    }
+
+    @Test fun saturatedQueueMakesProgress() {
+        val bytes = image()
+        val entered = CountDownLatch(2)
+        val start = CountDownLatch(1)
+        val order = java.util.Collections.synchronizedList(mutableListOf<String>())
+        val queue = MediaQueue({ true }) { key, _, _ ->
+            order.add(key)
+            entered.countDown()
+            check(start.await(10, TimeUnit.SECONDS))
+            bytes
+        }
+        val done = CountDownLatch(25)
+        val rejected = AtomicInteger()
+        try {
+            main {
+                repeat(24) { i ->
+                    val priority = if (i < 12) Priority.BACKGROUND else Priority.VISIBLE
+                    assertNotNull(queue.request(Image("asset$i", 64, 32), priority) {
+                        if (it == null) rejected.incrementAndGet()
+                        done.countDown()
+                    })
+                }
+                assertNull(queue.request(Image("overflow", 64, 32), Priority.BACKGROUND) {})
+                assertNotNull(queue.request(Image("visible", 64, 32), Priority.VISIBLE) { done.countDown() })
+            }
+            assertTrue(entered.await(5, TimeUnit.SECONDS))
+            start.countDown()
+            assertTrue(done.await(10, TimeUnit.SECONDS))
+            assertEquals(1, rejected.get())
+            assertTrue(order.indexOf("visible") in 2..22)
+            assertTrue(order.indexOf("asset3") in 2..10)
+            assertEquals(24, order.size)
+        } finally {
+            start.countDown()
+            main { queue.close() }
+        }
+    }
+}
