@@ -230,8 +230,8 @@ impl Registry {
         serde_json::to_string(&decision).map_err(|_| Fault::InvalidInput)
     }
 
-    pub fn request(&mut self, key: &Endpoint, raw: &str) -> Result<String, Fault> {
-        self.exchange(key, raw, mono_ms(), mono_ms)
+    pub fn request(&mut self, key: &Endpoint, raw: &str, started: u64) -> Result<String, Fault> {
+        self.exchange(key, raw, started.min(mono_ms()), mono_ms)
     }
     fn exchange(
         &mut self,
@@ -402,7 +402,7 @@ mod tests {
             "body":{"appletId":name,"contracts":[CONTRACT],"features":["storage","share"],"lifetime":"ui"}})
     }
     fn send(reg: &mut Registry, key: &Endpoint, frame: &Value) -> Value {
-        let reply = reg.request(key, &frame.to_string()).unwrap();
+        let reply = reg.request(key, &frame.to_string(), mono_ms()).unwrap();
         wire::decode_frame(reply.as_bytes()).unwrap()
     }
     #[test]
@@ -438,7 +438,7 @@ mod tests {
         let mut request = json!({"kind":"request","operation":"showWebsite","contract":CONTRACT,
            "id":"2","session":a["body"]["session"],"timeoutMs":500,"body":{"context":"b","purpose":"login"}});
         assert_eq!(
-            r.request(&native, &request.to_string()),
+            r.request(&native, &request.to_string(), mono_ms()),
             Err(Fault::ContextReplaced)
         );
         assert_eq!(
@@ -451,7 +451,7 @@ mod tests {
         request["body"] = json!({});
         assert_eq!(send(&mut r, &web, &request)["kind"], "reply");
         assert_eq!(
-            r.request(&web, &request.to_string()),
+            r.request(&web, &request.to_string(), mono_ms()),
             Err(Fault::ContextReplaced)
         );
         r.retire_applet("b");

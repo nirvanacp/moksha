@@ -440,6 +440,19 @@ class EndpointTest {
         }
     }
 
+    @Test fun expiredQueuedRequest() {
+        val beforeQueue = RendererBridge.startRequest()
+        android.os.SystemClock.sleep(25)
+        InstrumentationRegistry.getInstrumentation().runOnMainSync {
+            RendererBridge.attach(config("main")).use { bridge ->
+                val result = bridge.request("""{"contract":1,"id":"1","kind":"request","operation":"open",
+                    "timeoutMs":5,"body":{"appletId":"main","contracts":[1],"lifetime":"view","features":[]}}""", beforeQueue)
+                assertEquals("deadline", JSONObject(result).getJSONObject("body").getString("code"))
+                assertNull(bridge.checkpoint())
+            }
+        }
+    }
+
     @Test fun safeScreenRecovery() {
         InstrumentationRegistry.getInstrumentation().runOnMainSync {
             val configuration = config("main")

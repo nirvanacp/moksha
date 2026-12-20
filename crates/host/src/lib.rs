@@ -51,9 +51,11 @@ thread_local! {
     static HOST: RefCell<Host> = RefCell::new(Host::default());
 }
 
+pub use host::mono_ms as renderer_clock;
+
 /// Trusted embedded runtime calls only. A website has no access to this binding.
 /// The native handle stays in the binding, separate from renderer request JSON.
-pub fn embedded(handle: &str, message: &str) -> String {
+pub fn embedded(handle: &str, message: &str, started: u64) -> String {
     use endpoints::{Endpoint, Policy};
     use moksha_contracts::wire::decode_applet;
     HOST.with(|host| {
@@ -64,7 +66,7 @@ pub fn embedded(handle: &str, message: &str) -> String {
             registry.retire(&Endpoint::Embedded(handle.into()));
             return String::new();
         } else {
-            registry.request(&Endpoint::Embedded(handle.into()), message)
+            registry.request(&Endpoint::Embedded(handle.into()), message, started)
         };
         result.unwrap_or_else(|code| serde_json::json!({"transportError":code}).to_string())
     })

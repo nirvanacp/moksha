@@ -88,6 +88,7 @@ interface Pending {
 export function openSession(transport: Transport, url: string): Promise<Session> {
   return new Promise((resolveBound, rejectBound) => {
     let bound: Bound | null = null;
+    let receivedAt = 0;
     let retired = false;
     let nextRequestId = 1;
     const pending = new Map<number, Pending>();
@@ -98,6 +99,11 @@ export function openSession(transport: Transport, url: string): Promise<Session>
       get retired() { return retired; },
       request<T>(method: Method, params: unknown = {}, options: { timeoutMs?: number } = {}) {
         if (retired) return Promise.reject(new HackletError("RETIRED", "This page was closed"));
+        if (method === "runtime.request" && bound?.clockMs !== undefined) {
+          // Conservative host time. Queueing after this point consumes the request budget.
+          const startedAt = bound.clockMs + Math.floor(performance.now() - receivedAt);
+          params = { frame: params, startedAt };
+        }
         const requestId = nextRequestId++;
         const timeoutMs = (options.timeoutMs ?? bound!.limits.rpcDeadlineMs) + DEADLINE_GRACE_MS;
         return new Promise<T>((resolve, reject) => {
@@ -155,6 +161,7 @@ export function openSession(transport: Transport, url: string): Promise<Session>
       }
       if (message?.type === "bound") {
         if (bound) return;
+        receivedAt = performance.now();
         bound = message as Bound;
         bound.limits = {
           secrets: false,

@@ -18,16 +18,36 @@ pub extern "system" fn Java_computer_nirvana_moksha_NativeBridge_dispatch<'local
         .resolve::<jni::errors::ThrowRuntimeExAndDefault>()
 }
 
+fn guarded_request(call: impl FnOnce() -> String) -> String {
+    std::panic::catch_unwind(std::panic::AssertUnwindSafe(call))
+        .unwrap_or_else(|_| r#"{"transportError":"serviceFailure"}"#.into())
+}
+
+#[cfg(test)]
+#[test]
+fn panic_stays_inside_transport() {
+    assert_eq!(guarded_request(|| panic!("forced")), r#"{"transportError":"serviceFailure"}"#);
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_computer_nirvana_moksha_runtime_RendererBridge_clock(
+    _env: EnvUnowned<'_>, _class: JClass<'_>,
+) -> i64 {
+    std::panic::catch_unwind(moksha_host::renderer_clock).unwrap_or_default() as i64
+}
+
 #[unsafe(no_mangle)]
 pub extern "system" fn Java_computer_nirvana_moksha_runtime_RendererBridge_exchange<'local>(
     mut unowned: EnvUnowned<'local>,
     _class: JClass<'local>,
     handle: JString<'local>,
     message: JString<'local>,
+    started: i64,
 ) -> JString<'local> {
     unowned
         .with_env(|env| -> jni::errors::Result<_> {
-            let response = moksha_host::embedded(&handle.to_string(), &message.to_string());
+            let response = guarded_request(|| moksha_host::embedded(
+                &handle.to_string(), &message.to_string(), started.max(0) as u64));
             JString::from_str(env, response)
         })
         .resolve::<jni::errors::ThrowRuntimeExAndDefault>()
@@ -42,7 +62,8 @@ pub extern "system" fn Java_computer_nirvana_moksha_runtime_RendererBridge_obser
     message: JString<'local>,
 ) -> JString<'local> {
     unowned.with_env(|env| -> jni::errors::Result<_> {
-        let response = moksha_host::observe_browser(&handle.to_string(), &context.to_string(), &message.to_string());
+        let response = guarded_request(|| moksha_host::observe_browser(
+            &handle.to_string(), &context.to_string(), &message.to_string()));
         JString::from_str(env, response)
     }).resolve::<jni::errors::ThrowRuntimeExAndDefault>()
 }
@@ -55,7 +76,8 @@ pub extern "system" fn Java_computer_nirvana_moksha_runtime_ReceiptStore_record<
     command: JString<'local>,
 ) -> JString<'local> {
     unowned.with_env(|env| -> jni::errors::Result<_> {
-        let response = moksha_host::receipts::request(std::path::Path::new(&path.to_string()), &command.to_string());
+        let response = guarded_request(|| moksha_host::receipts::request(
+            std::path::Path::new(&path.to_string()), &command.to_string()));
         JString::from_str(env, response)
     }).resolve::<jni::errors::ThrowRuntimeExAndDefault>()
 }

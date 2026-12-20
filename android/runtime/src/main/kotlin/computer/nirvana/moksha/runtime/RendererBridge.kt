@@ -13,7 +13,9 @@ class RendererBridge private constructor(
     companion object {
         init { System.loadLibrary("moksha_host") }
 
-        @JvmStatic private external fun exchange(handle: String, message: String): String
+        @JvmStatic private external fun clock(): Long
+        internal fun startRequest(): Long = clock()
+        @JvmStatic private external fun exchange(handle: String, message: String, started: Long): String
 
         @JvmStatic private external fun observe(handle: String, context: String, message: String): String
 
@@ -28,7 +30,7 @@ class RendererBridge private constructor(
         internal fun attach(configuration: String, safeScreens: Set<String>, saved: String?): RendererBridge {
             checkThread()
             require(configuration.length in 1..Versions.MAX_BYTES)
-            val id = exchange("", configuration)
+            val id = exchange("", configuration, clock())
             require(id.matches(Regex("[0-9a-f]{32}"))) { "Embedded renderer registration failed" }
             val keys = mutableMapOf<String, String>()
             try {
@@ -52,7 +54,7 @@ class RendererBridge private constructor(
                 }
                 return bridge
             } catch (failure: Exception) {
-                exchange(id, "")
+                exchange(id, "", clock())
                 throw failure
             }
         }
@@ -82,11 +84,14 @@ class RendererBridge private constructor(
         subscriptions.clear()
     }
 
-    fun request(frame: String): String {
+    fun request(frame: String): String = request(frame, startRequest())
+
+    /** Capture startRequest before dispatching to the main thread. */
+    internal fun request(frame: String, started: Long): String {
         checkThread()
         check(handle.isNotEmpty()) { "Renderer retired" }
         require(frame.length in 1..Versions.MAX_BYTES)
-        val raw = exchange(handle, frame)
+        val raw = exchange(handle, frame, started)
         val response = JSONObject(raw)
         if (response.optString("kind") != "reply") return raw
         when (response.getString("operation")) {
@@ -128,7 +133,7 @@ class RendererBridge private constructor(
         checkThread()
         if (handle.isEmpty()) return
         retirePorts()
-        exchange(handle, "")
+        exchange(handle, "", clock())
         handle = ""
     }
 }

@@ -1845,6 +1845,8 @@ pub struct HostFeatures {
 pub enum HostMessage {
     Bound {
         #[serde(default)]
+        clock_ms: u64,
+        #[serde(default)]
         features: HostFeatures,
         protocol: u32,
         compat: HostCompat,

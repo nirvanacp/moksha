@@ -89,6 +89,7 @@ export interface Hello {
 
 /** The host's answer to `hello`. Neither runtime receives a route; both match routes themselves. */
 export interface Bound {
+  clockMs?: number;
   features?: { orderedWatches?: boolean; watchRanges?: boolean; idleRest?: boolean; actionJournal?: boolean };
   type: "bound";
   protocol: number;
