@@ -46,15 +46,14 @@ Each applet has a Moksha menu with:
 
 ## Development installs
 
-Moksha Dev and debug builds from source accept applets from your computer. The regular app refuses them. The commands come from the `hacklet` package. Each needs `--device <serial>` (from `adb devices`) and, for Moksha Dev, `--application computer.nirvana.moksha.dev`:
+Moksha Dev and debug builds from source accept applets from your computer. The regular app refuses them. From the repository root, replace `<dir>` with the built applet directory and `<serial>` with the assigned emulator serial.
 
-| Command | What it does |
-| --- | --- |
-| `hacklet applet dev install <dir>` | Copies the build into Moksha's private folder with `adb run-as`, opens Moksha, and waits up to 15 s for the receipt. It fails when Moksha refuses the bundle or lists it as incompatible |
-| `hacklet applet dev status [<applet-id>]` | Lists the installed applets with their revision and status, and each mismatched version for an incompatible one |
-| `hacklet applet dev cookies <dir>` | Copies the sign-in cookies for the applet's websites from a desktop Chrome started with `--remote-debugging-port=9222`. Only Android WebView sees them |
+```sh
+node packages/cli/bin/moksha.mjs applet dev install <dir> --device <serial> --application computer.nirvana.moksha.dev
+node packages/cli/bin/moksha.mjs applet dev status <dir> --device <serial> --application computer.nirvana.moksha.dev
+```
 
-When no receipt comes back (`UNKNOWN_STATUS`), open Moksha on the phone and run `dev status`.
+If the install receipt times out, check status before retrying.
 
 ## Website engines
 
@@ -70,7 +69,7 @@ GeckoView has no colour picker, and its full screen covers only the page that as
 
 ## How servelets run
 
-A servelet is a Go backend compiled to WebAssembly and bundled in the applet. The applet calls it as a local service, with `hacklet.services.request`.
+A servelet is a Go backend compiled to WebAssembly and bundled in the applet. The applet calls it as a local service, with `client.services.request`.
 
 | Rule | Detail |
 | --- | --- |
@@ -87,7 +86,7 @@ A servelet is a Go backend compiled to WebAssembly and bundled in the applet. Th
 
 | Limit | Value |
 | --- | --- |
-| Website contexts per applet | No limit; each started one is a live WebView, so `hacklet applet check` warns above 3 |
+| Website contexts per applet | No limit; each started one is a live WebView, so `moksha applet check` warns above 3 |
 | Servelet request body and reply body | 256 KiB each |
 | Servelet time per request | 5 s (10 times more for the module's start) |
 | Servelet memory | 256 MiB |
@@ -103,4 +102,4 @@ A servelet whose `servelet.json` is not valid, whose interface version differs, 
 
 Moksha refuses an applet built for another version of the runtime and marks it as needing an update.
 
-The optional capabilities an applet can ask for (secret entry, provider requests, outside links, generated files, gallery saves, haptics and system bar colours) are described in the Hacklet [SDK reference](https://github.com/nirvanacp/hacklet/blob/develop/factory/applets/guides/sdk-reference.md#optional-foreground-capabilities).
+The optional capabilities an applet can ask for (secret entry, provider requests, outside links, generated files, gallery saves, haptics and system bar colours) are declared in the applet manifest.

@@ -6,6 +6,8 @@ For example, the Hacker News applet lets you save stories into folders on your p
 
 ## Moksha in action
 
+These screenshots show an earlier build. The development build now includes a local example. The release selection is empty by default.
+
 <p align="center">
   <a href="docs/screenshots/04-factory.png"><img src="docs/screenshots/04-factory.png" width="23%" alt="Factory with options to browse GitHub and GitLab repositories"></a>
   <a href="docs/screenshots/02-applets-home.png"><img src="docs/screenshots/02-applets-home.png" width="23%" alt="Applets screen with Hacker News installed"></a>
@@ -17,8 +19,8 @@ Browse applet projects in **Factory**, open Hacker News from **Applets** and rea
 
 ## Try it on Android
 
-[Download Moksha](https://github.com/nirvanacp/moksha/releases/latest) for Android 8.0 or later. Choose `moksha-<version>.apk`, install it and tap **Hacker News** in the Applets tab. Moksha is in alpha, so expect changes.
+[Download Moksha](https://github.com/nirvanacp/moksha/releases/latest) for Android 8.0 or later. Choose `moksha-<version>.apk`, install it and add a compatible applet. Moksha is in alpha, so expect changes.
 
-Want to add something to a site you use? [Build your own applet with Hacklet](https://github.com/nirvanacp/hacklet#quick-start). You can write it yourself or describe what you want to a coding agent.
+[Build a hosted applet](CONTRIBUTING.md#build-a-hosted-applet) with the local SDK.
 
 [Installation guide](docs/using-moksha.md#installing) · [Contributing](CONTRIBUTING.md) · [Build and release guide](docs/building.md) · [MIT license](LICENSE)
