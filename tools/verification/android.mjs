@@ -18,7 +18,7 @@ if (['monorepo', 'candidate', 'example', 'baseline'].includes(suite) && !process
 const suites = new Map([
   ['media', ['sharedDecodeAndRevocation', 'trimCancelsHiddenWork', 'saturatedQueueMakesProgress']],
   ['adapter', ['adapterPublishesDomChanges', 'liveAccountControlsReplay', 'grantDrivesPageCommand']],
-  ['receipts', ['serializedEffectsAndSupersededToggles', 'cancellationAroundDispatch', 'interruptedInputNeverReplays', 'expiredGrantDoesNotClick', 'oneBrowserEffectAfterLostConfirmation']],
+  ['receipts', ['navigationAfterInput', 'serializedEffectsAndSupersededToggles', 'cancellationAroundDispatch', 'interruptedInputNeverReplays', 'expiredGrantDoesNotClick', 'oneBrowserEffectAfterLostConfirmation']],
   ['cache', ['bindingOwnershipAndDisposal', 'privateProofAndExpiry', 'publicExpiryClockAndKeyLoss', 'lateReadsLoseToLiveAndRevocation', 'damagedCacheAndByteLimit', 'evictionAndProfileIsolation']],
   ['endpoints', ['newerNavigationWins', 'safeScreenRecovery', 'isolatesAndRetires', 'replayBrowserHistory', 'replayScreenHistory', 'staleBrowserEvents', 'projectedDomRows']],
   ['schema', ['generatedModelsFromJava']],

@@ -89,6 +89,10 @@ fn run(db: &mut Connection, request: Request, process: &str) -> Result<Value, Fa
         attempt TEXT NOT NULL,process TEXT NOT NULL,lease TEXT NOT NULL,before_revision TEXT NOT NULL,
         state TEXT NOT NULL,consumed INTEGER NOT NULL DEFAULT 0,
         PRIMARY KEY(app,owner,submission),UNIQUE(app,owner,attempt));
+        CREATE TABLE IF NOT EXISTS spent(
+            app TEXT NOT NULL,owner TEXT NOT NULL,submission TEXT NOT NULL,attempt TEXT NOT NULL,
+            PRIMARY KEY(app,owner,submission),UNIQUE(app,owner,attempt)) WITHOUT ROWID;
+        CREATE INDEX IF NOT EXISTS unsettled ON grants(app,state);
         CREATE INDEX IF NOT EXISTS blocking ON grants(app,owner,resource,state,consumed);").map_err(storage)?;
     tx.execute(
         "UPDATE grants SET state='uncertain' WHERE app=? AND state='dispatched' AND process<>?",
@@ -141,8 +145,22 @@ fn run(db: &mut Connection, request: Request, process: &str) -> Result<Value, Fa
                 state = if accepted { "confirmed" } else { "rejected" }.into();
             }
             Transition::Consume if state != "dispatched" => {
-                tx.execute("UPDATE grants SET consumed=1 WHERE app=? AND owner=? AND submission=? AND attempt=?",
-                    params![i.app,i.owner,i.submission,i.attempt]).map_err(storage)?;
+                // Remember both opaque IDs permanently. Evicting a marker would let
+                // a delayed duplicate reissue a previously authorized effect.
+                tx.execute(
+                    "INSERT INTO spent(app,owner,submission,attempt) VALUES(?,?,?,?)",
+                    params![i.app, i.owner, i.submission, i.attempt],
+                )
+                .map_err(storage)?;
+                tx.execute(
+                    "DELETE FROM grants WHERE app=? AND owner=? AND submission=? AND attempt=?",
+                    params![i.app, i.owner, i.submission, i.attempt],
+                )
+                .map_err(storage)?;
+                tx.commit().map_err(storage)?;
+                return Ok(
+                    json!({"execute":false,"receipt":{"submissionId":i.submission,"attemptId":i.attempt,"status":state}}),
+                );
             }
             _ => return Err(Fault::Conflict),
         }
@@ -153,6 +171,17 @@ fn run(db: &mut Connection, request: Request, process: &str) -> Result<Value, Fa
         .map_err(storage)?;
         state
     } else {
+        let spent: bool = tx
+            .query_row(
+                "SELECT EXISTS(SELECT 1 FROM spent WHERE app=? AND owner=? AND submission=?)
+            OR EXISTS(SELECT 1 FROM spent WHERE app=? AND owner=? AND attempt=?)",
+                params![i.app, i.owner, i.submission, i.app, i.owner, i.attempt],
+                |row| row.get(0),
+            )
+            .map_err(storage)?;
+        if spent {
+            return Err(Fault::Conflict);
+        }
         if matches!(transition, Transition::Lookup) {
             tx.commit().map_err(storage)?;
             return Ok(json!({"execute":false,"receipt":null}));
@@ -171,10 +200,17 @@ fn run(db: &mut Connection, request: Request, process: &str) -> Result<Value, Fa
         if blocked {
             return Err(Fault::Conflict);
         }
-        let (all,active,unread):(i64,i64,i64)=tx.query_row(
-            "SELECT count(*),count(*) FILTER(WHERE state='dispatched'),count(*) FILTER(WHERE consumed=0)
-             FROM grants WHERE app=?",[&i.app],|r|Ok((r.get(0)?,r.get(1)?,r.get(2)?))).map_err(storage)?;
-        if all >= 16384 || active >= 64 || unread >= 256 {
+        // Backpressure applies to unresolved work. Successful actions do not
+        // consume dispatch capacity while awaiting explicit user review.
+        let (active, unresolved): (i64, i64) = tx
+            .query_row(
+                "SELECT count(*) FILTER(WHERE state='dispatched'),count(*)
+             FROM grants WHERE app=? AND state IN ('dispatched','uncertain') AND consumed=0",
+                [&i.app],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )
+            .map_err(storage)?;
+        if active >= 64 || unresolved >= 256 {
             return Err(Fault::Overload);
         }
         tx.execute("INSERT INTO grants(app,owner,resource,submission,attempt,process,lease,before_revision,state)
@@ -213,6 +249,35 @@ mod tests {
     use super::*;
     fn req(kind: Value) -> Request {
         serde_json::from_value(json!({"identity":{"app":"demo","owner":"user","resource":"submit","submission":"s","attempt":"a","lease":"l","beforeRevision":"3"},"transition":kind})).unwrap()
+    }
+    #[test]
+    fn settled_actions_leave_capacity_and_consumed_ids_never_regrant() {
+        let mut db = Connection::open_in_memory().unwrap();
+        let command = |n: u32, op: Value| {
+            let mut request = req(op);
+            request.identity.submission = format!("s{n}");
+            request.identity.attempt = format!("a{n}");
+            request
+        };
+        for n in 0..300 {
+            let grant = command(n, json!({"kind":"grant"}));
+            assert_eq!(run(&mut db, grant, "p").unwrap()["execute"], true);
+            run(&mut db,command(n,json!({"kind":"evidence","source":"siteOutcome","revision":"4","accepted":true})),"p").unwrap();
+        }
+        for n in 0..300 {
+            run(&mut db, command(n, json!({"kind":"consume"})), "p").unwrap();
+        }
+        assert_eq!(
+            db.query_row("SELECT count(*) FROM grants", [], |row| row
+                .get::<_, i64>(0))
+                .unwrap(),
+            0
+        );
+        for (a, b) in [(1, 301), (301, 1), (1, 1)] {
+            let mut grant = command(a, json!({"kind":"grant"}));
+            grant.identity.attempt = format!("a{b}");
+            assert_eq!(run(&mut db, grant, "restarted"), Err(Fault::Conflict));
+        }
     }
     #[test]
     fn lost_reply_and_restart_never_regrant() {

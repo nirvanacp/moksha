@@ -54,6 +54,30 @@ internal class ActionLane(private val gate: OwnerGate, private val store: Receip
         return true
     }
 
+    private var reviewing = false
+
+    /** The caller supplies the exact submission the user has reviewed. */
+    fun consume(owner: OwnerGate.Proof, attempt: ReceiptStore.Attempt, done: (Result) -> Unit): Boolean {
+        checkMain()
+        if (closed || reviewing || !gate.accepts(owner)) return false
+        reviewing = true
+        disk.execute {
+            val result = runCatching { store.consume(owner, attempt) }
+            main.post {
+                reviewing = false
+                if (closed) return@post
+                val entry = result.getOrNull()
+                done(when {
+                    !gate.accepts(owner) -> Result(null, "ownerChanged")
+                    entry != null -> Result(entry.status)
+                    result.exceptionOrNull()?.message == "conflict" -> Result(null, "conflict")
+                    else -> Result(null, "serviceFailure")
+                })
+            }
+        }
+        return true
+    }
+
     private fun retireQueued(job: Job) {
         main.removeCallbacksAndMessages(job)
         job.done(Result("cancelled"))

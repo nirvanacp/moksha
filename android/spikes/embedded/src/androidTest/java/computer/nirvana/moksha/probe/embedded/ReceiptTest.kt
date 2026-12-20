@@ -93,6 +93,31 @@ class ReceiptTest {
         } finally { runner.runOnMainSync { lane.close() } }
     }
 
+    @Test fun navigationAfterInput() {
+        val owner = proof()
+        val lane = ActionLane(gate, store)
+        var current = true
+        val result = CompletableFuture<ActionLane.Result>()
+        val consumed = CompletableFuture<ActionLane.Result>()
+        try {
+            runner.runOnMainSync {
+                assertTrue(lane.submit(ActionLane.Job(owner, attempt, false,
+                    SystemClock.elapsedRealtime() + 10000, { current }, { input, finish ->
+                        assertTrue(input.step(0) { current = false })
+                        assertFalse(input.step(1) { fail("step crossed navigation") })
+                        finish(ActionLane.Observation(ReceiptStore.Evidence.SITE_OUTCOME, "9", true))
+                    }, { result.complete(it) })))
+            }
+            assertEquals("uncertain", result.get(10, TimeUnit.SECONDS).status)
+            assertFalse(checkNotNull(store.grant(owner, attempt)).execute)
+            runner.runOnMainSync {
+                assertTrue(lane.consume(owner, attempt) { consumed.complete(it) })
+            }
+            assertEquals("uncertain", consumed.get(10, TimeUnit.SECONDS).status)
+            assertEquals("conflict", runCatching { store.grant(owner, attempt) }.exceptionOrNull()?.message)
+        } finally { runner.runOnMainSync { lane.close() } }
+    }
+
     @Test fun interruptedInputNeverReplays() {
         val owner = proof()
         val grant = checkNotNull(store.grant(owner, attempt))
