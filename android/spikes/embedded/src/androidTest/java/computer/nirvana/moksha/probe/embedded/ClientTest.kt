@@ -35,6 +35,82 @@ class ClientTest {
         assertEquals(expected, (error.cause as ClientFailure).code)
     }
 
+    @Test fun toolkitSession() {
+        ActivityScenario.launch(ProbeActivity::class.java).use { scenario ->
+            val events = java.util.concurrent.LinkedBlockingQueue<JSONObject>()
+            lateinit var activity: ProbeActivity
+            scenario.onActivity { activity = it }
+            fun hash(name: String) = java.security.MessageDigest.getInstance("SHA-256")
+                .digest(activity.assets.open(name).use { it.readBytes() }).joinToString("") { "%02x".format(it) }
+            val host = object : ToolkitHost {
+                override val configurationHash = hash("moksha.json")
+                override val moduleHash = hash("reader.js")
+            }
+            lateinit var bridge: ToolkitBridge
+            scenario.onActivity { bridge = ToolkitBridge(it, host) { event -> events.add(JSONObject(event)) } }
+            fun call(name: String, input: String = "{}"): JSONObject {
+                lateinit var answer: CompletableFuture<String>
+                scenario.onActivity { answer = bridge.request(name, input) }
+                return JSONObject(answer.get(10, TimeUnit.SECONDS))
+            }
+            fun value(name: String, input: String = "{}") = call(name, input).getJSONObject("value")
+            assertEquals("incompatible", call("open", """{"contract":9}""").getJSONObject("error").getString("code"))
+            assertEquals("home", value("open", """{"contract":1}""").getJSONObject("route").getString("name"))
+            val push = """{"mode":"push","destination":{"name":"edit","parameters":{}}}"""
+            assertEquals("edit", value("navigate", push).getString("name"))
+            assertTrue(value("back").getBoolean("handled"))
+            val key = java.util.UUID.randomUUID().toString()
+            val address = """"collection":"notes","key":"$key""""
+            val revision = value("storagePut", """{$address,"value":[1,2],"expectedRevision":null}""").getString("revision")
+            val stored = value("storageGet", "{$address}")
+            assertEquals(revision, stored.getString("revision"))
+            assertEquals(2, stored.getJSONArray("value").length())
+            value("observe", """{"id":"read","query":{"context":"main","feed":"rows","arguments":{},
+                "ownerScope":"memory","projection":[],"cache":"memory"},"range":{"start":0,"end":5}}""")
+            val context = """{"context":"main"}"""
+            scenario.onActivity { owner ->
+                fun page(view: android.view.View): android.webkit.WebView? = when (view) {
+                    is android.webkit.WebView -> view
+                    is android.view.ViewGroup -> (0 until view.childCount).firstNotNullOfOrNull { page(view.getChildAt(it)) }
+                    else -> null
+                }
+                val root = owner.findViewById<android.widget.FrameLayout>(android.R.id.content)
+                val site = checkNotNull(page(root.getChildAt(0)))
+                site.stopLoading()
+                val url = "https://example.invalid/"
+                site.loadDataWithBaseURL(url, "<body data-owner=first><main>Toolkit</main></body>", "text/html", "UTF-8", url)
+            }
+            fun rows(): JSONObject {
+                while (true) {
+                    val next = checkNotNull(events.poll(10, TimeUnit.SECONDS))
+                    if (next.has("delivery")) {
+                        val delivery = next.getJSONObject("delivery")
+                        assertEquals("rows", delivery.getString("type"))
+                        val sequence = next.getString("sequence")
+                        val ack = """{"id":"read","sequence":"$sequence"}"""
+                        value("acknowledge", ack)
+                        assertEquals("outOfSync", call("acknowledge", ack).getJSONObject("error").getString("code"))
+                        return delivery.getJSONObject("value")
+                    }
+                    assertNotEquals("error", next.getString("type"))
+                }
+            }
+            assertTrue(rows().getJSONObject("upserts").toString().contains("Toolkit"))
+            assertTrue(value("verifyAccount", context).getBoolean("verified"))
+            assertTrue(value("showWebsite", context).getBoolean("handled"))
+            assertFalse(value("verifyAccount", context).getBoolean("verified"))
+            assertTrue(value("showWebsite", """{"context":"main","visible":false}""").getBoolean("handled"))
+            assertTrue(value("verifyAccount", context).getBoolean("verified"))
+            value("unsubscribe", """{"id":"read"}""")
+            assertEquals("contextReplaced", call("refresh", """{"id":"read"}""").getJSONObject("error").getString("code"))
+            scenario.onActivity {
+                bridge.close()
+                bridge.close()
+                assertEquals(1, it.findViewById<android.widget.FrameLayout>(android.R.id.content).childCount)
+            }
+        }
+    }
+
     @Test fun roundTripAndLifecycle() {
         val end = CompletableFuture<ClientFailure>()
         lateinit var client: FrameClient

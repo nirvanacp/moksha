@@ -182,6 +182,7 @@ class EmbeddedRuntime @JvmOverloads constructor(
             try {
                 val layer = BrowserLayer.attach(activity, controls.content, foreground, background, configure, retire, navigation) {
                     controls.hide()
+                    presentation?.invoke(context, false)
                     if (recover != null) {
                         controls.show(R.string.moksha_lost, R.string.moksha_retry) {
                             val active = layers[context]?.layer ?: return@show
@@ -201,6 +202,9 @@ class EmbeddedRuntime @JvmOverloads constructor(
             }
         }
 
+        /** Mirror website presentation when a toolkit owns the Activity's foreground view. */
+        var presentation: ((String, Boolean) -> Unit)? = null
+
         fun reveal(context: String, show: Boolean) {
             check(Looper.myLooper() == Looper.getMainLooper())
             val surface = checkNotNull(layers[context])
@@ -210,6 +214,7 @@ class EmbeddedRuntime @JvmOverloads constructor(
             if (show) {
                 surface.controls.show(R.string.moksha_website, R.string.moksha_cover) { reveal(context, false) }
             } else surface.controls.hide()
+            presentation?.invoke(context, show)
         }
 
         /** Keep the foreground usable. The host supplies a fresh read, never a replay of a pending write. */
@@ -238,6 +243,7 @@ class EmbeddedRuntime @JvmOverloads constructor(
             check(Looper.myLooper() == Looper.getMainLooper())
             val current = owner ?: return
             owner = null
+            presentation = null
             cookies = null
             files.close()
             documents.close()

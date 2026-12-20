@@ -23,7 +23,7 @@ enum class Mode { PUSH, REPLACE, OPEN, SELECT }
 
 class NativeSession private constructor(
     private val assets: EmbeddedAssets, private val window: EmbeddedRuntime.Window,
-    private val feeds: FeedClient, val initial: Destination
+    private val feeds: FeedClient, val initial: Destination, internal val ready: String
 ) : Closeable {
     companion object {
         private val main = Handler(Looper.getMainLooper())
@@ -46,7 +46,7 @@ class NativeSession private constructor(
                     if (fault != null) ready.completeExceptionally(fault)
                     else try {
                         val route = destination(JSONObject(body).getJSONObject("route"))
-                        ready.complete(NativeSession(assets, window, feeds, route))
+                        ready.complete(NativeSession(assets, window, feeds, route, body))
                     } catch (_: Exception) {
                         ready.completeExceptionally(ClientFailure(FailureCode.outOfSync))
                     }
@@ -57,6 +57,9 @@ class NativeSession private constructor(
             return ready
         }
     }
+
+    internal fun presentation(observer: (String, Boolean) -> Unit) { window.presentation = observer }
+    internal fun cover(context: String) = window.reveal(context, false)
 
     val files get() = window.files
     val closed get() = feeds.frames.isClosed
