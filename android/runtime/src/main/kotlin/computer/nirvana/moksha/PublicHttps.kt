@@ -24,7 +24,8 @@ class PublicHttps {
 
     private var connection: Socket? = null
     private var closed = false
-    @JvmField var status: Int = 0
+    var status: Int = 0
+        private set
     var type: String? = null
     var length: Long = -1
 
