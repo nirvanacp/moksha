@@ -19,7 +19,7 @@ test('doctor and create reject stale source even when the tarball digest matches
   const version = execFileSync(process.execPath, [cli, '--version'], { encoding: 'utf8' }).trim();
   for (const file of ['package-lock.json', 'tsconfig.base.json', 'tools/build-local.mjs', 'packages/cli/build.mjs',
     'go/servelet/go.mod', 'factory/servelets/templates/go-default/main.go',
-    'contracts/tsconfig.json', 'contracts/package.json', 'contracts/LICENSE', 'contracts/src/data.ts']) write(file, '');
+    'contracts/schema/runtime.mjs', 'contracts/tsconfig.json', 'contracts/package.json', 'contracts/LICENSE', 'contracts/src/data.ts']) write(file, '');
   const file = 'moksha-contracts-' + version + '.tgz';
   const hash = await contentHash(home, 'contracts');
   write('target/local/' + file, 'test');

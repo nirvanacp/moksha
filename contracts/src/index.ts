@@ -1,5 +1,7 @@
 export * from "./compat.js";
 export * from "./errors.js";
+export * as runtime from "./runtime.generated.js";
+export { decodeFrame } from "./runtime.js";
 export * from "./manifest.js";
 export * from "./routes.js";
 export * from "./protocol.js";

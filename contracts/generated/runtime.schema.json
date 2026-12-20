@@ -1,0 +1,4407 @@
+{
+  "$defs": {
+    "Bounds": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "start": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 2147483647
+        },
+        "end": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 2147483647
+        }
+      },
+      "required": [
+        "start",
+        "end"
+      ],
+      "x-halfOpen": true
+    },
+    "Query": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "context": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "feed": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "arguments": {
+          "type": "object",
+          "additionalProperties": {}
+        },
+        "ownerScope": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "projection": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256
+          }
+        },
+        "cache": {
+          "type": "string",
+          "enum": [
+            "public",
+            "private",
+            "memory"
+          ]
+        }
+      },
+      "required": [
+        "context",
+        "feed",
+        "arguments",
+        "ownerScope",
+        "projection",
+        "cache"
+      ]
+    },
+    "Launch": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "query": {
+          "$ref": "#/$defs/Query"
+        },
+        "range": {
+          "$ref": "#/$defs/Bounds"
+        }
+      },
+      "required": [
+        "query",
+        "range"
+      ]
+    },
+    "Context": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "startUrl": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "lazy": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "id",
+        "startUrl",
+        "lazy"
+      ]
+    },
+    "Route": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "parameters": {
+          "type": "object",
+          "additionalProperties": {}
+        }
+      },
+      "required": [
+        "name",
+        "parameters"
+      ]
+    },
+    "Applet": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "appletId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "revision": {
+          "type": "string",
+          "pattern": "^(0|[1-9][0-9]{0,19})$"
+        },
+        "target": {
+          "type": "string",
+          "enum": [
+            "kotlin",
+            "java",
+            "react-native",
+            "flutter",
+            "react-web",
+            "web"
+          ]
+        },
+        "entry": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "origins": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256
+          }
+        },
+        "contexts": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Context"
+          }
+        },
+        "capabilities": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256
+          }
+        },
+        "pageModule": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "routes": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256
+          }
+        },
+        "feeds": {
+          "type": "object",
+          "additionalProperties": {}
+        },
+        "commands": {
+          "type": "object",
+          "additionalProperties": {}
+        },
+        "services": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256
+          }
+        },
+        "classification": {
+          "type": "string",
+          "enum": [
+            "public",
+            "private",
+            "memory"
+          ]
+        },
+        "launch": {
+          "$ref": "#/$defs/Launch"
+        }
+      },
+      "required": [
+        "appletId",
+        "revision",
+        "target",
+        "entry",
+        "origins",
+        "contexts",
+        "capabilities",
+        "routes",
+        "feeds",
+        "commands",
+        "services",
+        "classification"
+      ]
+    },
+    "Open": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "contracts": {
+          "type": "array",
+          "items": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 2147483647
+          }
+        },
+        "appletId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "route": {
+          "$ref": "#/$defs/Route"
+        },
+        "lifetime": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "features": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256
+          }
+        }
+      },
+      "required": [
+        "contracts",
+        "appletId",
+        "lifetime",
+        "features"
+      ]
+    },
+    "Ready": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "session": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "capabilities": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256
+          }
+        },
+        "contexts": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256
+          }
+        },
+        "route": {
+          "$ref": "#/$defs/Route"
+        },
+        "limits": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 2147483647
+          }
+        },
+        "clockMs": {
+          "type": "string",
+          "pattern": "^(0|[1-9][0-9]{0,19})$"
+        }
+      },
+      "required": [
+        "session",
+        "capabilities",
+        "contexts",
+        "route",
+        "limits",
+        "clockMs"
+      ]
+    },
+    "Fault": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "code": {
+          "type": "string",
+          "enum": [
+            "unavailable",
+            "incompatible",
+            "permissionDenied",
+            "invalidInput",
+            "missingTarget",
+            "ownerChanged",
+            "contextReplaced",
+            "cancelled",
+            "deadline",
+            "overload",
+            "outOfSync",
+            "serviceFailure",
+            "uncertainExecution",
+            "conflict"
+          ]
+        },
+        "recovery": {
+          "type": "string",
+          "enum": [
+            "retry",
+            "reconcile",
+            "login",
+            "website",
+            "none"
+          ]
+        },
+        "currentRevision": {
+          "type": "string",
+          "pattern": "^(0|[1-9][0-9]{0,19})$"
+        }
+      },
+      "required": [
+        "code",
+        "recovery"
+      ]
+    },
+    "Revision": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "revision": {
+          "type": "string",
+          "pattern": "^(0|[1-9][0-9]{0,19})$"
+        }
+      },
+      "required": [
+        "revision"
+      ]
+    },
+    "Subscription": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "subscriptionId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "lifetime": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        }
+      },
+      "required": [
+        "subscriptionId",
+        "lifetime"
+      ]
+    },
+    "Observe": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "query": {
+          "$ref": "#/$defs/Query"
+        },
+        "range": {
+          "$ref": "#/$defs/Bounds"
+        }
+      },
+      "required": [
+        "query",
+        "range"
+      ]
+    },
+    "VisibleRange": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "subscriptionId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "lifetime": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "range": {
+          "$ref": "#/$defs/Bounds"
+        }
+      },
+      "required": [
+        "subscriptionId",
+        "lifetime",
+        "range"
+      ]
+    },
+    "DeliveryAck": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "subscriptionId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "lifetime": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "sequence": {
+          "type": "string",
+          "pattern": "^(0|[1-9][0-9]{0,19})$"
+        },
+        "revision": {
+          "type": "string",
+          "pattern": "^(0|[1-9][0-9]{0,19})$"
+        }
+      },
+      "required": [
+        "subscriptionId",
+        "lifetime",
+        "sequence",
+        "revision"
+      ]
+    },
+    "Feed": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "subscriptionId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "lifetime": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "context": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "generation": {
+          "type": "string",
+          "pattern": "^(0|[1-9][0-9]{0,19})$"
+        },
+        "turn": {
+          "type": "string",
+          "pattern": "^(0|[1-9][0-9]{0,19})$"
+        },
+        "ownerEpoch": {
+          "type": "string",
+          "pattern": "^(0|[1-9][0-9]{0,19})$"
+        },
+        "kind": {
+          "type": "string",
+          "enum": [
+            "status",
+            "snapshot",
+            "patch"
+          ]
+        },
+        "sequence": {
+          "type": "string",
+          "pattern": "^(0|[1-9][0-9]{0,19})$"
+        },
+        "revision": {
+          "type": "string",
+          "pattern": "^(0|[1-9][0-9]{0,19})$"
+        },
+        "baseRevision": {
+          "type": "string",
+          "pattern": "^(0|[1-9][0-9]{0,19})$"
+        },
+        "ageMs": {
+          "type": "string",
+          "pattern": "^(0|[1-9][0-9]{0,19})$"
+        },
+        "complete": {
+          "type": "boolean"
+        },
+        "truncated": {
+          "type": "boolean"
+        },
+        "orderedIds": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256
+          }
+        },
+        "upserts": {
+          "type": "object",
+          "additionalProperties": {}
+        },
+        "removals": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256
+          }
+        },
+        "continuation": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        }
+      },
+      "required": [
+        "subscriptionId",
+        "lifetime",
+        "context",
+        "generation",
+        "turn",
+        "ownerEpoch",
+        "kind",
+        "sequence",
+        "revision",
+        "ageMs",
+        "complete",
+        "truncated",
+        "orderedIds",
+        "upserts",
+        "removals"
+      ]
+    },
+    "Perform": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "context": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "generation": {
+          "type": "string",
+          "pattern": "^(0|[1-9][0-9]{0,19})$"
+        },
+        "turn": {
+          "type": "string",
+          "pattern": "^(0|[1-9][0-9]{0,19})$"
+        },
+        "ownerEpoch": {
+          "type": "string",
+          "pattern": "^(0|[1-9][0-9]{0,19})$"
+        },
+        "submissionId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "attemptId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "command": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "target": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "arguments": {
+          "type": "object",
+          "additionalProperties": {}
+        },
+        "actionClass": {
+          "type": "string",
+          "enum": [
+            "toggle",
+            "once",
+            "local"
+          ]
+        },
+        "desired": {},
+        "beforeRevision": {
+          "type": "string",
+          "pattern": "^(0|[1-9][0-9]{0,19})$"
+        }
+      },
+      "required": [
+        "context",
+        "generation",
+        "turn",
+        "ownerEpoch",
+        "submissionId",
+        "attemptId",
+        "command",
+        "target",
+        "arguments",
+        "actionClass",
+        "beforeRevision"
+      ]
+    },
+    "Attempt": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "submissionId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "attemptId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        }
+      },
+      "required": [
+        "submissionId",
+        "attemptId"
+      ]
+    },
+    "Lookup": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "submissionId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        }
+      },
+      "required": [
+        "submissionId"
+      ]
+    },
+    "Receipt": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "submissionId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "attemptId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "pending",
+            "dispatched",
+            "confirmed",
+            "rejected",
+            "cancelled",
+            "uncertain"
+          ]
+        },
+        "fault": {
+          "$ref": "#/$defs/Fault"
+        }
+      },
+      "required": [
+        "submissionId",
+        "attemptId",
+        "status"
+      ]
+    },
+    "LookupResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "receipt": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Receipt"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "receipt"
+      ]
+    },
+    "Navigate": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "mode": {
+          "type": "string",
+          "enum": [
+            "open",
+            "push",
+            "replace",
+            "select",
+            "back",
+            "reveal",
+            "done",
+            "observed",
+            "redirect",
+            "restore",
+            "rendererLost"
+          ]
+        },
+        "destination": {
+          "$ref": "#/$defs/Route"
+        },
+        "context": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        }
+      },
+      "required": [
+        "mode"
+      ]
+    },
+    "Website": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "context": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "purpose": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        }
+      },
+      "required": [
+        "context",
+        "purpose"
+      ]
+    },
+    "Handled": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "handled": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "handled"
+      ]
+    },
+    "Service": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "service": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "operation": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "arguments": {}
+      },
+      "required": [
+        "service",
+        "operation",
+        "arguments"
+      ]
+    },
+    "Value": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "value": {}
+      },
+      "required": [
+        "value"
+      ]
+    },
+    "Storage": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "collection": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "key": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        }
+      },
+      "required": [
+        "collection",
+        "key"
+      ]
+    },
+    "Write": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "collection": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "key": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "value": {},
+        "expectedRevision": {
+          "anyOf": [
+            {
+              "type": "string",
+              "pattern": "^(0|[1-9][0-9]{0,19})$"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "collection",
+        "key",
+        "value",
+        "expectedRevision"
+      ]
+    },
+    "Stored": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "revision": {
+          "anyOf": [
+            {
+              "type": "string",
+              "pattern": "^(0|[1-9][0-9]{0,19})$"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "value": {}
+      },
+      "required": [
+        "revision"
+      ]
+    },
+    "File": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "handle": {
+          "type": "string",
+          "pattern": "^file_[A-Za-z0-9_-]{22,128}$"
+        },
+        "expiresMs": {
+          "type": "string",
+          "pattern": "^(0|[1-9][0-9]{0,19})$"
+        }
+      },
+      "required": [
+        "handle",
+        "expiresMs"
+      ]
+    },
+    "FileRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "handle": {
+          "type": "string",
+          "pattern": "^file_[A-Za-z0-9_-]{22,128}$"
+        }
+      },
+      "required": [
+        "handle"
+      ]
+    },
+    "FilePicker": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "types": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256
+          }
+        },
+        "multiple": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "types",
+        "multiple"
+      ]
+    },
+    "FileList": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "files": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/File"
+          }
+        }
+      },
+      "required": [
+        "files"
+      ]
+    },
+    "Media": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "resource": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "width": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 2147483647
+        },
+        "height": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 2147483647
+        },
+        "priority": {
+          "type": "string",
+          "enum": [
+            "visible",
+            "nearby",
+            "background"
+          ]
+        }
+      },
+      "required": [
+        "resource",
+        "width",
+        "height",
+        "priority"
+      ]
+    },
+    "Permission": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "capability": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        }
+      },
+      "required": [
+        "capability"
+      ]
+    },
+    "Notification": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "title": {
+          "type": "string"
+        },
+        "body": {
+          "type": "string"
+        },
+        "route": {
+          "$ref": "#/$defs/Route"
+        }
+      },
+      "required": [
+        "title",
+        "body"
+      ]
+    },
+    "Share": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "text": {
+          "type": "string"
+        },
+        "files": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^file_[A-Za-z0-9_-]{22,128}$"
+          }
+        }
+      },
+      "required": [
+        "text",
+        "files"
+      ]
+    },
+    "Haptic": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "pattern": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        }
+      },
+      "required": [
+        "pattern"
+      ]
+    },
+    "Appearance": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "theme": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        }
+      },
+      "required": [
+        "theme"
+      ]
+    },
+    "External": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "url": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "url"
+      ]
+    },
+    "Diagnostic": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "category": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "elapsedMs": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 2147483647
+        }
+      },
+      "required": [
+        "category",
+        "elapsedMs"
+      ]
+    },
+    "Lifecycle": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "state": {
+          "type": "string",
+          "enum": [
+            "active",
+            "hidden",
+            "suspended",
+            "closed"
+          ]
+        }
+      },
+      "required": [
+        "state"
+      ]
+    },
+    "Owner": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "ownerEpoch": {
+          "type": "string",
+          "pattern": "^(0|[1-9][0-9]{0,19})$"
+        },
+        "verified": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "ownerEpoch",
+        "verified"
+      ]
+    },
+    "Empty": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {},
+      "required": []
+    }
+  },
+  "oneOf": [
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "request"
+        },
+        "operation": {
+          "const": "open"
+        },
+        "contract": {
+          "const": 1
+        },
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "timeoutMs": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 120000
+        },
+        "body": {
+          "$ref": "#/$defs/Open"
+        }
+      },
+      "required": [
+        "kind",
+        "operation",
+        "contract",
+        "id",
+        "timeoutMs",
+        "body"
+      ]
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "reply"
+        },
+        "operation": {
+          "const": "open"
+        },
+        "contract": {
+          "const": 1
+        },
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "body": {
+          "$ref": "#/$defs/Ready"
+        }
+      },
+      "required": [
+        "kind",
+        "operation",
+        "contract",
+        "id",
+        "body"
+      ]
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "error"
+        },
+        "operation": {
+          "const": "open"
+        },
+        "contract": {
+          "const": 1
+        },
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "body": {
+          "$ref": "#/$defs/Fault"
+        }
+      },
+      "required": [
+        "kind",
+        "operation",
+        "contract",
+        "id",
+        "body"
+      ]
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "request"
+        },
+        "operation": {
+          "const": "observe"
+        },
+        "contract": {
+          "const": 1
+        },
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "session": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "timeoutMs": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 120000
+        },
+        "body": {
+          "$ref": "#/$defs/Observe"
+        }
+      },
+      "required": [
+        "kind",
+        "operation",
+        "contract",
+        "id",
+        "session",
+        "timeoutMs",
+        "body"
+      ]
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "reply"
+        },
+        "operation": {
+          "const": "observe"
+        },
+        "contract": {
+          "const": 1
+        },
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "session": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "body": {
+          "$ref": "#/$defs/Subscription"
+        }
+      },
+      "required": [
+        "kind",
+        "operation",
+        "contract",
+        "id",
+        "session",
+        "body"
+      ]
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "error"
+        },
+        "operation": {
+          "const": "observe"
+        },
+        "contract": {
+          "const": 1
+        },
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "session": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "body": {
+          "$ref": "#/$defs/Fault"
+        }
+      },
+      "required": [
+        "kind",
+        "operation",
+        "contract",
+        "id",
+        "session",
+        "body"
+      ]
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "request"
+        },
+        "operation": {
+          "const": "setVisibleRange"
+        },
+        "contract": {
+          "const": 1
+        },
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "session": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "timeoutMs": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 120000
+        },
+        "body": {
+          "$ref": "#/$defs/VisibleRange"
+        }
+      },
+      "required": [
+        "kind",
+        "operation",
+        "contract",
+        "id",
+        "session",
+        "timeoutMs",
+        "body"
+      ]
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "reply"
+        },
+        "operation": {
+          "const": "setVisibleRange"
+        },
+        "contract": {
+          "const": 1
+        },
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "session": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "body": {
+          "$ref": "#/$defs/Empty"
+        }
+      },
+      "required": [
+        "kind",
+        "operation",
+        "contract",
+        "id",
+        "session",
+        "body"
+      ]
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "error"
+        },
+        "operation": {
+          "const": "setVisibleRange"
+        },
+        "contract": {
+          "const": 1
+        },
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "session": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "body": {
+          "$ref": "#/$defs/Fault"
+        }
+      },
+      "required": [
+        "kind",
+        "operation",
+        "contract",
+        "id",
+        "session",
+        "body"
+      ]
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "request"
+        },
+        "operation": {
+          "const": "refresh"
+        },
+        "contract": {
+          "const": 1
+        },
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "session": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "timeoutMs": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 120000
+        },
+        "body": {
+          "$ref": "#/$defs/Subscription"
+        }
+      },
+      "required": [
+        "kind",
+        "operation",
+        "contract",
+        "id",
+        "session",
+        "timeoutMs",
+        "body"
+      ]
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "reply"
+        },
+        "operation": {
+          "const": "refresh"
+        },
+        "contract": {
+          "const": 1
+        },
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "session": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "body": {
+          "$ref": "#/$defs/Revision"
+        }
+      },
+      "required": [
+        "kind",
+        "operation",
+        "contract",
+        "id",
+        "session",
+        "body"
+      ]
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "error"
+        },
+        "operation": {
+          "const": "refresh"
+        },
+        "contract": {
+          "const": 1
+        },
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "session": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "body": {
+          "$ref": "#/$defs/Fault"
+        }
+      },
+      "required": [
+        "kind",
+        "operation",
+        "contract",
+        "id",
+        "session",
+        "body"
+      ]
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "request"
+        },
+        "operation": {
+          "const": "acknowledge"
+        },
+        "contract": {
+          "const": 1
+        },
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "session": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "timeoutMs": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 120000
+        },
+        "body": {
+          "$ref": "#/$defs/DeliveryAck"
+        }
+      },
+      "required": [
+        "kind",
+        "operation",
+        "contract",
+        "id",
+        "session",
+        "timeoutMs",
+        "body"
+      ]
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "reply"
+        },
+        "operation": {
+          "const": "acknowledge"
+        },
+        "contract": {
+          "const": 1
+        },
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "session": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "body": {
+          "$ref": "#/$defs/Empty"
+        }
+      },
+      "required": [
+        "kind",
+        "operation",
+        "contract",
+        "id",
+        "session",
+        "body"
+      ]
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "error"
+        },
+        "operation": {
+          "const": "acknowledge"
+        },
+        "contract": {
+          "const": 1
+        },
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "session": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "body": {
+          "$ref": "#/$defs/Fault"
+        }
+      },
+      "required": [
+        "kind",
+        "operation",
+        "contract",
+        "id",
+        "session",
+        "body"
+      ]
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "request"
+        },
+        "operation": {
+          "const": "unsubscribe"
+        },
+        "contract": {
+          "const": 1
+        },
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "session": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "timeoutMs": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 120000
+        },
+        "body": {
+          "$ref": "#/$defs/Subscription"
+        }
+      },
+      "required": [
+        "kind",
+        "operation",
+        "contract",
+        "id",
+        "session",
+        "timeoutMs",
+        "body"
+      ]
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "reply"
+        },
+        "operation": {
+          "const": "unsubscribe"
+        },
+        "contract": {
+          "const": 1
+        },
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "session": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "body": {
+          "$ref": "#/$defs/Empty"
+        }
+      },
+      "required": [
+        "kind",
+        "operation",
+        "contract",
+        "id",
+        "session",
+        "body"
+      ]
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "error"
+        },
+        "operation": {
+          "const": "unsubscribe"
+        },
+        "contract": {
+          "const": 1
+        },
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "session": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "body": {
+          "$ref": "#/$defs/Fault"
+        }
+      },
+      "required": [
+        "kind",
+        "operation",
+        "contract",
+        "id",
+        "session",
+        "body"
+      ]
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "request"
+        },
+        "operation": {
+          "const": "perform"
+        },
+        "contract": {
+          "const": 1
+        },
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "session": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "timeoutMs": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 120000
+        },
+        "body": {
+          "$ref": "#/$defs/Perform"
+        }
+      },
+      "required": [
+        "kind",
+        "operation",
+        "contract",
+        "id",
+        "session",
+        "timeoutMs",
+        "body"
+      ]
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "reply"
+        },
+        "operation": {
+          "const": "perform"
+        },
+        "contract": {
+          "const": 1
+        },
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "session": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "body": {
+          "$ref": "#/$defs/Receipt"
+        }
+      },
+      "required": [
+        "kind",
+        "operation",
+        "contract",
+        "id",
+        "session",
+        "body"
+      ]
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "error"
+        },
+        "operation": {
+          "const": "perform"
+        },
+        "contract": {
+          "const": 1
+        },
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "session": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "body": {
+          "$ref": "#/$defs/Fault"
+        }
+      },
+      "required": [
+        "kind",
+        "operation",
+        "contract",
+        "id",
+        "session",
+        "body"
+      ]
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "request"
+        },
+        "operation": {
+          "const": "cancel"
+        },
+        "contract": {
+          "const": 1
+        },
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "session": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "timeoutMs": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 120000
+        },
+        "body": {
+          "$ref": "#/$defs/Attempt"
+        }
+      },
+      "required": [
+        "kind",
+        "operation",
+        "contract",
+        "id",
+        "session",
+        "timeoutMs",
+        "body"
+      ]
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "reply"
+        },
+        "operation": {
+          "const": "cancel"
+        },
+        "contract": {
+          "const": 1
+        },
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "session": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "body": {
+          "$ref": "#/$defs/Receipt"
+        }
+      },
+      "required": [
+        "kind",
+        "operation",
+        "contract",
+        "id",
+        "session",
+        "body"
+      ]
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "error"
+        },
+        "operation": {
+          "const": "cancel"
+        },
+        "contract": {
+          "const": 1
+        },
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "session": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "body": {
+          "$ref": "#/$defs/Fault"
+        }
+      },
+      "required": [
+        "kind",
+        "operation",
+        "contract",
+        "id",
+        "session",
+        "body"
+      ]
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "request"
+        },
+        "operation": {
+          "const": "lookup"
+        },
+        "contract": {
+          "const": 1
+        },
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "session": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "timeoutMs": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 120000
+        },
+        "body": {
+          "$ref": "#/$defs/Lookup"
+        }
+      },
+      "required": [
+        "kind",
+        "operation",
+        "contract",
+        "id",
+        "session",
+        "timeoutMs",
+        "body"
+      ]
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "reply"
+        },
+        "operation": {
+          "const": "lookup"
+        },
+        "contract": {
+          "const": 1
+        },
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "session": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "body": {
+          "$ref": "#/$defs/LookupResult"
+        }
+      },
+      "required": [
+        "kind",
+        "operation",
+        "contract",
+        "id",
+        "session",
+        "body"
+      ]
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "error"
+        },
+        "operation": {
+          "const": "lookup"
+        },
+        "contract": {
+          "const": 1
+        },
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "session": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "body": {
+          "$ref": "#/$defs/Fault"
+        }
+      },
+      "required": [
+        "kind",
+        "operation",
+        "contract",
+        "id",
+        "session",
+        "body"
+      ]
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "request"
+        },
+        "operation": {
+          "const": "navigate"
+        },
+        "contract": {
+          "const": 1
+        },
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "session": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "timeoutMs": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 120000
+        },
+        "body": {
+          "$ref": "#/$defs/Navigate"
+        }
+      },
+      "required": [
+        "kind",
+        "operation",
+        "contract",
+        "id",
+        "session",
+        "timeoutMs",
+        "body"
+      ]
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "reply"
+        },
+        "operation": {
+          "const": "navigate"
+        },
+        "contract": {
+          "const": 1
+        },
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "session": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "body": {
+          "$ref": "#/$defs/Route"
+        }
+      },
+      "required": [
+        "kind",
+        "operation",
+        "contract",
+        "id",
+        "session",
+        "body"
+      ]
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "error"
+        },
+        "operation": {
+          "const": "navigate"
+        },
+        "contract": {
+          "const": 1
+        },
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "session": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "body": {
+          "$ref": "#/$defs/Fault"
+        }
+      },
+      "required": [
+        "kind",
+        "operation",
+        "contract",
+        "id",
+        "session",
+        "body"
+      ]
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "request"
+        },
+        "operation": {
+          "const": "back"
+        },
+        "contract": {
+          "const": 1
+        },
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "session": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "timeoutMs": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 120000
+        },
+        "body": {
+          "$ref": "#/$defs/Empty"
+        }
+      },
+      "required": [
+        "kind",
+        "operation",
+        "contract",
+        "id",
+        "session",
+        "timeoutMs",
+        "body"
+      ]
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "reply"
+        },
+        "operation": {
+          "const": "back"
+        },
+        "contract": {
+          "const": 1
+        },
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "session": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "body": {
+          "$ref": "#/$defs/Handled"
+        }
+      },
+      "required": [
+        "kind",
+        "operation",
+        "contract",
+        "id",
+        "session",
+        "body"
+      ]
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "error"
+        },
+        "operation": {
+          "const": "back"
+        },
+        "contract": {
+          "const": 1
+        },
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "session": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "body": {
+          "$ref": "#/$defs/Fault"
+        }
+      },
+      "required": [
+        "kind",
+        "operation",
+        "contract",
+        "id",
+        "session",
+        "body"
+      ]
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "request"
+        },
+        "operation": {
+          "const": "showWebsite"
+        },
+        "contract": {
+          "const": 1
+        },
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "session": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "timeoutMs": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 120000
+        },
+        "body": {
+          "$ref": "#/$defs/Website"
+        }
+      },
+      "required": [
+        "kind",
+        "operation",
+        "contract",
+        "id",
+        "session",
+        "timeoutMs",
+        "body"
+      ]
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "reply"
+        },
+        "operation": {
+          "const": "showWebsite"
+        },
+        "contract": {
+          "const": 1
+        },
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "session": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "body": {
+          "$ref": "#/$defs/Handled"
+        }
+      },
+      "required": [
+        "kind",
+        "operation",
+        "contract",
+        "id",
+        "session",
+        "body"
+      ]
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "error"
+        },
+        "operation": {
+          "const": "showWebsite"
+        },
+        "contract": {
+          "const": 1
+        },
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "session": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "body": {
+          "$ref": "#/$defs/Fault"
+        }
+      },
+      "required": [
+        "kind",
+        "operation",
+        "contract",
+        "id",
+        "session",
+        "body"
+      ]
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "request"
+        },
+        "operation": {
+          "const": "service"
+        },
+        "contract": {
+          "const": 1
+        },
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "session": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "timeoutMs": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 120000
+        },
+        "body": {
+          "$ref": "#/$defs/Service"
+        }
+      },
+      "required": [
+        "kind",
+        "operation",
+        "contract",
+        "id",
+        "session",
+        "timeoutMs",
+        "body"
+      ]
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "reply"
+        },
+        "operation": {
+          "const": "service"
+        },
+        "contract": {
+          "const": 1
+        },
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "session": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "body": {
+          "$ref": "#/$defs/Value"
+        }
+      },
+      "required": [
+        "kind",
+        "operation",
+        "contract",
+        "id",
+        "session",
+        "body"
+      ]
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "error"
+        },
+        "operation": {
+          "const": "service"
+        },
+        "contract": {
+          "const": 1
+        },
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "session": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "body": {
+          "$ref": "#/$defs/Fault"
+        }
+      },
+      "required": [
+        "kind",
+        "operation",
+        "contract",
+        "id",
+        "session",
+        "body"
+      ]
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "request"
+        },
+        "operation": {
+          "const": "storageGet"
+        },
+        "contract": {
+          "const": 1
+        },
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "session": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "timeoutMs": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 120000
+        },
+        "body": {
+          "$ref": "#/$defs/Storage"
+        }
+      },
+      "required": [
+        "kind",
+        "operation",
+        "contract",
+        "id",
+        "session",
+        "timeoutMs",
+        "body"
+      ]
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "reply"
+        },
+        "operation": {
+          "const": "storageGet"
+        },
+        "contract": {
+          "const": 1
+        },
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "session": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "body": {
+          "$ref": "#/$defs/Stored"
+        }
+      },
+      "required": [
+        "kind",
+        "operation",
+        "contract",
+        "id",
+        "session",
+        "body"
+      ]
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "error"
+        },
+        "operation": {
+          "const": "storageGet"
+        },
+        "contract": {
+          "const": 1
+        },
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "session": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "body": {
+          "$ref": "#/$defs/Fault"
+        }
+      },
+      "required": [
+        "kind",
+        "operation",
+        "contract",
+        "id",
+        "session",
+        "body"
+      ]
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "request"
+        },
+        "operation": {
+          "const": "storagePut"
+        },
+        "contract": {
+          "const": 1
+        },
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "session": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "timeoutMs": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 120000
+        },
+        "body": {
+          "$ref": "#/$defs/Write"
+        }
+      },
+      "required": [
+        "kind",
+        "operation",
+        "contract",
+        "id",
+        "session",
+        "timeoutMs",
+        "body"
+      ]
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "reply"
+        },
+        "operation": {
+          "const": "storagePut"
+        },
+        "contract": {
+          "const": 1
+        },
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "session": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "body": {
+          "$ref": "#/$defs/Revision"
+        }
+      },
+      "required": [
+        "kind",
+        "operation",
+        "contract",
+        "id",
+        "session",
+        "body"
+      ]
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "error"
+        },
+        "operation": {
+          "const": "storagePut"
+        },
+        "contract": {
+          "const": 1
+        },
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "session": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "body": {
+          "$ref": "#/$defs/Fault"
+        }
+      },
+      "required": [
+        "kind",
+        "operation",
+        "contract",
+        "id",
+        "session",
+        "body"
+      ]
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "request"
+        },
+        "operation": {
+          "const": "pickFiles"
+        },
+        "contract": {
+          "const": 1
+        },
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "session": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "timeoutMs": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 120000
+        },
+        "body": {
+          "$ref": "#/$defs/FilePicker"
+        }
+      },
+      "required": [
+        "kind",
+        "operation",
+        "contract",
+        "id",
+        "session",
+        "timeoutMs",
+        "body"
+      ]
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "reply"
+        },
+        "operation": {
+          "const": "pickFiles"
+        },
+        "contract": {
+          "const": 1
+        },
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "session": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "body": {
+          "$ref": "#/$defs/FileList"
+        }
+      },
+      "required": [
+        "kind",
+        "operation",
+        "contract",
+        "id",
+        "session",
+        "body"
+      ]
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "error"
+        },
+        "operation": {
+          "const": "pickFiles"
+        },
+        "contract": {
+          "const": 1
+        },
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "session": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "body": {
+          "$ref": "#/$defs/Fault"
+        }
+      },
+      "required": [
+        "kind",
+        "operation",
+        "contract",
+        "id",
+        "session",
+        "body"
+      ]
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "request"
+        },
+        "operation": {
+          "const": "releaseFile"
+        },
+        "contract": {
+          "const": 1
+        },
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "session": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "timeoutMs": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 120000
+        },
+        "body": {
+          "$ref": "#/$defs/FileRequest"
+        }
+      },
+      "required": [
+        "kind",
+        "operation",
+        "contract",
+        "id",
+        "session",
+        "timeoutMs",
+        "body"
+      ]
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "reply"
+        },
+        "operation": {
+          "const": "releaseFile"
+        },
+        "contract": {
+          "const": 1
+        },
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "session": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "body": {
+          "$ref": "#/$defs/Empty"
+        }
+      },
+      "required": [
+        "kind",
+        "operation",
+        "contract",
+        "id",
+        "session",
+        "body"
+      ]
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "error"
+        },
+        "operation": {
+          "const": "releaseFile"
+        },
+        "contract": {
+          "const": 1
+        },
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "session": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "body": {
+          "$ref": "#/$defs/Fault"
+        }
+      },
+      "required": [
+        "kind",
+        "operation",
+        "contract",
+        "id",
+        "session",
+        "body"
+      ]
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "request"
+        },
+        "operation": {
+          "const": "media"
+        },
+        "contract": {
+          "const": 1
+        },
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "session": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "timeoutMs": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 120000
+        },
+        "body": {
+          "$ref": "#/$defs/Media"
+        }
+      },
+      "required": [
+        "kind",
+        "operation",
+        "contract",
+        "id",
+        "session",
+        "timeoutMs",
+        "body"
+      ]
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "reply"
+        },
+        "operation": {
+          "const": "media"
+        },
+        "contract": {
+          "const": 1
+        },
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "session": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "body": {
+          "$ref": "#/$defs/File"
+        }
+      },
+      "required": [
+        "kind",
+        "operation",
+        "contract",
+        "id",
+        "session",
+        "body"
+      ]
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "error"
+        },
+        "operation": {
+          "const": "media"
+        },
+        "contract": {
+          "const": 1
+        },
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "session": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "body": {
+          "$ref": "#/$defs/Fault"
+        }
+      },
+      "required": [
+        "kind",
+        "operation",
+        "contract",
+        "id",
+        "session",
+        "body"
+      ]
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "request"
+        },
+        "operation": {
+          "const": "permission"
+        },
+        "contract": {
+          "const": 1
+        },
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "session": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "timeoutMs": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 120000
+        },
+        "body": {
+          "$ref": "#/$defs/Permission"
+        }
+      },
+      "required": [
+        "kind",
+        "operation",
+        "contract",
+        "id",
+        "session",
+        "timeoutMs",
+        "body"
+      ]
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "reply"
+        },
+        "operation": {
+          "const": "permission"
+        },
+        "contract": {
+          "const": 1
+        },
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "session": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "body": {
+          "$ref": "#/$defs/Handled"
+        }
+      },
+      "required": [
+        "kind",
+        "operation",
+        "contract",
+        "id",
+        "session",
+        "body"
+      ]
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "error"
+        },
+        "operation": {
+          "const": "permission"
+        },
+        "contract": {
+          "const": 1
+        },
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "session": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "body": {
+          "$ref": "#/$defs/Fault"
+        }
+      },
+      "required": [
+        "kind",
+        "operation",
+        "contract",
+        "id",
+        "session",
+        "body"
+      ]
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "request"
+        },
+        "operation": {
+          "const": "notify"
+        },
+        "contract": {
+          "const": 1
+        },
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "session": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "timeoutMs": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 120000
+        },
+        "body": {
+          "$ref": "#/$defs/Notification"
+        }
+      },
+      "required": [
+        "kind",
+        "operation",
+        "contract",
+        "id",
+        "session",
+        "timeoutMs",
+        "body"
+      ]
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "reply"
+        },
+        "operation": {
+          "const": "notify"
+        },
+        "contract": {
+          "const": 1
+        },
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "session": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "body": {
+          "$ref": "#/$defs/Handled"
+        }
+      },
+      "required": [
+        "kind",
+        "operation",
+        "contract",
+        "id",
+        "session",
+        "body"
+      ]
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "error"
+        },
+        "operation": {
+          "const": "notify"
+        },
+        "contract": {
+          "const": 1
+        },
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "session": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "body": {
+          "$ref": "#/$defs/Fault"
+        }
+      },
+      "required": [
+        "kind",
+        "operation",
+        "contract",
+        "id",
+        "session",
+        "body"
+      ]
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "request"
+        },
+        "operation": {
+          "const": "share"
+        },
+        "contract": {
+          "const": 1
+        },
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "session": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "timeoutMs": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 120000
+        },
+        "body": {
+          "$ref": "#/$defs/Share"
+        }
+      },
+      "required": [
+        "kind",
+        "operation",
+        "contract",
+        "id",
+        "session",
+        "timeoutMs",
+        "body"
+      ]
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "reply"
+        },
+        "operation": {
+          "const": "share"
+        },
+        "contract": {
+          "const": 1
+        },
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "session": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "body": {
+          "$ref": "#/$defs/Handled"
+        }
+      },
+      "required": [
+        "kind",
+        "operation",
+        "contract",
+        "id",
+        "session",
+        "body"
+      ]
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "error"
+        },
+        "operation": {
+          "const": "share"
+        },
+        "contract": {
+          "const": 1
+        },
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "session": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "body": {
+          "$ref": "#/$defs/Fault"
+        }
+      },
+      "required": [
+        "kind",
+        "operation",
+        "contract",
+        "id",
+        "session",
+        "body"
+      ]
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "request"
+        },
+        "operation": {
+          "const": "haptic"
+        },
+        "contract": {
+          "const": 1
+        },
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "session": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "timeoutMs": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 120000
+        },
+        "body": {
+          "$ref": "#/$defs/Haptic"
+        }
+      },
+      "required": [
+        "kind",
+        "operation",
+        "contract",
+        "id",
+        "session",
+        "timeoutMs",
+        "body"
+      ]
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "reply"
+        },
+        "operation": {
+          "const": "haptic"
+        },
+        "contract": {
+          "const": 1
+        },
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "session": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "body": {
+          "$ref": "#/$defs/Empty"
+        }
+      },
+      "required": [
+        "kind",
+        "operation",
+        "contract",
+        "id",
+        "session",
+        "body"
+      ]
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "error"
+        },
+        "operation": {
+          "const": "haptic"
+        },
+        "contract": {
+          "const": 1
+        },
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "session": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "body": {
+          "$ref": "#/$defs/Fault"
+        }
+      },
+      "required": [
+        "kind",
+        "operation",
+        "contract",
+        "id",
+        "session",
+        "body"
+      ]
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "request"
+        },
+        "operation": {
+          "const": "appearance"
+        },
+        "contract": {
+          "const": 1
+        },
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "session": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "timeoutMs": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 120000
+        },
+        "body": {
+          "$ref": "#/$defs/Appearance"
+        }
+      },
+      "required": [
+        "kind",
+        "operation",
+        "contract",
+        "id",
+        "session",
+        "timeoutMs",
+        "body"
+      ]
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "reply"
+        },
+        "operation": {
+          "const": "appearance"
+        },
+        "contract": {
+          "const": 1
+        },
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "session": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "body": {
+          "$ref": "#/$defs/Empty"
+        }
+      },
+      "required": [
+        "kind",
+        "operation",
+        "contract",
+        "id",
+        "session",
+        "body"
+      ]
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "error"
+        },
+        "operation": {
+          "const": "appearance"
+        },
+        "contract": {
+          "const": 1
+        },
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "session": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "body": {
+          "$ref": "#/$defs/Fault"
+        }
+      },
+      "required": [
+        "kind",
+        "operation",
+        "contract",
+        "id",
+        "session",
+        "body"
+      ]
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "request"
+        },
+        "operation": {
+          "const": "openExternal"
+        },
+        "contract": {
+          "const": 1
+        },
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "session": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "timeoutMs": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 120000
+        },
+        "body": {
+          "$ref": "#/$defs/External"
+        }
+      },
+      "required": [
+        "kind",
+        "operation",
+        "contract",
+        "id",
+        "session",
+        "timeoutMs",
+        "body"
+      ]
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "reply"
+        },
+        "operation": {
+          "const": "openExternal"
+        },
+        "contract": {
+          "const": 1
+        },
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "session": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "body": {
+          "$ref": "#/$defs/Handled"
+        }
+      },
+      "required": [
+        "kind",
+        "operation",
+        "contract",
+        "id",
+        "session",
+        "body"
+      ]
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "error"
+        },
+        "operation": {
+          "const": "openExternal"
+        },
+        "contract": {
+          "const": 1
+        },
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "session": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "body": {
+          "$ref": "#/$defs/Fault"
+        }
+      },
+      "required": [
+        "kind",
+        "operation",
+        "contract",
+        "id",
+        "session",
+        "body"
+      ]
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "request"
+        },
+        "operation": {
+          "const": "diagnostic"
+        },
+        "contract": {
+          "const": 1
+        },
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "session": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "timeoutMs": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 120000
+        },
+        "body": {
+          "$ref": "#/$defs/Diagnostic"
+        }
+      },
+      "required": [
+        "kind",
+        "operation",
+        "contract",
+        "id",
+        "session",
+        "timeoutMs",
+        "body"
+      ]
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "reply"
+        },
+        "operation": {
+          "const": "diagnostic"
+        },
+        "contract": {
+          "const": 1
+        },
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "session": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "body": {
+          "$ref": "#/$defs/Empty"
+        }
+      },
+      "required": [
+        "kind",
+        "operation",
+        "contract",
+        "id",
+        "session",
+        "body"
+      ]
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "error"
+        },
+        "operation": {
+          "const": "diagnostic"
+        },
+        "contract": {
+          "const": 1
+        },
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "session": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "body": {
+          "$ref": "#/$defs/Fault"
+        }
+      },
+      "required": [
+        "kind",
+        "operation",
+        "contract",
+        "id",
+        "session",
+        "body"
+      ]
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "request"
+        },
+        "operation": {
+          "const": "close"
+        },
+        "contract": {
+          "const": 1
+        },
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "session": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "timeoutMs": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 120000
+        },
+        "body": {
+          "$ref": "#/$defs/Empty"
+        }
+      },
+      "required": [
+        "kind",
+        "operation",
+        "contract",
+        "id",
+        "session",
+        "timeoutMs",
+        "body"
+      ]
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "reply"
+        },
+        "operation": {
+          "const": "close"
+        },
+        "contract": {
+          "const": 1
+        },
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "session": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "body": {
+          "$ref": "#/$defs/Empty"
+        }
+      },
+      "required": [
+        "kind",
+        "operation",
+        "contract",
+        "id",
+        "session",
+        "body"
+      ]
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "error"
+        },
+        "operation": {
+          "const": "close"
+        },
+        "contract": {
+          "const": 1
+        },
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "session": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "body": {
+          "$ref": "#/$defs/Fault"
+        }
+      },
+      "required": [
+        "kind",
+        "operation",
+        "contract",
+        "id",
+        "session",
+        "body"
+      ]
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "event"
+        },
+        "operation": {
+          "const": "lifecycle"
+        },
+        "contract": {
+          "const": 1
+        },
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "session": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "stream": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "lifetime": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "body": {
+          "$ref": "#/$defs/Lifecycle"
+        }
+      },
+      "required": [
+        "kind",
+        "operation",
+        "contract",
+        "id",
+        "session",
+        "stream",
+        "lifetime",
+        "body"
+      ]
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "event"
+        },
+        "operation": {
+          "const": "account"
+        },
+        "contract": {
+          "const": 1
+        },
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "session": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "stream": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "lifetime": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "body": {
+          "$ref": "#/$defs/Owner"
+        }
+      },
+      "required": [
+        "kind",
+        "operation",
+        "contract",
+        "id",
+        "session",
+        "stream",
+        "lifetime",
+        "body"
+      ]
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "event"
+        },
+        "operation": {
+          "const": "feed"
+        },
+        "contract": {
+          "const": 1
+        },
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "session": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "stream": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "lifetime": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "body": {
+          "$ref": "#/$defs/Feed"
+        }
+      },
+      "required": [
+        "kind",
+        "operation",
+        "contract",
+        "id",
+        "session",
+        "stream",
+        "lifetime",
+        "body"
+      ]
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "event"
+        },
+        "operation": {
+          "const": "action"
+        },
+        "contract": {
+          "const": 1
+        },
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "session": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "stream": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "lifetime": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "body": {
+          "$ref": "#/$defs/Receipt"
+        }
+      },
+      "required": [
+        "kind",
+        "operation",
+        "contract",
+        "id",
+        "session",
+        "stream",
+        "lifetime",
+        "body"
+      ]
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "event"
+        },
+        "operation": {
+          "const": "route"
+        },
+        "contract": {
+          "const": 1
+        },
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "session": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "stream": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "lifetime": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "body": {
+          "$ref": "#/$defs/Route"
+        }
+      },
+      "required": [
+        "kind",
+        "operation",
+        "contract",
+        "id",
+        "session",
+        "stream",
+        "lifetime",
+        "body"
+      ]
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "event"
+        },
+        "operation": {
+          "const": "status"
+        },
+        "contract": {
+          "const": 1
+        },
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "session": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "stream": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "lifetime": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "body": {
+          "$ref": "#/$defs/Fault"
+        }
+      },
+      "required": [
+        "kind",
+        "operation",
+        "contract",
+        "id",
+        "session",
+        "stream",
+        "lifetime",
+        "body"
+      ]
+    }
+  ]
+}

@@ -25,6 +25,7 @@ export async function contentHash(home, target) {
     await add(dir + '/tsconfig.json');
     await add('packages/cli/build.mjs');
     await tree(dir + '/src');
+    if (target === 'contracts') await tree('contracts/schema');
   }
   return hash.digest('hex');
 }

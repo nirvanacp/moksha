@@ -6,6 +6,7 @@ import path from 'node:path';
 import { contentHash } from '../packages/cli/tools/artifacts.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
+execFileSync(process.execPath, ['tools/codegen/generate.mjs', '--check'], { cwd: root, stdio: 'inherit' });
 const output = path.join(root, 'target/local');
 mkdirSync(output, { recursive: true });
 const packages = [];

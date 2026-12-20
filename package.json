@@ -20,7 +20,10 @@
     "app:version": "node tools/version.mjs",
     "verify:android": "node tools/verification/android.mjs",
     "test": "node packages/cli/build.mjs && node --test \"packages/cli/test/**/*.test.mjs\"",
-    "build:local": "npm run typecheck && node tools/build-local.mjs"
+    "build:local": "npm run typecheck && node tools/build-local.mjs",
+    "generate": "node tools/codegen/generate.mjs",
+    "check:generated": "node tools/codegen/generate.mjs --check",
+    "check:contracts": "npm run check:generated && npm run typecheck && node --test contracts/test/*.test.mjs && cargo test --locked -p moksha-contracts"
   },
   "workspaces": [
     "contracts",

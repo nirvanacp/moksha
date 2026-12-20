@@ -9,7 +9,7 @@ Run the checks for what you changed before committing, as **Testing and verifica
 
 ## Verification levels
 
-1. Component checks apply to each changed component before committing. Guidance changes run `npm run check:instructions`, `npm run check:names` and `npm run workspace -- check`.
+1. For SDK contract edits, change the schema, run `npm run generate` and `npm run check:contracts`, then run the Android schema suite. Never edit generated models directly. Component checks apply to each changed component before committing. Guidance changes run `npm run check:instructions`, `npm run check:names` and `npm run workspace -- check`.
 2. Functional checks cover affected journeys when behavior reaches the device. Use the checklist prerequisites and report unverified cases.
 3. Release verification includes the full checklist, compatibility matrix and release builds. A skip is a gap, never a pass.
 

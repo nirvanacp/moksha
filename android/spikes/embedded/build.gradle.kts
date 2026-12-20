@@ -3,6 +3,7 @@ plugins { alias(libs.plugins.android.application) }
 android {
     namespace = "computer.nirvana.moksha.probe.embedded"
     compileSdk = 37
+    sourceSets.getByName("main").kotlin.srcDir("../../../contracts/generated/android")
     defaultConfig {
         applicationId = "computer.nirvana.moksha.probe.embedded.dev"
         minSdk = 26

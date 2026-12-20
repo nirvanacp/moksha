@@ -7,19 +7,9 @@ use serde_json::{Map, Value};
 // ---------------------------------------------------------------------------------------------
 // Versions
 
-/// The version of every serialized boundary, the same values as `COMPAT` in `@moksha/contracts`.
-/// Only the developer changes them; `tools/check-packages.mjs` compares the two tables.
-pub mod compat {
-    pub const MANIFEST_SCHEMA: u32 = 7;
-    pub const BUNDLE_FORMAT: u32 = 4;
-    pub const PROTOCOL: u32 = 4;
-    pub const ADAPTER_API: u32 = 2;
-    pub const SESSION_STATE: u32 = 2;
-    pub const IMPORT_ENVELOPE: u32 = 2;
-    pub const CREDENTIAL_ENVELOPE: u32 = 1;
-    pub const COOKIE_ENVELOPE: u32 = 1;
-    pub const PACKAGES_INDEX: u32 = 2;
-}
+pub mod generated;
+pub mod wire;
+pub use generated::{ErrorCode, compat};
 
 /// The host's version table, sent to every document in `bound`.
 #[derive(Clone, Debug, Deserialize, Serialize)]
@@ -1486,49 +1476,6 @@ impl Default for Limits {
             browser: BROWSER_VERIFIED,
         }
     }
-}
-
-/// The same names as `ERROR_CODES` in `@moksha/contracts`.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize)]
-#[serde(rename_all = "SCREAMING_SNAKE_CASE")]
-pub enum ErrorCode {
-    Retired,
-    Conflict,
-    NotFound,
-    DocumentTooLarge,
-    StorageFailure,
-    OriginNotDeclared,
-    MessageTooLarge,
-    PageTooLarge,
-    PatchTooLarge,
-    Deadline,
-    InvalidSteps,
-    ServiceUnreachable,
-    ServiceFailure,
-    AuthenticationFailed,
-    CertificateFailed,
-    ConfigurationRequired,
-    NotReady,
-    UnknownMethod,
-    InvalidArgument,
-    QuotaExceeded,
-    ProtocolMismatch,
-    AppletIncompatible,
-    EnvelopeInvalid,
-    ContextReplaced,
-    TargetNotFound,
-    PreconditionFailed,
-    AsyncRead,
-    AuthRequired,
-    Rejected,
-    NotActionable,
-    AmbiguousTarget,
-    ProtectedField,
-    InputUnavailable,
-    UnknownOperation,
-    UserActionRequired,
-    FileUnavailable,
-    RateLimited,
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize)]

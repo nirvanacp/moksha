@@ -18,11 +18,11 @@ async function typescriptTable() {
   return table;
 }
 
-/** The constants of `pub mod compat` in `crates/contracts/src/lib.rs`, keyed in camelCase. */
+/** The constants of `pub mod compat` in `crates/contracts/src/generated.rs`, keyed in camelCase. */
 async function rustTable() {
-  const source = await readFile(path.join(root, 'crates/contracts/src/lib.rs'), 'utf8');
+  const source = await readFile(path.join(root, 'crates/contracts/src/generated.rs'), 'utf8');
   const body = source.match(/pub mod compat \{([^}]*)\}/)?.[1];
-  requireValue(body, 'crates/contracts/src/lib.rs must define pub mod compat');
+  requireValue(body, 'crates/contracts/src/generated.rs must define pub mod compat');
   const table = {};
   for (const [, name, value] of body.matchAll(/pub const ([A-Z_]+): u32 = (\d+);/g)) {
     table[name.toLowerCase().replace(/_([a-z])/g, (_, c) => c.toUpperCase())] = Number(value);
