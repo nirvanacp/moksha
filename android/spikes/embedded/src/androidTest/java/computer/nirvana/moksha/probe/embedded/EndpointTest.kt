@@ -523,6 +523,50 @@ class EndpointTest {
         }
     }
 
+    @Test fun windowRestoresSafeRoute() {
+        val runtime = computer.nirvana.moksha.runtime.EmbeddedRuntime(config("main"), setOf("preview"))
+        lateinit var old: computer.nirvana.moksha.runtime.EmbeddedRuntime.Window
+        lateinit var replacement: computer.nirvana.moksha.runtime.EmbeddedRuntime.Window
+        var released = 0
+        ActivityScenario.launch(ProbeActivity::class.java).use { scenario ->
+            scenario.onActivity { activity ->
+                old = runtime.attach(activity, "primary")
+                val session = open(old.bridge, "main")
+                val destination = JSONObject(old.bridge.request("""{
+                    "contract":1,"id":"2","kind":"request","session":"$session",
+                    "operation":"navigate","timeoutMs":1000,"body":{"mode":"push",
+                    "destination":{"name":"preview","parameters":{}}}}"""))
+                assertEquals("reply", destination.getString("kind"))
+                val parent = android.widget.FrameLayout(activity)
+                activity.layer.root.addView(parent, -1, -1)
+                val layer = old.mount("main", parent, android.widget.TextView(activity),
+                    android.graphics.Color.WHITE, { it.settings.blockNetworkLoads = true }, { released++ })
+                old.reveal("main", true)
+                assertTrue(layer.page.isFocusable)
+                old.reveal("main", false)
+                assertFalse(layer.page.isFocusable)
+                assertTrue(runCatching { runtime.attach(activity, "primary") }.isFailure)
+                assertNotNull(old.bridge.checkpoint())
+            }
+            scenario.recreate()
+            scenario.onActivity { activity ->
+                assertTrue(old.closed)
+                assertEquals(1, released)
+                assertTrue(runCatching { old.bridge.request("{}") }.isFailure)
+                replacement = runtime.attach(activity, "primary")
+                val response = JSONObject(replacement.bridge.request("""{
+                    "contract":1,"id":"1","kind":"request","operation":"open","timeoutMs":1000,
+                    "body":{"appletId":"main","contracts":[1],"lifetime":"view","features":[]}}"""))
+                assertEquals("preview", response.getJSONObject("body").getJSONObject("route").getString("name"))
+                replacement.close()
+                replacement.close()
+                assertTrue(replacement.closed)
+                runtime.attach(activity, "primary").close()
+            }
+        }
+        assertEquals(1, released)
+    }
+
     @Test fun safeScreenRecovery() {
         InstrumentationRegistry.getInstrumentation().runOnMainSync {
             val configuration = config("main")

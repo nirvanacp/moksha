@@ -20,7 +20,11 @@ android {
     }
 }
 
-dependencies { implementation(libs.androidx.webkit) }
+dependencies {
+    implementation(project(":browser"))
+    implementation(libs.androidx.webkit)
+    implementation(libs.androidx.savedstate)
+}
 
 // A consumer of the runtime never needs the launcher, its assets or its release configuration.
 abstract class BuildHost : DefaultTask() {
