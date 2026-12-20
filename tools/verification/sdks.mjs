@@ -43,6 +43,13 @@ try {
     if (!/^app\.moksha\.a[a-f0-9]{20}\.dev$/.test(id) || id !== build.applicationId || ids.has(id) ||
         check.configHash !== build.configHash || check.moduleHash !== build.moduleHash) throw Error('Unexpected Android output');
     if (id !== expected[target]) throw Error('Unexpected sample ID for ' + target);
+    if (target === 'flutter') {
+      const files = execFileSync(join(process.env.ANDROID_HOME, 'cmdline-tools/latest/bin/apkanalyzer'),
+        ['files', 'list', build.apk], { encoding: 'utf8' }).split(/\r?\n/);
+      if (files.some(file => file.endsWith('/kernel_blob.bin')) ||
+          ['arm64-v8a', 'x86_64'].some(abi => !files.includes('/lib/' + abi + '/libapp.so')))
+        throw Error('Expected Flutter AOT libraries without a JIT kernel');
+    }
     ids.add(id);
     if (device) install(id, build.apk);
     console.log(JSON.stringify({ target, id, bytes: statSync(build.apk).size }));

@@ -82,7 +82,7 @@ export async function createNative(directory, options) {
   const prefix = flutter ? 'flutter/' : '';
   for (const file of ['build.gradle.kts', 'settings.gradle.kts']) await template(prefix + file, file);
   for (const file of ['gradle.properties', 'page.ts']) await template(file);
-  await template('AndroidManifest.xml', 'src/main/AndroidManifest.xml');
+  await template(prefix + 'AndroidManifest.xml', 'src/main/AndroidManifest.xml');
   const activity = 'MainActivity.' + (target === 'java' ? 'java' : 'kt');
   await template(prefix + activity, 'src/main/java/applet/' + activity);
   if (flutter) {
@@ -185,8 +185,9 @@ export async function buildNative(directory) {
     const { engineRevision } = JSON.parse(run('flutter', ['--version', '--machine'], true));
     if (!/^[a-f0-9]{40}$/.test(engineRevision)) throw Error('Unsupported Flutter engine revision');
     run('flutter', ['pub', 'get']);
-    run('flutter', ['build', 'bundle', '--debug', '--no-pub', '--target-platform', 'android-arm64',
-      '--asset-dir=build/generated/flutter/flutter_assets']);
+    run('flutter', ['assemble', '--output=build/generated/aot', '-dTargetFile=lib/main.dart',
+      '-dTargetPlatform=android', '-dBuildMode=release', 'android_aot_bundle_release_android-arm64',
+      'android_aot_bundle_release_android-x64']);
     run(gradle, ['-p', join(root(), 'android'), ...flags, 'exportAndroidSdk']);
     flags.push('-PmokshaFlutterEngine=' + engineRevision);
   }

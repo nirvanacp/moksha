@@ -3,6 +3,17 @@ plugins {
     alias(libs.plugins.android.library) apply false
     alias(libs.plugins.kotlin.gradle) apply false
 }
+val flutterAssets by tasks.registering(Sync::class) {
+    from("build/generated/aot") { include("flutter_assets/**") }
+    into("build/generated/flutterRelease/assets")
+}
+val flutterLibraries by tasks.registering(Sync::class) {
+    from("build/generated/aot") {
+        include("arm64-v8a/app.so", "x86_64/app.so")
+        rename("app.so", "libapp.so")
+    }
+    into("build/generated/flutterRelease/jni")
+}
 android {
     namespace = "applet.android"
     compileSdk = 37
@@ -13,24 +24,27 @@ android {
     }
     buildTypes {
         create("developer") {
-            initWith(getByName("debug"))
+            initWith(getByName("release"))
+            signingConfig = signingConfigs.getByName("debug")
             applicationIdSuffix = ".dev"
-            matchingFallbacks.add("debug")
+            matchingFallbacks.add("release")
         }
     }
     sourceSets.getByName("main").java.srcDir("build/generated/moksha/java")
     sourceSets.getByName("main").assets.srcDir("build/generated/moksha/assets")
-    sourceSets.getByName("main").assets.srcDir("build/generated/flutter")
+    sourceSets.getByName("main").assets.srcDir("build/generated/flutterRelease/assets")
+    sourceSets.getByName("main").jniLibs.srcDir("build/generated/flutterRelease/jni")
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
 }
+tasks.named("preBuild") { dependsOn(flutterAssets, flutterLibraries) }
 androidComponents.beforeVariants { it.enable = it.buildType == "developer" }
 dependencies {
     implementation(project(":moksha"))
     val engine = providers.gradleProperty("mokshaFlutterEngine").get()
-    implementation("io.flutter:flutter_embedding_debug:1.0.0-$engine")
-    runtimeOnly("io.flutter:arm64_v8a_debug:1.0.0-$engine")
-    runtimeOnly("io.flutter:x86_64_debug:1.0.0-$engine")
+    implementation("io.flutter:flutter_embedding_release:1.0.0-$engine")
+    runtimeOnly("io.flutter:arm64_v8a_release:1.0.0-$engine")
+    runtimeOnly("io.flutter:x86_64_release:1.0.0-$engine")
 }

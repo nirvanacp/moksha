@@ -16,6 +16,6 @@ def sdkVersion = file('../pubspec.yaml').readLines().find { it.startsWith('versi
 dependencies {
     api "computer.nirvana.moksha:client:$sdkVersion"
     if (project.hasProperty("mokshaFlutterEngine")) {
-        compileOnly "io.flutter:flutter_embedding_debug:1.0.0-" + project.property("mokshaFlutterEngine")
+        compileOnly "io.flutter:flutter_embedding_release:1.0.0-" + project.property("mokshaFlutterEngine")
     }
 }
