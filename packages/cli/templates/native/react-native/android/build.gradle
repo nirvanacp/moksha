@@ -18,7 +18,7 @@ apply plugin: "com.facebook.react.rootproject"
 allprojects {
     repositories {
         exclusiveContent {
-            forRepository { maven { url new File(System.getenv('MOKSHA_HOME'), 'target/local/android') } }
+            forRepository { maven { url new File(rootProject.projectDir, '../.moksha/sdk/android') } }
             filter { includeGroup "computer.nirvana.moksha" }
         }
     }

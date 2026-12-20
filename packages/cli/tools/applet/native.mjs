@@ -2,7 +2,7 @@ import { localArtifacts } from '../artifacts.mjs';
 import { TOOLS_VERSION } from './compat.mjs';
 import { build } from 'esbuild';
 import { createHash } from 'node:crypto';
-import { readFile, writeFile, mkdir, access, cp, lstat } from 'node:fs/promises';
+import { readFile, writeFile, mkdir, access, cp, lstat, rm } from 'node:fs/promises';
 import { spawnSync } from 'node:child_process';
 import { dirname, resolve, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -46,7 +46,7 @@ export async function createNative(directory, options) {
     const path = join(dir, destination);
     await mkdir(dirname(path), { recursive: true });
     const content = await readFile(join(templates, source), 'utf8');
-    await writeFile(path, content.replaceAll('__TARGET__', target).replaceAll('__LABEL__', () => name)
+    await writeFile(path, content.replaceAll('__VERSION__', TOOLS_VERSION).replaceAll('__TARGET__', target).replaceAll('__LABEL__', () => name)
       .replaceAll('__APP__', 'app.moksha.a' + hash(id).slice(0, 20))
       .replaceAll('__TARGET_IS_KOTLIN__', String(target === 'kotlin'))
       .replaceAll('__COMPOSE__', target === 'kotlin' ? 'alias(libs.plugins.compose)' : '')
@@ -54,7 +54,7 @@ export async function createNative(directory, options) {
   }
   await writeFile(join(dir, 'moksha.json'), JSON.stringify(app, null, 2) + '\n');
   const flutter = target === 'flutter';
-  const ignore = '.gradle/\n.kotlin/\nbuild/\nlocal.properties\n';
+  const ignore = '.moksha/sdk/\n.gradle/\n.kotlin/\nbuild/\nlocal.properties\n';
   await writeFile(join(dir, '.gitignore'), ignore + (flutter ? '.dart_tool/\n.flutter-plugins*\n' : ''));
   if (target === 'react-native') {
     const sdk = await localArtifacts(TOOLS_VERSION, true, true);
@@ -90,7 +90,7 @@ export async function createNative(directory, options) {
     await template('flutter/main.dart', 'lib/main.dart');
     const vendor = join(dir, 'vendor/moksha');
     for (const path of ['pubspec.yaml', 'lib', 'android/build.gradle', 'android/src/main']) {
-      await cp(join(root(), 'flutter/moksha', path), join(vendor, path), {
+      await cp(join(root(), 'target/local/native/flutter/moksha', path), join(vendor, path), {
         recursive: true, filter: async source => {
           if ((await lstat(source)).isSymbolicLink()) throw Error('Unexpected SDK symlink');
           return true;
@@ -181,6 +181,25 @@ export async function buildNative(directory) {
   }
   const gradle = join(root(), 'android/gradlew');
   const flags = ['--max-workers=2'];
+  run(gradle, ['-p', join(root(), 'android'), ...flags, 'exportAndroidSdk']);
+  const sdk = join(dir, '.moksha/sdk');
+  const parent = dirname(sdk);
+  await mkdir(parent, { recursive: true });
+  if ((await lstat(parent)).isSymbolicLink()) throw Error('Unexpected SDK parent symlink');
+  if (existsSync(sdk)) {
+    if ((await lstat(sdk)).isSymbolicLink() || !existsSync(join(sdk, '.generated-by-moksha')))
+      throw Error('Refusing to replace a non-generated .moksha/sdk directory');
+    await rm(sdk, { recursive: true, force: true });
+  }
+  await mkdir(sdk);
+  await writeFile(join(sdk, '.generated-by-moksha'), TOOLS_VERSION);
+  await cp(join(root(), 'target/local/android'), join(sdk, 'android'), {
+    recursive: true, filter: async source => {
+      if ((await lstat(source)).isSymbolicLink()) throw Error('Unexpected SDK symlink');
+      return true;
+    },
+  });
+  await cp(join(root(), 'target/local/native/android/gradle/libs.versions.toml'), join(sdk, 'libs.versions.toml'));
   if (result.target === 'flutter') {
     const { engineRevision } = JSON.parse(run('flutter', ['--version', '--machine'], true));
     if (!/^[a-f0-9]{40}$/.test(engineRevision)) throw Error('Unsupported Flutter engine revision');
@@ -188,13 +207,11 @@ export async function buildNative(directory) {
     run('flutter', ['assemble', '--output=build/generated/aot', '-dTargetFile=lib/main.dart',
       '-dTargetPlatform=android', '-dBuildMode=release', 'android_aot_bundle_release_android-arm64',
       'android_aot_bundle_release_android-x64']);
-    run(gradle, ['-p', join(root(), 'android'), ...flags, 'exportAndroidSdk']);
     flags.push('-PmokshaFlutterEngine=' + engineRevision);
   }
   const reactNative = result.target === 'react-native';
   if (reactNative) {
     run('npm', [existsSync(join(dir, 'package-lock.json')) ? 'ci' : 'install', '--ignore-scripts', '--no-audit', '--no-fund']);
-    run(gradle, ['-p', join(root(), 'android'), ...flags, 'exportAndroidSdk']);
     run(join(dir, 'android/gradlew'), ['-p', join(dir, 'android'), ...flags, ':app:assembleDeveloper', ':app:lintDeveloper']);
   } else {
     run(gradle, ['-p', dir, ...flags, 'assembleDeveloper', 'lintDeveloper']);

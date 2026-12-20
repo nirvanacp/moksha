@@ -1,18 +1,18 @@
 pluginManagement {
     repositories { google(); mavenCentral(); gradlePluginPortal() }
 }
-val home = file(providers.environmentVariable("MOKSHA_HOME").get())
+val home = file(".moksha/sdk")
 dependencyResolutionManagement {
     repositories {
         exclusiveContent {
-            forRepository { maven { url = home.resolve("target/local/android").toURI() } }
+            forRepository { maven { url = home.resolve("android").toURI() } }
             filter { includeGroup("computer.nirvana.moksha") }
         }
         maven("https://storage.googleapis.com/download.flutter.io") { content { includeGroup("io.flutter") } }
         google()
         mavenCentral()
     }
-    versionCatalogs { create("libs") { from(files(home.resolve("android/gradle/libs.versions.toml"))) } }
+    versionCatalogs { create("libs") { from(files(home.resolve("libs.versions.toml"))) } }
 }
 rootProject.name = "applet"
 include(":moksha")

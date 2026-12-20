@@ -9,6 +9,13 @@ const root = fileURLToPath(new URL('../', import.meta.url));
 execFileSync(process.execPath, ['tools/codegen/generate.mjs', '--check'], { cwd: root, stdio: 'inherit' });
 const output = path.join(root, 'target/local');
 mkdirSync(output, { recursive: true });
+// Keep the generated native SDK independent of the platform checkout.
+const native = path.join(output, 'native');
+rmSync(native, { recursive: true, force: true });
+for (const item of ['android/gradle/libs.versions.toml', 'flutter/moksha/pubspec.yaml', 'flutter/moksha/lib',
+  'flutter/moksha/android/build.gradle', 'flutter/moksha/android/src/main']) {
+  cpSync(path.join(root, item), path.join(native, item), { recursive: true });
+}
 const packages = [];
 const version = JSON.parse(readFileSync(path.join(root, 'package.json'))).version;
 const sha = data => createHash('sha256').update(data).digest('hex');

@@ -17,6 +17,7 @@ android {
         create("developer") {
             initWith(getByName("debug"))
             applicationIdSuffix = ".dev"
+            matchingFallbacks.add("release")
         }
     }
     buildFeatures { compose = __TARGET_IS_KOTLIN__ }
@@ -29,13 +30,8 @@ android {
 }
 androidComponents.beforeVariants { it.enable = it.buildType in setOf("developer", "release") }
 
-val home = providers.environmentVariable("MOKSHA_HOME").get()
-val prepareApplet = tasks.register<Exec>("prepareApplet") {
-    commandLine("node", home + "/packages/cli/bin/moksha.mjs", "applet", "prepare", projectDir.absolutePath)
-}
-tasks.named("preBuild") { dependsOn(prepareApplet) }
 dependencies {
-    implementation(project(":sdk-__TARGET__"))
+    implementation("computer.nirvana.moksha:sdk-__TARGET__:__VERSION__")
     implementation(libs.androidx.activity)
     __FOUNDATION__
 }

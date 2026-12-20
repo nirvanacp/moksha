@@ -1,13 +1,16 @@
 pluginManagement {
     repositories { google(); mavenCentral(); gradlePluginPortal() }
 }
-val home = file(providers.environmentVariable("MOKSHA_HOME").get())
+val home = file(".moksha/sdk")
 dependencyResolutionManagement {
-    repositories { google(); mavenCentral() }
-    versionCatalogs { create("libs") { from(files(home.resolve("android/gradle/libs.versions.toml"))) } }
+    repositories {
+        exclusiveContent {
+            forRepository { maven { url = home.resolve("android").toURI() } }
+            filter { includeGroup("computer.nirvana.moksha") }
+        }
+        google()
+        mavenCentral()
+    }
+    versionCatalogs { create("libs") { from(files(home.resolve("libs.versions.toml"))) } }
 }
 rootProject.name = "applet"
-for (module in listOf("sdk-__TARGET__", "client", "runtime", "browser")) {
-    include(":" + module)
-    project(":" + module).projectDir = home.resolve("android/" + module)
-}
