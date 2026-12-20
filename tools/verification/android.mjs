@@ -41,6 +41,7 @@ const suites = new Map([
   ]],
   ['profiles', ['isolatedSignOut']],
   ['media', ['stalledProvidersReleaseDecoders', 'sharedDecodeAndRevocation', 'trimCancelsHiddenWork', 'saturatedQueueMakesProgress']],
+  ['java-sdk', ['publicJavaSession']],
   ['client', ['roundTripAndLifecycle', 'boundedDeliveryAndStaleReplies', 'closingInterruptsUnansweredExchange', 'feedDeliveryAndRefresh', 'embeddedDomLifecycle', 'storageAndServices', 'publicKotlinSession']],
   ['adapter', ['adapterPublishesDomChanges', 'liveAccountControlsReplay', 'grantDrivesPageCommand']],
   ['receipts', ['navigationAfterInput', 'serializedEffectsAndSupersededToggles', 'cancellationAroundDispatch', 'interruptedInputNeverReplays', 'expiredGrantDoesNotClick', 'oneBrowserEffectAfterLostConfirmation']],
@@ -64,7 +65,7 @@ if (suite === 'core' || suite === 'shell') {
   if (!process.env.ANDROID_HOME) throw Error('Set ANDROID_HOME for Android suites');
   const groups = suite === 'shell'
     ? ['shell-direct', 'manager', 'windows', 'example', 'picker', 'gecko', 'profiles', 'monorepo', 'embedded-probe', 'endpoints', 'adapter']
-    : ['schema', 'endpoints', 'cache', 'media', 'receipts', 'adapter', 'monorepo', 'example', 'candidate'];
+    : ['schema', 'endpoints', 'client', 'java-sdk', 'cache', 'media', 'receipts', 'adapter', 'monorepo', 'example', 'candidate'];
   const start = Date.now();
   for (const group of groups) {
     const child = spawnSync(process.execPath, [process.argv[1],
@@ -122,7 +123,7 @@ try {
       throw new Error('Installed Dev APK does not match the reference');
     }
   }
-  if (suite === 'adapter' || suite === 'client') {
+  if (['adapter', 'client', 'java-sdk'].includes(suite)) {
     const { build } = await import('esbuild');
     await build({
       stdin: { resolveDir: root, contents: `
@@ -189,7 +190,7 @@ try {
       throw Error('Shell instrumentation needs empty Dev and Dev test slots');
     }
   }
-  const testClass = ({ client: 'ClientTest', profiles: 'ProfileTest', media: 'MediaTest', adapter: 'EndpointTest', receipts: 'ReceiptTest', cache: 'CacheTest', endpoints: 'EndpointTest', schema: 'ContractTest', monorepo: 'BaselineTest', baseline: 'BaselineTest', candidate: 'BaselineTest', picker: 'BaselineTest', example: 'BaselineTest', manager: 'BaselineTest', windows: 'BaselineTest', gecko: 'BaselineTest', origins: 'OriginTest' })[suite] ?? 'HostingTest';
+  const testClass = ({ 'java-sdk': 'JavaTest', client: 'ClientTest', profiles: 'ProfileTest', media: 'MediaTest', adapter: 'EndpointTest', receipts: 'ReceiptTest', cache: 'CacheTest', endpoints: 'EndpointTest', schema: 'ContractTest', monorepo: 'BaselineTest', baseline: 'BaselineTest', candidate: 'BaselineTest', picker: 'BaselineTest', example: 'BaselineTest', manager: 'BaselineTest', windows: 'BaselineTest', gecko: 'BaselineTest', origins: 'OriginTest' })[suite] ?? 'HostingTest';
   if (suite === 'monorepo' || suite === 'candidate' || suite === 'picker' || suite === 'example' || suite === 'manager' || suite === 'windows' || suite === 'gecko') {
     // Own the entire disposable install. Refuse a pre-existing Dev even if it is disabled.
     const sdk = process.env.ANDROID_HOME;

@@ -10,6 +10,7 @@ android {
     sourceSets.getByName("main").kotlin.srcDir("../../runtime/src/main/kotlin")
     sourceSets.getByName("main").kotlin.srcDir("../../client/src/main/kotlin")
     sourceSets.getByName("main").kotlin.srcDir("../../sdk-kotlin/src/main/kotlin")
+    sourceSets.getByName("main").kotlin.srcDir("../../sdk-java/src/main/kotlin")
     sourceSets.getByName("main").jniLibs.srcDir("../../runtime/build/generated/moksha/developer/jniLibs")
     sourceSets.getByName("androidTest").assets.srcDir("../../../contracts/test/traces")
     sourceSets.getByName("androidTest").assets.srcDir("build/probe-adapter")

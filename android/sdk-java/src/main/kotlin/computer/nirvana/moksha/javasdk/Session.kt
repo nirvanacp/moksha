@@ -1,0 +1,200 @@
+package computer.nirvana.moksha.javasdk
+
+import android.app.Activity
+import android.os.Handler
+import android.os.Looper
+import android.view.View
+import android.widget.FrameLayout
+import computer.nirvana.moksha.client.*
+import computer.nirvana.moksha.contracts.*
+import computer.nirvana.moksha.runtime.EmbeddedAssets
+import computer.nirvana.moksha.runtime.LocalService
+import java.io.Closeable
+import java.util.Collections
+import java.util.Optional
+import java.util.concurrent.CompletableFuture
+import java.util.concurrent.Executor
+import java.util.concurrent.RejectedExecutionException
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicReference
+import java.util.function.Consumer
+
+/** APK assets load on the supplied background executor. No caller should block the UI awaiting a future. */
+class Session private constructor(private val client: NativeSession) : Closeable {
+    class Builder(private val configHash: String, private val moduleHash: String) {
+        private var slot = "main"
+        private val services = mutableMapOf<String, LocalService>()
+        private val restore = mutableSetOf<String>()
+
+        fun slot(name: String) = apply { slot = name }
+        fun restore(screen: String) = apply { restore.add(screen) }
+        fun service(name: String, handler: LocalService) = apply { services[name] = handler }
+
+        fun open(activity: Activity, background: Executor, terminal: Consumer<ClientFailure>): CompletableFuture<Session> {
+            val result = CompletableFuture<Session>()
+            val main = Handler(Looper.getMainLooper())
+            val bindings = services.toMap()
+            val screens = restore.toSet()
+            val key = slot
+            try {
+                background.execute {
+                    if (result.isDone) return@execute
+                    val assets = try {
+                        EmbeddedAssets.load(activity.assets, configHash, moduleHash, bindings.keys)
+                    } catch (_: Exception) {
+                        result.completeExceptionally(ClientFailure(FailureCode.invalidInput))
+                        return@execute
+                    }
+                    main.post {
+                        if (result.isDone) return@post
+                        val pending = NativeSession.open(activity, key, assets, bindings, screens) { fault ->
+                            main.post { if (!result.isCancelled) terminal.accept(fault) }
+                        }
+                        result.whenComplete { _, _ -> if (result.isCancelled) pending.cancel(false) }
+                        pending.whenComplete { client, error ->
+                            if (error != null) result.completeExceptionally(error)
+                            else if (!result.complete(Session(client))) client.close()
+                        }
+                    }
+                }
+            } catch (_: RejectedExecutionException) {
+                result.completeExceptionally(ClientFailure(FailureCode.overload))
+            }
+            return result
+        }
+    }
+
+    val initial get() = client.initial
+    val closed get() = client.closed
+
+    fun mount(context: String, container: FrameLayout, foreground: View, color: Int, error: Consumer<String>) =
+        client.mount(context, container, foreground, color, error::accept)
+    fun showWebsite(context: String, visible: Boolean) = client.showWebsite(context, visible)
+    fun navigate(destination: Destination, mode: Mode) = client.navigate(destination, mode)
+    fun back() = client.back()
+    fun <T> get(collection: String, key: String, decoder: Decoder<T>): CompletableFuture<Optional<TypedValue<T>>> =
+        map(client.get(collection, key, decoder)) { doc ->
+            Optional.ofNullable(doc?.let { TypedValue(it.revision, it.value) })
+        }
+    fun <T> put(collection: String, key: String, value: T, expected: String?, codec: Codec<T>) =
+        client.put(collection, key, value, expected, codec)
+    fun <A, R> call(service: String, operation: String, arguments: A, codec: Codec<A>, decoder: Decoder<R>) =
+        client.service(service, operation, arguments, codec, decoder)
+
+    /** Supply a UI executor for Views. Only the newest undelivered window is retained. */
+    fun <T> observe(source: Feed<T>, start: Int, endExclusive: Int, executor: Executor,
+                    observer: Consumer<Rows<T>>, error: Consumer<ClientFailure>): CompletableFuture<Subscription> {
+        val subscription = Subscription.create()
+        val delivery = Delivery(subscription, executor, observer, error)
+        val pending = client.observe(source.query(), Bounds(start, endExclusive), { snapshot ->
+            val rows = snapshot.rows.map { Item(it.id, source.decoder.decode(it.json)) }
+            delivery.publish(Rows(snapshot.revision, snapshot.start, snapshot.total, snapshot.complete,
+                Collections.unmodifiableList(rows)))
+        }, delivery::fail)
+        val result = CompletableFuture<Subscription>()
+        result.whenComplete { _, failure ->
+            if (failure != null) {
+                subscription.close()
+                pending.cancel(false)
+            }
+        }
+        pending.whenComplete { handle, failure ->
+            if (failure != null) result.completeExceptionally(failure)
+            else {
+                subscription.bind(handle)
+                if (!result.complete(subscription)) subscription.close()
+            }
+        }
+        return result
+    }
+
+    override fun close() = client.close()
+}
+
+private fun <T, R> map(input: CompletableFuture<T>, transform: (T) -> R): CompletableFuture<R> {
+    val result = CompletableFuture<R>()
+    result.whenComplete { _, _ -> if (result.isCancelled) input.cancel(false) }
+    input.whenComplete { value, failure ->
+        if (failure != null) result.completeExceptionally(failure)
+        else result.complete(transform(value))
+    }
+    return result
+}
+
+data class TypedValue<T>(val revision: String, val value: T)
+data class Item<T>(val id: String, val value: T)
+class Rows<T> internal constructor(val revision: String, val start: Int, val total: Int, val complete: Boolean,
+                                   val items: List<Item<T>>)
+
+class Feed<T>(private val context: String, private val name: String, internal val decoder: Decoder<T>) {
+    private val args = mutableMapOf<String, Any?>()
+    private val fields = mutableSetOf<String>()
+    private var cache = "memory"
+    fun argument(key: String, value: Any?) = apply { args[key] = value }
+    fun field(name: String) = apply { fields.add(name) }
+    fun publicCache() = apply { cache = "public" }
+    fun privateCache() = apply { cache = "private" }
+    internal fun query() = Query(context, name, args.toMap(), if (cache == "private") "account" else cache,
+        fields.toList(), cache)
+}
+
+class Subscription private constructor() : Closeable {
+    companion object {
+        @JvmSynthetic internal fun create() = Subscription()
+    }
+    private val stopped = AtomicBoolean()
+    @Volatile private var watch: FeedClient.Watch? = null
+    val closed get() = stopped.get()
+    @JvmSynthetic internal fun bind(handle: FeedClient.Watch) {
+        watch = handle
+        handle.onClosed { stopped.set(true) }
+        if (closed) handle.close()
+    }
+    fun refresh(): CompletableFuture<String> = checkNotNull(watch).refresh()
+    fun setVisibleRange(start: Int, endExclusive: Int): CompletableFuture<Boolean> =
+        map(checkNotNull(watch).setVisibleRange(Bounds(start, endExclusive))) { true }
+    override fun close() {
+        if (stopped.compareAndSet(false, true)) watch?.close()
+    }
+}
+
+private class Delivery<T>(
+    private val subscription: Subscription, private val executor: Executor,
+    private val observer: Consumer<Rows<T>>, private val error: Consumer<ClientFailure>
+) {
+    private val pending = AtomicReference<Rows<T>?>()
+    private val scheduled = AtomicBoolean()
+    private val failed = AtomicBoolean()
+    fun publish(rows: Rows<T>) {
+        if (subscription.closed || failed.get()) return
+        pending.set(rows)
+        schedule()
+    }
+    private fun schedule() {
+        if (!scheduled.compareAndSet(false, true)) return
+        try {
+            executor.execute {
+                try {
+                    val value = pending.getAndSet(null)
+                    if (value != null && !subscription.closed && !failed.get()) observer.accept(value)
+                } finally {
+                    scheduled.set(false)
+                    if (pending.get() != null && !subscription.closed) schedule()
+                }
+            }
+        } catch (_: RejectedExecutionException) {
+            pending.set(null)
+            subscription.close()
+        }
+    }
+    fun fail(fault: ClientFailure) {
+        if (!failed.compareAndSet(false, true)) return
+        pending.set(null)
+        try {
+            executor.execute {
+                try { if (!subscription.closed) error.accept(fault) }
+                finally { subscription.close() }
+            }
+        } catch (_: RejectedExecutionException) { subscription.close() }
+    }
+}
