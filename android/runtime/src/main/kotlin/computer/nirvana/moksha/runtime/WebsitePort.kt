@@ -337,10 +337,12 @@ internal class WebsitePort(
         val expires: Long,
         done: (OwnerGate.Proof?) -> Unit
     ) : ProofWaiters() {
+        val nextRead = ProofWaiters()
         init { waiters.add(done) }
     }
 
     private var account: PendingProof? = null
+    private var confirmations = 0
 
     private val launches = mutableSetOf<LaunchWorker.Binding>()
 
@@ -362,12 +364,26 @@ internal class WebsitePort(
 
     fun verifyAccount(done: (OwnerGate.Proof?) -> Unit) = verify(true, done)
 
-    // UI components may share an in-progress identity read. Dispatch still
-    // needs its own revalidation after the command's baseline is established.
+    // A read already in flight can describe the page before this request.
+    // Batch late callers behind a second challenge, bounded across both groups.
     fun confirmAccount(done: (OwnerGate.Proof?) -> Unit) {
+        if (confirmations >= 32) return done(null)
+        confirmations++
+        val complete: (OwnerGate.Proof?) -> Unit = { proof ->
+            confirmations--
+            done(proof)
+        }
         val pending = account
-        if (held == null && pending != null) pending.join(done)
-        else recheck(done)
+        if (pending == null) recheck(complete)
+        else pending.nextRead.join(complete)
+    }
+
+    private fun completeProof(pending: PendingProof, proof: OwnerGate.Proof?) {
+        pending.finish(proof)
+        val next = pending.nextRead
+        if (next.waiters.isEmpty()) return
+        if (proof == null || owner?.accepts(proof) != true) next.finish(null)
+        else recheck { fresh -> next.finish(fresh) }
     }
 
     private fun recheck(done: (OwnerGate.Proof?) -> Unit) = verify(false, done)
@@ -461,7 +477,7 @@ internal class WebsitePort(
         active?.finish()
         if (pending != null) {
             main.removeCallbacksAndMessages(pending)
-            pending.finish(null)
+            completeProof(pending, null)
         }
     }
 
@@ -483,7 +499,7 @@ internal class WebsitePort(
                     .put("generation", generation).put("turn", turn).toString()))
             if (result.has("transportError")) {
                 gate.invalidate()
-                pending.finish(null)
+                completeProof(pending, null)
                 return true
             }
             verified = proof
@@ -502,7 +518,7 @@ internal class WebsitePort(
                 }
             }
         }
-        pending.finish(proof)
+        completeProof(pending, proof)
         return true
     }
 

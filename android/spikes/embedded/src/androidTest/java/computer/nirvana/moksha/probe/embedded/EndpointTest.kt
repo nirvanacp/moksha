@@ -197,6 +197,18 @@ class EndpointTest {
             }
             try {
                 live.get(10, TimeUnit.SECONDS)
+                val initial = CompletableFuture<String?>()
+                val late = CompletableFuture<String?>()
+                scenario.onActivity { activity ->
+                    port.confirmAccount { proof ->
+                        activity.layer.page.evaluateJavascript("document.body.dataset.owner='b'", null)
+                        initial.complete(proof?.owner)
+                    }
+                    port.confirmAccount { proof -> late.complete(proof?.owner) }
+                }
+                assertEquals("a", initial.get(10, TimeUnit.SECONDS))
+                assertEquals("b", late.get(10, TimeUnit.SECONDS))
+                change("a")
                 val first = checkNotNull(verify())
                 LaunchCache(instr.targetContext, app, gate).use { cache ->
                     assertTrue(cache.save(query, first, "1", rows, null))
