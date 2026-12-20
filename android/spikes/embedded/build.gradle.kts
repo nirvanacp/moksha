@@ -4,6 +4,8 @@ android {
     namespace = "computer.nirvana.moksha.probe.embedded"
     compileSdk = 37
     sourceSets.getByName("main").kotlin.srcDir("../../../contracts/generated/android")
+    sourceSets.getByName("main").kotlin.srcDir("../../runtime/src/main/kotlin")
+    sourceSets.getByName("main").jniLibs.srcDir("../../app/build/generated/moksha/developer/jniLibs")
     defaultConfig {
         applicationId = "computer.nirvana.moksha.probe.embedded.dev"
         minSdk = 26

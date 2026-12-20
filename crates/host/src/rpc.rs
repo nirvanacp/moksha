@@ -12,7 +12,8 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json, value::RawValue};
 use std::collections::BTreeMap;
 
-const FOREGROUND_METHODS: [&str; 34] = [
+const FOREGROUND_METHODS: [&str; 35] = [
+    "runtime.request",
     "ui.ready",
     "storage.get",
     "storage.list",
@@ -335,6 +336,28 @@ impl Host {
         let allowed = if view.role == Role::Foreground { foreground } else { context };
         if !allowed {
             return error(ErrorCode::InvalidArgument, format!("{method} is not available to this document"));
+        }
+        if method == "runtime.request" {
+            use crate::endpoints::{Endpoint, Policy};
+            let Some(raw) = params.as_str() else {
+                return error(ErrorCode::InvalidArgument, "Expected a serialized renderer request");
+            };
+            let Some((_, manifest)) = self.active_manifest(&view.applet_id) else {
+                return error(ErrorCode::Retired, "Applet retired");
+            };
+            let policy = Policy {
+                applet: view.applet_id.clone(),
+                contexts: manifest.contexts.iter().map(|c| c.id.clone()).collect(),
+                routes: vec!["home".into()],
+                capabilities: vec![],
+            };
+            let key = Endpoint::Document(document_id.into());
+            let response = self.renderers.bind(key.clone(), policy)
+                .and_then(|()| self.renderers.request(&key, raw));
+            return Outcome::Now(Ok(match response {
+                Ok(frame) => Value::String(frame),
+                Err(code) => Value::String(json!({"transportError":code}).to_string()),
+            }));
         }
         let params = if params.is_null() { json!({}) } else { params };
         let call = match serde_json::from_value::<Call>(json!({ "method": method, "params": params })) {
@@ -1201,6 +1224,42 @@ fn web_url(value: &str) -> Option<String> {
 mod tests {
     use super::*;
     use crate::activity::tests::{APPLET, discarded_views, live_host, view};
+
+    #[test]
+    fn renderer_requires_current_foreground_document() {
+        let mut host = bound_host();
+        let foreground = ViewRef { applet_id: APPLET.into(), role: Role::Foreground };
+        let id = host.documents.bind(&foreground, "https://example.org/", false, false).id.clone();
+        let frame = json!({"contract": generated::CONTRACT, "kind":"request", "operation":"open",
+            "id":"1", "timeoutMs":1000, "body":{"appletId":APPLET, "contracts":[generated::CONTRACT],
+            "lifetime":"window", "features":["storage"]}});
+        let envelope = |doc: &str| json!({"type":"request", "requestId":1, "documentId":doc,
+            "method":"runtime.request", "params":frame.to_string()}).to_string();
+        host.out.clear();
+        host.document_message(foreground.clone(), &envelope(&id), 0);
+        let [ShellCommand::PostMessage { payload, .. }] = host.out.as_slice() else { panic!("missing response") };
+        let result: Value = serde_json::from_str(payload).unwrap();
+        let ready = wire::decode_frame(result["result"].as_str().unwrap().as_bytes()).unwrap();
+        assert_eq!(ready["kind"], "reply");
+        assert_eq!(ready["body"]["contexts"], json!(["a", "b", "c"]));
+        assert_eq!(ready["body"]["capabilities"], json!([]));
+
+        let site = view("a");
+        let page = host.documents.current(&site).unwrap().id.clone();
+        host.out.clear();
+        host.document_message(site, &envelope(&page), 0);
+        let [ShellCommand::PostMessage { payload, .. }] = host.out.as_slice() else { panic!("missing denial") };
+        let denial: Value = serde_json::from_str(payload).unwrap();
+        assert_eq!(denial["error"]["code"], "INVALID_ARGUMENT");
+
+        host.retire_document(&foreground);
+        host.documents.bind(&foreground, "https://example.org/", false, false);
+        host.out.clear();
+        host.document_message(foreground, &envelope(&id), 1);
+        assert!(host.out.is_empty());
+        let key = crate::endpoints::Endpoint::Document(id);
+        assert_eq!(host.renderers.request(&key, &frame.to_string()), Err(generated::FailureCode::ContextReplaced));
+    }
 
     /// The `same_document` of the `LoadUrl` a foreground `context.navigate` to `url` sends.
     fn navigate(host: &mut Host, url: &str) -> Option<bool> {

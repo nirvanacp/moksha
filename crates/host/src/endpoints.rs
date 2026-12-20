@@ -1,0 +1,350 @@
+//! A trusted transport selects the endpoint. Frame content never selects its owner.
+use crate::host::mono_ms;
+use moksha_contracts::{
+    generated::{Applet, CONTRACT, FailureCode as Fault, MAX_BYTES, Open, Operation, Route},
+    wire,
+};
+use serde_json::{Value, json};
+use std::collections::{HashMap, HashSet};
+
+const CONNECTIONS: usize = 16;
+const REQUESTS: usize = 4096;
+const ID_BYTES: usize = 128 * 1024;
+
+#[derive(Hash, PartialEq, Eq, Clone, Debug)]
+pub enum Endpoint {
+    Document(String),
+    Embedded(String),
+}
+
+pub struct Policy {
+    pub applet: String,
+    pub contexts: Vec<String>,
+    pub routes: Vec<String>,
+    pub capabilities: Vec<String>,
+}
+
+impl TryFrom<Applet> for Policy {
+    type Error = Fault;
+    fn try_from(config: Applet) -> Result<Self, Fault> {
+        let mut contexts = Vec::new();
+        if !matches!(
+            config.target.as_str(),
+            "kotlin" | "java" | "react-native" | "flutter"
+        ) || config.routes.is_empty()
+            || config.routes.len() > 256
+            || config.contexts.len() > 64
+            || config.origins.iter().any(|s| {
+                !s.starts_with("https://") || crate::applets::origin_of(s).as_ref() != Some(s)
+            })
+        {
+            return Err(Fault::InvalidInput);
+        }
+        for c in config.contexts {
+            let url = url::Url::parse(&c.start_url).map_err(|_| Fault::InvalidInput)?;
+            if url.scheme() != "https" || !url.username().is_empty() || url.password().is_some() {
+                return Err(Fault::PermissionDenied);
+            }
+            let origin = url.origin().ascii_serialization();
+            if !config.origins.contains(&origin) || contexts.contains(&c.id) {
+                return Err(Fault::PermissionDenied);
+            }
+            contexts.push(c.id);
+        }
+        Ok(Self {
+            applet: config.applet_id,
+            contexts,
+            routes: config.routes,
+            capabilities: config.capabilities,
+        })
+    }
+}
+
+struct Client {
+    policy: Policy,
+    session: String,
+    granted: Vec<String>,
+    last_serial: Option<u64>,
+    seen: HashSet<String>,
+    bytes: usize,
+}
+
+#[derive(Default)]
+pub struct Registry {
+    clients: HashMap<Endpoint, Client>,
+}
+
+fn token() -> Result<String, Fault> {
+    let mut bytes = [0u8; 16];
+    getrandom::fill(&mut bytes).map_err(|_| Fault::Unavailable)?;
+    Ok(format!("{:032x}", u128::from_be_bytes(bytes)))
+}
+
+impl Registry {
+    pub fn attach(&mut self, policy: Policy) -> Result<String, Fault> {
+        let handle = token()?;
+        self.bind(Endpoint::Embedded(handle.clone()), policy)?;
+        Ok(handle)
+    }
+    pub fn bind(&mut self, key: Endpoint, policy: Policy) -> Result<(), Fault> {
+        if self.clients.contains_key(&key) {
+            return Ok(());
+        }
+        if self.clients.len() >= CONNECTIONS {
+            return Err(Fault::Overload);
+        }
+        self.clients.insert(
+            key,
+            Client {
+                policy,
+                session: String::new(),
+                granted: vec![],
+                last_serial: None,
+                seen: HashSet::new(),
+                bytes: 0,
+            },
+        );
+        Ok(())
+    }
+    pub fn retire(&mut self, key: &Endpoint) {
+        self.clients.remove(key);
+    }
+    pub fn retire_applet(&mut self, applet: &str) {
+        self.clients.retain(|_, c| c.policy.applet != applet);
+    }
+
+    pub fn request(&mut self, key: &Endpoint, raw: &str) -> Result<String, Fault> {
+        self.exchange(key, raw, mono_ms(), mono_ms)
+    }
+    fn exchange(
+        &mut self,
+        key: &Endpoint,
+        raw: &str,
+        start: u64,
+        clock: impl Fn() -> u64,
+    ) -> Result<String, Fault> {
+        let client = self.clients.get_mut(key).ok_or(Fault::ContextReplaced)?;
+        let mut frame = wire::decode_frame(raw.as_bytes())?;
+        if frame["kind"] != "request" {
+            return Err(Fault::InvalidInput);
+        }
+        let op: Operation =
+            serde_json::from_value(frame["operation"].clone()).map_err(|_| Fault::InvalidInput)?;
+        if op != Operation::Open
+            && (client.session.is_empty() || frame["session"] != client.session)
+        {
+            return Err(Fault::ContextReplaced);
+        }
+        let deadline =
+            start.saturating_add(frame["timeoutMs"].as_u64().ok_or(Fault::InvalidInput)?);
+        let id = frame["id"].as_str().ok_or(Fault::InvalidInput)?;
+        let now = clock();
+        let result = client.reserve(op, id).and_then(|()| {
+            if now >= deadline {
+                Err(Fault::Deadline)
+            } else {
+                client.run(op, &frame["body"], now)
+            }
+        });
+        let closing = op == Operation::Close && result.is_ok();
+        frame.as_object_mut().unwrap().remove("timeoutMs");
+        match result {
+            Ok(body) => {
+                frame["kind"] = json!("reply");
+                frame["body"] = body;
+            }
+            Err(code) => {
+                frame["kind"] = json!("error");
+                frame["body"] = json!({"code":code,"recovery":"none"});
+            }
+        }
+        let response = frame.to_string();
+        if closing || response.len() > MAX_BYTES {
+            self.retire(key);
+        }
+        if response.len() > MAX_BYTES {
+            return Err(Fault::Overload);
+        }
+        Ok(response)
+    }
+}
+
+impl Client {
+    // SDK requests use ascending decimal IDs, so long sessions need only one counter.
+    // Arbitrary transport IDs get an exact, bounded set with no unsafe eviction.
+    fn reserve(&mut self, op: Operation, id: &str) -> Result<(), Fault> {
+        if let Ok(serial) = id.parse::<u64>()
+            && serial.to_string() == id
+        {
+            if self.last_serial.is_some_and(|previous| previous >= serial) {
+                return Err(Fault::Conflict);
+            }
+            self.last_serial = Some(serial);
+            return Ok(());
+        }
+        if self.seen.contains(id) {
+            return Err(Fault::Conflict);
+        }
+        if op != Operation::Close
+            && (self.seen.len() >= REQUESTS || self.bytes + id.len() > ID_BYTES)
+        {
+            return Err(Fault::Overload);
+        }
+        self.seen.insert(id.into());
+        self.bytes += id.len();
+        Ok(())
+    }
+
+    fn run(&mut self, op: Operation, body: &Value, now: u64) -> Result<Value, Fault> {
+        if op == Operation::Open {
+            if !self.session.is_empty() {
+                return Err(Fault::Conflict);
+            }
+            let open: Open =
+                serde_json::from_value(body.clone()).map_err(|_| Fault::InvalidInput)?;
+            if !open.contracts.contains(&CONTRACT) {
+                return Err(Fault::Incompatible);
+            }
+            if open.applet_id != self.policy.applet {
+                return Err(Fault::PermissionDenied);
+            }
+            let route = open.route.unwrap_or_else(|| Route {
+                name: self.policy.routes[0].clone(),
+                parameters: Default::default(),
+            });
+            if !self.policy.routes.contains(&route.name) {
+                return Err(Fault::MissingTarget);
+            }
+            self.session = token()?;
+            self.granted = self
+                .policy
+                .capabilities
+                .iter()
+                .filter(|c| open.features.contains(c))
+                .cloned()
+                .collect();
+            return Ok(
+                json!({"session":self.session,"capabilities":self.granted,"contexts":self.policy.contexts,
+                "route":route,"limits":{"frameBytes":MAX_BYTES,"opaqueRequests":REQUESTS,"opaqueIdBytes":ID_BYTES},"clockMs":now.to_string()}),
+            );
+        }
+        if op
+            .capability()
+            .is_some_and(|cap| !self.granted.iter().any(|c| c == cap))
+        {
+            return Err(Fault::PermissionDenied);
+        }
+        if let Some(ctx) = body
+            .get("context")
+            .or_else(|| body.pointer("/query/context"))
+            && !self.policy.contexts.iter().any(|s| ctx == s)
+        {
+            return Err(Fault::PermissionDenied);
+        }
+        match op {
+            Operation::Close => Ok(json!({})),
+            _ => Err(Fault::Unavailable),
+        }
+    }
+}
+#[cfg(test)]
+mod tests {
+    use super::*;
+    fn policy(name: &str) -> Policy {
+        Policy {
+            applet: name.into(),
+            contexts: vec![name.into()],
+            routes: vec!["home".into()],
+            capabilities: vec!["storage".into()],
+        }
+    }
+    fn open(name: &str) -> Value {
+        json!({"kind":"request","operation":"open","contract":CONTRACT,"id":"1","timeoutMs":100,
+            "body":{"appletId":name,"contracts":[CONTRACT],"features":["storage","share"],"lifetime":"ui"}})
+    }
+    fn send(reg: &mut Registry, key: &Endpoint, frame: &Value) -> Value {
+        let reply = reg.request(key, &frame.to_string()).unwrap();
+        wire::decode_frame(reply.as_bytes()).unwrap()
+    }
+    #[test]
+    fn serial_requests_do_not_exhaust_the_opaque_id_budget() {
+        let mut r = Registry::default();
+        let key = Endpoint::Embedded(r.attach(policy("a")).unwrap());
+        let client = r.clients.get_mut(&key).unwrap();
+        for id in 0..REQUESTS * 2 {
+            client.reserve(Operation::Refresh, &id.to_string()).unwrap();
+        }
+        assert!(client.seen.is_empty());
+        assert_eq!(
+            client.reserve(Operation::Refresh, "0"),
+            Err(Fault::Conflict)
+        );
+        client.reserve(Operation::Refresh, "custom").unwrap();
+        assert_eq!(
+            client.reserve(Operation::Refresh, "custom"),
+            Err(Fault::Conflict)
+        );
+    }
+
+    #[test]
+    fn sessions_are_bound_to_transport() {
+        let mut r = Registry::default();
+        let web = Endpoint::Document("doc".into());
+        r.bind(web.clone(), policy("a")).unwrap();
+        let native = Endpoint::Embedded(r.attach(policy("b")).unwrap());
+        let a = send(&mut r, &web, &open("a"));
+        let b = send(&mut r, &native, &open("b"));
+        assert_ne!(a["body"]["session"], b["body"]["session"]);
+        assert_eq!(a["body"]["capabilities"], json!(["storage"]));
+        let mut request = json!({"kind":"request","operation":"showWebsite","contract":CONTRACT,
+           "id":"2","session":a["body"]["session"],"timeoutMs":500,"body":{"context":"b","purpose":"login"}});
+        assert_eq!(
+            r.request(&native, &request.to_string()),
+            Err(Fault::ContextReplaced)
+        );
+        assert_eq!(
+            send(&mut r, &web, &request)["body"]["code"],
+            "permissionDenied"
+        );
+        assert_eq!(send(&mut r, &web, &request)["body"]["code"], "conflict");
+        request["id"] = json!("3");
+        request["operation"] = json!("close");
+        request["body"] = json!({});
+        assert_eq!(send(&mut r, &web, &request)["kind"], "reply");
+        assert_eq!(
+            r.request(&web, &request.to_string()),
+            Err(Fault::ContextReplaced)
+        );
+        r.retire_applet("b");
+        assert!(r.clients.is_empty());
+    }
+
+    #[test]
+    fn deadline_and_invalid_identity_do_not_open() {
+        let mut r = Registry::default();
+        let key = Endpoint::Embedded(r.attach(policy("a")).unwrap());
+        let expired = r.exchange(&key, &open("a").to_string(), 7, || 107).unwrap();
+        assert_eq!(
+            wire::decode_frame(expired.as_bytes()).unwrap()["body"]["code"],
+            "deadline"
+        );
+        assert_eq!(send(&mut r, &key, &open("a"))["body"]["code"], "conflict");
+        let mut other = open("other");
+        other["id"] = json!("invalid-app");
+        assert_eq!(
+            send(&mut r, &key, &other)["body"]["code"],
+            "permissionDenied"
+        );
+        assert!(r.clients[&key].session.is_empty());
+        let mut ok = open("a");
+        ok["id"] = json!("2");
+        let ready = send(&mut r, &key, &ok);
+        assert_eq!(ready["kind"], "reply");
+        let valid = json!({"kind":"request","operation":"haptic","contract":CONTRACT,
+            "id":"3","session":ready["body"]["session"],"timeoutMs":50,"body":{"pattern":"tick"}});
+        assert_eq!(
+            send(&mut r, &key, &valid)["body"]["code"],
+            "permissionDenied"
+        );
+    }
+}

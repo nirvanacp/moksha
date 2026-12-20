@@ -16,6 +16,7 @@ if (['monorepo', 'baseline'].includes(suite) && !process.env.ANDROID_HOME) {
   throw Error('Set ANDROID_HOME to the Android SDK directory before running ' + suite);
 }
 const suites = new Map([
+  ['endpoints', ['isolatesAndRetires']],
   ['schema', ['generatedModelsFromJava']],
   ['monorepo', ['localServiceRecovery']],
   ['origins', ['controlledResponses']],
@@ -61,7 +62,7 @@ try {
     const metadata = resolve(project, 'build/outputs/apk', folder, 'output-metadata.json');
     if (JSON.parse(readFileSync(metadata)).applicationId !== id) throw new Error('Unexpected probe ID');
   }
-  const testClass = ({ schema: 'ContractTest', monorepo: 'BaselineTest', baseline: 'BaselineTest', origins: 'OriginTest' })[suite] ?? 'HostingTest';
+  const testClass = ({ endpoints: 'EndpointTest', schema: 'ContractTest', monorepo: 'BaselineTest', baseline: 'BaselineTest', origins: 'OriginTest' })[suite] ?? 'HostingTest';
   if (suite === 'monorepo') {
     // Own the entire disposable install. Refuse a pre-existing Dev even if it is disabled.
     const sdk = process.env.ANDROID_HOME;

@@ -41,6 +41,7 @@ const TRIM_COMPLETE_RETIRE_MS: u64 = 60_000;
 
 #[derive(Default)]
 pub struct Host {
+    pub renderers: crate::endpoints::Registry,
     pub media: HashMap<u64, String>,
     pub transfers: HashMap<String, crate::transfers::Transfer>,
     pub outbound: HashMap<u64, crate::outbound::Flight>,
@@ -743,6 +744,7 @@ impl Host {
     /// Destroys the applet's views. Documents receive `retired` first. Its queued servelet
     /// requests are skipped, and a servelet no other open applet uses stops.
     pub fn retire_session(&mut self, applet_id: &str) {
+        self.renderers.retire_applet(applet_id);
         self.stop_media(applet_id);
         self.transfers.remove(applet_id);
         self.cancel_outbound(applet_id, None);
@@ -1216,6 +1218,7 @@ impl Host {
         if view.role == Role::Foreground { self.transfers.remove(&view.applet_id); }
         if view.role == Role::Foreground { self.cancel_outbound(&view.applet_id, None); }
         let Some(document_id) = self.documents.retire(view) else { return };
+        self.renderers.retire(&crate::endpoints::Endpoint::Document(document_id.clone()));
         let message = HostMessage::Event { document_id: document_id.clone(), name: "retired".into(), data: json!({}) };
         self.post(view, &message);
         let Some(session) = self.contexts.sessions.get_mut(&view.applet_id) else { return };

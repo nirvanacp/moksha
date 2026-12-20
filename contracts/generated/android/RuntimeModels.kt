@@ -12,6 +12,7 @@ object Versions {
     const val COOKIE_ENVELOPE = 1
     const val PACKAGES_INDEX = 2
     const val SDK_CONTRACT = 1
+    const val MAX_BYTES = 65536
 }
 
 enum class Operation { open, observe, setVisibleRange, refresh, acknowledge, unsubscribe, perform, cancel, lookup, navigate, back, showWebsite, service, storageGet, storagePut, pickFiles, releaseFile, media, permission, notify, share, haptic, appearance, openExternal, diagnostic, close }

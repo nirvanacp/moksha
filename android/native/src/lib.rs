@@ -18,6 +18,21 @@ pub extern "system" fn Java_computer_nirvana_moksha_NativeBridge_dispatch<'local
         .resolve::<jni::errors::ThrowRuntimeExAndDefault>()
 }
 
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_computer_nirvana_moksha_runtime_RendererBridge_exchange<'local>(
+    mut unowned: EnvUnowned<'local>,
+    _class: JClass<'local>,
+    handle: JString<'local>,
+    message: JString<'local>,
+) -> JString<'local> {
+    unowned
+        .with_env(|env| -> jni::errors::Result<_> {
+            let response = moksha_host::embedded(&handle.to_string(), &message.to_string());
+            JString::from_str(env, response)
+        })
+        .resolve::<jni::errors::ThrowRuntimeExAndDefault>()
+}
+
 /// Starts the worker threads once per process. Returns "ok" or an error message.
 #[unsafe(no_mangle)]
 pub extern "system" fn Java_computer_nirvana_moksha_NativeBridge_configureStorage<'local>(

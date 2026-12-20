@@ -87,7 +87,7 @@ function generate(out) {
     writeFileSync(join(out, file), prefix + body.trim() + '\n');
   }
   const lines = (obj, fn) => entries(obj).map(([name, value]) => fn(name, value)).join('\n');
-  const numbers = { ...compat, sdkContract: contract };
+  const numbers = { ...compat, sdkContract: contract, maxBytes };
   emit('contracts/src/compat.ts', 'export const COMPAT = {\n' +
     lines(compat, (name, n) => '  ' + name + ': ' + n + ',') + '\n} as const;\n\nexport type Compat = typeof COMPAT;');
   emit('contracts/src/errors.ts', 'export const ERROR_CODES = ' + JSON.stringify(codes, null, 2) + ' as const;\n' +

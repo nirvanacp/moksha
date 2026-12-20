@@ -5,6 +5,7 @@ mod contexts;
 mod debug_log;
 mod dialogs;
 mod documents;
+mod endpoints;
 mod fetch;
 mod files;
 mod flows;
@@ -42,6 +43,25 @@ use std::{
 // All dispatch calls come from the runtime's UI thread, which owns the host.
 thread_local! {
     static HOST: RefCell<Host> = RefCell::new(Host::default());
+}
+
+/// Trusted embedded runtime calls only. A website has no access to this binding.
+/// The native handle stays in the binding, separate from renderer request JSON.
+pub fn embedded(handle: &str, message: &str) -> String {
+    use endpoints::{Endpoint, Policy};
+    use moksha_contracts::wire::decode_applet;
+    HOST.with(|host| {
+        let registry = &mut host.borrow_mut().renderers;
+        let result = if handle.is_empty() {
+            decode_applet(message.as_bytes()).and_then(Policy::try_from).and_then(|p| registry.attach(p))
+        } else if message.is_empty() {
+            registry.retire(&Endpoint::Embedded(handle.into()));
+            return String::new();
+        } else {
+            registry.request(&Endpoint::Embedded(handle.into()), message)
+        };
+        result.unwrap_or_else(|code| serde_json::json!({"transportError":code}).to_string())
+    })
 }
 
 /// Handles one shell event, as JSON, and answers the JSON of the shell commands it produces. A

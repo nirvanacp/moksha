@@ -9,6 +9,7 @@ const int credentialEnvelope = 1;
 const int cookieEnvelope = 1;
 const int packagesIndex = 2;
 const int sdkContract = 1;
+const int maxBytes = 65536;
 enum Operation { open, observe, setVisibleRange, refresh, acknowledge, unsubscribe, perform, cancel, lookup, navigate, back, showWebsite, service, storageGet, storagePut, pickFiles, releaseFile, media, permission, notify, share, haptic, appearance, openExternal, diagnostic, close }
 enum FailureCode { unavailable, incompatible, permissionDenied, invalidInput, missingTarget, ownerChanged, contextReplaced, cancelled, deadline, overload, outOfSync, serviceFailure, uncertainExecution, conflict }
 const documentErrors = <String, FailureCode>{

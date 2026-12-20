@@ -173,13 +173,26 @@ fn matches(rule: &Value, value: &Value) -> bool {
     }
 }
 
-pub fn decode_frame(bytes: &[u8]) -> Result<Value, FailureCode> {
+fn decode(bytes: &[u8]) -> Result<Value, FailureCode> {
     if bytes.len() > MAX_BYTES {
         return Err(INVALID);
     }
     let mut decoder = serde_json::Deserializer::from_slice(bytes);
     let frame = Strict(0).deserialize(&mut decoder).map_err(|_| INVALID)?;
     decoder.end().map_err(|_| INVALID)?;
+    Ok(frame)
+}
+
+pub fn decode_applet(bytes: &[u8]) -> Result<crate::generated::Applet, FailureCode> {
+    let config = decode(bytes)?;
+    if !matches(&RULES.definitions["Applet"], &config) {
+        return Err(INVALID);
+    }
+    serde_json::from_value(config).map_err(|_| INVALID)
+}
+
+pub fn decode_frame(bytes: &[u8]) -> Result<Value, FailureCode> {
+    let frame = decode(bytes)?;
     if frame["contract"] != CONTRACT {
         return Err(FailureCode::Incompatible);
     }
