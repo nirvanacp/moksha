@@ -333,6 +333,10 @@ impl Host {
         if !foreground && !context {
             return error(ErrorCode::UnknownMethod, format!("Unknown method {method}"));
         }
+        if matches!(method, "watch.subscribe" | "watch.unsubscribe" | "watch.range" | "watch.ack")
+            && params["id"].as_str().is_some_and(|name| name.starts_with(crate::web_feeds::PREFIX)) {
+            return error(ErrorCode::InvalidArgument, "Reserved watch name");
+        }
         let allowed = if view.role == Role::Foreground { foreground } else { context };
         if !allowed {
             return error(ErrorCode::InvalidArgument, format!("{method} is not available to this document"));
@@ -354,7 +358,7 @@ impl Host {
             };
             let key = Endpoint::Document(document_id.into());
             let response = self.renderers.bind(key.clone(), policy)
-                .and_then(|()| self.renderers.request(&key, raw));
+                .and_then(|()| self.web_request(&view.applet_id, document_id, raw, now));
             return Outcome::Now(Ok(match response {
                 Ok(frame) => Value::String(frame),
                 Err(code) => Value::String(json!({"transportError":code}).to_string()),
@@ -1141,6 +1145,12 @@ impl Host {
         }
         if debug_log::on(&view.applet_id) {
             debug_log::host(&view.applet_id, "page.emit", json!({ "context": id, "kind": kind, "bytes": size }));
+        }
+        if stream.starts_with(crate::web_feeds::PREFIX) {
+            if ordered {
+                self.web_emit(&view.applet_id, id, &stream, kind, seq, &page_view, data.get());
+            }
+            return ok();
         }
         let target = self.foreground_view(&view.applet_id).and_then(|foreground| {
             self.documents.current(&foreground).map(|doc| (foreground, doc.id.clone()))

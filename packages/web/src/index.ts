@@ -2,7 +2,7 @@
  * `@moksha/web`: the client a UI document uses to drive an applet's contexts. It depends on no
  * UI framework; only the default transport needs the WebView bridge.
  */
-export { RendererError, openRenderer, type Renderer } from "./client/renderer.js";
+export { RendererError, openRenderer, type Renderer, type RendererWatch } from "./client/renderer.js";
 export { VERSION } from "./version.js";
 export { connect, openSession } from "./client/session.js";
 export type { ConnectOptions, Hacklet, Session } from "./client/session.js";

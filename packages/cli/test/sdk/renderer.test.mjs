@@ -63,3 +63,44 @@ test("screen allowlist rejects missing names, duplicates and overflows", () => {
   }
   assert(parseManifest({ ...base, screens: ["home", "item"] }, () => true).manifest);
 });
+
+test("hosted feeds acknowledge only committed revisions and detach on retirement", async () => {
+  const ticket = { subscriptionId: "5", lifetime: "watch" };
+  const calls = [];
+  const callbacks = new Map();
+  const transport = session(reply => {
+    calls.push(reply.operation);
+    return { ...reply, body: reply.operation === "observe" ? ticket : {} };
+  });
+  transport.on = (name, fn) => {
+    callbacks.set(name, fn);
+    return () => callbacks.delete(name);
+  };
+  const client = await openRenderer(transport);
+  const commit = Promise.withResolvers();
+  const revisions = [], errors = [];
+  const watch = await client.observe({
+    query: { context: "a", feed: "rows", arguments: {}, ownerScope: "memory", cache: "memory", projection: ["x"] },
+    range: { start: 0, end: 10 }
+  }, async batch => { revisions.push(batch.revision); await commit.promise; }, e => errors.push(e.message));
+  const frame = { contract: 1, id: "one", session: "one", kind: "event", stream: "5", lifetime: "watch",
+    operation: "feed", body: { ...ticket, context: "a", generation: "1", turn: "0", ownerEpoch: "0",
+      kind: "snapshot", sequence: "1", revision: "1", ageMs: "0", complete: true, truncated: false,
+      orderedIds: ["x"], upserts: { x: { x: true } }, removals: [] } };
+  const send = data => callbacks.get("runtime.event")(JSON.stringify(data));
+  send({ ...frame, session: "other" });
+  send({ ...frame, lifetime: "old" });
+  assert.deepEqual(revisions, []);
+  send(frame);
+  send(frame);
+  assert.deepEqual(revisions, ["1"]);
+  assert.deepEqual(calls, ["observe"]);
+  commit.resolve();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(calls, ["observe", "acknowledge"]);
+  send({ ...frame, operation: "status", body: { code: "deadline", recovery: "retry" } });
+  assert.deepEqual(errors, ["deadline"]);
+  callbacks.get("retired")();
+  assert.equal(callbacks.size, 0);
+  await assert.rejects(watch.setVisibleRange({ start: 0, end: 1 }), /contextReplaced/);
+});

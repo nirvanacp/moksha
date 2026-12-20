@@ -145,6 +145,11 @@ impl Registry {
         self.clients.retain(|_, c| c.policy.applet != applet);
     }
 
+    pub fn drop_stream(&mut self, key: &Endpoint, ticket: &Value) {
+        if let Some(client) = self.clients.get_mut(key) {
+            let _ = client.streams.control(Operation::Unsubscribe, ticket);
+        }
+    }
     pub fn report(&mut self, key: &Endpoint, context: &str, raw: &str) -> Result<String, Fault> {
         let client = self.clients.get_mut(key).ok_or(Fault::ContextReplaced)?;
         if !client.policy.contexts.iter().any(|c| c == context) {

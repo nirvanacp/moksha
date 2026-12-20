@@ -437,6 +437,10 @@ impl Host {
             let close = WatchCall { id: watch.id.clone(), serial: watch.serial };
             self.watch_call(applet_id, &handle.context_id, handle.context_document.clone(), "watch.close", json!({ "id": watch.id }), close, crate::host::mono_ms());
         }
+        if watch.id.starts_with(crate::web_feeds::PREFIX) {
+            self.web_deliver(&watch.id, Err(generated::FailureCode::Unavailable));
+            return;
+        }
         let data = json!({ "status": "error", "error": ErrorBody { details: None, ..error } });
         self.host_emit(applet_id, &handle.context_id, &watch.id, EmitKind::Status, data, Value::Null);
     }

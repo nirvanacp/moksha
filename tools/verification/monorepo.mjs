@@ -57,6 +57,12 @@ async function installFixture(dir, options) {
         if (route.name !== expected) throw Error('Wrong screen after ' + mode);
       }
       if (await renderer.back()) throw Error('Unexpected root history');
+      const watch = await renderer.observe({
+        query: { context: 'primary', feed: 'rows', arguments: {}, ownerScope: 'memory',
+          projection: ['label'], cache: 'memory' }, range: { start: 0, end: 10 }
+      }, () => {}, () => {});
+      await watch.setVisibleRange({ start: 5, end: 10 });
+      await watch.close();
       await renderer.close();
       status.textContent = 'Reading';
       const path = '/v1/notes';

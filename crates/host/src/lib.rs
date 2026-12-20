@@ -33,6 +33,7 @@ mod store;
 mod streams;
 mod transfers;
 mod watches;
+mod web_feeds;
 mod writer;
 
 use moksha_contracts::{ShellCommand, ShellEvent};

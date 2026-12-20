@@ -41,6 +41,7 @@ const TRIM_COMPLETE_RETIRE_MS: u64 = 60_000;
 
 #[derive(Default)]
 pub struct Host {
+    pub web_feeds: HashMap<String, crate::web_feeds::Binding>,
     pub renderers: crate::endpoints::Registry,
     pub media: HashMap<u64, String>,
     pub transfers: HashMap<String, crate::transfers::Transfer>,
@@ -744,6 +745,7 @@ impl Host {
     /// Destroys the applet's views. Documents receive `retired` first. Its queued servelet
     /// requests are skipped, and a servelet no other open applet uses stops.
     pub fn retire_session(&mut self, applet_id: &str) {
+        self.web_feeds.retain(|_, b| b.applet != applet_id);
         self.renderers.retire_applet(applet_id);
         self.stop_media(applet_id);
         self.transfers.remove(applet_id);
@@ -1217,7 +1219,11 @@ impl Host {
         if view.role == Role::Foreground { self.stop_media(&view.applet_id); }
         if view.role == Role::Foreground { self.transfers.remove(&view.applet_id); }
         if view.role == Role::Foreground { self.cancel_outbound(&view.applet_id, None); }
+        if let Some(document) = self.documents.current(view) {
+            self.web_lost(view, document.generation);
+        }
         let Some(document_id) = self.documents.retire(view) else { return };
+        if view.role == Role::Foreground { self.drop_feeds(&document_id); }
         self.renderers.retire(&crate::endpoints::Endpoint::Document(document_id.clone()));
         let message = HostMessage::Event { document_id: document_id.clone(), name: "retired".into(), data: json!({}) };
         self.post(view, &message);
@@ -1297,6 +1303,7 @@ impl Host {
     }
 
     fn tick(&mut self, now: u64) {
+        self.web_tick(now);
         self.transfers.retain(|_, file| file.token.is_some() || file.expires > now);
         for op in self.documents.expired_ops(now) {
             if debug_log::on(&op.view.applet_id) {

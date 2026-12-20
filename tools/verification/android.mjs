@@ -12,7 +12,7 @@ if (!/^emulator-\d+$/.test(device) || device !== process.env.ANDROID_SERIAL) {
   throw new Error('Pass the assigned emulator in both --device and ANDROID_SERIAL');
 }
 if (application !== 'computer.nirvana.moksha.dev') throw new Error('Only Moksha Dev is supported');
-if (['monorepo', 'baseline'].includes(suite) && !process.env.ANDROID_HOME) {
+if (['monorepo', 'candidate', 'baseline'].includes(suite) && !process.env.ANDROID_HOME) {
   throw Error('Set ANDROID_HOME to the Android SDK directory before running ' + suite);
 }
 const suites = new Map([
@@ -24,6 +24,7 @@ const suites = new Map([
   ['schema', ['generatedModelsFromJava']],
   ['monorepo', ['localServiceRecovery']],
   ['origins', ['controlledResponses']],
+  ['candidate', ['referenceFeedRoundTrip']],
   ['baseline', ['referenceFeedRoundTrip']],
   ['fixture-selftest', ['exercisesLocalJourneyFixtures']],
   ['embedded-probe', ['loadsAndUpdatesBehindOpaqueNativeScreen', 'revealResumeAndRecreate']],
@@ -88,8 +89,8 @@ try {
     const metadata = resolve(project, 'build/outputs/apk', folder, 'output-metadata.json');
     if (JSON.parse(readFileSync(metadata)).applicationId !== id) throw new Error('Unexpected probe ID');
   }
-  const testClass = ({ media: 'MediaTest', adapter: 'EndpointTest', receipts: 'ReceiptTest', cache: 'CacheTest', endpoints: 'EndpointTest', schema: 'ContractTest', monorepo: 'BaselineTest', baseline: 'BaselineTest', origins: 'OriginTest' })[suite] ?? 'HostingTest';
-  if (suite === 'monorepo') {
+  const testClass = ({ media: 'MediaTest', adapter: 'EndpointTest', receipts: 'ReceiptTest', cache: 'CacheTest', endpoints: 'EndpointTest', schema: 'ContractTest', monorepo: 'BaselineTest', baseline: 'BaselineTest', candidate: 'BaselineTest', origins: 'OriginTest' })[suite] ?? 'HostingTest';
+  if (suite === 'monorepo' || suite === 'candidate') {
     // Own the entire disposable install. Refuse a pre-existing Dev even if it is disabled.
     const sdk = process.env.ANDROID_HOME;
     const adb = (...args) => execFileSync(resolve(sdk, 'platform-tools/adb'), ['-s', device, ...args],
@@ -108,6 +109,7 @@ try {
     };
   }
   const fixture = suite === 'monorepo' ? await (await import('./monorepo.mjs')).prepare(root, { device, application }) : null;
+  if (suite === 'candidate') await (await import('./candidate.mjs')).prepare(root, { device, application });
   started = Date.now();
   const run = spawnSync(resolve(root, 'android/gradlew'), [
     '-p', project, 'connectedDebugAndroidTest', 'lintDebug', '--max-workers=2',
@@ -139,7 +141,7 @@ try {
     if (coldMs.length !== 2) throw Error('Missing cold service measurements');
     timing = { coldMs };
   }
-  if (suite === 'baseline') {
+  if (suite === 'baseline' || suite === 'candidate') {
     const logs = readdirSync(results, { recursive: true })
       .filter(name => name.endsWith('.BaselineTest-referenceFeedRoundTrip.txt'))
       .map(name => resolve(results, name)).filter(path => statSync(path).mtimeMs >= started);
@@ -149,7 +151,7 @@ try {
     timing = { coldMs: Number(sample[1]), openMs: Number(sample[2]), confirmMs: Number(sample[3]),
       frames: Number(sample[4]), longestNs: Number(sample[5]) };
   }
-  console.log(JSON.stringify({ suite, device, timing, application: suite === 'baseline' || fixture ? application : expected, cases, elapsedMs: Date.now() - started }));
+  console.log(JSON.stringify({ suite, device, timing, application: suite === 'baseline' || suite === 'candidate' || fixture ? application : expected, cases, elapsedMs: Date.now() - started }));
 } finally {
   try {
     if (started && existsSync(results)) {

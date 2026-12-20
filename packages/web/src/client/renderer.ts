@@ -8,7 +8,15 @@ export class RendererError extends Error {
   }
 }
 
+export interface RendererWatch {
+  setVisibleRange(range: runtime.Bounds): Promise<void>;
+  close(): Promise<void>;
+}
+
 export interface Renderer {
+  /** Delivery credit returns only after the application commits this batch. */
+  observe(input: runtime.Observe, apply: (feed: runtime.Feed) => void | Promise<void>,
+    onError: (error: RendererError) => void): Promise<RendererWatch>;
   readonly ready: runtime.Ready;
   navigate(input: runtime.Navigate): Promise<runtime.Route>;
   back(): Promise<boolean>;
@@ -63,12 +71,77 @@ export async function openRenderer(session: Session, options: Partial<Pick<runti
     features: options.features ?? [], ...(options.route ? { route: options.route } : {}),
   });
   token = ready.session;
+  const active = new Set<() => void>();
+  async function observe(input: runtime.Observe, apply: (feed: runtime.Feed) => void | Promise<void>,
+    onError: (error: RendererError) => void): Promise<RendererWatch> {
+    const ticket = await call("observe", input);
+    let alive = true;
+    let latest = "0";
+    let busy = false;
+    let pending: runtime.Feed | undefined;
+    const matches = (candidate?: runtime.Subscription) => alive && candidate?.subscriptionId === ticket.subscriptionId &&
+      candidate.lifetime === ticket.lifetime;
+    async function drain() {
+      if (busy) return;
+      busy = true;
+      try {
+        while (alive && pending) {
+          const batch = pending;
+          pending = undefined;
+          const { sequence, revision } = batch;
+          await apply(batch);
+          if (alive && latest === sequence) await call("acknowledge", { ...ticket, sequence, revision });
+        }
+      } catch (error) {
+        if (alive) onError(error instanceof RendererError ? error : failure("outOfSync"));
+      } finally {
+        busy = false;
+        if (alive && pending) void drain();
+      }
+    }
+    const off = session.on("runtime.event", raw => {
+      if (!alive || typeof raw !== "string") return;
+      let event: runtime.Frame;
+      try { event = decodeFrame(raw); } catch { return; }
+      if (event.kind !== "event" || event.session !== token ||
+          event.stream !== ticket.subscriptionId || event.lifetime !== ticket.lifetime) return;
+      if (event.operation === "status") return onError(new RendererError(event.body));
+      if (event.operation !== "feed" || !matches(event.body) || event.body.context !== input.query.context) return;
+      const seq = event.body.sequence;
+      if (seq.length < latest.length || (seq.length === latest.length && seq <= latest)) return;
+      latest = seq;
+      pending = event.body;
+      void drain();
+    });
+    const retire = session.on("retired", dispose);
+    function dispose() {
+      alive = false;
+      pending = undefined;
+      off();
+      retire();
+      active.delete(dispose);
+    }
+    active.add(dispose);
+    return {
+      async setVisibleRange(range) {
+        if (!alive) throw failure("contextReplaced");
+        await call("setVisibleRange", { ...ticket, range });
+      },
+      async close() {
+        if (!alive) return;
+        dispose();
+        await call("unsubscribe", ticket);
+      },
+    };
+  }
   return {
     ready,
+    observe,
     navigate: input => call("navigate", input),
     back: async () => (await call("back", {})).handled,
     async close() {
       if (closed || session.retired) return;
+      for (const dispose of active) dispose();
       const closing = call("close", {});
       closed = true;
       await closing;

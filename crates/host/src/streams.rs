@@ -10,7 +10,7 @@ use std::collections::{BTreeMap, HashMap};
 
 const MAX_STREAMS: usize = 32;
 const MAX_RESIDENT: usize = 8 * 1024 * 1024;
-const ACK_MS: u64 = 2000;
+pub(crate) const ACK_MS: u64 = 2000;
 const MAX_RETRIES: u8 = 3;
 
 #[derive(Default)]
