@@ -29,9 +29,12 @@ for (const file of globSync('.agents/skills/*/SKILL.md')) {
 }
 
 function checkCommand(file, command) {
+  if (/\bnpx\s+moksha\b/.test(command)) fail(file, 'Use the local CLI path');
+  if (/\bmoksha(?:\.mjs)? applet dev (install|status|cookies)\b/.test(command) &&
+      !command.includes('--application computer.nirvana.moksha.dev')) fail(file, 'Pass the Dev application explicitly');
   if (/^(?:\$?adb|"?\$adb"?|\S+\/adb)\s+(?!-s\s+\S|devices\b|version\b)/.test(command) ||
       (/\bgradlew\b.*:install\w+/.test(command) && !/ANDROID_SERIAL=\S+/.test(command)) ||
-      (/\bmoksha applet dev (install|status|cookies)\b/.test(command) && !/--device\s+\S/.test(command))) {
+      (/\bmoksha(?:\.mjs)? applet dev (install|status|cookies)\b/.test(command) && !/--device\s+\S/.test(command))) {
     fail(file, `device command needs a serial: ${command}`);
   }
   const script = command.match(/^node ([\w./-]+\.mjs)\b/)?.[1];

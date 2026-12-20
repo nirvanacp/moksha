@@ -11,30 +11,28 @@ jobs:
   applet:
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
           path: consumer
       - env:
           PLATFORM_COMMIT: ${{ inputs.platform-commit }}
         run: '[[ "$PLATFORM_COMMIT" =~ ^[0-9a-f]{40}$ ]]'
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: nirvanacp/moksha
           ref: ${{ inputs.platform-commit }}
           path: platform
           persist-credentials: false
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 24.15.0
+      - uses: actions/setup-go@44694675825211faa026b3c33043df3e48a5fa00 # v6.0.0
+        with:
+          go-version: '1.26.2'
+          cache: false
       - run: npm install -g npm@11.14.1
       - run: npm ci && npm run build:local
         working-directory: platform
-      - working-directory: consumer
-        run: |
-          export MOKSHA_HOME="$GITHUB_WORKSPACE/platform"
-          mkdir -p .moksha
-          cp "$MOKSHA_HOME"/target/local/*.tgz .moksha/
-          npm install --ignore-scripts --no-audit
-          npm run check
-          npm run build
+      - name: Verify local dependencies and build
+        run: node platform/tools/verification/consumer.mjs consumer

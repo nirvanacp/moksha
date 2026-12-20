@@ -22,6 +22,10 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 24.15.0
+      - uses: actions/setup-go@44694675825211faa026b3c33043df3e48a5fa00 # v6.0.0
+        with:
+          go-version: '1.26.2'
+          cache: false
       - run: npm install -g npm@11.14.1
       - run: npm run check:names
       - run: npm run check:instructions
@@ -53,15 +57,8 @@ jobs:
       - run: cargo build --workspace --locked
       - run: cargo clippy --workspace --locked -- -D warnings
       - run: cargo test --workspace --locked
-      - name: Check standalone consumers
-        run: |
-          export MOKSHA_HOME="$PWD"
-          for target in web react-web; do
-            dir="$RUNNER_TEMP/$target"
-            node packages/cli/bin/moksha.mjs applet create "$dir" --mode hosted --target "$target"
-            (cd "$dir" && npm install --offline --no-audit --ignore-scripts && npm run check && npm run build)
-          done
-      - uses: actions/setup-java@77dd5b2ce225ea11469928ac317850245a74ae78
+      - run: node tools/verification/consumer.mjs
+      - uses: actions/setup-java@77dd5b2ce225ea11469928ac317850245a74ae78 # v6.2.0
         with:
           distribution: temurin
           java-version: '17'
@@ -71,16 +68,17 @@ jobs:
           cargo install cargo-ndk --version 4.1.2 --locked
           export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH"
           export ANDROID_SERIAL=emulator-5554
-          sdkmanager "platforms;android-37.0" "build-tools;36.0.0" "ndk;28.2.13676358" "emulator" "system-images;android-36;google_apis;x86_64"
+          sdkmanager "platforms;android-37.0" "build-tools;36.0.0" "ndk;28.2.13676358" "emulator" "system-images;android-37.0;google_apis_playstore;x86_64"
           android/gradlew -p android lint :app:assembleDeveloper
           apk=android/app/build/outputs/apk/developer/app-developer.apk
           test "$(apkanalyzer manifest application-id "$apk")" = computer.nirvana.moksha.dev
-          sudo setfacl -m "u:$(id -un):rw" /dev/kvm
-          echo no | avdmanager create avd -n check -k "system-images;android-36;google_apis;x86_64"
+          sudo chgrp "$(id -gn)" /dev/kvm
+          sudo chmod g+rw /dev/kvm
+          echo no | avdmanager create avd -n check -k "system-images;android-37.0;google_apis_playstore;x86_64"
           emulator -avd check -port 5554 -no-window -no-audio -no-snapshot -gpu swiftshader_indirect &
           trap 'adb -s "$ANDROID_SERIAL" emu kill' EXIT
           timeout 240 bash -c 'until adb -s "$ANDROID_SERIAL" shell getprop sys.boot_completed 2>/dev/null | grep -q 1; do sleep 2; done'
-          adb -s "$ANDROID_SERIAL" install "$apk"
+          timeout 120 bash -c 'until adb -s "$ANDROID_SERIAL" shell pm path android 2>/dev/null | grep -q "^package:"; do sleep 2; done'
           for suite in embedded-probe monorepo; do
             npm run verify:android -- --suite "$suite" --device "$ANDROID_SERIAL" --application computer.nirvana.moksha.dev
           done

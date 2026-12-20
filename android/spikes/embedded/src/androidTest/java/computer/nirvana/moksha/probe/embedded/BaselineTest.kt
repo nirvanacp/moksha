@@ -75,8 +75,18 @@ class BaselineTest {
             shell("am start -W -n $dev/computer.nirvana.moksha.MainActivity")
             await(name)
             ui.waitForIdle(350, 5000)
+            val start = SystemClock.elapsedRealtime()
             click(name)
-            await(expected)
+            try {
+                await(expected)
+            } catch (timeout: IllegalStateException) {
+                val state = listOf("Connecting", "Reading", "Writing", "Startup deadline", "Startup trap", "Check mismatch", "Read mismatch",
+                    "Service error", "Created note", "Recovered note", name).firstOrNull { find(it) != null }
+                val active = ui.rootInActiveWindow?.packageName?.toString() == dev
+                val running = shell("pidof $dev").isNotBlank()
+                error("Expected $expected, state=$state, active=$active, running=$running")
+            }
+            Log.i("MokshaService", "coldMs=" + (SystemClock.elapsedRealtime() - start))
         }
     }
 

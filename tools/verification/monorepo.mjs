@@ -1,18 +1,29 @@
-import { readFile, writeFile, mkdtemp } from 'node:fs/promises';
-import { join } from 'node:path';
+import { readFile, writeFile, mkdtemp, rm } from 'node:fs/promises';
+import { join, isAbsolute } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { Device, buildApplet, deviceStatus, installApplet } from '../../packages/cli/tools/applet/index.mjs';
 import { createServelet } from '../../packages/cli/tools/servelet/create.mjs';
 
 // Disposable test device only. Use a new namespace so a rerun never updates an existing applet.
 export async function prepare(root, options) {
+  const dir = await mkdtemp(join(root, 'target/notes-'));
+  try {
+    return await installFixture(dir, options);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+}
+
+async function installFixture(dir, options) {
   const id = 'probe-' + randomUUID();
   const name = 'Notes ' + id.slice(6, 14);
-  const dir = await mkdtemp(join(root, 'target/notes-'));
   await createServelet(join(dir, 'servelets', id));
   // Optional owner-supplied checks run on a disposable emulator with an empty service DB.
   const extra = process.env.MOKSHA_TEST_SERVELET;
   if (extra && !/^[a-z][a-z0-9-]*$/.test(extra)) throw Error('Invalid test servelet ID');
+  if (extra && !isAbsolute(process.env.MOKSHA_SERVELETS_DIR ?? '')) {
+    throw Error('Set MOKSHA_SERVELETS_DIR to the absolute directory of the test services');
+  }
   const checks = extra ? JSON.parse(await readFile(join(process.env.MOKSHA_SERVELETS_DIR, extra, 'checks.json'), 'utf8')) : [];
   if (extra && (!Array.isArray(checks) || !checks.length)) throw Error('Expected service checks');
   const manifest = {
@@ -31,10 +42,12 @@ export async function prepare(root, options) {
   await writeFile(join(dir, 'main.js'), `
     import { connect } from '@moksha/web';
     async function run() {
-      const client = await connect();
       const status = document.createElement('h1');
       document.body.append(status);
+      status.textContent = 'Connecting';
+      const client = await connect();
       client.ready();
+      status.textContent = 'Reading';
       const path = '/v1/notes';
       const get = () => client.services.request('notes', path + '/${id}');
       const first = await get();
@@ -47,13 +60,20 @@ export async function prepare(root, options) {
         const result = await client.services.request('external', test.path, { method: test.method, body: test.body });
         if (result.status !== test.expectStatus) throw Error('Service check ' + (index + 1) + ' returned ' + result.status);
       }
+      status.textContent = 'Writing';
       const created = await client.services.request('notes', path, {
         method: 'POST', body: { id: '${id}', title: 'Test', body: 'Local' }
       });
       if (created.status !== 201 || (await get()).body.title !== 'Test') throw Error('write failed ' + created.status);
       status.textContent = 'Created note';
     }
-    run().catch(error => { document.body.textContent = 'Service failed ' + (error.code || error.name) + ' ' + error.message; });
+    run().catch(error => {
+      const kind = /too long to start/.test(error.message) ? 'Startup deadline'
+        : /failed to start/.test(error.message) ? 'Startup trap'
+        : /^Service check /.test(error.message) ? 'Check mismatch'
+        : /unexpected state/.test(error.message) ? 'Read mismatch' : 'Service error';
+      document.body.innerHTML = '<h1>' + kind + '</h1>';
+    });
   `);
   const built = await buildApplet(dir);
   const legacy = JSON.parse(await readFile(built.importFile, 'utf8'));

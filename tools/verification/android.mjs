@@ -28,7 +28,7 @@ const results = resolve(project, 'build/outputs/androidTest-results/connected/de
 const lock = resolve(root, 'target/verification.lock');
 mkdirSync(resolve(root, 'target'), { recursive: true });
 const { DatabaseSync } = await import('node:sqlite');
-let started;
+let started, uninstallFixture;
 const db = new DatabaseSync(lock + '.sqlite');
 try {
   try {
@@ -58,6 +58,24 @@ try {
     if (JSON.parse(readFileSync(metadata)).applicationId !== id) throw new Error('Unexpected probe ID');
   }
   const testClass = ({ monorepo: 'BaselineTest', baseline: 'BaselineTest', origins: 'OriginTest' })[suite] ?? 'HostingTest';
+  if (suite === 'monorepo') {
+    // Own the entire disposable install. Refuse a pre-existing Dev even if it is disabled.
+    const sdk = process.env.ANDROID_HOME;
+    const adb = (...args) => execFileSync(resolve(sdk, 'platform-tools/adb'), ['-s', device, ...args],
+      { encoding: 'utf8', timeout: 120000 }).trim();
+    const apk = resolve(root, 'android/app/build/outputs/apk/developer/app-developer.apk');
+    const id = execFileSync(resolve(sdk, 'cmdline-tools/latest/bin/apkanalyzer'),
+      ['manifest', 'application-id', apk], { encoding: 'utf8' }).trim();
+    if (id !== application) throw Error('Unexpected Dev package');
+    const list = adb('shell', 'pm', 'list', 'packages', '-u').split(/\r?\n/);
+    if (!list.includes('package:android') || list.includes('package:' + application)) {
+      throw Error('Use a disposable emulator with an empty Dev slot. Existing data must be preserved.');
+    }
+    if (!adb('install', '-R', apk).endsWith('Success')) throw Error('Dev install failed');
+    uninstallFixture = () => {
+      if (!adb('uninstall', application).endsWith('Success')) throw Error('Dev fixture cleanup failed');
+    };
+  }
   const fixture = suite === 'monorepo' ? await (await import('./monorepo.mjs')).prepare(root, { device, application }) : null;
   started = Date.now();
   const run = spawnSync(resolve(root, 'android/gradlew'), [
@@ -81,6 +99,15 @@ try {
     throw new Error('Missing, skipped or unsuccessful embedded browser checks');
   }
   let timing;
+  if (fixture) {
+    const logs = readdirSync(results, { recursive: true })
+      .filter(name => name.endsWith('.BaselineTest-localServiceRecovery.txt'))
+      .map(name => resolve(results, name)).filter(path => statSync(path).mtimeMs >= started);
+    const coldMs = logs.flatMap(file => [...readFileSync(file, 'utf8').matchAll(/MokshaService: coldMs=(\d+)/g)]
+      .map(match => Number(match[1])));
+    if (coldMs.length !== 2) throw Error('Missing cold service measurements');
+    timing = { coldMs };
+  }
   if (suite === 'baseline') {
     const logs = readdirSync(results, { recursive: true })
       .filter(name => name.endsWith('.BaselineTest-referenceFeedRoundTrip.txt'))
@@ -102,6 +129,6 @@ try {
       }
     }
   } finally {
-    db.close();
+    try { uninstallFixture?.(); } finally { db.close(); }
   }
 }
