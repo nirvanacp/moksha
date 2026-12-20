@@ -148,7 +148,7 @@ object AppletsScreens {
     /** HOME-2: the 4-column tile grid with one corner badge per tile, the Add tile and the legend. */
     private fun grid(ctx: Screen, applets: MutableList<Models.Applet>): View {
         val previews = ctx.previews.on()
-        val tiles: MutableList<GridTile?> = ArrayList<GridTile?>()
+        val tiles: MutableList<GridTile> = ArrayList<GridTile>()
         var anyUpdate = false
         var anyDev = false
         var anyRed = false
@@ -208,7 +208,7 @@ object AppletsScreens {
                     tile, applet.name, color, icon, meaning, click,
                     details, if (canOpen) Runnable { ctx.actions.warmEngine(applet.id) } else null))
         }
-        val legend: MutableList<Legend?> = ArrayList<Legend?>()
+        val legend: MutableList<Legend> = ArrayList<Legend>()
         if (anyUpdate) legend.add(Legend(Brand.DOT_BLUE, "Update"))
         if (anyDev) legend.add(Legend(Brand.TILE_ASSISTANT, "Dev build"))
         if (anyRed) legend.add(Legend(Brand.DOT_RED, "Unavailable"))
@@ -280,7 +280,7 @@ object AppletsScreens {
 
         val keys = arrayOf<String>(ALL, UPDATES, DEV, ATTENTION)
         val labels = arrayOf<String?>("All", "Updates", "Dev builds", "Needs attention")
-        val chips: MutableList<Controls.Chip?> = ArrayList<Controls.Chip?>()
+        val chips: MutableList<Controls.Chip> = ArrayList<Controls.Chip>()
         var selected = 0
         for (i in keys.indices) {
             val key = keys[i]

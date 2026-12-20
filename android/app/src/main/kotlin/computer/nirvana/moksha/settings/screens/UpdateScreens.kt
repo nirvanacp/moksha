@@ -317,7 +317,7 @@ object UpdateScreens {
         val update = if (applet == null) null else applet.update
         if (ctx.previews.on() && update != null && update.notes != null) {
             page.add(Kit.sectionPreview(context, "What's new"))
-            page.card().padded(Visuals.richText(context, update.notes))
+            page.card().padded(Visuals.richText(context, update.notes.orEmpty()))
             if (update.impact != null) {
                 page.add(Kit.sectionPreview(context, "Changes to servelets"))
                 page.card().padded(Brand.text(context, update.impact, Brand.Style.BODY, Brand.INK))

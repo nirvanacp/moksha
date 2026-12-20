@@ -65,7 +65,7 @@ object DataScreens {
             for (line in ctx.data.recentProblems()) if (line.level == Models.Level.ERROR) errors++
             var website: Long = 0
             for (kind in breakdown.kinds) if ("Website data" == kind.label) website = kind.bytes
-            val stats: MutableList<Stat?> = ArrayList<Stat?>()
+            val stats: MutableList<Stat> = ArrayList<Stat>()
             stats.add(
                 Stat(
                     R.drawable.ns_server,
@@ -205,7 +205,7 @@ object DataScreens {
         holder.addView(Kit.spinnerLine(ctx.context, "Adding up…"))
         card.padded(holder)
         ctx.data.storageTotal(LongConsumer { total: Long ->
-            val segments: MutableList<Visuals.Segment?> = ArrayList<Visuals.Segment?>()
+            val segments: MutableList<Visuals.Segment> = ArrayList<Visuals.Segment>()
             if (breakdown != null) {
                 // The split is sample proportions laid over the real total, so the legend adds up.
                 var sum: Long = 0
@@ -254,7 +254,7 @@ object DataScreens {
             R.drawable.ns_server,
             if (!previews || servelet.running) Brand.TILE_SERVELETS else Brand.TILE_STORAGE
         )
-            .title(Kit.mono(ctx.context, servelet.id)).subtitle(used).chevron()
+            .title(Kit.mono(ctx.context, servelet.id.orEmpty())).subtitle(used).chevron()
             .click(Runnable { ctx.push(of(Route.Name.ServeletDetail).servelet(servelet.id)) })
         if (previews) row.pill(
             if (servelet.running) "Running" else "Stopped",
@@ -477,7 +477,7 @@ object DataScreens {
                 name,
                 Kit.mono(
                     ctx.context,
-                    if (previews && servelet.stack != null) servelet.id + " · " + servelet.stack else servelet.id
+                    if (previews && servelet.stack != null) servelet.id + " · " + servelet.stack else servelet.id.orEmpty()
                 ),
                 null
             )

@@ -946,7 +946,7 @@ object AppletPage {
         if (ctx.previews.on()) {
             val storage: StorageBreakdown = ctx.data.storage(applet.id)
             page.add(Kit.sectionPreview(ctx.context, "Breakdown"))
-            val segments: MutableList<Visuals.Segment?> = ArrayList<Visuals.Segment?>()
+            val segments: MutableList<Visuals.Segment> = ArrayList<Visuals.Segment>()
             val colors = intArrayOf(
                 Brand.TILE_APPLETS,
                 Brand.TILE_LOGS,

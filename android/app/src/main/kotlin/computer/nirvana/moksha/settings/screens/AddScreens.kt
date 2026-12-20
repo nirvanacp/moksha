@@ -662,7 +662,7 @@ object AddScreens {
                 ) != null
             ) details.add(candidate.optString("note"))
             val selected = version == flow.selected
-            val row: RowLayout? =
+            val row: RowLayout =
                 Kit.Row(context).leading(radio(context, selected, compatible), 22).title(version)
                     .subtitle(
                         if (details.isEmpty()) null else java.lang.String.join(
@@ -760,7 +760,7 @@ object AddScreens {
                 null
             )
         )
-        val steps: MutableList<Step?> = ArrayList<Step?>()
+        val steps: MutableList<Step> = ArrayList<Step>()
         steps.add(Step("Downloading the build", null, Visuals.StepState.ACTIVE))
         steps.add(Step("Verifying files", null, Visuals.StepState.PENDING))
         steps.add(Step("Preparing the review", null, Visuals.StepState.PENDING))

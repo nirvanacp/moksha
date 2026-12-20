@@ -149,7 +149,7 @@ object LogScreens {
         lateinit var load: Runnable
         val drawFilters = Runnable {
             filters.removeAllViews()
-            val row: MutableList<Controls.Chip?> = ArrayList<Controls.Chip?>()
+            val row: MutableList<Controls.Chip> = ArrayList<Controls.Chip>()
             row.add(
                 Controls.Chip(
                     if (selected == null) "All applets" else selected.name, 0, true,
@@ -195,7 +195,7 @@ object LogScreens {
                 if (!present.contains(line.category)) present.add(line.category)
             }
             present.sortBy { it.ordinal }
-            val kinds: MutableList<Controls.Chip?> = ArrayList<Controls.Chip?>()
+            val kinds: MutableList<Controls.Chip> = ArrayList<Controls.Chip>()
             kinds.add(Controls.Chip("All", Runnable {
                 filter.chip = 0
                 render.run()
@@ -475,7 +475,7 @@ object LogScreens {
         applets: MutableList<Models.Applet>,
         picked: Consumer<String?>
     ) {
-        val items: MutableList<Sheets.Item?> = ArrayList<Sheets.Item?>()
+        val items: MutableList<Sheets.Item> = ArrayList<Sheets.Item>()
         items.add(
             Sheets.Item(
                 R.drawable.ns_grid,
@@ -705,7 +705,7 @@ object LogScreens {
             Kit.Row(ctx.context).title("Applet")
                 .value(if (applet == null) "Choose" else applet.name).chevron()
                 .click(Runnable {
-                    val items: MutableList<Sheets.Item?> = ArrayList<Sheets.Item?>()
+                    val items: MutableList<Sheets.Item> = ArrayList<Sheets.Item>()
                     for (each in applets) {
                         val has = if (ctx.actions.debugLogExists(each.id)) "" else " · no log"
                         items.add(

@@ -182,7 +182,7 @@ object AssistantScreens {
 
     /** "Ask about an applet": its page answers what it can see and where its data lives. */
     private fun askAbout(ctx: Screen) {
-        val items: MutableList<Sheets.Item?> = ArrayList<Sheets.Item?>()
+        val items: MutableList<Sheets.Item> = ArrayList<Sheets.Item>()
         for (applet in ctx.data.applets()) {
             if (applet.preview) continue
             items.add(
@@ -573,7 +573,7 @@ object AssistantScreens {
     }
 
     private fun chooseApplet(ctx: Screen, state: State) {
-        val items: MutableList<Sheets.Item?> = ArrayList<Sheets.Item?>()
+        val items: MutableList<Sheets.Item> = ArrayList<Sheets.Item>()
         items.add(
             Sheets.Item(
                 R.drawable.ns_wheel,

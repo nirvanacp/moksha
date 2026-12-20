@@ -362,7 +362,7 @@ object FactoryScreens {
 
         page.add(Kit.sectionPreview(ctx.context, "At a glance"))
         val numbers: Array<Array<String?>> = DemoData.factoryStats()
-        val stats: MutableList<Stat?> = ArrayList<Stat?>()
+        val stats: MutableList<Stat> = ArrayList<Stat>()
         stats.add(
             Stat(
                 R.drawable.ns_pull_request, Brand.DOT_GREEN, numbers[0][1], numbers[0][0], null,
@@ -475,7 +475,7 @@ object FactoryScreens {
             if ("review" == item.kind) review++
         }
         page.add(Kit.section(ctx.context, "At a glance"))
-        val stats: MutableList<Stat?> = ArrayList<Stat?>()
+        val stats: MutableList<Stat> = ArrayList<Stat>()
         stats.add(
             Stat(
                 R.drawable.ns_pull_request,
@@ -782,7 +782,7 @@ object FactoryScreens {
         val trailing = mutableListOf<View>()
         if (repo.added) {
             trailing.add(Kit.iconButton(ctx.context, R.drawable.ns_more, "More", 0, Runnable {
-                val items: MutableList<Sheets.Item?> = ArrayList<Sheets.Item?>()
+                val items: MutableList<Sheets.Item> = ArrayList<Sheets.Item>()
                 items.add(Sheets.Item(R.drawable.ns_trash, "Remove from Factory", true, Runnable {
                     Sheets.confirm(
                         ctx.context,
@@ -1200,7 +1200,7 @@ object FactoryScreens {
         val selected = intArrayOf(start)
         val labels = arrayOf<String?>("Open", "Checks failing", "Ready to release")
         render = Runnable {
-            val row: MutableList<Controls.Chip?> = ArrayList<Controls.Chip?>()
+            val row: MutableList<Controls.Chip> = ArrayList<Controls.Chip>()
             for (i in labels.indices) {
                 val index = i
                 row.add(Controls.Chip(labels[i], Runnable {
@@ -1256,7 +1256,7 @@ object FactoryScreens {
         val selected = intArrayOf(0)
         val labels = arrayOf<String?>("Open", "Bugs", "From Assistant")
         render = Runnable {
-            val row: MutableList<Controls.Chip?> = ArrayList<Controls.Chip?>()
+            val row: MutableList<Controls.Chip> = ArrayList<Controls.Chip>()
             for (i in labels.indices) {
                 val index = i
                 row.add(Controls.Chip(labels[i], Runnable {
@@ -1458,7 +1458,7 @@ object FactoryScreens {
         }
         if (pull.body != null) {
             page.add(Kit.sectionPreview(ctx.context, "Description"))
-            page.card().padded(Visuals.richText(ctx.context, pull.body))
+            page.card().padded(Visuals.richText(ctx.context, pull.body.orEmpty()))
         }
         comments(ctx, page, pull.commentList)
         page.add(Kit.previewFooter(ctx.context))
@@ -1611,7 +1611,7 @@ object FactoryScreens {
         }
         if (pull.body != null) {
             page.add(Kit.section(ctx.context, "Description"))
-            page.card().padded(Visuals.richText(ctx.context, pull.body))
+            page.card().padded(Visuals.richText(ctx.context, pull.body.orEmpty()))
         }
         comments(ctx, page, pull.commentList, false)
         page.add(
@@ -1676,7 +1676,7 @@ object FactoryScreens {
         liveNotes(ctx, page)
         if (issue.body != null) {
             page.add(Kit.section(ctx.context, "Description"))
-            page.card().padded(Visuals.richText(ctx.context, issue.body))
+            page.card().padded(Visuals.richText(ctx.context, issue.body.orEmpty()))
         }
         comments(ctx, page, issue.commentList, false)
         page.add(Kit.footer(ctx.context, "Comment and close issues on " + provider + "."))
@@ -1743,7 +1743,7 @@ object FactoryScreens {
 
         if (issue.body != null) {
             page.add(Kit.sectionPreview(ctx.context, "Report"))
-            page.card().padded(Visuals.richText(ctx.context, issue.body))
+            page.card().padded(Visuals.richText(ctx.context, issue.body.orEmpty()))
         }
         if (!issue.environment.isEmpty()) {
             page.add(Kit.sectionPreview(ctx.context, "Environment"))
