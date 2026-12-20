@@ -90,6 +90,16 @@ class RendererBridge private constructor(
         ports.remove(context, port)
     }
 
+    internal fun stopAccounts(files: WindowFiles) {
+        checkThread()
+        ports.values.toList().forEach { it.stop(files) }
+    }
+
+    internal fun resumeAccounts() {
+        checkThread()
+        ports.values.toList().forEach { it.start() }
+    }
+
     internal fun lockAccounts(context: String? = null) {
         checkThread()
         if (context == null) ports.values.toList().forEach { it.lockAccount() }

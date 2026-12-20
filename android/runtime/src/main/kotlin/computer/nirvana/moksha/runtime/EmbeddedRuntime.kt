@@ -89,10 +89,14 @@ class EmbeddedRuntime @JvmOverloads constructor(
             java.util.concurrent.CompletableFuture.runAsync { profile.flush() }
         }
 
+        override fun onStart(owner: LifecycleOwner) {
+            if (!closed) bridge.resumeAccounts()
+        }
+
         override fun onStop(owner: LifecycleOwner) {
             if (closed) return
             flushProfile()
-            bridge.lockAccounts()
+            bridge.stopAccounts(files)
             files.trim()
         }
 

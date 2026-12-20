@@ -59,10 +59,10 @@ internal class OwnerGate(
 
     fun accepts(proof: Proof?): Boolean = proof != null && current === proof
 
-    fun invalidate() {
+    fun invalidate(retainFiles: Boolean = false) {
         eligible = false
         challenge = null
-        revoke()
+        revoke(retainFiles)
     }
 
     private val replicas = mutableSetOf<() -> Unit>()
@@ -72,13 +72,13 @@ internal class OwnerGate(
         return java.io.Closeable { replicas.remove(clear) }
     }
 
-    private fun revoke() {
+    private fun revoke(retainFiles: Boolean = false) {
         counter.incrementAndGet()
         val visible = current != null
         current = null
         if (visible) {
             replicas.toList().forEach { it() }
-            clearReplicas()
+            if (!retainFiles) clearReplicas()
         }
     }
 }

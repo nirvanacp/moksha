@@ -186,7 +186,7 @@ class EndpointTest {
                     if (event.getString("operation") == "status") terminal.add(event)
                     else if (body.getLong("ownerEpoch") == 0L) live.complete(Unit) else privateEvent.complete(body)
                 },
-                    { error -> live.completeExceptionally(IllegalStateException(error)) }, gate, "local")
+                    { error -> live.completeExceptionally(IllegalStateException(error)) }, gate, "local", hidden = { page.isShown })
                 assertTrue(JSONObject(bridge.request("""{
                   "contract":1,"id":"2","kind":"request","operation":"observe","timeoutMs":1000,"session":"$session",
                   "body":{"query":{"context":"main","feed":"rows","arguments":{},"ownerScope":"memory",

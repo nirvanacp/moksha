@@ -379,6 +379,7 @@ class ClientTest {
                         sub.setVisibleRange(0, 4)
                         sub.close()
                         assertEquals(FeedState.Closed, sub.states.value)
+                        lateinit var website: android.webkit.WebView
                         val live = session.observe(query, Bounds(0, 3), Decoder { raw -> raw })
                         withContext(Dispatchers.Main) {
                             val root = android.widget.FrameLayout(activity)
@@ -392,6 +393,7 @@ class ClientTest {
                                 else -> null
                             }
                             val page = checkNotNull(browser(root))
+                            website = page
                             val url = "https://example.invalid/"
                             page.stopLoading()
                             page.loadDataWithBaseURL(url, """<meta name=viewport content='width=device-width'>
@@ -436,6 +438,44 @@ class ClientTest {
                         assertTrue(operation.states.value is computer.nirvana.moksha.sdk.ActionState.Completed)
                         assertEquals("confirmed", session.lookup(fresh)?.status)
                         assertEquals("confirmed", session.markReviewed(fresh)?.status)
+                        assertTrue(session.showWebsite("main", true))
+                        val blocked = fresh.copy(submissionId = "revealed", attemptId = "revealed")
+                        assertTrue(runCatching { session.perform(blocked, Unit, args).await() }.isFailure)
+                        assertTrue(session.showWebsite("main", false))
+                        assertTrue(session.verifyAccount("main"))
+                        val image = java.io.File(activity.cacheDir, "test-images/picker.png")
+                        image.parentFile!!.mkdirs()
+                        image.outputStream().use { stream ->
+                            android.graphics.Bitmap.createBitmap(8, 8, android.graphics.Bitmap.Config.ARGB_8888)
+                                .compress(android.graphics.Bitmap.CompressFormat.PNG, 100, stream)
+                        }
+                        val uri = androidx.core.content.FileProvider.getUriForFile(activity,
+                            activity.packageName + ".fixture", image)
+                        suspend fun pick(change: Boolean) = kotlinx.coroutines.coroutineScope {
+                            val request = kotlinx.coroutines.CompletableDeferred<Int>()
+                            scenario.onActivity { it.onPick = { code -> request.complete(code) } }
+                            val selection = async { runCatching { session.pickFiles(listOf("image/png")).single() } }
+                            val code = request.await()
+                            scenario.moveToState(androidx.lifecycle.Lifecycle.State.CREATED)
+                            withContext(Dispatchers.Main) {
+                                if (change) {
+                                    val updated = kotlinx.coroutines.CompletableDeferred<Unit>()
+                                    website.evaluateJavascript("document.body.dataset.owner='second'") { updated.complete(Unit) }
+                                    updated.await()
+                                }
+                                assertTrue(activity.activityResultRegistry.dispatchResult(code,
+                                    android.app.Activity.RESULT_OK, android.content.Intent().setData(uri)))
+                            }
+                            kotlinx.coroutines.yield()
+                            assertFalse(selection.isCompleted)
+                            scenario.moveToState(androidx.lifecycle.Lifecycle.State.RESUMED)
+                            selection.await()
+                        }
+                        val grant = pick(false).getOrThrow()
+                        assertTrue(session.preview(grant, 8, 8).width > 0)
+                        assertTrue(pick(true).isFailure)
+                        assertTrue(runCatching { session.preview(grant, 8, 8) }.isFailure)
+                        image.delete()
                         live.close()
                         val abandoned = it.observe(query, Bounds(0, 1), Decoder { raw -> raw })
                         it.close()

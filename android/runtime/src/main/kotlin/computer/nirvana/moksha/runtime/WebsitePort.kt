@@ -348,7 +348,7 @@ internal class WebsitePort(
         worker: LaunchWorker, query: LaunchQuery, clear: () -> Unit,
         draw: (JSONObject) -> Unit, ready: (LaunchWorker.Binding?) -> Unit,
     ) {
-        if (closed) return ready(null)
+        if (closed || query.privateRows && !acceptsInput) return ready(null)
         fun attach(proof: OwnerGate.Proof?) {
             if (closed || query.privateRows && proof == null) return ready(null)
             val binding = worker.bind(query, proof, clear, draw) { launches.remove(it) }
@@ -364,7 +364,7 @@ internal class WebsitePort(
 
     private fun prove(reset: Boolean, done: (OwnerGate.Proof?) -> Unit) {
         val gate = owner ?: return done(null)
-        if (closed || account != null) return done(null)
+        if (!acceptsInput || account != null) return done(null)
         if (reset) lockAccount()
         val url = page.url
         if (reply == null || url == null) return done(null)
@@ -379,10 +379,42 @@ internal class WebsitePort(
         call("read", JSONObject().put("spec", spec), callId)
     }
 
+    private class HeldFiles(val files: WindowFiles, val expected: String)
+    private var held: HeldFiles? = null
+
+    fun stop(files: WindowFiles) {
+        val proof = verified
+        if (proof != null && files.hold(context)) held = HeldFiles(files, proof.owner)
+        // Retire a previous resume callback if Android stops us again mid-read.
+        held = held?.let { HeldFiles(it.files, it.expected) }
+        invalidateAccount(retainFiles = held != null)
+    }
+
+    fun start() {
+        val selection = held ?: return
+        // Lifecycle STARTED can precede visibility of the host window.
+        main.post {
+            if (held !== selection) return@post
+            recheck { proof ->
+                if (held !== selection) return@recheck
+                held = null
+                if (acceptsInput && proof?.owner == selection.expected) selection.files.resume(context)
+                else selection.files.clear()
+            }
+        }
+    }
+
     fun lockAccount() {
+        val selection = held
+        held = null
+        selection?.files?.clear()
+        invalidateAccount(retainFiles = false)
+    }
+
+    private fun invalidateAccount(retainFiles: Boolean) {
         val pending = account
         account = null
-        owner?.invalidate()
+        owner?.invalidate(retainFiles)
         baselines.keys.toList().forEach { endBaseline(it, null) }
         active?.finish()
         if (pending != null) {
@@ -395,7 +427,7 @@ internal class WebsitePort(
         val pending = account ?: return false
         if (params.optString("callId") != pending.call) return false
         val gate = checkNotNull(owner)
-        if (page.url != pending.url || pending.challenge.turn != turn ||
+        if (!acceptsInput || page.url != pending.url || pending.challenge.turn != turn ||
             !params.optBoolean("ok") || android.os.SystemClock.elapsedRealtime() >= pending.expires) {
             lockAccount()
             return true

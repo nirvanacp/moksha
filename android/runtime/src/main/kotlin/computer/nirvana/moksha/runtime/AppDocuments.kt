@@ -80,7 +80,10 @@ internal class AppDocuments(
                 }
             }
         } catch (failure: Throwable) {
-            if (failure is VirtualMachineError || failure is ThreadDeath || failure is LinkageError) throw failure
+            if (failure is VirtualMachineError || failure is ThreadDeath || failure is LinkageError) {
+                result.completeExceptionally(failure)
+                throw failure
+            }
             fault(if (local) "unavailable" else "serviceFailure")
         }
         if (closed.get() || result.isDone) return

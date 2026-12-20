@@ -28,6 +28,24 @@ class WindowFiles internal constructor(
     private var registry = (activity as? ActivityResultRegistryOwner)?.activityResultRegistry
     private var picker: androidx.activity.result.ActivityResultLauncher<Array<String>>? = null
     private var waiting: CompletableFuture<List<FileGrant>>? = null
+    // A system picker can stop the activity. Hold its reply and any completed
+    // previews until every previously verified site has proved the same owner.
+    private val holds = mutableSetOf<String>()
+    private val deferred = mutableMapOf<CompletableFuture<*>, () -> Unit>()
+
+    internal fun hold(context: String): Boolean {
+        if (waiting == null && entries.isEmpty()) return false
+        holds.add(context)
+        return true
+    }
+
+    internal fun resume(context: String) {
+        if (!holds.remove(context) || holds.isNotEmpty()) return
+        val replies = deferred.values.toList()
+        deferred.clear()
+        replies.forEach { it() }
+    }
+
     private class Entry(val uri: Uri, val grant: FileGrant)
     private val entries = ConcurrentHashMap<String, Entry>()
     private val loads = mutableMapOf<CompletableFuture<Bitmap>, String>()
@@ -68,11 +86,15 @@ class WindowFiles internal constructor(
             if ("files" !in capabilities) throw FileFailure(FailureCode.permissionDenied)
             if (mime.size !in 1..16 || mime.any { !it.matches(Regex("[a-zA-Z0-9.+*-]+/[a-zA-Z0-9.+*-]+")) })
                 throw FileFailure(FailureCode.invalidInput)
-            if (waiting != null) throw FileFailure(FailureCode.conflict)
+            if (holds.isNotEmpty() || waiting != null) throw FileFailure(FailureCode.conflict)
             val owner = registry ?: throw FileFailure(FailureCode.unavailable)
             val key = "moksha.picker." + UUID.randomUUID()
             fun answer(items: List<Uri>) {
                 if (waiting !== result) return
+                if (holds.isNotEmpty()) {
+                    deferred[result] = { answer(items) }
+                    return
+                }
                 detachPicker()
                 if (closed || result.isDone) return
                 try {
@@ -94,6 +116,7 @@ class WindowFiles internal constructor(
     }
 
     private fun detachPicker() {
+        waiting?.let { deferred.remove(it) }
         waiting = null
         picker?.unregister()
         picker = null
@@ -115,16 +138,23 @@ class WindowFiles internal constructor(
     }
 
     fun preview(grant: FileGrant, width: Int, height: Int): CompletableFuture<Bitmap> = runOnMain { result ->
-        if ("media" !in capabilities || current(grant.handle)?.grant != grant)
+        if (holds.isNotEmpty() || "media" !in capabilities || current(grant.handle)?.grant != grant)
             throw FileFailure(FailureCode.permissionDenied)
         val key = MediaQueue.Image(grant.handle, width, height)
-        val id = queue.request(key, MediaQueue.Priority.VISIBLE) { bitmap ->
+        fun deliver(bitmap: Bitmap?) {
+            if (result.isDone) return
+            if (holds.isNotEmpty()) {
+                deferred[result] = { deliver(bitmap) }
+                return
+            }
             if (current(grant.handle)?.grant != grant) result.completeExceptionally(FileFailure(FailureCode.permissionDenied))
             else if (bitmap == null) result.completeExceptionally(FileFailure(FailureCode.unavailable))
             else result.complete(bitmap)
-        } ?: throw FileFailure(FailureCode.overload)
+        }
+        val id = queue.request(key, MediaQueue.Priority.VISIBLE, ::deliver)
+            ?: throw FileFailure(FailureCode.overload)
         loads[result] = grant.handle
-        result.whenComplete { _, _ -> main.post { loads.remove(result); queue.release(id) } }
+        result.whenComplete { _, _ -> main.post { deferred.remove(result); loads.remove(result); queue.release(id) } }
     }
 
     fun release(grant: FileGrant): CompletableFuture<Boolean> = runOnMain { it.complete(revoke(grant.handle)) }
@@ -139,6 +169,8 @@ class WindowFiles internal constructor(
     internal fun trim() = queue.trim()
 
     internal fun clear() {
+        holds.clear()
+        deferred.clear()
         val pending = waiting
         detachPicker()
         pending?.completeExceptionally(FileFailure(FailureCode.cancelled))

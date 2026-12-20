@@ -12,6 +12,15 @@ import android.widget.*
 import java.util.concurrent.CompletableFuture
 
 class ProbeActivity : ComponentActivity() {
+    var onPick: ((Int) -> Unit)? = null
+
+    @Deprecated("Test hook for the platform picker")
+    override fun startActivityForResult(intent: android.content.Intent, requestCode: Int, options: Bundle?) {
+        val callback = onPick
+        if (intent.action == android.content.Intent.ACTION_OPEN_DOCUMENT && callback != null) callback(requestCode)
+        else super.startActivityForResult(intent, requestCode, options)
+    }
+
     val pickerReady = CompletableFuture<Unit>()
     val result = CompletableFuture<Boolean>()
     internal lateinit var layer: BrowserLayer
