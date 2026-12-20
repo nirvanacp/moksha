@@ -9,13 +9,19 @@ const version = JSON.parse(readFileSync(join(home, 'package.json'))).version;
 const run = (cwd, cmd, args, env = process.env) => execFileSync(cmd, args, { cwd, env, stdio: 'inherit' });
 
 function verify(dir, offline) {
-  const lock = offline ? null : JSON.parse(readFileSync(join(dir, 'package-lock.json')));
+  let lock = null;
+  if (!offline) {
+    try { lock = JSON.parse(readFileSync(join(dir, 'package-lock.json'), 'utf8')); }
+    catch (cause) { throw Error('Missing or unreadable package-lock.json. Regenerate it with npm 11', { cause }); }
+  }
+  if (!offline && (!lock?.packages || lock.lockfileVersion < 2)) throw Error('Regenerate package-lock.json with npm 11');
   if (lock) {
     for (const [key, entry] of Object.entries(lock.packages)) {
+      if (!key) continue;
       const name = key.split('node_modules/').at(-1);
       if (!name.startsWith('@moksha/') && !entry.name?.startsWith('@moksha/')) continue;
       const target = name.slice('@moksha/'.length);
-      if (!['contracts', 'cli', 'web', 'page', 'react'].includes(target) ||
+      if (!['contracts', 'cli', 'web', 'page', 'react', 'react-native'].includes(target) ||
           entry.resolved !== 'file:.moksha/moksha-' + target + '-' + version + '.tgz') {
         throw Error('Expected local SDK archive in lockfile for ' + name);
       }
@@ -26,7 +32,7 @@ function verify(dir, offline) {
     for (const [name, value] of Object.entries(pkg[key] ?? {})) {
       if (!name.startsWith('@moksha/')) continue;
       const target = name.slice('@moksha/'.length);
-      if (!['contracts', 'cli', 'web', 'page', 'react'].includes(target)) throw Error('Unknown local SDK');
+      if (!['contracts', 'cli', 'web', 'page', 'react', 'react-native'].includes(target)) throw Error('Unknown local SDK');
       const file = 'moksha-' + target + '-' + version + '.tgz';
       if (value !== 'file:.moksha/' + file) throw Error('Expected local archive for ' + name);
       mkdirSync(join(dir, '.moksha'), { recursive: true });

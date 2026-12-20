@@ -21,6 +21,10 @@ export async function contentHash(home, target) {
   for (const file of ['package-lock.json', 'tsconfig.base.json', 'tools/build-local.mjs', dir + '/package.json', dir + '/LICENSE']) await add(file);
   if (target === 'cli') {
     for (const sub of ['packages/cli/bin', 'packages/cli/tools', 'packages/cli/templates', 'go/servelet', 'factory/servelets/templates']) await tree(sub);
+  } else if (target === 'react-native') {
+    await tree(dir + '/src');
+    await tree(dir + '/android/src/main');
+    await add(dir + '/android/build.gradle');
   } else {
     await add(dir + '/tsconfig.json');
     await add('packages/cli/build.mjs');
@@ -30,14 +34,14 @@ export async function contentHash(home, target) {
   return hash.digest('hex');
 }
 
-export async function localArtifacts(version, react) {
+export async function localArtifacts(version, react, native = false) {
   const home = process.env.MOKSHA_HOME || CHECKOUT;
   const hint = 'Set MOKSHA_HOME to the workspace and run npm run build:local there.';
   if (!home || !path.isAbsolute(home)) throw new Error(hint);
   const dir = path.join(home, 'target/local');
   const index = JSON.parse(await readFile(path.join(dir, 'manifest.json'), 'utf8').catch(() => { throw new Error(hint); }));
   const files = new Map();
-  for (const target of ['contracts', 'web', 'page', 'cli', ...(react ? ['react'] : [])]) {
+  for (const target of ['contracts', 'web', 'page', 'cli', ...(react || native ? ['react'] : []), ...(native ? ['react-native'] : [])]) {
     const name = '@moksha/' + target;
     const item = index.packages.find(p => p.name === name);
     const file = 'moksha-' + target + '-' + version + '.tgz';
