@@ -42,3 +42,30 @@ subset after selecting the tile, and touch dispatch through visible confirmation
 These include polling and input overhead. They cannot measure the first changed
 frame. Use the separate frame measurements for that. Remove only the disposable
 Dev install after the run. The probe APK and instrumentation are Gradle-managed.
+
+## Compare equal work
+
+Set `MOKSHA_MEASURE_WORK=1` for the reference and candidate runs. In the
+reference procedure run `node tools/verification/measure.mjs "$stage"` after
+copying the sources into the staging directory and before building them. Use
+an empty Dev slot for each installation and remove the disposable reference
+install before the candidate run. The candidate suite instruments its own
+temporary sources when that variable is set. Leave it unset for the ordinary
+viewport smoke check.
+
+Both measurement builds create 5,000 buttons with the reference search field,
+read the same 50 pages and inspect the first record. The runner rejects a
+different extracted row count, page count, serialized numeric value size or
+button count. The two fixtures use memory-only feeds and start on a fresh
+install. Neither restores a launch snapshot. Test encrypted launch cache work
+separately with the cache suite.
+
+- Extraction measures reading an already created detached list. It excludes
+  fixture creation and the fixed 500 ms wait.
+- Delivery uses the emulator wall clock just before publication and at the
+  renderer callback. It includes page packing and bridge scheduling. Discard
+  runs with clock adjustments. Value bytes exclude envelopes and metadata.
+- Rendering measures synchronous list construction and replacement with
+  performance.now(). It excludes subsequent layout, drawing and presentation.
+- The driver reads these numbers after confirmation. Alternate build order
+  and report variation. Use frame traces for a release decision.

@@ -131,8 +131,10 @@ try {
   const fixture = suite === 'monorepo' ? await (await import('./monorepo.mjs')).prepare(root, { device, application }) : null;
   if (suite === 'candidate') await (await import('./candidate.mjs')).prepare(root, { device, application });
   started = Date.now();
+  const measured = process.env.MOKSHA_MEASURE_WORK === '1' && ['baseline', 'candidate'].includes(suite);
   const run = spawnSync(resolve(root, 'android/gradlew'), [
     '-p', project, 'connectedDebugAndroidTest', 'lintDebug', '--max-workers=2',
+    ...(measured ? ['-Pandroid.testInstrumentationRunnerArguments.measureWork=1'] : []),
     ...(fixture ? ['-Pandroid.testInstrumentationRunnerArguments.fixtureName=' + fixture] : []),
     '-Pandroid.testInstrumentationRunnerArguments.class=' +
       required.map(name => 'computer.nirvana.moksha.probe.embedded.' + testClass + '#' + name).join(','),
@@ -170,6 +172,13 @@ try {
     if (!sample) throw new Error('Missing baseline measurement');
     timing = { coldMs: Number(sample[1]), openMs: Number(sample[2]), confirmMs: Number(sample[3]),
       frames: Number(sample[4]), longestNs: Number(sample[5]) };
+    if (measured) {
+      const work = readFileSync(logs[0], 'utf8').match(/MokshaWork: Work((?: [0-9]+){7})/);
+      if (!work) throw Error('Missing extraction metrics');
+      const [rows, extractionUs, deliveryMs, pages, valueBytes, buttons, renderUs] = work[1].trim().split(' ').map(Number);
+      if (rows !== 5000 || buttons !== rows || pages !== 50 || valueBytes !== 23994) throw Error('Unequal work ' + work[1]);
+      timing.work = { rows, extractionUs, deliveryMs, pages, valueBytes, buttons, renderUs };
+    }
   }
   console.log(JSON.stringify({ suite, device, timing, application: suite === 'baseline' || suite === 'candidate' || suite === 'example' || fixture ? application : expected, cases, elapsedMs: Date.now() - started }));
 } finally {

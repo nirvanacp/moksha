@@ -22,6 +22,8 @@ class BaselineTest {
         if (root.packageName?.toString() != dev) return null
         // WebView exposes virtual children but does not implement Android text search.
         fun visit(node: AccessibilityNodeInfo): AccessibilityNodeInfo? {
+            if (label == "Work sample" && node.isVisibleToUser &&
+                node.text?.toString()?.matches(Regex("Work( [0-9]+){7}")) == true) return node
             if (node.isVisibleToUser && (node.text?.toString()?.trim() == label ||
                     node.contentDescription?.toString()?.trim() == label)) return node
             for (i in 0 until minOf(node.childCount, 24)) {
@@ -137,6 +139,9 @@ class BaselineTest {
         val confirmed = SystemClock.elapsedRealtime()
         SystemClock.sleep(150)
         val frames = frameDurations(frameStart)
+        if (InstrumentationRegistry.getArguments().getString("measureWork") == "1") {
+            Log.i("MokshaWork", await("Work sample").text.toString())
+        }
         check(frames.isNotEmpty()) { "No completed Dev frames after input" }
         Log.i("MokshaBaseline", "coldMs=${ready-start} openMs=${ready-opened} confirmMs=${confirmed-ready} frames=${frames.size} longestNs=${frames.max()}")
     }

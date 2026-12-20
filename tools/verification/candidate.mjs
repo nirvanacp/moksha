@@ -15,6 +15,7 @@ export async function prepare(root, options) {
     await writeFile(join(dir, 'applet.json'), JSON.stringify(manifest));
     await writeFile(join(dir, 'src/page.ts'), (await fixture('src/page.ts')).replace('hacklet/sdk/page', '@moksha/page'));
     await writeFile(join(dir, 'src/main.ts'), await readFile(new URL('./candidate-main.ts', import.meta.url)));
+    if (process.env.MOKSHA_MEASURE_WORK === '1') await (await import('./measure.mjs')).instrument(dir, true);
     await buildApplet(dir);
     const installed = await installApplet(dir, options);
     if (installed.status !== 'current') throw Error('Candidate import failed');
