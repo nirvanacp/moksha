@@ -33,7 +33,7 @@ async function installFixture(dir, options) {
     schemaVersion: 7, id, name, origins: ['https://example.com'],
     contexts: [{ id: 'primary', startUrl: 'https://example.com/' }],
     foreground: { kind: 'web', entry: 'index.html' },
-    capabilities: { services: [{ id: 'notes', config: 'service.json' }] },
+    capabilities: { storage: true, services: [{ id: 'notes', config: 'service.json' }] },
     build: { foreground: { entry: 'main.js' } },
   };
   if (extra) {
@@ -69,6 +69,16 @@ async function installFixture(dir, options) {
       const get = () => client.services.request('notes', path + '/${id}');
       const first = await get();
       if (first.status === 200 && first.body.title === 'Test') {
+        // The process died after committing the effect and before confirming it.
+        // A second tap must offer review without executing the supplied closure.
+        let effects = 0;
+        const pending = await client.actions.perform('notes', 'create', true, () => true,
+          async () => { effects++; }, () => 'confirm');
+        if (effects !== 0 || pending.state !== 'unknown' || !pending.checked) throw Error('Duplicate action');
+        const receipts = await client.actions.lookup('notes', 'create');
+        if (receipts.length !== 1 || receipts[0].state !== 'unknown') throw Error('Missing receipt');
+        await pending.checked();
+        if ((await client.actions.lookup('notes', 'create')).length) throw Error('Receipt remained');
         status.textContent = 'Recovered note';
         return;
       }
@@ -78,6 +88,8 @@ async function installFixture(dir, options) {
         if (result.status !== test.expectStatus) throw Error('Service check ' + (index + 1) + ' returned ' + result.status);
       }
       status.textContent = 'Writing';
+      const grant = await client.actions.begin('notes', 'create', true);
+      if (!grant.submission) throw Error('Missing grant');
       const created = await client.services.request('notes', path, {
         method: 'POST', body: { id: '${id}', title: 'Test', body: 'Local' }
       });

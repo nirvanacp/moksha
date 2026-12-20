@@ -276,6 +276,15 @@ class EndpointTest {
                         .put("sequence", checked.getString("sequence")).put("revision", checked.getString("revision")))
                     request("unsubscribe", sub)
                     assertTrue(runCatching { port.watch(sub) }.isFailure)
+                    repeat(40) {
+                        val ticket = request("observe", JSONObject("""{
+                            "query":{"context":"main","feed":"rows","arguments":{},"ownerScope":"memory",
+                            "projection":["label"],"cache":"memory"},"range":{"start":0,"end":5}
+                        }"""))
+                        request("unsubscribe", ticket)
+                        assertEquals(0, port.activeWatches)
+                        assertEquals(0, bridge.activeSubscriptions)
+                    }
                     it.layer.page.evaluateJavascript("document.querySelector('main').textContent='Three'", null)
                 }
                 assertNull(events.poll(1200, TimeUnit.MILLISECONDS))

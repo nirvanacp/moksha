@@ -67,6 +67,7 @@ class RendererBridge private constructor(
     }
 
     private val ports = mutableMapOf<String, WebsitePort>()
+    internal val activeSubscriptions: Int get() = subscriptions.size
     private val subscriptions = mutableMapOf<String, Pair<String, JSONObject>>()
 
     internal fun bind(context: String, port: WebsitePort) {

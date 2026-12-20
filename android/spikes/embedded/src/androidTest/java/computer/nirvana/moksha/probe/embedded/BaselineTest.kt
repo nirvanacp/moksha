@@ -102,7 +102,10 @@ class BaselineTest {
             await(name)
             ui.waitForIdle(350, 5000)
             val start = SystemClock.elapsedRealtime()
-            click(name)
+            val tile = android.graphics.Rect()
+            await(name).getBoundsInScreen(tile)
+            check(!tile.isEmpty)
+            tap(tile)
             try {
                 await(expected)
             } catch (timeout: IllegalStateException) {
