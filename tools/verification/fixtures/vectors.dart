@@ -33,6 +33,14 @@ Future<void> vectors() async {
   check(route == 'notes');
   step = 'reload';
   final client = await sdk.MokshaSession.open();
+  step = 'diagnostic';
+  await client.diagnostic('render', 90);
+  try {
+    await client.diagnostic('unregistered', 90);
+    throw StateError(step);
+  } on sdk.MokshaFailure catch (error) {
+    check(error.fault.code == 'invalidInput');
+  }
   final routes = <String>[],
       accounts = <sdk.Owner>[],
       websites = <bool>[],

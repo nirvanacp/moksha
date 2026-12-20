@@ -28,6 +28,8 @@ export interface Renderer {
   readonly ready: runtime.Ready;
   navigate(input: runtime.Navigate): Promise<runtime.Route>;
   back(): Promise<boolean>;
+  /** Requires the diagnostics capability. A measurement never enables recording. */
+  diagnostic(category: "render" | "ready" | "input" | "retry" | "cache" | "resync", elapsedMs: number): Promise<void>;
   close(): Promise<void>;
 }
 
@@ -228,6 +230,7 @@ export async function openRenderer(session: Session, options: Partial<Pick<runti
     },
     navigate: input => call("navigate", input),
     back: async () => (await call("back", {})).handled,
+    async diagnostic(category, elapsedMs) { await call("diagnostic", { category, elapsedMs }); },
     async close() {
       if (closed || session.retired) return;
       for (const dispose of active) dispose();

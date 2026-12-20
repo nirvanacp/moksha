@@ -144,3 +144,13 @@ test("feature calls and lifecycle events stay within the bound renderer", async 
   await client.close();
   assert.equal(callbacks.size, 0);
 });
+
+test("the diagnostic helper sends only a category and integer measurement", async () => {
+  const client = await openRenderer(session(reply => {
+    assert.equal(reply.operation, "diagnostic");
+    assert.deepEqual(reply.body, { category: "render", elapsedMs: 90 });
+    return { ...reply, body: {} };
+  }), { features: ["diagnostics"] });
+  await client.diagnostic("render", 90);
+  await assert.rejects(client.diagnostic("render", -1));
+});

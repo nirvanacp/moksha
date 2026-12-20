@@ -188,6 +188,7 @@ export async function openNative(): Promise<NativeRenderer> {
       return route;
     },
     back: async () => (await call<runtime.Handled>('back', {})).handled,
+    async diagnostic(category, elapsedMs) { await call('diagnostic', { category, elapsedMs }); },
     async invoke(operation, body) {
       if (!Object.hasOwn(runtime.operations, operation) ||
           ['open', 'close', 'observe', 'refresh', 'unsubscribe', 'acknowledge', 'setVisibleRange'].includes(operation))

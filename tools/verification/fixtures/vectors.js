@@ -23,6 +23,10 @@ async function vectors() {
   check(route === 'notes');
   step = 'reload';
   const client = await openNative();
+  step = 'diagnostic';
+  await client.diagnostic('render', 90);
+  const badMetric = await client.diagnostic('unregistered', 90).then(() => null, error => error.fault.code);
+  check(badMetric === 'invalidInput');
   const routes = [], accounts = [], websites = [], actions = [];
   client.on('route', event => routes.push(event.name));
   client.on('account', event => accounts.push(event));
