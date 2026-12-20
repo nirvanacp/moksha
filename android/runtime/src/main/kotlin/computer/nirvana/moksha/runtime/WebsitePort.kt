@@ -317,9 +317,13 @@ internal class WebsitePort(
                 revocation?.close()
                 revocation = null
                 bridge.reportBrowser(context, """{"kind":"owner","epoch":0}""")
-                watches.filterValues { it.proof === proof }.keys.forEach { id ->
+                // Retire every ticket before notifying potentially reentrant UI callbacks.
+                val retired = watches.filterValues { it.proof === proof }.keys.mapNotNull { id ->
                     unwatch(id)
-                    bridge.forget(id)
+                    bridge.revoke(id)
+                }
+                retired.forEach { event ->
+                    try { deliver(event) } catch (_: RuntimeException) { failure("ownerChanged") }
                 }
             }
         }

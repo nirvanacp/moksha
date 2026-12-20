@@ -136,6 +136,7 @@ class EndpointTest {
             lateinit var bridge: RendererBridge
             val live = CompletableFuture<Unit>()
             val privateEvent = CompletableFuture<JSONObject>()
+            val terminal = mutableListOf<JSONObject>()
             lateinit var session: String
             fun subscribe(id: Int) = JSONObject(bridge.request("""{
                 "contract":1,"id":"$id","kind":"request","operation":"observe","timeoutMs":1000,"session":"$session",
@@ -161,7 +162,8 @@ class EndpointTest {
                 val page = it.layer.page
                 port = WebsitePort(page, bridge, "main", 1, origin, script, { event ->
                     val body = event.getJSONObject("body")
-                    if (body.getLong("ownerEpoch") == 0L) live.complete(Unit) else privateEvent.complete(body)
+                    if (event.getString("operation") == "status") terminal.add(event)
+                    else if (body.getLong("ownerEpoch") == 0L) live.complete(Unit) else privateEvent.complete(body)
                 },
                     { error -> live.completeExceptionally(IllegalStateException(error)) }, gate, "local")
                 assertTrue(JSONObject(bridge.request("""{
@@ -206,6 +208,22 @@ class EndpointTest {
                     scenario.onActivity {
                         assertTrue(active.applyFeed(body, null))
                         assertEquals(2, port.activeWatches)
+                        val ticket = JSONObject()
+                        for (key in listOf("subscriptionId", "lifetime", "sequence", "revision")) {
+                            ticket.put(key, body.getString(key))
+                        }
+                        val ack = bridge.request("""{
+                            "contract":1,"id":"5","kind":"request","operation":"acknowledge",
+                            "timeoutMs":1000,"session":"$session","body":$ticket
+                        }""")
+                        assertEquals("reply", JSONObject(ack).getString("kind"))
+                        worker.recheckClock()
+                        val event = terminal.single()
+                        assertEquals(session, event.getString("session"))
+                        assertEquals(ticket.getString("subscriptionId"), event.getString("stream"))
+                        assertEquals(ticket.getString("lifetime"), event.getString("lifetime"))
+                        assertEquals("ownerChanged", event.getJSONObject("body").getString("code"))
+                        assertEquals(1, cleared)
                     }
                     change("b")
                     val other = checkNotNull(verify())

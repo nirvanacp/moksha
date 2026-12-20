@@ -76,8 +76,14 @@ class RendererBridge private constructor(
         ports[context] = port
     }
 
-    internal fun forget(id: String) {
-        subscriptions.remove(id)
+    private var session = ""
+
+    internal fun revoke(id: String): JSONObject? {
+        val ticket = subscriptions.remove(id)?.second ?: return null
+        return JSONObject().put("contract", 1).put("kind", "event").put("operation", "status")
+            .put("session", session).put("stream", id).put("id", "$id/revoked")
+            .put("lifetime", ticket.getString("lifetime"))
+            .put("body", JSONObject().put("code", "ownerChanged").put("recovery", "login"))
     }
 
     internal fun detach(context: String, port: WebsitePort) {
@@ -101,6 +107,7 @@ class RendererBridge private constructor(
         if (response.optString("kind") != "reply") return raw
         when (response.getString("operation")) {
             "observe" -> {
+                session = response.getString("session")
                 val ticket = response.getJSONObject("body")
                 val context = JSONObject(frame).getJSONObject("body").getJSONObject("query").getString("context")
                 subscriptions[ticket.getString("subscriptionId")] = context to ticket
