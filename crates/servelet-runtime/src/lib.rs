@@ -181,6 +181,24 @@ pub struct Compiled {
 
 impl Compiled {
     pub fn new(wasm: &[u8]) -> Result<Self, Failure> {
+        // Bound translation separately from execution. Go emits tens of thousands
+        // of data segments, so Wasmi's strict preset (1000 segments) rejects valid builds.
+        if wasm.len() > 32 * 1024 * 1024 {
+            return Err(Failure::Unavailable("servelet exceeds 32 MiB".into()));
+        }
+        for item in wasmparser::Parser::new(0).parse_all(wasm) {
+            use wasmparser::Payload;
+            let over_limit = match item.map_err(|e| Failure::Unavailable(e.to_string()))? {
+                Payload::FunctionSection(section) => section.count() > 50_000,
+                Payload::CodeSectionStart { size, .. } => size > 16 * 1024 * 1024,
+                Payload::CodeSectionEntry(body) => body.range().len() > 1024 * 1024,
+                Payload::DataSection(data) => data.count() > 250_000,
+                _ => false,
+            };
+            if over_limit {
+                return Err(Failure::Unavailable("servelet exceeds compilation limits".into()));
+            }
+        }
         let mut config = Config::default();
         // Translate once, before the first guest call. Lazy translation can run out of
         // fuel mid-slice during Go startup even when the guest has budget left.

@@ -192,3 +192,7 @@ The host checks the servelet interface version, currently 1.
 ## Licence
 
 MIT. Source: [github.com/nirvanacp/moksha](https://github.com/nirvanacp/moksha), in `go/servelet`.
+
+## Android compilation limits
+
+Keep the compiled WebAssembly module at or below 32 MiB. The host checks the code section before translation. It accepts up to 16 MiB of code, 50,000 defined functions, 1 MiB per function body and 250,000 data segments. Execution time and fuel limits apply separately.

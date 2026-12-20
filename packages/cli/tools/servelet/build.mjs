@@ -46,6 +46,7 @@ async function requirements(directory) {
 
 /** Checks that the module is a servelet reactor: its imports are WASI or `let`, its exports are ABI 1. */
 export function inspectModule(bytes) {
+  if (bytes.length > 32 * 1024 * 1024) throw toolError('INVALID_MODULE', 'Servelet exceeds 32 MiB');
   let module;
   try { module = new WebAssembly.Module(bytes); }
   catch (error) { throw toolError('INVALID_MODULE', `Not a WebAssembly module: ${error.message}`); }
