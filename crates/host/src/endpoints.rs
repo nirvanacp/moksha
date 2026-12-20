@@ -21,6 +21,7 @@ pub struct Policy {
     pub applet: String,
     pub feeds: std::collections::BTreeMap<String, Value>,
     pub contexts: Vec<String>,
+    pub starts: HashMap<String, String>,
     pub routes: Vec<String>,
     pub origins: Vec<String>,
     pub rules: Vec<moksha_contracts::routes::Rule>,
@@ -31,6 +32,7 @@ impl TryFrom<Applet> for Policy {
     type Error = Fault;
     fn try_from(config: Applet) -> Result<Self, Fault> {
         let mut contexts = Vec::new();
+        let mut starts = HashMap::new();
         if !matches!(
             config.target.as_str(),
             "kotlin" | "java" | "react-native" | "flutter"
@@ -52,6 +54,7 @@ impl TryFrom<Applet> for Policy {
             if !config.origins.contains(&origin) || contexts.contains(&c.id) {
                 return Err(Fault::PermissionDenied);
             }
+            starts.insert(c.id.clone(), c.start_url);
             contexts.push(c.id);
         }
         let rules = config.website_routes.unwrap_or_default();
@@ -68,6 +71,7 @@ impl TryFrom<Applet> for Policy {
         Ok(Self {
             origins: config.origins,
             rules,
+            starts,
             applet: config.applet_id,
             feeds: config.feeds,
             contexts,
@@ -192,12 +196,7 @@ impl Registry {
             );
         }
         let event = serde_json::from_value(data).map_err(|_| Fault::InvalidInput)?;
-        let decision = client.presentation.report(
-            context,
-            event,
-            &client.policy.origins,
-            &client.policy.rules,
-        )?;
+        let decision = client.presentation.report(context, event, &client.policy)?;
         if before != client.presentation.scope(context, &client.policy.origins) {
             client.streams.invalidate(context);
         }
@@ -361,6 +360,7 @@ mod tests {
             origins: vec![],
             rules: vec![],
             contexts: vec![name.into()],
+            starts: Default::default(),
             routes: vec!["home".into()],
             capabilities: vec!["storage".into()],
         }

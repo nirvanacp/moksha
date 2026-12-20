@@ -298,6 +298,7 @@ mod tests {
             applet: APPLET.into(),
             origins: vec!["https://example.com".into()],
             contexts: vec!["a".into()],
+            starts: Default::default(),
             routes: vec!["home".into()],
             rules: vec![],
             capabilities: vec![],

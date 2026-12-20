@@ -358,6 +358,31 @@ class EndpointTest {
         }
     }
 
+    @Test fun replayBrowserHistory() {
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val trace = instrumentation.context.assets.open("browser.json").bufferedReader().use {
+            JSONArray(it.readText())
+        }
+        instrumentation.runOnMainSync {
+            RendererBridge.attach(config("main")).use { bridge ->
+                open(bridge, "main")
+                fun send(event: JSONObject) = JSONObject(bridge.reportBrowser("main", event.toString()))
+                for (index in 0 until trace.length()) {
+                    val row = trace.getJSONArray(index)
+                    val result = send(row.getJSONObject(0))
+                    assertFalse("step $index", result.has("transportError"))
+                    val expected = row.optJSONObject(1)
+                    val actual = result.optJSONObject("effect")
+                    assertEquals("step $index", expected?.length(), actual?.length())
+                    expected?.keys()?.forEach { key -> assertEquals("step $index", expected.get(key), actual?.get(key)) }
+                }
+                val unwanted = JSONObject("""{"kind":"page","generation":7,"turn":0,"status":"auth",
+                    "stale":false,"signedIn":false,"signInUrl":"https://other.invalid/"}""")
+                assertEquals("permissionDenied", send(unwanted).getString("transportError"))
+            }
+        }
+    }
+
     @Test fun replayScreenHistory() {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val trace = instrumentation.context.assets.open("history.json").bufferedReader().use {
