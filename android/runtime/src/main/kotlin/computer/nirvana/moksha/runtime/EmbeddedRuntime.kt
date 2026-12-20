@@ -59,15 +59,13 @@ class EmbeddedRuntime(private val configuration: String, safeScreens: Set<String
             foreground: View,
             background: Int,
             configure: (WebView) -> Unit,
-            retire: () -> Unit
+            retire: () -> Unit,
+            onLost: () -> Unit = {}
         ): BrowserLayer {
             check(Looper.myLooper() == Looper.getMainLooper())
             val activity = checkNotNull(owner) as Activity
-            check(context !in layers)
-            val layer = BrowserLayer.attach(activity, container, foreground, background, configure) {
-                layers.remove(context)
-                retire()
-            }
+            check(layers[context]?.closed != false)
+            val layer = BrowserLayer.attach(activity, container, foreground, background, configure, retire, onLost)
             layers[context] = layer
             return layer
         }

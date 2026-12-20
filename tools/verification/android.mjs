@@ -31,7 +31,7 @@ const suites = new Map([
   ['candidate', ['referenceFeedRoundTrip']],
   ['baseline', ['referenceFeedRoundTrip']],
   ['fixture-selftest', ['exercisesLocalJourneyFixtures']],
-  ['embedded-probe', ['loadsAndUpdatesBehindOpaqueNativeScreen', 'revealResumeAndRecreate']],
+  ['embedded-probe', ['loadsAndUpdatesBehindOpaqueNativeScreen', 'revealResumeAndRecreate', 'replaceLostRenderer']],
 ]);
 // Keep each fixture's install, lock, fresh result check and teardown in its own process.
 if (suite === 'core') {

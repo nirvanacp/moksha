@@ -5,7 +5,9 @@ import android.graphics.drawable.ColorDrawable
 import android.os.Looper
 import android.view.View
 import android.view.ViewGroup
+import android.webkit.RenderProcessGoneDetail
 import android.webkit.WebView
+import android.webkit.WebViewClient
 import android.widget.FrameLayout
 import androidx.annotation.ColorInt
 import androidx.lifecycle.DefaultLifecycleObserver
@@ -18,7 +20,8 @@ class BrowserLayer private constructor(
     private val lifecycle: Lifecycle,
     private val foreground: View,
     @ColorInt background: Int,
-    configure: (WebView) -> Unit,
+    private val configure: (WebView) -> Unit,
+    private val onLost: () -> Unit,
     private val retire: () -> Unit
 ) : DefaultLifecycleObserver, AutoCloseable {
     companion object {
@@ -28,7 +31,8 @@ class BrowserLayer private constructor(
             foreground: View,
             @ColorInt background: Int,
             configure: (WebView) -> Unit,
-            retire: () -> Unit
+            retire: () -> Unit,
+            onLost: () -> Unit = {}
         ): BrowserLayer {
             checkMain()
             require(activity is LifecycleOwner) { "The host Activity must own its lifecycle" }
@@ -36,7 +40,7 @@ class BrowserLayer private constructor(
             require(lifecycle.currentState != Lifecycle.State.DESTROYED)
             require(container.childCount == 0 && foreground.parent == null && foreground !== container)
             require(background ushr 24 == 255) { "The foreground must have an opaque backing" }
-            val layer = BrowserLayer(activity, lifecycle, foreground, background, configure, retire)
+            val layer = BrowserLayer(activity, lifecycle, foreground, background, configure, onLost, retire)
             try {
                 container.addView(layer.root, -1, -1)
                 lifecycle.addObserver(layer)
@@ -52,32 +56,73 @@ class BrowserLayer private constructor(
 
     val root = FrameLayout(activity)
     private val cover = FrameLayout(activity)
-    val page = WebView(activity)
+    private var active: WebView? = null
+    val page: WebView get() = checkNotNull(active) { "No active browser document" }
+    val available: Boolean get() = active != null
     var closed = false
         private set
     private var lastFocus: View? = null
 
     init {
         try {
-            // Select the profile before attaching the WebView or touching its settings.
-            configure(page)
-            root.addView(page, -1, -1)
             cover.background = ColorDrawable(background)
             cover.isClickable = true
             cover.isFocusableInTouchMode = true
             cover.addView(foreground, -1, -1)
             root.addView(cover, -1, -1)
-            reveal(false)
-            page.onPause()
+            replace()
         } catch (error: Throwable) {
             close()
             throw error
         }
     }
 
+    /** Explicit recovery starts a fresh document. Never restore a form submission or replay input. */
+    fun replace() {
+        checkMain()
+        check(!closed && active == null)
+        val next = WebView(root.context)
+        active = next
+        try {
+            // The caller installs its profile and settings before the first other WebView call.
+            configure(next)
+            next.webViewClient = object : WebViewClient() {
+                override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
+                    if (view !== active) return true
+                    cover.visibility = View.VISIBLE
+                    cover.requestFocus()
+                    lastFocus = null
+                    detach(view, lost = true)
+                    if (!closed) onLost()
+                    return true
+                }
+            }
+            root.addView(next, 0, FrameLayout.LayoutParams(-1, -1))
+            reveal(false)
+            if (!lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) next.onPause()
+        } catch (error: Throwable) {
+            if (active === next) detach(next, lost = false)
+            throw error
+        }
+    }
+
+    private fun detach(view: WebView, lost: Boolean) {
+        active = null
+        root.removeView(view)
+        try {
+            retire()
+        } finally {
+            if (!lost) {
+                view.webChromeClient = null
+                view.stopLoading()
+            }
+            view.destroy()
+        }
+    }
+
     fun reveal(show: Boolean) {
         checkMain()
-        check(!closed)
+        check(!closed && available)
         if (show && cover.visibility == View.VISIBLE) lastFocus = cover.findFocus()
         page.importantForAccessibility = if (show) View.IMPORTANT_FOR_ACCESSIBILITY_AUTO
             else View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
@@ -93,11 +138,11 @@ class BrowserLayer private constructor(
     }
 
     override fun onResume(owner: LifecycleOwner) {
-        if (!closed) page.onResume()
+        active?.onResume()
     }
 
     override fun onPause(owner: LifecycleOwner) {
-        if (!closed) page.onPause()
+        active?.onPause()
     }
 
     override fun onDestroy(owner: LifecycleOwner) = close()
@@ -109,14 +154,11 @@ class BrowserLayer private constructor(
         lifecycle.removeObserver(this)
         lastFocus = null
         try {
-            retire()
+            active?.let { detach(it, lost = false) }
         } finally {
             (root.parent as? ViewGroup)?.removeView(root)
             cover.removeView(foreground)
             root.removeAllViews()
-            page.webChromeClient = null
-            page.stopLoading()
-            page.destroy()
         }
     }
 }

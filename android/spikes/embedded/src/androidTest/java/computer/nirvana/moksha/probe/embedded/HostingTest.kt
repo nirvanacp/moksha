@@ -23,6 +23,68 @@ class HostingTest {
         runPage(true)
     }
 
+    @Test fun replaceLostRenderer() {
+        ActivityScenario.launch(ProbeActivity::class.java).use { scenario ->
+            val loaded = CompletableFuture<Unit>()
+            val gone = CompletableFuture<Unit>()
+            val recovered = CompletableFuture<Unit>()
+            var starts = 0
+            var retirements = 0
+            lateinit var layer: computer.nirvana.moksha.browser.BrowserLayer
+            lateinit var old: android.webkit.WebView
+            scenario.onActivity { activity ->
+                val parent = android.widget.FrameLayout(activity)
+                activity.layer.root.addView(parent, -1, -1)
+                layer = computer.nirvana.moksha.browser.BrowserLayer.attach(
+                    activity, parent, android.widget.TextView(activity), android.graphics.Color.WHITE,
+                    configure = { web ->
+                        starts++
+                        check(androidx.webkit.WebViewFeature.isFeatureSupported(androidx.webkit.WebViewFeature.MULTI_PROFILE))
+                        androidx.webkit.WebViewCompat.setProfile(web, "renderer-probe")
+                        web.settings.blockNetworkLoads = true
+                        web.webChromeClient = object : android.webkit.WebChromeClient() {
+                            override fun onReceivedTitle(view: android.webkit.WebView, title: String?) {
+                                if (title == "First") loaded.complete(Unit)
+                                if (title == "Recovered") recovered.complete(Unit)
+                            }
+                        }
+                    },
+                    retire = { retirements++ }, onLost = { gone.complete(Unit) }
+                )
+                old = layer.page
+                old.loadData("<title>First</title>", "text/html", "utf-8")
+            }
+            loaded.get(15, TimeUnit.SECONDS)
+            scenario.onActivity {
+                layer.reveal(true)
+                check(androidx.webkit.WebViewFeature.isFeatureSupported(androidx.webkit.WebViewFeature.GET_WEB_VIEW_RENDERER))
+                check(androidx.webkit.WebViewFeature.isFeatureSupported(androidx.webkit.WebViewFeature.WEB_VIEW_RENDERER_TERMINATE))
+                val renderer = checkNotNull(androidx.webkit.WebViewCompat.getWebViewRenderProcess(old))
+                check(renderer !== androidx.webkit.WebViewCompat.getWebViewRenderProcess(it.layer.page))
+                check(renderer.terminate())
+            }
+            gone.get(15, TimeUnit.SECONDS)
+            scenario.onActivity {
+                assertFalse(layer.available)
+                assertEquals(1, retirements)
+                assertEquals(1, starts)
+                assertEquals(1, layer.root.childCount)
+                assertEquals(View.VISIBLE, layer.root.getChildAt(0).visibility)
+                assertTrue(it.layer.available)
+                layer.replace()
+                assertTrue(layer.page !== old)
+                assertFalse(layer.page.isFocusable)
+                layer.page.loadData("<title>Recovered</title>", "text/html", "utf-8")
+            }
+            recovered.get(15, TimeUnit.SECONDS)
+            scenario.onActivity {
+                assertEquals(2, starts)
+                layer.close()
+                assertEquals(2, retirements)
+            }
+        }
+    }
+
     @Test fun revealResumeAndRecreate() {
         val ui = InstrumentationRegistry.getInstrumentation().uiAutomation
         val original = ui.serviceInfo
