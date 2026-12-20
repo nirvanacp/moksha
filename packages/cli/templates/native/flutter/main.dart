@@ -48,6 +48,20 @@ class _ReaderState extends State<Reader> {
         await client.close();
         return;
       }
+      client.events.listen((event) {
+        if (event is sdk.LifecycleChanged &&
+            event.lifecycle.state == 'closed' &&
+            mounted &&
+            token == generation &&
+            session == client) {
+          setState(() {
+            session = null;
+            feed = null;
+            busy = false;
+            status = 'Session closed';
+          });
+        }
+      });
       setState(() {
         session = client;
         feed = client.observe(
@@ -127,6 +141,8 @@ class _ReaderState extends State<Reader> {
         child: Column(
           children: [
             Text(status),
+            if (session == null && !opening)
+              TextButton(onPressed: open, child: const Text('Reconnect')),
             if (current != null)
               Expanded(
                 child: StreamBuilder<sdk.Rows<String>>(

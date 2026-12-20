@@ -30,13 +30,19 @@ export function MokshaProvider({ open, children, pending = null, failed }: Provi
   const released = useRef(Promise.resolve());
   useEffect(() => {
     let active = true;
+    let unsubscribe: (() => void) | undefined;
     // StrictMode can remount effects before the first microtask. If a previous
     // open is already in progress, release that session before creating another.
     const opening = released.current.then(async () => {
       if (!active) return;
       try {
         const renderer = await identity.open();
-        if (active) setBinding({ identity, renderer });
+        if (active) {
+          unsubscribe = renderer.on("lifecycle", event => {
+            if (active && event.state === "closed") setBinding({ identity, error: Error("Session closed") });
+          });
+          setBinding({ identity, renderer });
+        }
         return renderer;
       } catch (error) {
         if (active) setBinding({ identity, error });
@@ -44,6 +50,7 @@ export function MokshaProvider({ open, children, pending = null, failed }: Provi
     });
     return () => {
       active = false;
+      unsubscribe?.();
       released.current = opening.then(async renderer => {
         if (renderer) await renderer.close();
       }).catch(() => { /* A destroyed window may have retired the session. */ });

@@ -62,6 +62,19 @@ Future<void> vectors() async {
   check(
     row.revision == write.revision && (row.value!.value as List).first == 42,
   );
+  try {
+    await client.put(
+      sdk.Write(
+        collection: 'notes',
+        key: 'vectors',
+        expectedRevision: before.revision,
+        value: [0],
+      ),
+    );
+    check(false);
+  } on sdk.MokshaFailure catch (error) {
+    check(error.fault.code == 'conflict');
+  }
   step = 'service';
   check(
     await client.service(
@@ -166,7 +179,12 @@ Future<void> vectors() async {
   }
   await until(() => websites.join(',') == 'true,false');
   step = 'close';
+  final ended = client.events.firstWhere(
+    (event) =>
+        event is sdk.LifecycleChanged && event.lifecycle.state == 'closed',
+  );
   await client.close();
+  await ended.timeout(const Duration(seconds: 2));
   try {
     await client.back();
     check(false);

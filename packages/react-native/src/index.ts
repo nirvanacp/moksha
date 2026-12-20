@@ -42,7 +42,10 @@ export async function openNative(): Promise<NativeRenderer> {
   const listeners = new Map<string, Set<(body: never) => void>>();
   const submissions = new Map<string, Submission>();
   function signal(name: string, value: unknown) {
-    for (const listener of listeners.get(name) ?? []) listener(value as never);
+    const group = listeners.get(name);
+    if (group) for (const listener of group) {
+      try { listener(value as never); } catch { group.delete(listener); }
+    }
   }
   const events = Native.onEvent(message => {
     if (closed) return;
@@ -69,6 +72,7 @@ export async function openNative(): Promise<NativeRenderer> {
     closed = true;
     if (current === retire) current = undefined;
     events.remove();
+    signal('lifecycle', { state: 'closed' });
     for (const watch of watchers.values()) watch.error(failure('contextReplaced'));
     watchers.clear();
     listeners.clear();

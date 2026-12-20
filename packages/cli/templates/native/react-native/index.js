@@ -36,6 +36,7 @@ function Reader() {
   const [store, setStore] = useState(null);
   const [status, setStatus] = useState('Ready');
   const busy = useRef(false);
+  const [saving, setSaving] = useState(false);
   useEffect(() => {
     const feed = projectedStore(Promise.resolve(client), {
       query: { context: 'main', feed: 'entries', arguments: {}, ownerScope: 'memory', projection: ['title'], cache: 'memory' },
@@ -48,6 +49,7 @@ function Reader() {
   async function toggle() {
     if (busy.current) return;
     busy.current = true;
+    setSaving(true);
     setStatus('Saving…');
     try {
       const target = { context: 'main', command: 'select', target: 'page' };
@@ -58,24 +60,26 @@ function Reader() {
       if (receipt.status === 'confirmed') await client.markReviewed(key);
       setStatus('Bookmark: ' + receipt.status);
     } catch { setStatus('Check the page before retrying'); }
-    finally { busy.current = false; }
+    finally { busy.current = false; setSaving(false); }
   }
   return <View style={{ flex: 1, padding: 24, paddingVertical: 56, gap: 16, backgroundColor: '#fff9e9' }}>
     <Text accessibilityRole="header" style={{ fontSize: 28, fontWeight: '700' }}>Reading room</Text>
     <Text accessibilityLiveRegion="polite">{status}</Text>
     {store && <Entries store={store} retry={() => setAttempt(value => value + 1)} />}
-    <Button label="Toggle bookmark" disabled={busy.current} onPress={toggle} />
+    <Button label="Toggle bookmark" disabled={saving} onPress={toggle} />
     <Button label="View website" onPress={() => client.invoke('showWebsite', { context: 'main', purpose: 'view' })
       .catch(() => setStatus('Website unavailable'))} />
   </View>;
 }
 
 function App() {
+  const [generation, restart] = useState(0);
   const [attached, setAttached] = useState(true);
   useEffect(() => onAttachment(setAttached), []);
   if (!attached) return null;
-  return <MokshaProvider open={openNative} pending={<Text>Opening…</Text>}
-    failed={() => <Text>Unable to open this reader</Text>}><Reader /></MokshaProvider>;
+  return <MokshaProvider key={generation} open={openNative} pending={<Text>Opening…</Text>}
+    failed={() => <View style={{ padding: 56 }}><Text>Session unavailable</Text>
+      <Button label="Reconnect" onPress={() => restart(value => value + 1)} /></View>}><Reader /></MokshaProvider>;
 }
 
 AppRegistry.registerComponent('Reader', () => App);

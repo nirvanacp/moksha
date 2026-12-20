@@ -389,6 +389,7 @@ final class MokshaSession {
   void _retire() {
     if (closed) return;
     _active = null;
+    _events.add(const LifecycleChanged(Lifecycle(state: 'closed')));
     for (final feed in _feeds.values.toList()) {
       unawaited(feed.close());
     }

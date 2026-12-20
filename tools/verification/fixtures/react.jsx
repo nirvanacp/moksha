@@ -15,7 +15,13 @@ async function exercise() {
     }
   };
   let send, opened = 0, closed = 0, unsubscribed = 0, rowRenders = 0, countRenders = 0;
+  let lifecycle;
   const renderer = {
+    on(name, listener) {
+      if (name !== "lifecycle" || lifecycle) throw Error("listener");
+      lifecycle = listener;
+      return () => { lifecycle = undefined; };
+    },
     ready: { route: { name: "restored" } },
     async observe(_, apply) {
       send = apply;
@@ -54,9 +60,12 @@ async function exercise() {
   publish("3", 4, 3);
   await until(() => surface.textContent === "restored:4/2", "update");
   if (countRenders !== before[1] || opened !== 1) throw Error("strict");
+  lifecycle({ state: "closed" });
+  await until(() => surface.textContent === "failed", "retired");
   let resolveLate;
   render(() => new Promise(resolve => { resolveLate = resolve; }));
   await until(() => closed === 1 && resolveLate && surface.textContent === "pending", "replace");
+  if (lifecycle) throw Error("listener leak");
   root.unmount();
   resolveLate(renderer);
   await until(() => closed === 2, "late");

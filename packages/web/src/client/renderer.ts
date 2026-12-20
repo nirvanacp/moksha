@@ -213,7 +213,11 @@ export async function openRenderer(session: Session, options: Partial<Pick<runti
         if (frame.kind === "event" && frame.session === token && frame.operation === name)
           callback(frame.body as Signals[typeof name]);
       });
-      const retire = session.on("retired", dispose);
+      const retire = session.on("retired", () => {
+        if (!active.has(dispose)) return;
+        dispose();
+        if (name === "lifecycle") callback({ state: "closed" } as Signals[typeof name]);
+      });
       function dispose() {
         if (!active.delete(dispose)) return;
         off();

@@ -38,6 +38,9 @@ async function vectors() {
   const write = await client.invoke('storagePut', { ...address, expectedRevision: before.revision, value: [42] });
   const row = await client.invoke('storageGet', address);
   check(row.revision === write.revision && row.value[0] === 42);
+  const stale = await client.invoke('storagePut', { ...address, expectedRevision: before.revision, value: [0] })
+    .then(() => null, error => error.fault.code);
+  check(stale === 'conflict');
   step = 'service';
   check((await client.invoke('service', { service: 'summary', operation: 'count', arguments: 'abc' })).value === '3 characters saved');
   step = 'feed';
@@ -88,7 +91,10 @@ async function vectors() {
   for (const visible of [true, false]) await client.invoke('showWebsite', { context: 'main', visible });
   await until(() => websites.join() === 'true,false');
   step = 'close';
+  let ended = false;
+  client.on('lifecycle', event => { ended = event.state === 'closed'; });
   await client.close();
+  check(ended);
   check(await client.back().then(() => false, e => e.fault.code === 'contextReplaced'));
 }
 
