@@ -235,7 +235,7 @@ async function native() {
   try { ndkVersion = run(cargo, ["ndk", "--version"], {}, true); }
   catch (error) { throw new Error(`${error.message}\nRun cargo install cargo-ndk --version 4.1.2 --locked and ensure Cargo's bin directory is available.`); }
   if (ndkVersion !== "cargo-ndk 4.1.2") throw new Error(`Expected cargo-ndk 4.1.2, got ${ndkVersion}. Run cargo install cargo-ndk --version 4.1.2 --locked.`);
-  const output = path.join(generated, "jniLibs");
+  const output = path.join(root, "android/runtime/build/generated/moksha", variant, "jniLibs");
   // Start empty so libraries from earlier builds never reach the APK.
   await rm(output, { recursive: true, force: true });
   await mkdir(output, { recursive: true });
@@ -248,7 +248,7 @@ async function native() {
 }
 
 try {
-  await check();
+  if (stage !== "native") await check();
   if (stage === "assets" || stage === "all") await assets();
   if (stage === "native" || stage === "all") await native();
   console.log(`Moksha ${variant} ${stage} build passed. Build output is ready for device qualification.`);

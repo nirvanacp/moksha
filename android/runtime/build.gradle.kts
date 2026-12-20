@@ -1,0 +1,64 @@
+import java.util.Properties
+
+plugins { alias(libs.plugins.android.library) }
+
+android {
+    namespace = "computer.nirvana.moksha.runtime"
+    compileSdk = 37
+    ndkVersion = "28.2.13676358"
+    defaultConfig {
+        minSdk = 26
+        consumerProguardFiles("consumer-rules.pro")
+    }
+    buildTypes {
+        create("developer") { initWith(getByName("debug")) }
+    }
+    sourceSets.getByName("main").kotlin.srcDir("../../contracts/generated/android")
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+}
+
+dependencies { implementation(libs.androidx.webkit) }
+
+// A consumer of the runtime never needs the launcher, its assets or its release configuration.
+abstract class BuildHost : DefaultTask() {
+    @get:Input abstract val variant: Property<String>
+    @get:Input abstract val node: Property<String>
+    @get:Input abstract val cargo: Property<String>
+    @get:Input abstract val sdk: Property<String>
+    @get:Internal abstract val workspace: DirectoryProperty
+    @get:OutputDirectory abstract val libraries: DirectoryProperty
+    @get:Inject abstract val execOperations: ExecOperations
+
+    @TaskAction fun buildHost() {
+        execOperations.exec {
+            workingDir(workspace.get().asFile)
+            commandLine(node.get(), "android/tools/build.mjs", "--stage", "native",
+                "--variant", variant.get(), "--cargo", cargo.get(), "--sdk", sdk.get())
+        }
+    }
+}
+
+val settings = Properties().apply {
+    rootProject.file("local.properties").takeIf { it.exists() }?.inputStream()?.use { load(it) }
+}
+val root = layout.projectDirectory.dir("../..")
+androidComponents.onVariants { variant ->
+    val host = tasks.register<BuildHost>("buildHost${variant.name.replaceFirstChar { it.uppercase() }}") {
+        this.variant.set(variant.name)
+        workspace.set(root)
+        node.set(settings.getProperty("moksha.node", settings.getProperty("hacklet.node", "node")))
+        cargo.set(settings.getProperty("moksha.cargo", settings.getProperty("hacklet.cargo", "cargo")))
+        sdk.set(settings.getProperty("sdk.dir") ?: providers.environmentVariable("ANDROID_HOME").orNull
+            ?: providers.environmentVariable("ANDROID_SDK_ROOT").orNull ?: "")
+        inputs.files(fileTree(root) {
+            include("Cargo.toml", "Cargo.lock", "rust-toolchain.toml", "crates/**", "android/native/**",
+                "android/tools/build.mjs", "tools/workspace.mjs", "moksha.workspace.json", "contracts/generated/**")
+            exclude("**/target/**")
+        })
+        libraries.set(layout.buildDirectory.dir("generated/moksha/${variant.name}/jniLibs"))
+    }
+    variant.sources.jniLibs?.addGeneratedSourceDirectory(host, BuildHost::libraries)
+}

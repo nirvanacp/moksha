@@ -62,11 +62,8 @@ val gitlabClientId = clientId("MOKSHA_GITLAB_CLIENT_ID", "moksha.gitlabClientId"
 abstract class MokshaBuild : DefaultTask() {
     @get:Input abstract val variant: Property<String>
     @get:Input abstract val nodeExecutable: Property<String>
-    @get:Input abstract val cargoExecutable: Property<String>
-    @get:Input abstract val sdkPath: Property<String>
     @get:Internal abstract val workspace: DirectoryProperty
     @get:OutputDirectory abstract val assetsDirectory: DirectoryProperty
-    @get:OutputDirectory abstract val jniDirectory: DirectoryProperty
     /** App drawer entries of bundled applets: their labels, colors and icons. */
     @get:OutputDirectory abstract val resDirectory: DirectoryProperty
     /** The manifest overlay with their aliases. AGP chooses its location. */
@@ -78,9 +75,7 @@ abstract class MokshaBuild : DefaultTask() {
             execOperations.exec {
                 isIgnoreExitValue = true
                 workingDir(workspace.get().asFile)
-                commandLine(nodeExecutable.get(), "android/tools/build.mjs", "--stage", "all", "--variant", variant.get(),
-                    "--cargo", cargoExecutable.get(),
-                    "--sdk", sdkPath.get(),
+                commandLine(nodeExecutable.get(), "android/tools/build.mjs", "--stage", "assets", "--variant", variant.get(),
                     "--manifest", manifestFile.get().asFile.absolutePath)
             }
         } catch (error: org.gradle.process.internal.ExecException) {
@@ -139,13 +134,11 @@ android {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
-    // Preserve the original Compose starter without compiling it into the Java host.
-    sourceSets.getByName("main").java.setSrcDirs(listOf("src/main/java/computer/nirvana/moksha"))
 }
 
 val mokshaBuild = tasks.register("mokshaBuild") {
     group = "build"
-    description = "Build Moksha assets and native libraries for all application variants."
+    description = "Build Moksha manager assets for all application variants."
 }
 androidComponents {
     onVariants(selector().all()) { variant ->
@@ -154,14 +147,9 @@ androidComponents {
             group = "build"
             this.variant.set(variant.name)
             nodeExecutable.set(configuredNode)
-            cargoExecutable.set(localSetting("cargo", "cargo"))
-            sdkPath.set(localSettings.getProperty("sdk.dir")
-                ?: providers.environmentVariable("ANDROID_HOME").orNull
-                ?: providers.environmentVariable("ANDROID_SDK_ROOT").orNull ?: "")
             workspace.set(workspaceRoot)
             inputs.files(fileTree(workspaceRoot) {
-                include("Cargo.toml", "Cargo.lock", "rust-toolchain.toml", "package.json", "package-lock.json",
-                    ".nvmrc", "tools/**", "android/tools/**", "crates/**", "moksha.workspace.json", "moksha.packages.json", "android/native/**")
+                include(".nvmrc", "tools/**", "android/tools/**", "moksha.workspace.json", "moksha.packages.json")
                 exclude("**/node_modules/**", "**/target/**")
             })
             inputs.files(fileTree(workspaceRoot) {
@@ -177,11 +165,9 @@ androidComponents {
                 })
             }
             assetsDirectory.set(layout.buildDirectory.dir("generated/moksha/${variant.name}/assets"))
-            jniDirectory.set(layout.buildDirectory.dir("generated/moksha/${variant.name}/jniLibs"))
             resDirectory.set(layout.buildDirectory.dir("generated/moksha/${variant.name}/res"))
         }
         variant.sources.assets?.addGeneratedSourceDirectory(producer, MokshaBuild::assetsDirectory)
-        variant.sources.jniLibs?.addGeneratedSourceDirectory(producer, MokshaBuild::jniDirectory)
         variant.sources.res?.addGeneratedSourceDirectory(producer, MokshaBuild::resDirectory)
         variant.sources.manifests.addGeneratedManifestFile(producer, MokshaBuild::manifestFile)
         mokshaBuild.configure { dependsOn(producer) }
@@ -189,6 +175,7 @@ androidComponents {
 }
 
 dependencies {
+    implementation(project(":runtime"))
     implementation(libs.androidx.core)
     implementation(libs.androidx.webkit)
     implementation(libs.geckoview)

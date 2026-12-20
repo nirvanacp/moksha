@@ -80,7 +80,7 @@ class RendererBridge private constructor(
 
     internal fun revoke(id: String): JSONObject? {
         val ticket = subscriptions.remove(id)?.second ?: return null
-        return JSONObject().put("contract", 1).put("kind", "event").put("operation", "status")
+        return JSONObject().put("contract", Versions.SDK_CONTRACT).put("kind", "event").put("operation", "status")
             .put("session", session).put("stream", id).put("id", "$id/revoked")
             .put("lifetime", ticket.getString("lifetime"))
             .put("body", JSONObject().put("code", "ownerChanged").put("recovery", "login"))
