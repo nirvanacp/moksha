@@ -34,9 +34,11 @@ internal class MediaQueue(
 
     private val main = Handler(Looper.getMainLooper())
     private val workers = Executors.newFixedThreadPool(2)
-    // Isolate blocking providers. A pair of uncooperative reads cannot take
-    // both decoding slots indefinitely. Fail fast if all spare slots are busy.
-    private val sources = ThreadPoolExecutor(0, 4, 15, TimeUnit.SECONDS, SynchronousQueue())
+    // Only a visible request may use the reserve when all general readers
+    // ignore cancellation. Bound both pools and reject excess work immediately.
+    private fun readers(limit: Int) = ThreadPoolExecutor(0, limit, 15, TimeUnit.SECONDS, SynchronousQueue())
+    private val sources = readers(4)
+    private val visibleReserve = readers(1)
     private val cache = object : LruCache<Image, Bitmap>(12 * 1024 * 1024) {
         override fun sizeOf(key: Image, value: Bitmap) = value.allocationByteCount
     }
@@ -119,8 +121,9 @@ internal class MediaQueue(
             val job = waiting.firstOrNull { it.priority.ordinal == lane } ?: waiting.minBy { it.priority }
             job.running = true
             running++
+            val visible = job.priority == Priority.VISIBLE
             workers.execute {
-                val bitmap = try { decode(job) } catch (_: Exception) { null }
+                val bitmap = try { decode(job, visible) } catch (_: Exception) { null }
                 main.post {
                     running--
                     if (jobs[job.key] === job) {
@@ -134,10 +137,16 @@ internal class MediaQueue(
         }
     }
 
-    private fun decode(job: Load): Bitmap? {
+    private fun decode(job: Load, visible: Boolean): Bitmap? {
         val limit = 4 * 1024 * 1024
         if (job.cancelled.get()) return null
-        val read = sources.submit<ByteArray?> { source(job.key.resource, limit, job.cancelled) }
+        val task = java.util.concurrent.Callable { source(job.key.resource, limit, job.cancelled) }
+        val read = try {
+            sources.submit(task)
+        } catch (_: java.util.concurrent.RejectedExecutionException) {
+            if (!visible || job.cancelled.get()) return null
+            visibleReserve.submit(task)
+        }
         val data = try {
             read.get(timeoutMs, TimeUnit.MILLISECONDS) ?: return null
         } finally {
@@ -178,6 +187,7 @@ internal class MediaQueue(
         cache.evictAll()
         workers.shutdownNow()
         sources.shutdownNow()
+        visibleReserve.shutdownNow()
     }
 
     private fun checkMain() = check(Looper.myLooper() == main.looper)

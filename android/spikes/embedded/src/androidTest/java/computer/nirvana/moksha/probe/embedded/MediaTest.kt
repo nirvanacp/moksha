@@ -23,9 +23,9 @@ class MediaTest {
 
     @Test fun stalledProvidersReleaseDecoders() {
         val bytes = image()
-        val blocked = CountDownLatch(2)
+        val blocked = CountDownLatch(4)
         val release = CountDownLatch(1)
-        val timeouts = CountDownLatch(2)
+        val timeouts = CountDownLatch(4)
         val delivered = CountDownLatch(1)
         val queue = MediaQueue({ true }, 500) { id, _, _ ->
             if (id != "ready") {
@@ -38,19 +38,26 @@ class MediaTest {
         }
         try {
             main {
-                repeat(2) { i ->
-                    queue.request(Image("blocked$i", 64, 32), Priority.VISIBLE) {
+                repeat(4) { i ->
+                    queue.request(Image("blocked$i", 64, 32), Priority.BACKGROUND) {
                         if (it == null) timeouts.countDown()
                     }
                 }
             }
             assertTrue(blocked.await(3, TimeUnit.SECONDS))
+            assertTrue(timeouts.await(3, TimeUnit.SECONDS))
+            val rejected = CountDownLatch(1)
+            main {
+                queue.request(Image("offscreen", 64, 32), Priority.NEARBY) {
+                    if (it == null) rejected.countDown()
+                }
+            }
+            assertTrue(rejected.await(3, TimeUnit.SECONDS))
             main {
                 queue.request(Image("ready", 64, 32), Priority.VISIBLE) {
                     if (it != null) delivered.countDown()
                 }
             }
-            assertTrue(timeouts.await(3, TimeUnit.SECONDS))
             assertTrue(delivered.await(3, TimeUnit.SECONDS))
         } finally {
             release.countDown()
