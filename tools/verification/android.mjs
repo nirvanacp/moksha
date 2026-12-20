@@ -134,6 +134,8 @@ try {
   const measured = process.env.MOKSHA_MEASURE_WORK === '1' && ['baseline', 'candidate'].includes(suite);
   const run = spawnSync(resolve(root, 'android/gradlew'), [
     '-p', project, 'connectedDebugAndroidTest', 'lintDebug', '--max-workers=2',
+    ...(measured && suite === 'baseline' && process.env.MOKSHA_MEASURE_CACHE === '1'
+      ? ['-Pandroid.testInstrumentationRunnerArguments.measureCache=1'] : []),
     ...(measured ? ['-Pandroid.testInstrumentationRunnerArguments.measureWork=1'] : []),
     ...(fixture ? ['-Pandroid.testInstrumentationRunnerArguments.fixtureName=' + fixture] : []),
     '-Pandroid.testInstrumentationRunnerArguments.class=' +
@@ -177,6 +179,12 @@ try {
       if (!work) throw Error('Missing extraction metrics');
       const [rows, extractionUs, deliveryMs, pages, valueBytes, buttons, renderUs] = work[1].trim().split(' ').map(Number);
       if (rows !== 5000 || buttons !== rows || pages !== 50 || valueBytes !== 23994) throw Error('Unequal work ' + work[1]);
+      if (suite === 'baseline' && process.env.MOKSHA_MEASURE_CACHE === '1') {
+        const match = readFileSync(logs[0], 'utf8').match(/MokshaCache: Replay (\d+) (\d+) (\d+) (\d+)/);
+        if (!match) throw Error('Missing launch cache comparison');
+        const [referenceReplayUs, referenceBytes, encryptedWriteUs, encryptedReadUs] = match.slice(1).map(Number);
+        timing.cache = { rows: 32, referenceReplayUs, referenceBytes, encryptedWriteUs, encryptedReadUs };
+      }
       timing.work = { rows, extractionUs, deliveryMs, pages, valueBytes, buttons, renderUs };
     }
   }

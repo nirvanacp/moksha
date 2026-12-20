@@ -45,6 +45,29 @@ export async function instrument(dir, current = false) {
   }
   if (!ui.includes('metrics.textContent') || !source.includes('commands: { metrics:') ||
       current && (!ui.includes('renderer.observe') || ui.includes('feed.'))) throw Error('Reference source changed');
+  if (!current && process.env.MOKSHA_MEASURE_CACHE === '1') {
+    const cached = source.replace('readers: { rows:', 'readers: { launch: feed({ max: 32, persist: true }), rows:')
+      .replace('const start = performance.now();', `page.feed("launch").publish(Array.from({ length: 32 }, (_, i) => ({
+          key: String(i), value: { title: "Item " + i },
+        })), { complete: true });
+        const start = performance.now();`);
+    ui = ui.replace('const root =', `const beginCache = performance.now();
+  const launch = feedStore<{title:string}>(context, "launch", {persist:true});
+  const marker = document.createElement("p");
+  document.body.prepend(marker);
+  const stop = launch.subscribe(() => {
+    const { status, items } = launch.getSnapshot();
+    if (items.length !== 32 || !items.every((row,i) => row.title === "Item " + i)) return;
+    if (status === "stale" && !marker.textContent) {
+      marker.textContent = "Replay " + Math.round((performance.now() - beginCache) * 1000);
+    }
+  });
+  client.onRetired(() => { stop(); launch.close(); });
+  const root =`);
+    await writeFile(page, cached);
+    await writeFile(main, ui);
+    return;
+  }
   await writeFile(page, current ? source.replace('hacklet/sdk/page', '@moksha/page') : source);
   await writeFile(main, current ? ui.replaceAll('hacklet/sdk', '@moksha/web') : ui);
 }

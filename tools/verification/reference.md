@@ -69,3 +69,21 @@ separately with the cache suite.
   performance.now(). It excludes subsequent layout, drawing and presentation.
 - The driver reads these numbers after confirmation. Alternate build order
   and report variation. Use frame traces for a release decision.
+
+## Compare public cache work
+
+For a separate run set both `MOKSHA_MEASURE_WORK=1` and
+`MOKSHA_MEASURE_CACHE=1` before staging the reference and keep them set
+through the baseline suite. Start with an empty Dev slot. Use one run per
+fresh install. The extra feed changes scheduling, so exclude these samples
+from the equal-work delivery comparison.
+
+The probe checks a nonempty persisted file and all 32 generated public titles
+after stopping and reopening the reference process. Reference replay spans
+subscription through the stale callback and includes bridge scheduling.
+The same probe writes those 32 titles with the new Android launch cache,
+closes and reopens the database, then compares every title. Timings include
+fresh key creation on write and authenticated decryption on read. The probe
+process stays alive. The two intervals have different endpoints and cannot
+establish a user-visible speedup. Keep the cache suite for expiry, account
+changes and corruption.

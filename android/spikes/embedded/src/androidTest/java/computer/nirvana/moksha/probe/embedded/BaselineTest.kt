@@ -8,6 +8,11 @@ import android.view.MotionEvent
 import android.view.accessibility.AccessibilityNodeInfo
 import androidx.test.platform.app.InstrumentationRegistry
 import org.junit.Test
+import computer.nirvana.moksha.runtime.LaunchCache
+import computer.nirvana.moksha.runtime.LaunchQuery
+import computer.nirvana.moksha.runtime.OwnerGate
+import org.json.JSONArray
+import org.json.JSONObject
 
 class BaselineTest {
     private val ui = InstrumentationRegistry.getInstrumentation().uiAutomation
@@ -22,6 +27,8 @@ class BaselineTest {
         if (root.packageName?.toString() != dev) return null
         // WebView exposes virtual children but does not implement Android text search.
         fun visit(node: AccessibilityNodeInfo): AccessibilityNodeInfo? {
+            if (label == "Cache sample" && node.isVisibleToUser &&
+                node.text?.toString()?.matches(Regex("Replay [0-9]+")) == true) return node
             if (label == "Work sample" && node.isVisibleToUser &&
                 node.text?.toString()?.matches(Regex("Work( [0-9]+){7}")) == true) return node
             if (node.isVisibleToUser && (node.text?.toString()?.trim() == label ||
@@ -142,7 +149,32 @@ class BaselineTest {
         if (InstrumentationRegistry.getArguments().getString("measureWork") == "1") {
             Log.i("MokshaWork", await("Work sample").text.toString())
         }
+        if (InstrumentationRegistry.getArguments().getString("measureCache") == "1") compareLaunchCache()
         check(frames.isNotEmpty()) { "No completed Dev frames after input" }
         Log.i("MokshaBaseline", "coldMs=${ready-start} openMs=${ready-opened} confirmMs=${confirmed-ready} frames=${frames.size} longestNs=${frames.max()}")
+    }
+
+    // Disposable, hash-checked reference Dev install. Only file size is read.
+    private fun compareLaunchCache() {
+        val file = "files/applets/runtime-baseline/store"
+        val size = shell("run-as $dev find $file -name *.json -exec stat -c %s {} +").trim().substringBefore(" ").toLong()
+        check(size > 0)
+        shell("am force-stop $dev")
+        check(shell("pidof $dev").isBlank())
+        shell("am start -W -n $dev/computer.nirvana.moksha.MainActivity")
+        click("Runtime baseline")
+        val replay = await("Cache sample").text.toString()
+        val app = java.util.UUID.randomUUID().toString()
+        val gate = OwnerGate("local", "main", "https://example.com", "account") {}
+        val query = LaunchQuery("launch", "1", false, setOf("title"))
+        val rows = JSONArray().apply { repeat(32) { put(JSONObject().put("title", "Item $it")) } }
+        fun openCache() = LaunchCache(InstrumentationRegistry.getInstrumentation().targetContext, app, gate)
+        val start = System.nanoTime()
+        openCache().use { check(it.save(query, null, "1", rows, null)) }
+        val written = System.nanoTime()
+        val restored = openCache().use { checkNotNull(it.read(query, null)) }
+        val read = System.nanoTime()
+        check(restored.getJSONArray("rows").toString() == rows.toString())
+        Log.i("MokshaCache", "$replay $size ${(written-start)/1000} ${(read-written)/1000}")
     }
 }
