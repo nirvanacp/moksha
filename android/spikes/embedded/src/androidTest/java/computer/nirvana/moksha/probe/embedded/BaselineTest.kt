@@ -166,6 +166,44 @@ class BaselineTest {
         }
     }
 
+    @Test fun windowSwitchAndRotation() {
+        val manager = "$dev/computer.nirvana.moksha.MainActivity"
+        bundledReader()
+        val initial = ui.rootInActiveWindow.windowId
+        val rotation = shell("settings get system user_rotation").trim().toInt()
+        val locked = shell("settings get system accelerometer_rotation").trim() == "0"
+        val start = InstrumentationRegistry.getInstrumentation().targetContext.resources.configuration.orientation
+        fun rotate(to: Int) {
+            check(ui.setRotation(to))
+            ui.waitForIdle(500, 5000)
+            if (android.os.Build.VERSION.SDK_INT >= 33) ui.clearCache()
+        }
+        try {
+            rotate((rotation + 1) % 4)
+            await("Links checked")
+            check(InstrumentationRegistry.getInstrumentation().targetContext.resources.configuration.orientation != start)
+            check(ui.rootInActiveWindow.windowId == initial)
+            rotate(rotation)
+            await("Links checked")
+            shell("am start -W -n $manager")
+            await("Example")
+            check(ui.rootInActiveWindow.windowId != initial)
+            click("Example")
+            await("Links checked")
+            check(ui.rootInActiveWindow.windowId == initial)
+            shell("input keyevent KEYCODE_BACK")
+            await("Example")
+            click("Settings, tab, 5 of 5")
+            click("Appearance")
+            await("Light theme. Crisp white")
+            shell("input keyevent KEYCODE_BACK")
+            await("Appearance")
+        } finally {
+            rotate(rotation)
+            if (!locked) check(ui.setRotation(android.app.UiAutomation.ROTATION_UNFREEZE))
+        }
+    }
+
     @Test fun geckoReader() {
         shell("am start -W -n $dev/computer.nirvana.moksha.MainActivity")
         var tile = await("Example")
