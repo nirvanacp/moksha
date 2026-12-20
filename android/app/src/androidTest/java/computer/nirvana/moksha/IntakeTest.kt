@@ -24,6 +24,15 @@ class IntakeTest {
         return bytes.toByteArray()
     }
 
+    @Test fun anonymousDownloadsWaitForPageName() {
+        for (url in listOf("blob:https://example.com/id", "data:text/plain,hello")) {
+            assertNull(Downloads.initialName(url, false, null, "text/plain"))
+            assertNull(Downloads.initialName(url, false, "attachment", "text/plain"))
+            assertEquals("x.txt", Downloads.initialName(url, false, "attachment; filename=\"x.txt\"", "text/plain"))
+        }
+        assertEquals("story.txt", Downloads.initialName("https://example.com/story.txt", true, null, "text/plain"))
+    }
+
     @Test fun linkTrimmingPreservesBackslash() {
         val link = "https://example.com/path\\"
         assertEquals(link, MainActivity.trimLink(link + "\"."))

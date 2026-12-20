@@ -17,6 +17,7 @@ if (['monorepo', 'candidate', 'picker', 'example', 'baseline', 'manager', 'gecko
 }
 const suites = new Map([
   ['shell-direct', [
+    'anonymousDownloadsWaitForPageName',
     'archivePrioritizesPublishedAndCountsSkippedFiles',
     'copyHonorsExactLimitAcrossBuffers',
     'denyLocalDestinationsBeforeOpeningSocket',

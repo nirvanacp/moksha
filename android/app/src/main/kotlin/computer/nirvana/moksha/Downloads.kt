@@ -137,12 +137,7 @@ internal class Downloads(private val activity: Activity, private val shell: Shel
         }
         // A data: or blob: URL names no file: a Content-Disposition with a file name can, and so can
         // the clicked link's `download` attribute, which only the page agent knows.
-        val named = disposition != null && disposition.lowercase().contains("filename")
-        val name: String = (if (web || named) android.webkit.URLUtil.guessFileName(
-            if (web) url else "",
-            disposition,
-            mimeType
-        ) else null)!!
+        val name = initialName(url, web, disposition, mimeType)
         val from: String? = if (web) url else page.tab.url().toString()
         if (!web && !blob && page.tab.channel() != null) {
             requestDataName(page, url, name, from)
@@ -150,7 +145,7 @@ internal class Downloads(private val activity: Activity, private val shell: Shel
         }
         confirm(
             page, from, name, if (web)
-                Runnable { startDownload(page, url, userAgent, mimeType, name) }
+                Runnable { startDownload(page, url, userAgent, mimeType, name ?: "download") }
             else
                 if (blob)
                     Runnable { requestBlob(page, url, name, mimeType) }
@@ -544,6 +539,11 @@ internal class Downloads(private val activity: Activity, private val shell: Shel
     }
 
     companion object {
+        internal fun initialName(url: String, web: Boolean, disposition: String?, mimeType: String?): String? {
+            if (!web && disposition?.contains("filename", ignoreCase = true) != true) return null
+            return URLUtil.guessFileName(if (web) url else "", disposition, mimeType)
+        }
+
         /** The most bytes a page agent may hand over for one download (the SDK's `BLOB_DOWNLOAD_LIMIT`). */
         private val BLOB_LIMIT = 128L * 1024 * 1024
 
