@@ -64,6 +64,28 @@ class DebugTest {
         }
     }
 
+    @Test fun debugConsent() {
+        val owner = app.packageName
+        androidx.test.core.app.ActivityScenario.launch(ProbeActivity::class.java).use { scenario ->
+            lateinit var choices: List<DebugControls.Choice>
+            val prompt = DebugControls.Prompt { _, _, options -> choices = options }
+            try {
+                scenario.onActivity { activity ->
+                    DebugControls.install(activity)
+                    DebugControls.menu(activity, owner, prompt) { DebugRuns.start(app, owner, DebugEngine.WEBVIEW) }
+                    assertNull(DebugRuns.current(owner))
+                    choices.first().perform()
+                    assertNotNull(DebugRuns.current(owner))
+                    DebugControls.menu(activity, owner, prompt) { fail() }
+                    assertEquals("Stop", choices.first().title)
+                    choices.first().perform()
+                    assertNull(DebugRuns.current(owner))
+                }
+                assertTrue(DebugRuns.preview(app, owner).await().lines >= 2)
+            } finally { DebugRuns.delete(app, owner).await() }
+        }
+    }
+
     @Test fun debugStopAndDelete() {
         val owner = "disposable"
         val run = DebugRuns.start(app, owner, DebugEngine.NATIVE)

@@ -58,6 +58,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        computer.nirvana.moksha.runtime.DebugControls.install(this)
         val root = FrameLayout(this)
         setContentView(root)
         val screen = ComposeView(this).apply { setContent { Reader() } }

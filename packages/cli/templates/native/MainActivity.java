@@ -73,6 +73,7 @@ public final class MainActivity extends ComponentActivity {
 
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
+        computer.nirvana.moksha.runtime.DebugControls.install(this);
         FrameLayout root = new FrameLayout(this);
         root.setFitsSystemWindows(true);
         setContentView(root);

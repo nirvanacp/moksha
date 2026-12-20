@@ -8,6 +8,10 @@ import io.flutter.embedding.android.RenderMode
 import io.flutter.embedding.engine.FlutterEngine
 
 class MainActivity : FlutterFragmentActivity(), ToolkitHost {
+    override fun onPostCreate(savedInstanceState: android.os.Bundle?) {
+        super.onPostCreate(savedInstanceState)
+        computer.nirvana.moksha.runtime.DebugControls.install(this)
+    }
     override val configurationHash = Bindings.CONFIG
     override val moduleHash = Bindings.MODULE
     override val restorableScreens = setOf("notes")

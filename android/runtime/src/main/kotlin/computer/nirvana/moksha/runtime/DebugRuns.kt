@@ -70,6 +70,7 @@ object DebugRuns {
                 known.add(dir.parentFile!!.name)
             } catch (_: Exception) { run.stop(DebugStage.FAILED) }
         }
+        DebugControls.changed(owner)
         main.postDelayed(run.timeout, LIMIT_MS)
         run
     }
@@ -135,6 +136,7 @@ object DebugRuns {
                         main.postDelayed({ worker.execute { runCatching { prune(app) } } }, KEEP_MS + 1000)
                     }
                 }
+                DebugControls.changed(owner)
                 main.post(stopped)
             }
         }
