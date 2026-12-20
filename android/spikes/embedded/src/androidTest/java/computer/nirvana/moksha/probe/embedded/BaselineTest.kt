@@ -271,8 +271,11 @@ class BaselineTest {
             if (index == targets.lastIndex - 1) {
                 check(!button.isFocused) { "Editor was already focused" }
                 check(button.performAction(AccessibilityNodeInfo.ACTION_CLICK))
-                ui.waitForIdle(500, 5000)
-                check(button.refresh() && button.isFocused) { "Editor did not receive focus" }
+                val focusDeadline = SystemClock.elapsedRealtime() + 5000
+                while (!button.refresh() || !button.isFocused) {
+                    check(SystemClock.elapsedRealtime() < focusDeadline) { "Editor did not receive focus" }
+                    SystemClock.sleep(50)
+                }
                 pressGo()
             } else if (index == 0 || button.isEditable) pressEnter(button)
             else check(button.performAction(AccessibilityNodeInfo.ACTION_CLICK)) { "Failed click on $label" }

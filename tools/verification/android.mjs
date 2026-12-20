@@ -29,6 +29,7 @@ const suites = new Map([
     'lateResultAfterCancellationIsIgnored',
     'launcherDropsRemovedAndIncompatibleEntries',
     'linkTrimmingPreservesBackslash',
+    'nativeFallbackRequiresAnExplicitCurrentMiss',
     'notificationLinksStayOnDeclaredOrigins',
     'onlyInitialUnmodifiedActivationKeysCount',
     'providerBoundariesAndDiagnosticRedaction',
