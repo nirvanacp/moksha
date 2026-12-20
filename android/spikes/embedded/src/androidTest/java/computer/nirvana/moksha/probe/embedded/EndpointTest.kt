@@ -277,7 +277,8 @@ class EndpointTest {
                 return body
             }
             scenario.onActivity { activity ->
-                bridge = RendererBridge.attach(config("main").replace("example.org", "example.invalid"))
+                bridge = RendererBridge.attach(config("main").replace("example.org", "example.invalid")
+                    .replace(""""feeds":{""", """"feeds":{"account":{"context":"main"},"""))
                 session = open(bridge, "main")
                 sub = request("observe", JSONObject("""{
                     "query":{"context":"main","feed":"rows","arguments":{},"ownerScope":"memory",
@@ -289,7 +290,15 @@ class EndpointTest {
                 page.loadDataWithBaseURL("https://example.invalid/", "<main>One</main>", "text/html", "UTF-8", "https://example.invalid/")
             }
             try {
+                fun counts(): JSONArray {
+                    val value = CompletableFuture<String>()
+                    scenario.onActivity {
+                        it.layer.page.evaluateJavascript("probeCounts()") { data -> value.complete(data) }
+                    }
+                    return JSONArray(value.get(5, TimeUnit.SECONDS))
+                }
                 val missed = next("One")
+                val initial = counts()
                 scenario.onActivity {
                     request("setVisibleRange", JSONObject(sub.toString())
                         .put("range", JSONObject("""{"start":0,"end":4}""")))
@@ -323,12 +332,20 @@ class EndpointTest {
                             "projection":["label"],"cache":"memory"},"range":{"start":0,"end":5}
                         }"""))
                         request("unsubscribe", ticket)
+                        val value = request("observe", JSONObject("""{
+                            "query":{"context":"main","feed":"account","arguments":{},"ownerScope":"memory",
+                            "projection":[],"cache":"memory"},"range":{"start":0,"end":1}
+                        }"""))
+                        request("unsubscribe", value)
                         assertEquals(0, port.activeWatches)
                         assertEquals(0, bridge.activeSubscriptions)
                     }
                     it.layer.page.evaluateJavascript("document.querySelector('main').textContent='Three'", null)
                 }
                 assertNull(events.poll(1200, TimeUnit.MILLISECONDS))
+                val final = counts()
+                assertTrue(final.getInt(0) >= initial.getInt(0) + 40)
+                assertEquals(initial.getInt(1), final.getInt(1))
             } finally {
                 scenario.onActivity { port.close(); bridge.close() }
             }

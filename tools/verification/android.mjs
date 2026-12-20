@@ -96,6 +96,20 @@ try {
           }
         }));
       ` },
+      // Count document observers in this disposable adapter only. The fixture's
+      // own main-element observer lives for the document and is excluded.
+      banner: { js: `(() => {
+        const live = new Set();
+        let starts = 0;
+        globalThis.probeCounts = () => [starts, live.size];
+        globalThis.MutationObserver = class extends MutationObserver {
+          observe(node, options) {
+            super.observe(node, options);
+            if (node === document && !live.has(this)) { live.add(this); starts++; }
+          }
+          disconnect() { live.delete(this); super.disconnect(); }
+        };
+      })();` },
       bundle: true, format: 'iife', outfile: resolve(project, 'build/probe-adapter/reader.js'),
     });
   }
