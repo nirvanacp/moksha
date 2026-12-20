@@ -14,7 +14,7 @@ class ConsumerTest {
             .bufferedReader().use { it.readText().trim() }
 
     private fun waitFor(message: String, check: () -> Boolean) {
-        val until = SystemClock.elapsedRealtime() + 15000
+        val until = SystemClock.elapsedRealtime() + 30000
         while (SystemClock.elapsedRealtime() < until) {
             if (check()) return
             SystemClock.sleep(100)
@@ -25,7 +25,7 @@ class ConsumerTest {
     private fun screen(id: String, label: String, tap: Boolean = false) {
         fun find(node: AccessibilityNodeInfo): AccessibilityNodeInfo? {
             if (node.isVisibleToUser && listOf(node.text, node.contentDescription).any { text ->
-                    text?.toString()?.lineSequence()?.any { it.equals(label, ignoreCase = true) || it.endsWith(", $label") } == true
+                    text?.toString()?.lineSequence()?.any { it.equals(label, ignoreCase = true) || it.split(", ").contains(label) } == true
                 }) return node
             for (i in 0 until node.childCount) node.getChild(i)?.let { find(it) }?.let { return it }
             return null

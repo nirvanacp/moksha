@@ -1,3 +1,4 @@
+import { addVectors } from './fixtures/toolkits.mjs';
 import { execFileSync } from 'node:child_process';
 import { mkdtempSync, rmSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -36,6 +37,7 @@ try {
   for (const target of ['kotlin', 'java', 'flutter', 'react-native']) {
     const base = join(dir, target);
     applet('create', base, '--target', target, '--mode', 'embedded');
+    if (device && ['flutter', 'react-native'].includes(target)) addVectors(base, target);
     const check = applet('check', base);
     const build = applet('build', base);
     const id = execFileSync(join(process.env.ANDROID_HOME, 'cmdline-tools/latest/bin/apkanalyzer'),
