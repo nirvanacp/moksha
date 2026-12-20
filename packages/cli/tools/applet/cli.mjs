@@ -30,7 +30,7 @@ function parse(args, permitted) {
 
 const help = [
   'moksha applet create <directory> --target web|react-web --mode hosted [--origin <https://host>] [--id <id>] [--name <name>] [--language javascript|typescript]',
-  'moksha applet create <directory> --target kotlin|java --mode embedded [--origin <https://host>] [--id <id>] [--name <name>]',
+  'moksha applet create <directory> --target kotlin|java|flutter --mode embedded [--origin <https://host>] [--id <id>] [--name <name>]',
   'moksha applet prepare <directory>     generate embedded Android assets and bindings',
   'moksha applet check <directory> [--servelets <directory>]',
   'moksha applet build <directory> [--out <directory>] [--debug] [--servelets <directory>]',
