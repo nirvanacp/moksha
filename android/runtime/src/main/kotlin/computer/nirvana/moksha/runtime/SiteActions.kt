@@ -29,7 +29,7 @@ internal class SiteActions(
 
     fun verify(done: (Boolean) -> Unit) {
         if (closed || !port.acceptsInput) return done(false)
-        port.recheck {
+        port.confirmAccount {
             if (!closed && port.acceptsInput) owner = it
             done(!closed && port.acceptsInput && it != null)
         }

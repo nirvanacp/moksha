@@ -414,7 +414,11 @@ class ClientTest {
                         assertFalse(session.verifyAccount("main"))
                         scenario.moveToState(androidx.lifecycle.Lifecycle.State.RESUMED)
                         assertTrue(runCatching { session.actionRevision("main", "activate", "control") }.isFailure)
-                        assertTrue(session.verifyAccount("main"))
+                        val checks = withContext(Dispatchers.Main) {
+                            List(33) { async(start = CoroutineStart.UNDISPATCHED) { session.verifyAccount("main") } }
+                                .awaitAll()
+                        }
+                        assertEquals(List(32) { true } + false, checks)
                         val parallel = List(2) { async { session.actionRevision("main", "activate", "control") } }
                         val before = parallel.awaitAll().distinct().single()
                         assertEquals("2", before)

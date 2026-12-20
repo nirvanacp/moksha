@@ -335,8 +335,10 @@ internal class WebsitePort(
         val url: String,
         val challenge: OwnerGate.Challenge,
         val expires: Long,
-        val done: (OwnerGate.Proof?) -> Unit
-    )
+        done: (OwnerGate.Proof?) -> Unit
+    ) : ProofWaiters() {
+        init { waiters.add(done) }
+    }
 
     private var account: PendingProof? = null
 
@@ -360,14 +362,21 @@ internal class WebsitePort(
 
     fun verifyAccount(done: (OwnerGate.Proof?) -> Unit) = verify(true, done)
 
-    fun recheck(done: (OwnerGate.Proof?) -> Unit) = verify(false, done)
+    // UI components may share an in-progress identity read. Dispatch still
+    // needs its own revalidation after the command's baseline is established.
+    fun confirmAccount(done: (OwnerGate.Proof?) -> Unit) {
+        val pending = account
+        if (held == null && pending != null) pending.join(done)
+        else recheck(done)
+    }
+
+    private fun recheck(done: (OwnerGate.Proof?) -> Unit) = verify(false, done)
 
     private fun verify(reset: Boolean, done: (OwnerGate.Proof?) -> Unit) {
         val selection = held ?: return prove(reset, done)
         // Stop already retired the old epoch. Join the one fresh lifecycle read
         // whether this call was posted before or after the runtime's onStart.
-        if (!acceptsInput || selection.waiters.size >= 32) return done(null)
-        selection.waiters.add(done)
+        selection.join(done)
     }
 
     private fun prove(reset: Boolean, done: (OwnerGate.Proof?) -> Unit) {
@@ -387,11 +396,18 @@ internal class WebsitePort(
         call("read", JSONObject().put("spec", spec), callId)
     }
 
-    private class HeldFiles(val files: WindowFiles, val expected: String) {
+    private open class ProofWaiters {
         val waiters = mutableListOf<(OwnerGate.Proof?) -> Unit>()
     }
 
-    private fun HeldFiles.finish(proof: OwnerGate.Proof?) {
+    private class HeldFiles(val files: WindowFiles, val expected: String) : ProofWaiters()
+
+    private fun ProofWaiters.join(done: (OwnerGate.Proof?) -> Unit) {
+        if (!acceptsInput || waiters.size >= 32) return done(null)
+        waiters.add(done)
+    }
+
+    private fun ProofWaiters.finish(proof: OwnerGate.Proof?) {
         waiters.forEach { done ->
             // Earlier callbacks may have closed or navigated the window.
             val live = proof?.takeIf { acceptsInput && owner?.accepts(it) == true }
@@ -445,7 +461,7 @@ internal class WebsitePort(
         active?.finish()
         if (pending != null) {
             main.removeCallbacksAndMessages(pending)
-            pending.done(null)
+            pending.finish(null)
         }
     }
 
@@ -467,7 +483,7 @@ internal class WebsitePort(
                     .put("generation", generation).put("turn", turn).toString()))
             if (result.has("transportError")) {
                 gate.invalidate()
-                pending.done(null)
+                pending.finish(null)
                 return true
             }
             verified = proof
@@ -486,7 +502,7 @@ internal class WebsitePort(
                 }
             }
         }
-        pending.done(proof)
+        pending.finish(proof)
         return true
     }
 
