@@ -27,7 +27,7 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
 }
-androidComponents.beforeVariants { it.enable = it.buildType == "developer" }
+androidComponents.beforeVariants { it.enable = it.buildType in setOf("developer", "release") }
 
 val home = providers.environmentVariable("MOKSHA_HOME").get()
 val prepareApplet = tasks.register<Exec>("prepareApplet") {

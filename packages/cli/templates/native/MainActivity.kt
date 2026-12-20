@@ -21,6 +21,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import computer.nirvana.moksha.client.Codec
+import computer.nirvana.moksha.client.ClientFailure
+import computer.nirvana.moksha.client.Destination
+import computer.nirvana.moksha.client.Mode
 import computer.nirvana.moksha.contracts.*
 import computer.nirvana.moksha.runtime.*
 import computer.nirvana.moksha.sdk.*
@@ -50,6 +53,7 @@ class MainActivity : ComponentActivity() {
     private var lines by mutableStateOf(emptyList<String>())
     private var thumbnail by mutableStateOf<android.graphics.Bitmap?>(null)
     private var revision: String? = null
+    private var notes by mutableStateOf(false)
     private var busy by mutableStateOf(false)
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -64,7 +68,8 @@ class MainActivity : ComponentActivity() {
                     value.toString().length.toString() + " characters saved"
                 }
                 val session = Session.open(this@MainActivity, Bindings.CONFIG, Bindings.MODULE,
-                    services = mapOf("summary" to service))
+                    services = mapOf("summary" to service), restore = setOf("notes"))
+                notes = session.initial.name == "notes"
                 client = session
                 session.mount("main", root, screen, 0xfff8f6ef.toInt()) {
                     status = "Unable to open the website"
@@ -112,6 +117,16 @@ class MainActivity : ComponentActivity() {
     @Composable private fun Reader() {
         Column(Modifier.fillMaxSize().background(paper).safeDrawingPadding()
             .verticalScroll(rememberScrollState()).padding(22.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            if (notes) {
+                BasicText("Notebook", style = TextStyle(ink, 32.sp, FontWeight.Bold))
+                BasicText(status, style = TextStyle(accent, 15.sp))
+                Button("Back to reader") {
+                    if (!back()) navigate(Destination("home"), Mode.REPLACE)
+                    notes = false
+                }
+                Editor()
+                return@Column
+            }
             BasicText("Reading room", style = TextStyle(ink, 32.sp, FontWeight.Bold))
             for (line in lines) BasicText(line, style = TextStyle(ink, 18.sp))
             BasicText(status, style = TextStyle(accent, 15.sp))
@@ -124,13 +139,29 @@ class MainActivity : ComponentActivity() {
                 status = "Bookmark: " + receipt.status
                 if (receipt.status == "confirmed") markReviewed(submission)
             }
+            Button("Open notebook") {
+                notes = navigate(Destination("notes")).name == "notes"
+            }
+        }
+    }
+
+    @Composable private fun Editor() {
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             BasicText("My note", style = TextStyle(ink, 19.sp, FontWeight.Bold))
             BasicTextField(note, { note = it.take(500) }, Modifier.fillMaxWidth().heightIn(min = 72.dp)
                 .semantics { contentDescription = "My note" }
                 .background(Color.White, RoundedCornerShape(12.dp)).padding(14.dp), textStyle = TextStyle(ink, 17.sp))
             Button("Save note") {
                 val text = note
-                revision = put("notes", "draft", text, revision, Text)
+                try {
+                    revision = put("notes", "draft", text, revision, Text)
+                } catch (failure: ClientFailure) {
+                    if (failure.code != FailureCode.conflict) throw failure
+                    val latest = get("notes", "draft", Text)
+                    revision = latest?.revision
+                    status = "Note changed elsewhere. Save again to replace the newer note."
+                    return@Button
+                }
                 status = call("summary", "count", text, Text, Text)
             }
             Button("Choose image") {

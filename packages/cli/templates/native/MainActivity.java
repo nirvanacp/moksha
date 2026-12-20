@@ -6,6 +6,10 @@ import android.view.ViewGroup;
 import android.widget.*;
 import androidx.activity.ComponentActivity;
 import computer.nirvana.moksha.client.Codec;
+import computer.nirvana.moksha.client.ClientFailure;
+import computer.nirvana.moksha.client.Destination;
+import computer.nirvana.moksha.client.Mode;
+import computer.nirvana.moksha.contracts.FailureCode;
 import computer.nirvana.moksha.javasdk.*;
 import computer.nirvana.moksha.runtime.Submission;
 import java.util.Collections;
@@ -81,6 +85,7 @@ public final class MainActivity extends ComponentActivity {
         TextView page = label(body, "", 18);
         status = label(body, "Opening page…", 15);
         new Session.Builder(Bindings.CONFIG, Bindings.MODULE)
+            .restore("notes")
             .service("summary", (operation, arguments) -> {
                 if (!"count".equals(operation)) throw new IllegalArgumentException();
                 return arguments.toString().length() + " characters saved";
@@ -121,33 +126,64 @@ public final class MainActivity extends ComponentActivity {
                         return CompletableFuture.completedFuture(receipt);
                     }, main);
                 }));
+                LinearLayout editor = new LinearLayout(this);
+                editor.setOrientation(LinearLayout.VERTICAL);
+                editor.setPadding(dp(22), dp(22), dp(22), dp(22));
+                label(editor, "Notebook", 32);
+                TextView message = label(editor, "", 15);
+                java.util.function.Consumer<Boolean> display = notes -> {
+                    screen.removeAllViews();
+                    screen.addView(notes ? editor : body, new ViewGroup.LayoutParams(-1, -2));
+                    screen.scrollTo(0, 0);
+                };
+                button(body, "Open notebook", () -> client.navigate(new Destination("notes"), Mode.PUSH)
+                    .thenAcceptAsync(route -> display.accept("notes".equals(route.getName())), main));
+                button(editor, "Back to reader", () -> client.back().thenCompose(handled -> handled
+                    ? CompletableFuture.completedFuture(null)
+                    : client.navigate(new Destination("home"), Mode.REPLACE))
+                    .thenRunAsync(() -> display.accept(false), main));
+                display.accept("notes".equals(client.getInitial().getName()));
                 EditText note = new EditText(this);
                 note.setHint("My note");
                 note.setFilters(new android.text.InputFilter[] { new android.text.InputFilter.LengthFilter(500) });
                 note.setEnabled(false);
-                append(body, note);
+                append(editor, note);
                 client.get("notes", "draft", text).thenAcceptAsync(saved -> {
                     saved.ifPresent(value -> { revision = value.getRevision(); note.setText(value.getValue()); });
                     note.setEnabled(true);
                 }, main);
-                button(body, "Save note", () -> {
+                button(editor, "Save note", () -> {
                     String content = note.getText().toString();
                     return client.put("notes", "draft", content, revision, text).thenComposeAsync(next -> {
                         revision = next;
                         return client.call("summary", "count", content, text, text);
-                    }, main).thenAcceptAsync(status::setText, main);
+                    }, main).handleAsync((value, failure) -> {
+                        if (failure == null) {
+                            message.setText(value);
+                            return CompletableFuture.<Void>completedFuture(null);
+                        }
+                        Throwable cause = failure instanceof CompletionException ? failure.getCause() : failure;
+                        if (cause instanceof ClientFailure fault && fault.getCode() == FailureCode.conflict) {
+                            return client.get("notes", "draft", text).thenAcceptAsync(latest -> {
+                                revision = latest.map(TypedValue::getRevision).orElse(null);
+                                message.setText("Note changed elsewhere. Save again to replace the newer note.");
+                            }, main);
+                        }
+                        message.setText("Could not save note");
+                        return CompletableFuture.<Void>completedFuture(null);
+                    }, main).thenCompose(result -> result);
                 });
                 ImageView preview = new ImageView(this);
                 preview.setContentDescription("Selected image");
                 preview.setAdjustViewBounds(true);
-                button(body, "Choose image", () -> client.getFiles().pick(Collections.singletonList("image/*"), false)
+                button(editor, "Choose image", () -> client.getFiles().pick(Collections.singletonList("image/*"), false)
                     .thenCompose(files -> {
                         if (files.isEmpty()) return CompletableFuture.completedFuture(null);
                         return client.getFiles().preview(files.get(0), 512, 256)
                             .whenComplete((image, failure) -> client.getFiles().release(files.get(0)))
                             .thenAcceptAsync(preview::setImageBitmap, main);
                     }));
-                append(body, preview);
+                append(editor, preview);
             }, main);
     }
 

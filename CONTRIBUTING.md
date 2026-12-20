@@ -37,9 +37,19 @@ node packages/cli/bin/moksha.mjs applet build ../reading-room
 
 The build prints the developer APK path and application ID. It links the Android modules from this checkout and requires an Android System WebView with isolated profiles. The manager can be absent. Each APK owns its cookies and receives runtime fixes when rebuilt.
 
-Edit `moksha.json`, `page.ts` and the Activity in `src/main/java/applet/`. Gradle runs `applet prepare` before compilation to generate `Bindings.java` and the asset digests. The demo button changes only a local bookmark in the current document. The note uses durable installation storage. The local service counts saved characters. Replace the public demo principal with a live account reader before enabling private data or account-specific actions.
+Edit `moksha.json`, `page.ts` and the Activity in `src/main/java/applet/`. Gradle runs `applet prepare` before compilation to generate `Bindings.java` and the asset digests. The demo button changes only a local bookmark in the current document. Open the notebook to edit the note or choose an image. Android can restore this screen after process death. File grants belong to the old window and expire when it closes. Ask the user to choose again if a picker was interrupted. The note uses durable installation storage shared across website account changes. Keep account-private rows out of that storage. The local service counts saved characters. Replace the public demo principal with a live account reader before enabling private data or account-specific actions.
+
+For confirmed actions, call `verifyAccount` and then `actionRevision` for the command and target. The evidence reader must return the current decimal revision before input. After input it must independently read a newer revision, target, submission ID, attempt ID and acceptance. Keep the full submission identity for recovery. An uncertain outcome requires reconciliation before another attempt.
 
 Run `npm run check:sdks` from Moksha to build both sample apps in temporary directories. The [Java SDK notes](android/sdk-java/README.md) explain callback threading and cancellation.
+
+With both default, disposable developer samples installed on the assigned emulator, run the following command. The tests background and kill each sample process while retaining the Android task. They check that the notebook reopens in a new process and that Back reaches the reader.
+
+```sh
+MOKSHA_DISPOSABLE_SAMPLES=1 ANDROID_SERIAL="$serial" npm run verify:android -- --suite consumers --device "$serial" --application computer.nirvana.moksha.dev
+```
+
+Use `android/gradlew -p <sample-directory> assembleRelease` with `MOKSHA_HOME` pointing at this checkout to build an unsigned release APK. Keep signing and distribution separate.
 
 ## Checks
 
