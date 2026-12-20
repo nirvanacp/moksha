@@ -140,6 +140,25 @@ class BaselineTest {
             await("Appearance")
             click("Applets, tab, 1 of 5")
             await("Example")
+            click("Search")
+            await("Search by applet, setting, servelet or repository name.")
+            ui.waitForIdle(300, 5000)
+            fun search(query: String) {
+                val input = checkNotNull(ui.rootInActiveWindow.findFocus(AccessibilityNodeInfo.FOCUS_INPUT))
+                check(input.packageName.toString() == dev && input.isEditable)
+                val args = android.os.Bundle().apply {
+                    putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, query)
+                }
+                check(input.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args))
+            }
+            search("zzznomatch")
+            await("No results")
+            search("solarized")
+            await("1 result")
+            click("Clear search")
+            await("Search by applet, setting, servelet or repository name.")
+            click("Back to Applets")
+            await("Example")
         }
     }
 
