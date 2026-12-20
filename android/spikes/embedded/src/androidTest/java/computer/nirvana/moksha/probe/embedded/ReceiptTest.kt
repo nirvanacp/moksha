@@ -6,6 +6,7 @@ import androidx.test.core.app.ActivityScenario
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.TimeUnit
 import androidx.test.platform.app.InstrumentationRegistry
+import computer.nirvana.moksha.runtime.ActionLane
 import computer.nirvana.moksha.runtime.InputLease
 import computer.nirvana.moksha.runtime.OwnerGate
 import computer.nirvana.moksha.runtime.ReceiptStore
@@ -22,6 +23,74 @@ class ReceiptTest {
     private fun proof(): OwnerGate.Proof {
         gate.document("profile", "page", "https://example.org/", 1, 1)
         return checkNotNull(gate.observed(checkNotNull(gate.begin()), "account", "synthetic"))
+    }
+
+    @Test fun serializedEffectsAndSupersededToggles() {
+        val owner = proof()
+        val lane = ActionLane(gate, store)
+        val applied = mutableListOf<String>()
+        val results = java.util.concurrent.ConcurrentHashMap<String, String>()
+        val done = java.util.concurrent.CountDownLatch(3)
+        val entered = CompletableFuture<(ActionLane.Observation?) -> Unit>()
+        fun job(name: String, toggle: Boolean) = ActionLane.Job(
+            owner, attempt.copy(attempt = name, submission = name), toggle,
+            SystemClock.elapsedRealtime() + 10000, { true },
+            { input, finish ->
+                check(input.step(0) { applied.add(name) })
+                if (name == "send") entered.complete(finish)
+                else finish(ActionLane.Observation(ReceiptStore.Evidence.SITE_OUTCOME, "9", true))
+            },
+            { results[name] = checkNotNull(it.status); done.countDown() }
+        )
+        try {
+            runner.runOnMainSync {
+                assertTrue(lane.submit(job("send", false)))
+                assertFalse(lane.submit(job("send", false)))
+                assertTrue(lane.submit(job("older", true)))
+                assertTrue(lane.submit(job("latest", true)))
+            }
+            val finish = entered.get(10, TimeUnit.SECONDS)
+            runner.runOnMainSync {
+                assertEquals(listOf("send"), applied)
+                finish(ActionLane.Observation(ReceiptStore.Evidence.INDEPENDENT_READ, "8", true))
+                finish(null)
+            }
+            assertTrue(done.await(10, TimeUnit.SECONDS))
+            assertEquals(listOf("send", "latest"), applied)
+            assertEquals(mapOf("send" to "confirmed", "older" to "cancelled", "latest" to "confirmed"), results)
+        } finally { runner.runOnMainSync { lane.close() } }
+    }
+
+    @Test fun cancellationAroundDispatch() {
+        val owner = proof()
+        val lane = ActionLane(gate, store)
+        val results = java.util.concurrent.LinkedBlockingQueue<ActionLane.Result>()
+        val late = CompletableFuture<(ActionLane.Observation?) -> Unit>()
+        val effects = java.util.concurrent.atomic.AtomicInteger()
+        fun job(id: ReceiptStore.Attempt) = ActionLane.Job(
+            owner, id, false, SystemClock.elapsedRealtime() + 10000, { true },
+            { input, finish ->
+                check(input.step(0) { effects.incrementAndGet() })
+                late.complete(finish)
+            }, { results.add(it) })
+        try {
+            runner.runOnMainSync {
+                assertTrue(lane.submit(job(attempt)))
+                assertTrue(lane.cancel(attempt))
+            }
+            assertEquals("cancelled", results.poll(10, TimeUnit.SECONDS)?.status)
+            val after = attempt.copy(attempt = "after", submission = "after")
+            runner.runOnMainSync { assertTrue(lane.submit(job(after))) }
+            val finish = late.get(10, TimeUnit.SECONDS)
+            runner.runOnMainSync {
+                assertTrue(lane.cancel(after))
+                finish(ActionLane.Observation(ReceiptStore.Evidence.SITE_OUTCOME, "9", true))
+            }
+            assertEquals("uncertain", results.poll(10, TimeUnit.SECONDS)?.status)
+            runner.runOnMainSync { assertTrue(lane.submit(job(after))) }
+            assertEquals("uncertain", results.poll(10, TimeUnit.SECONDS)?.status)
+            assertEquals(1, effects.get())
+        } finally { runner.runOnMainSync { lane.close() } }
     }
 
     @Test fun interruptedInputNeverReplays() {
