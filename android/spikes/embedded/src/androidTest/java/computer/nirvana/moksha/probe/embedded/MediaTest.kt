@@ -21,6 +21,43 @@ class MediaTest {
         return out.toByteArray()
     }
 
+    @Test fun stalledProvidersReleaseDecoders() {
+        val bytes = image()
+        val blocked = CountDownLatch(2)
+        val release = CountDownLatch(1)
+        val timeouts = CountDownLatch(2)
+        val delivered = CountDownLatch(1)
+        val queue = MediaQueue({ true }, 500) { id, _, _ ->
+            if (id != "ready") {
+                blocked.countDown()
+                while (release.count > 0) {
+                    try { release.await() } catch (_: InterruptedException) { /* ignore cancellation */ }
+                }
+            }
+            bytes
+        }
+        try {
+            main {
+                repeat(2) { i ->
+                    queue.request(Image("blocked$i", 64, 32), Priority.VISIBLE) {
+                        if (it == null) timeouts.countDown()
+                    }
+                }
+            }
+            assertTrue(blocked.await(3, TimeUnit.SECONDS))
+            main {
+                queue.request(Image("ready", 64, 32), Priority.VISIBLE) {
+                    if (it != null) delivered.countDown()
+                }
+            }
+            assertTrue(timeouts.await(3, TimeUnit.SECONDS))
+            assertTrue(delivered.await(3, TimeUnit.SECONDS))
+        } finally {
+            release.countDown()
+            main { queue.close() }
+        }
+    }
+
     @Test fun sharedDecodeAndRevocation() {
         val bytes = image()
         val calls = AtomicInteger()

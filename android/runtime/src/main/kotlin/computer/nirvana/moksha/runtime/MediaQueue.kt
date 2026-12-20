@@ -9,12 +9,16 @@ import android.util.LruCache
 import java.io.Closeable
 import java.util.UUID
 import java.util.concurrent.Executors
+import java.util.concurrent.SynchronousQueue
+import java.util.concurrent.ThreadPoolExecutor
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 
 /** One renderer and owner epoch. The source resolves opaque, revision-specific resource IDs
  * using its own browser permissions. It must honor cancellation and the encoded byte limit. */
 internal class MediaQueue(
     private val current: () -> Boolean,
+    private val timeoutMs: Long = 10_000,
     private val source: (String, Int, AtomicBoolean) -> ByteArray?
 ) : Closeable {
     enum class Priority { VISIBLE, NEARBY, BACKGROUND }
@@ -30,6 +34,9 @@ internal class MediaQueue(
 
     private val main = Handler(Looper.getMainLooper())
     private val workers = Executors.newFixedThreadPool(2)
+    // Isolate blocking providers. A pair of uncooperative reads cannot take
+    // both decoding slots indefinitely. Fail fast if all spare slots are busy.
+    private val sources = ThreadPoolExecutor(0, 4, 15, TimeUnit.SECONDS, SynchronousQueue())
     private val cache = object : LruCache<Image, Bitmap>(12 * 1024 * 1024) {
         override fun sizeOf(key: Image, value: Bitmap) = value.allocationByteCount
     }
@@ -130,7 +137,15 @@ internal class MediaQueue(
     private fun decode(job: Load): Bitmap? {
         val limit = 4 * 1024 * 1024
         if (job.cancelled.get()) return null
-        val data = source(job.key.resource, limit, job.cancelled) ?: return null
+        val read = sources.submit<ByteArray?> { source(job.key.resource, limit, job.cancelled) }
+        val data = try {
+            read.get(timeoutMs, TimeUnit.MILLISECONDS) ?: return null
+        } finally {
+            if (!read.isDone) {
+                job.cancelled.set(true)
+                read.cancel(true)
+            }
+        }
         if (job.cancelled.get() || data.size !in 1..limit) return null
         val options = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeByteArray(data, 0, data.size, options)
@@ -162,6 +177,7 @@ internal class MediaQueue(
         main.removeCallbacksAndMessages(null)
         cache.evictAll()
         workers.shutdownNow()
+        sources.shutdownNow()
     }
 
     private fun checkMain() = check(Looper.myLooper() == main.looper)
