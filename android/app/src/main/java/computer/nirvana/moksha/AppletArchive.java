@@ -44,7 +44,7 @@ final class AppletArchive {
     /** Ratios are only meaningful past this much data: a small JSON file may compress very well. */
     private static final long RATIO_FLOOR = 1024 * 1024;
 
-    static final String SOURCE_ONLY = "This is the applet's source. Build it first with `npx moksha applet build .`, "
+    static final String SOURCE_ONLY = "This is the applet's source. Build it first with `node node_modules/@moksha/cli/bin/moksha.mjs applet build .`, "
         + "then add the folder or the published files.";
 
     private static final Pattern BUNDLE = Pattern.compile("applet-([A-Za-z0-9._-]+)\\.bundle\\.json");

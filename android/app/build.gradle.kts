@@ -17,7 +17,7 @@ val mainCheckout: File? = workspaceRoot.resolve(".git").takeIf { it.isFile }?.re
     Regex("""^gitdir: (.+)[\\/]\.git[\\/]worktrees[\\/][^\\/]+\s*$""", RegexOption.MULTILINE).find(text)
         ?.groupValues?.get(1)?.let { workspaceRoot.resolve(it) }
 }
-val skippedDirectories = setOf("node_modules", "dist", "build", "published", "hacklet", "let", "legacy", "servelets", "target")
+val skippedDirectories = setOf("node_modules", "dist", "build", "published", "hacklet", "let", "factory", "legacy", "servelets", "target")
 fun holdsRepository(directory: File, depth: Int = 0): Boolean =
     directory.resolve(".git").exists() || depth < 6 && (directory.listFiles() ?: emptyArray()).any {
         it.isDirectory && !it.name.startsWith(".") && it.name !in skippedDirectories && holdsRepository(it, depth + 1)

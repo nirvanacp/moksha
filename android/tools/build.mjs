@@ -31,7 +31,7 @@ if (!["check", "assets", "native", "all"].includes(stage) || !["debug", "release
   throw new Error("Use --stage check|assets|native|all and --variant debug|release|developer");
 }
 // The developer variant is the release build that Android marks debuggable for applet builders:
-// it bundles the same published releases and the same optimized native library as release.
+// it adds the local example to the release selection and uses the optimized native library.
 const published = variant !== "debug";
 const cargo = options.get("--cargo") || "cargo";
 const sdk = options.get("--sdk") || process.env.ANDROID_HOME || process.env.ANDROID_SDK_ROOT;
@@ -124,8 +124,8 @@ function bundleIcon({ bundle: { manifest }, entries }) {
 // Where an applet's bundle comes from. A release build always uses the published release; a debug
 // build uses the source directory when there is one, and the published release otherwise.
 // assets() has already refused an applet the variant cannot bundle.
-async function resolveApplet({ id, drawer, release, base, manifest }) {
-  if (variant === "release" || !base) {
+async function resolveApplet({ id, drawer, release, base, manifest, example }) {
+  if ((published && !example) || !base) {
     const downloaded = await downloadRelease({ id, release });
     console.log(`${id}: published release ${downloaded.version} (${release.tag}${downloaded.cached ? ", cached" : ", downloaded"})`);
     return { manifest: downloaded.bundle.bundle.manifest, drawer, bundleFile: downloaded.bundleFile, recordFile: downloaded.recordFile, icon: bundleIcon(downloaded.bundle) };
@@ -153,11 +153,11 @@ async function assets() {
     const { readApplet } = await import("../../packages/cli/tools/applet/manifest.mjs");
     const { manifest } = await readApplet(base);
     if (!selected.some(entry => entry.id === manifest.id)) {
-      selected.push({ id: manifest.id, base, manifest, drawer: false });
+      selected.push({ id: manifest.id, base, manifest, drawer: false, example: true });
     }
   }
   for (const entry of selected) {
-    if (variant === "release" && !entry.release) throw new Error(`A ${variant} build needs a published release for ${entry.id}: add release to its moksha.packages.json entry`);
+    if (published && !entry.example && !entry.release) throw new Error(`A ${variant} build needs a published release for ${entry.id}: add release to its moksha.packages.json entry`);
     requireSource(entry);
     const applet = await resolveApplet(entry);
     for (const file of [applet.bundleFile, applet.recordFile].filter(Boolean)) {

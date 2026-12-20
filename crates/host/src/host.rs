@@ -1409,7 +1409,7 @@ fn incompatible_details(entry: &LauncherEntry) -> String {
     let lines: Vec<String> = entry.mismatches.iter().map(|m| format!("{}: applet {}, Moksha {}", m.field, m.applet, m.host)).collect();
     let advice = match entry.direction {
         Some(Direction::Newer) => "Update Moksha to open this applet.",
-        _ => "Update the applet to the current SDK, then run: npx moksha applet build <dir> && npx moksha applet dev install <dir> --device <serial> --application computer.nirvana.moksha.dev",
+        _ => "Update the applet to the current SDK, then run: node node_modules/@moksha/cli/bin/moksha.mjs applet build <dir> && node node_modules/@moksha/cli/bin/moksha.mjs applet dev install <dir> --device <serial> --application computer.nirvana.moksha.dev",
     };
     format!("{}\n{advice}", lines.join("\n"))
 }

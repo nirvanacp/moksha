@@ -1318,7 +1318,7 @@ public final class YouScreens {
         connection.addView(Brand.text(ctx.context, "Install a dev build from your computer", Brand.Style.BODY, Brand.INK));
         LinearLayout.LayoutParams block = new LinearLayout.LayoutParams(-1, -2);
         block.topMargin = Brand.dp(ctx.context, 10);
-        connection.addView(Visuals.codeBlock(ctx.context, "npx moksha applet dev install . --device <serial> --application computer.nirvana.moksha.dev",
+        connection.addView(Visuals.codeBlock(ctx.context, "node node_modules/@moksha/cli/bin/moksha.mjs applet dev install . --device <serial> --application computer.nirvana.moksha.dev",
             "Command"), block);
         page.card().padded(connection);
         page.add(Kit.footer(ctx.context, "Turn on USB debugging. Run adb devices to find the serial number, then run this command in the applet folder."));
