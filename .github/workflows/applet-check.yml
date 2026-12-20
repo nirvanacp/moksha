@@ -1,0 +1,40 @@
+name: Check hosted applet
+on:
+  workflow_call:
+    inputs:
+      platform-commit:
+        required: true
+        type: string
+permissions:
+  contents: read
+jobs:
+  applet:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          path: consumer
+      - env:
+          PLATFORM_COMMIT: ${{ inputs.platform-commit }}
+        run: '[[ "$PLATFORM_COMMIT" =~ ^[0-9a-f]{40}$ ]]'
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: nirvanacp/moksha
+          ref: ${{ inputs.platform-commit }}
+          path: platform
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: 24.15.0
+      - run: npm install -g npm@11.14.1
+      - run: npm ci && npm run build:local
+        working-directory: platform
+      - working-directory: consumer
+        run: |
+          export MOKSHA_HOME="$GITHUB_WORKSPACE/platform"
+          mkdir -p .moksha
+          cp "$MOKSHA_HOME"/target/local/*.tgz .moksha/
+          npm install --ignore-scripts --no-audit
+          npm run check
+          npm run build

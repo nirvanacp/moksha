@@ -1,0 +1,75 @@
+import { readFile, writeFile, mkdtemp } from 'node:fs/promises';
+import { join } from 'node:path';
+import { randomUUID } from 'node:crypto';
+import { Device, buildApplet, deviceStatus, installApplet } from '../../packages/cli/tools/applet/index.mjs';
+import { createServelet } from '../../packages/cli/tools/servelet/create.mjs';
+
+// Disposable test device only. Use a new namespace so a rerun never updates an existing applet.
+export async function prepare(root, options) {
+  const id = 'probe-' + randomUUID();
+  const name = 'Notes ' + id.slice(6, 14);
+  const dir = await mkdtemp(join(root, 'target/notes-'));
+  await createServelet(join(dir, 'servelets', id));
+  // Optional owner-supplied checks run on a disposable emulator with an empty service DB.
+  const extra = process.env.MOKSHA_TEST_SERVELET;
+  if (extra && !/^[a-z][a-z0-9-]*$/.test(extra)) throw Error('Invalid test servelet ID');
+  const checks = extra ? JSON.parse(await readFile(join(process.env.MOKSHA_SERVELETS_DIR, extra, 'checks.json'), 'utf8')) : [];
+  if (extra && (!Array.isArray(checks) || !checks.length)) throw Error('Expected service checks');
+  const manifest = {
+    schemaVersion: 7, id, name, origins: ['https://example.com'],
+    contexts: [{ id: 'primary', startUrl: 'https://example.com/' }],
+    foreground: { kind: 'web', entry: 'index.html' },
+    capabilities: { services: [{ id: 'notes', config: 'service.json' }] },
+    build: { foreground: { entry: 'main.js' } },
+  };
+  if (extra) {
+    manifest.capabilities.services.push({ id: 'external', config: 'external.json' });
+    await writeFile(join(dir, 'external.json'), JSON.stringify({ serviceId: 'external', runtime: 'local', servelet: extra }));
+  }
+  await writeFile(join(dir, 'applet.json'), JSON.stringify(manifest));
+  await writeFile(join(dir, 'service.json'), JSON.stringify({ serviceId: 'notes', runtime: 'local', servelet: id }));
+  await writeFile(join(dir, 'main.js'), `
+    import { connect } from '@moksha/web';
+    async function run() {
+      const client = await connect();
+      const status = document.createElement('h1');
+      document.body.append(status);
+      client.ready();
+      const path = '/v1/notes';
+      const get = () => client.services.request('notes', path + '/${id}');
+      const first = await get();
+      if (first.status === 200 && first.body.title === 'Test') {
+        status.textContent = 'Recovered note';
+        return;
+      }
+      if (first.status !== 404) throw Error('unexpected state ' + first.status);
+      for (const [index, test] of ${JSON.stringify(checks)}.entries()) {
+        const result = await client.services.request('external', test.path, { method: test.method, body: test.body });
+        if (result.status !== test.expectStatus) throw Error('Service check ' + (index + 1) + ' returned ' + result.status);
+      }
+      const created = await client.services.request('notes', path, {
+        method: 'POST', body: { id: '${id}', title: 'Test', body: 'Local' }
+      });
+      if (created.status !== 201 || (await get()).body.title !== 'Test') throw Error('write failed ' + created.status);
+      status.textContent = 'Created note';
+    }
+    run().catch(error => { document.body.textContent = 'Service failed ' + (error.code || error.name) + ' ' + error.message; });
+  `);
+  const built = await buildApplet(dir);
+  const legacy = JSON.parse(await readFile(built.importFile, 'utf8'));
+  const oldId = id + '-old';
+  legacy.envelope = 1;
+  legacy.bundle.manifest.id = oldId;
+  legacy.bundle.manifest.name = 'Previous ' + name;
+  legacy.bundle.manifest.schemaVersion = 6;
+  legacy.bundle.format = 3;
+  Object.assign(legacy.bundle.compat, { manifestSchema: 6, bundleFormat: 3, protocol: 3, adapterApi: 1 });
+  const result = await new Device(options).submit('applet-' + oldId + '.bundle.json', JSON.stringify(legacy));
+  if (result.status !== 'incompatible' || result.appletId !== oldId) throw Error('Legacy import was not classified as incompatible');
+  const current = await installApplet(dir, options);
+  const { installed } = deviceStatus(id, options);
+  if (current.status !== 'current' || !installed.some(entry => entry.appletId === id && entry.status === 'current')) {
+    throw Error('New web applet not activated');
+  }
+  return name;
+}

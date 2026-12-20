@@ -160,7 +160,7 @@ final class WebViewSites extends SiteData {
     }
 
     /**
-     * Sets the cookies of a `hacklet applet dev cookies` import and returns how many it set. A
+     * Sets the cookies of a `moksha applet dev cookies` import and returns how many it set. A
      * cookie whose domain has no leading dot stays host-only, so it gets no Domain attribute.
      */
     @Override int importCookies(JSONObject payload) throws JSONException {

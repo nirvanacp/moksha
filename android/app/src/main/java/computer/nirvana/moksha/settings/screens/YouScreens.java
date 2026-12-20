@@ -1318,7 +1318,7 @@ public final class YouScreens {
         connection.addView(Brand.text(ctx.context, "Install a dev build from your computer", Brand.Style.BODY, Brand.INK));
         LinearLayout.LayoutParams block = new LinearLayout.LayoutParams(-1, -2);
         block.topMargin = Brand.dp(ctx.context, 10);
-        connection.addView(Visuals.codeBlock(ctx.context, "npx hacklet applet dev install . --device <serial> --application computer.nirvana.moksha.dev",
+        connection.addView(Visuals.codeBlock(ctx.context, "npx moksha applet dev install . --device <serial> --application computer.nirvana.moksha.dev",
             "Command"), block);
         page.card().padded(connection);
         page.add(Kit.footer(ctx.context, "Turn on USB debugging. Run adb devices to find the serial number, then run this command in the applet folder."));
@@ -1327,7 +1327,7 @@ public final class YouScreens {
             page.add(Kit.sectionPreview(ctx.context, "Tools"));
             Kit.Card tools = page.card();
             tools.add(new Kit.Row(ctx.context).tile(R.drawable.ns_key, Brand.TILE_SITES).title("Import sign-in cookies from desktop Chrome")
-                .subtitle("hacklet applet dev cookies").subtitleMono().enabled(false, Copy.COMING_LATER).build());
+                .subtitle("moksha applet dev cookies").subtitleMono().enabled(false, Copy.COMING_LATER).build());
             tools.add(new Kit.Row(ctx.context).tile(R.drawable.ns_file, Brand.TILE_LOGS).title("Last install receipt")
                 .subtitle("hn-bookmarks · 3f9c2e1 · 2 min ago").subtitleMono().enabled(false, Copy.COMING_LATER).build());
             tools.add(Controls.switchRow(ctx.context, R.drawable.ns_tag, Brand.TILE_ASSISTANT, "Show prereleases",

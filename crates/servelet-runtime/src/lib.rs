@@ -182,6 +182,9 @@ pub struct Compiled {
 impl Compiled {
     pub fn new(wasm: &[u8]) -> Result<Self, Failure> {
         let mut config = Config::default();
+        // Translate once, before the first guest call. Lazy translation can run out of
+        // fuel mid-slice during Go startup even when the guest has budget left.
+        config.compilation_mode(wasmi::CompilationMode::Eager);
         config.consume_fuel(true);
         let engine = Engine::new(&config);
         let module = Module::new(&engine, wasm)

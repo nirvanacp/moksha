@@ -6,10 +6,6 @@
 # A manual run from another branch is a dry run: it signs with a key generated in the job and
 # uploads the files as a workflow artifact only.
 #
-# The job builds a clone like a developer's, with the framework at the commit the hacklet/ submodule
-# pins. A release requires that pin to be the framework release tag hacklet-v<version>. Release
-# builds bundle the published applet releases moksha.packages.json pins, so no applet repositories
-# are needed.
 name: App release
 
 on:
@@ -82,7 +78,6 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          submodules: true
           persist-credentials: false
       - name: Read the app version
         id: version
@@ -98,15 +93,6 @@ jobs:
         with:
           node-version: 24.15.0
       - run: npm install -g npm@11.14.1
-      # A release builds with a released framework: the submodule must pin hacklet-v<version>. A dry
-      # run reports a different pin and goes on.
-      - name: Check the framework pin
-        run: |
-          if [ "$RELEASE" = "true" ]; then
-            npm run workspace -- pin --release
-          else
-            npm run workspace -- pin --release || echo "::warning::The framework pin is not a release tag; a release from this commit would stop here."
-          fi
       - uses: actions/setup-java@77dd5b2ce225ea11469928ac317850245a74ae78 # v6.2.0
         with:
           distribution: temurin
@@ -124,13 +110,14 @@ jobs:
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install \
             "platforms;android-37.0" "build-tools;36.0.0" "ndk;$NDK_VERSION"
       - run: npm ci --no-audit --no-fund
-      - run: npm ci --no-audit --no-fund
-        working-directory: hacklet
+      - run: npm run build:local
+      - run: node packages/cli/bin/moksha.mjs doctor
+      - run: npm run workspace -- check
       # The platform checks, in the order of the platform verification table.
       - run: cargo build -p moksha-contracts -p moksha-host -p moksha-host-android
       - run: cargo clippy -p moksha-host -p moksha-host-android -p moksha-servelet-runtime -- -D warnings
       - run: cargo test -p moksha-servelet-runtime
-      - run: npm run typecheck
+      - run: npm test
       - run: npm run check:packages
       # A release signs with the repository's release key; a dry run with a key made here.
       # Gradle reads the four MOKSHA_* variables; secrets are masked and never echoed.

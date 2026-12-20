@@ -1,0 +1,22 @@
+{
+  "name": "@moksha/web",
+  "version": "0.8.0",
+  "type": "module",
+  "private": true,
+  "license": "MIT",
+  "files": [
+    "dist"
+  ],
+  "exports": {
+    ".": "./dist/index.js",
+    "./package.json": "./package.json",
+    "./internal/*": "./dist/*",
+    "./contracts": "./dist/contracts.js",
+    "./data": "./dist/data/index.js",
+    "./router": "./dist/router/index.js",
+    "./gestures": "./dist/gestures/index.js"
+  },
+  "dependencies": {
+    "@moksha/contracts": "0.8.0"
+  }
+}

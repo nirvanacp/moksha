@@ -1,5 +1,5 @@
-import { connect } from "hacklet/sdk";
-import { createRouter } from "hacklet/sdk/router";
+import { connect } from "@moksha/web";
+import { createRouter } from "@moksha/web/router";
 import { createAppData } from "./data";
 import { decide } from "./data/presentation";
 import { ROUTES } from "./routes";

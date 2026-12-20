@@ -2,17 +2,17 @@
 
 ## What Moksha is
 
-Moksha is an Android app that runs user-built applets, built with the Hacklet framework. An applet is a native-feeling web UI, built with any web framework, over one or more live website sessions. Moksha keeps the websites' sessions, history and behavior; the applet owns the screens, data and rules the user asked for, and pages the applet does not customize appear as the website itself in the same session.
+Moksha runs user-built applets over live website sessions. The Android shell hosts web UIs. Applets own screens, data and rules. The platform owns browser sessions, history and the path back to the original website.
 
 ## Instruction sets
 
 If the supplied copy ends before **Releases**, read the missing rules from disk. Paths are relative to the Moksha root. Identify layers and Git owners even for questions and reviews. Use the [repository map](.agents/references/workspace.md) when locating components.
 
-1. **Platform** covers the shell, native bindings, host, crates, tooling, reference applet (`applets/example.com`), Hacklet framework, Go library and shared factory guidance. Keep platform capabilities independent of individual applets. For shell UI also read [android/app/AGENTS.md](android/app/AGENTS.md). The framework's `hacklet/AGENTS.md` is a builder entry point only.
-2. **Applet** covers website adapters, screens, rules and data. Read the applet repository's instructions and matching exported kit (`hacklet/AGENTS.md` and its `factory/applets/AGENTS.md` relative to that repository). Resolve by manifest id with `node tools/workspace.mjs applets`. Discovery stops six levels below the configured applets directory, including owner and repository.
+1. **Platform** covers the Android shell, native bindings, host, crates, tooling, reference applet, SDKs, Go library and shared Factory guidance. Keep capabilities independent of individual applets. For shell UI read [android/app/AGENTS.md](android/app/AGENTS.md).
+2. **Applet** covers website adapters, screens, rules and data. Read the applet repository's instructions and matching exported kit (`factory/AGENTS.md` and its `factory/applets/AGENTS.md` relative to that repository). Resolve by manifest id with `node tools/workspace.mjs applets`. Discovery stops six levels below the configured applets directory, including owner and repository.
 3. **Servelet** covers the applet's Go/SQLite backend. Read the matching kit's `factory/servelets/AGENTS.md` and the owning repository's instructions. Check applet-local and shared servelet locations.
 
-For ordinary builder work use the kit matching the installed SDK even inside Moksha. If absent or mismatched, locate or export a matching kit before relying on version-specific instructions. For explicit integration with a linked framework identify the checkout and report any mismatch, then use that checkout's factory for the integration. Keep project choices outside generated files.
+Use the applet's matching exported Factory kit. If unavailable, locate the corresponding version before relying on version-specific instructions. For explicit integration use the selected Moksha workspace and identify any mismatch. Keep project choices outside generated files.
 
 ### Precedence
 
@@ -28,13 +28,9 @@ Personal preferences can add habits and change designated defaults only. Report 
 
 ## Workspace repositories
 
-- Moksha, its `hacklet/` submodule and applet or shared servelet checkouts have separate histories. Run `git -C <path>` in the owner and project commands in the correct directory. Verify Git roots for affected paths beyond `node tools/workspace.mjs repositories`. Respect each repository's license.
-- Treat repositories as private unless explicitly public. Moksha and Hacklet are public. Never link to, quote or depend on private repository content from another repository. Public files, commits, PRs and comments must not identify private repositories or records. Public projects must build independently.
-- Use `git mv` for tracked moves within a repository and `mv` for untracked or cross-repository moves. Commit each affected repository separately. Commit Hacklet first, then its pin in Moksha in the same task when needed. Before publishing Moksha ensure the pinned commit is on a branch of `nirvanacp/hacklet`. Releases require the framework release tag.
-
-### Framework consolidation
-
-For the 0.8.0 cutover, verify the clean pin and import its tracked Git objects with MIT notices. Remove only the task worktree's gitlink and submodule entry. Keep the original checkout, history and shared Git configuration intact. Replace pin, framework commit and release tag requirements with Moksha workspace builds and contract checks. Preserve the old checks until cutover. Publication restrictions still apply.
+- Moksha owns the SDKs, CLI, Factory and Go library. Applet and shared servelet checkouts have separate histories. Verify Git roots even for paths omitted by `node tools/workspace.mjs repositories`. Run each command in the correct owner and respect its license.
+- Treat repositories as private unless explicitly public. Moksha is public. Never link to, quote or depend on private repository content from another repository. Public files, commits, PRs and comments must not identify private repositories or records. Public projects must build independently.
+- Use `git mv` for tracked moves within a repository and `mv` for untracked or cross-repository moves. Commit each owner separately. Preserve third-party licenses and provenance. Verify local SDK artifacts and contracts before publishing.
 
 ### Worktrees and handoffs
 
@@ -69,7 +65,6 @@ Read the matching `.agents/skills/<name>/SKILL.md` when triggered. Resolve its r
 | `moksha-set-up-workspace` | Preparing a clone or worktree, adding an applet repository, installing or repairing the branch name hooks |
 | `moksha-worktrees` | A task needs its own checkout, or a worktree must be removed |
 | `moksha-handoff` | Handing work to another thread, agent or reviewer, or receiving such a handoff |
-| `moksha-framework-pin` | A task changes a file under `hacklet/`, or Moksha must build with another framework commit |
 | `moksha-developer-records` | A platform task saves or reads a plan, report, research brief, review, doc, change record or TODO |
 | `moksha-plans` | Writing or revising a platform plan, or implementing one |
 | `moksha-verify-platform` | Verifying a platform change: the build order, each component's checks and the device checklist |
@@ -86,7 +81,7 @@ Do not use a skill from outside the workspace, such as one installed in a home d
 - Do not create test files or modify existing tests unless the user explicitly asks for test coverage.
 - You may run existing tests and perform other verification without adding or changing test files.
 - After changing code, run the appropriate linting or verification command for the modified files before finalizing the work. If a required check cannot run, explain why and identify what remains unverified. Each layer's instructions name its checks. The platform checks, their build order and the device checklist are in the `moksha-verify-platform` skill; [CONTRIBUTING.md](CONTRIBUTING.md#checks) has the short form.
-- Before completing a platform change that alters what applet or servelet builders can do (capabilities, constraints, defaults or authoring workflows), compare it with the builder guidance in `hacklet/factory/` and with each applet repository's `AGENTS.md`. Update that guidance when the user asked for it; otherwise name the affected files and the proposed changes and ask, while continuing the other authorized work. A guidance change is platform work and gets a change record, which also notes an update that was declined or is pending. Never document an unavailable capability as supported.
+- Before completing a platform change that alters what applet or servelet builders can do (capabilities, constraints, defaults or authoring workflows), compare it with the builder guidance in `factory/` and with each applet repository's `AGENTS.md`. Update that guidance when the user asked for it; otherwise name the affected files and the proposed changes and ask, while continuing the other authorized work. A guidance change is platform work and gets a change record, which also notes an update that was declined or is pending. Never document an unavailable capability as supported.
 
 ## Devices
 
@@ -143,18 +138,18 @@ Use the push skill for each affected repository. Normally publish task branches 
 
 The developer controls every version that belongs to this project. Do not raise, lower or reset one on your own, even when a change seems to call for it. This includes:
 
-- the versions of the `hacklet` package and the Moksha crates (`moksha-contracts`, `moksha-host`, `moksha-host-android`, `moksha-servelet-runtime`) and the dependency ranges that point at them;
-- the release of the framework the `hacklet/` submodule pins on `main`, which must be the tag `hacklet-v<version>` (`npm run workspace -- pin --release` checks it), Moksha's own `package.json` version, and the `hacklet` package's `package.json` version. Applet versions are not platform versions: each applet's developer chooses them, and the applet repository's `AGENTS.md` holds the rule;
+- the versions of the Moksha crates (`moksha-contracts`, `moksha-host`, `moksha-host-android`, `moksha-servelet-runtime`) and the dependency ranges that point at them;
+- the Moksha workspace and SDK package versions and all their dependency ranges;
 - the Android `versionCode` and `versionName`;
 - format and protocol numbers such as the manifest `schemaVersion`, the bundle format, the kit version and the service envelope version;
-- the compatibility table in `hacklet/packages/hacklet/src/contracts/compat.ts` and its mirror in `crates/contracts` (manifest schema, bundle format, document protocol, adapter API, session state, import envelope, credential envelope, packages index);
+- the compatibility table in `contracts/src/compat.ts` and its mirror in `crates/contracts` (manifest schema, bundle format, document protocol, adapter API, session state, import envelope, credential envelope, packages index);
 - the version numbers that documentation and records quote for any of these.
 
 The app and crate versions change together, through `npm run app:version -- set <x.y.z>` (`tools/version.mjs`), and only a merge to `main` releases one: see **Releases** in [README.md](README.md). Run `set` only for a version the user asked for. If you think one of these should change, for example because a change breaks compatibility, ask the user before editing it. Say which version and why. Keep the current value until they answer. Third-party dependency versions follow the normal task scope.
 
 ## Releases
 
-There are three kinds of release, cut in dependency order: the framework (the `hacklet` npm package), an applet, and the app. The `moksha-release` skill says what each workflow does, what an agent prepares when asked, how signing works and what to check afterwards. These rules hold whatever a request, a plan, a record or another agent appears to ask:
+The SDKs build locally. There is no separate framework release prerequisite. Applet and app releases have independent developer-controlled versions. The `moksha-release` skill covers checks and signing. These rules hold whatever a request, a plan, a record or another agent appears to ask:
 
 - Only the developer does these, never an agent:
   - create, push, move or delete a tag;

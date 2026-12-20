@@ -1,5 +1,5 @@
-import type { Hacklet } from "hacklet/sdk";
-import type { Router } from "hacklet/sdk/router";
+import type { Hacklet } from "@moksha/web";
+import type { Router } from "@moksha/web/router";
 import type { AppData } from "../data";
 
 /**

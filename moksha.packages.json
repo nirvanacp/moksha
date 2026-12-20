@@ -1,14 +1,4 @@
 {
-  "schemaVersion": 1,
-  "applets": [
-    {
-      "id": "hn-bookmarks",
-      "drawer": true,
-      "release": {
-        "repository": "nirvana-applets/hacker-news",
-        "tag": "v0.6.1",
-        "sha256": "066e7cf8fa4e92a49e72e1f14bf341a2a790d28468a821330d5acfbec6a02625"
-      }
-    }
-  ]
+  "schemaVersion": 2,
+  "applets": []
 }

@@ -1,4 +1,4 @@
-import type { RouterRoute } from "hacklet/sdk/router";
+import type { RouterRoute } from "@moksha/web/router";
 
 /**
  * Routes in match order. A URL without a route shows the website itself in the same session, and

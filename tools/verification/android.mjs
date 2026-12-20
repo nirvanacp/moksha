@@ -13,6 +13,7 @@ if (!/^emulator-\d+$/.test(device) || device !== process.env.ANDROID_SERIAL) {
 }
 if (application !== 'computer.nirvana.moksha.dev') throw new Error('Only Moksha Dev is supported');
 const suites = new Map([
+  ['monorepo', ['localServiceRecovery']],
   ['origins', ['controlledResponses']],
   ['baseline', ['referenceFeedRoundTrip']],
   ['fixture-selftest', ['exercisesLocalJourneyFixtures']],
@@ -56,10 +57,12 @@ try {
     const metadata = resolve(project, 'build/outputs/apk', folder, 'output-metadata.json');
     if (JSON.parse(readFileSync(metadata)).applicationId !== id) throw new Error('Unexpected probe ID');
   }
-  const testClass = ({ baseline: 'BaselineTest', origins: 'OriginTest' })[suite] ?? 'HostingTest';
+  const testClass = ({ monorepo: 'BaselineTest', baseline: 'BaselineTest', origins: 'OriginTest' })[suite] ?? 'HostingTest';
+  const fixture = suite === 'monorepo' ? await (await import('./monorepo.mjs')).prepare(root, { device, application }) : null;
   started = Date.now();
   const run = spawnSync(resolve(root, 'android/gradlew'), [
     '-p', project, 'connectedDebugAndroidTest', 'lintDebug', '--max-workers=2',
+    ...(fixture ? ['-Pandroid.testInstrumentationRunnerArguments.fixtureName=' + fixture] : []),
     '-Pandroid.testInstrumentationRunnerArguments.class=' +
       required.map(name => 'computer.nirvana.moksha.probe.embedded.' + testClass + '#' + name).join(','),
   ], { cwd: root, stdio: 'inherit' });
@@ -88,7 +91,7 @@ try {
     timing = { coldMs: Number(sample[1]), openMs: Number(sample[2]), confirmMs: Number(sample[3]),
       frames: Number(sample[4]), longestNs: Number(sample[5]) };
   }
-  console.log(JSON.stringify({ suite, device, timing, application: suite === 'baseline' ? application : expected, cases, elapsedMs: Date.now() - started }));
+  console.log(JSON.stringify({ suite, device, timing, application: suite === 'baseline' || fixture ? application : expected, cases, elapsedMs: Date.now() - started }));
 } finally {
   try {
     if (started && existsSync(results)) {

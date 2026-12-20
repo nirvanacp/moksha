@@ -1,3 +1,3 @@
-# Applet workspace
+# Local reference applet
 
-Read `AGENTS.local.md` when present for personal preferences within project rules. Follow [hacklet/AGENTS.md](hacklet/AGENTS.md) for every change. Read [.specs/current.md](.specs/current.md) first and keep `.specs` and `.changelog` current.
+Follow the platform [instructions](../../AGENTS.md). This neutral hosted web example builds from the workspace. Run `npm run check:example` from the root and verify the Dev launcher on the assigned emulator.

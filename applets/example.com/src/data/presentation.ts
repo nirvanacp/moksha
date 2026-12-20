@@ -1,4 +1,4 @@
-import type { RouterOptions } from "hacklet/sdk/router";
+import type { RouterOptions } from "@moksha/web/router";
 
 /**
  * When the website shows instead of the applet, decided here and nowhere else: the person chose

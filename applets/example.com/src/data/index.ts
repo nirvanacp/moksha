@@ -1,5 +1,5 @@
-import type { Hacklet } from "hacklet/sdk";
-import { createScheduler, feedStore, type FeedStore } from "hacklet/sdk/data";
+import type { Hacklet } from "@moksha/web";
+import { createScheduler, feedStore, type FeedStore } from "@moksha/web/data";
 import { FEEDS, type Link } from "../shared/types";
 
 /**

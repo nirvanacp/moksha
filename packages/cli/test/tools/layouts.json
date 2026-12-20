@@ -1,0 +1,17 @@
+{
+  "about": "Repository layouts and the applet directories found in them, shared by the CLI and the Moksha host. Each case lists the folders that hold applet.json ('.' is the root) and the applet paths the search finds, sorted. An applet's id is its folder name unless ids names it; error cases fail with a message containing error.",
+  "cases": [
+    { "name": "single-applet", "applets": [".", "extra/one"], "found": ["."] },
+    { "name": "flat multi-applet", "applets": ["notes", "tasks"], "found": ["notes", "tasks"] },
+    { "name": "nested multi-applet", "applets": ["social/x-bookmarks", "social/hn-bookmarks", "notes"], "found": ["notes", "social/hn-bookmarks", "social/x-bookmarks"] },
+    { "name": "applets do not nest", "applets": ["notes", "notes/inner"], "found": ["notes"] },
+    {
+      "name": "skipped folders",
+      "applets": ["node_modules/dep", ".hidden/app", "tools/servelets/chats", "hacklet/kit", "factory/sample", "published/old", "dist/copy", "legacy/v1", "kept"],
+      "found": ["kept"]
+    },
+    { "name": "depth limit", "applets": ["a/b/c/d/e/six", "a/b/c/d/e/f/seven"], "found": ["a/b/c/d/e/six"] },
+    { "name": "duplicate ids", "applets": ["one/notes", "two/notes"], "error": "Applet id notes is used by both" },
+    { "name": "no applets", "applets": ["a/b/c/d/e/f/seven"], "error": "has no applet.json" }
+  ]
+}

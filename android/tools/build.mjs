@@ -2,11 +2,9 @@ import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { access, copyFile, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
-import { checkLayout, ensureFramework, importHacklet, root } from "../../tools/workspace.mjs";
+import { checkLayout, root } from "../../tools/workspace.mjs";
 
-// The framework checkout that moksha.workspace.json names; its hacklet package brings the contracts,
-// the SDK and the applet build tools.
-const { hackletDirectory } = checkLayout({ requireApplets: false });
+checkLayout({ requireApplets: false });
 
 // Subprocesses use argument arrays; a build never installs dependencies.
 function run(executable, args, env = {}, capture = false) {
@@ -48,13 +46,13 @@ async function requireFile(filename, message) {
   try { await access(filename); } catch { throw new Error(message); }
 }
 
-// Builds the framework's hacklet package: the contracts, then the SDK that applets bundle.
+// Builds the local SDK packages: the contracts, then the SDK that applets bundle.
 async function check() {
   if (process.versions.node !== "24.15.0") throw new Error("Use Node 24.15.0: nvm install && nvm use, or set moksha.node in android/local.properties");
   for (const dependency of ["typescript", "esbuild"]) {
-    await requireFile(path.join(hackletDirectory, "node_modules", dependency, "package.json"), `Missing the framework's npm dependencies. Run npm ci in ${hackletDirectory}.`);
+    await requireFile(path.join(root, "node_modules", dependency, "package.json"), `Missing the framework's npm dependencies. Run npm ci in ${root}.`);
   }
-  run(process.execPath, [path.join(hackletDirectory, "packages/hacklet/build.mjs")]);
+  run(process.execPath, [path.join(root, "packages/cli/build.mjs")]);
 }
 
 const sha256 = bytes => createHash("sha256").update(bytes).digest("hex");
@@ -101,7 +99,7 @@ async function downloadRelease({ id, release }) {
 
 // Fails unless the bundle and record bytes are the pinned release of this applet.
 async function checkRelease(id, release, bundleBytes, recordBytes) {
-  const { validateReleaseRecord } = await importHacklet("packages/hacklet/dist/contracts/index.js");
+  const { validateReleaseRecord } = await import("@moksha/contracts");
   const failure = `${id} release ${release.tag} from ${release.repository}`;
   const actual = sha256(bundleBytes);
   if (actual !== release.sha256) throw new Error(`${failure}: the bundle's SHA-256 is ${actual}, but moksha.packages.json pins ${release.sha256}`);
@@ -123,20 +121,17 @@ function bundleIcon({ bundle: { manifest }, entries }) {
   return entry ? Buffer.from(entry.content, entry.encoding === "base64" ? "base64" : "utf8") : null;
 }
 
-// Where an applet's bundle comes from. A release or developer build always uses the published release; a debug
+// Where an applet's bundle comes from. A release build always uses the published release; a debug
 // build uses the source directory when there is one, and the published release otherwise.
 // assets() has already refused an applet the variant cannot bundle.
 async function resolveApplet({ id, drawer, release, base, manifest }) {
-  if (published || !base) {
+  if (variant === "release" || !base) {
     const downloaded = await downloadRelease({ id, release });
     console.log(`${id}: published release ${downloaded.version} (${release.tag}${downloaded.cached ? ", cached" : ", downloaded"})`);
     return { manifest: downloaded.bundle.bundle.manifest, drawer, bundleFile: downloaded.bundleFile, recordFile: downloaded.recordFile, icon: bundleIcon(downloaded.bundle) };
   }
-  // The applet repository's node_modules holds the SDK and React, which a source build takes from
-  // the workspace's framework checkout, reinstalled when the framework files changed.
-  await ensureFramework(base);
-  const { buildApplet } = await importHacklet("packages/hacklet/tools/applet/build.mjs");
-  const { containedFile } = await importHacklet("packages/hacklet/tools/applet/manifest.mjs");
+  const { buildApplet } = await import("../../packages/cli/tools/applet/build.mjs");
+  const { containedFile } = await import("../../packages/cli/tools/applet/manifest.mjs");
   const built = await buildApplet(base, path.join(intermediates, "bundles", manifest.id), { debug: variant === "debug" });
   console.log(`${manifest.id}: built from source`);
   const icon = manifest.shell?.icon ? await readFile(await containedFile(base, manifest.shell.icon)) : null;
@@ -146,14 +141,23 @@ async function resolveApplet({ id, drawer, release, base, manifest }) {
 // Each selected applet becomes assets/bundles/applet-<id>.bundle.json, which the shell stages on
 // the first launch after an install or update. A published release also brings its record.
 async function assets() {
-  // The applet tools import the hacklet package's built contracts, which check() has just built.
+  // The applet tools import the workspace's built contracts, which check() has just built.
   const { readPackages, requireSource } = await import("../../tools/check-packages.mjs");
   const output = path.join(generated, "assets");
   await rm(output, { recursive: true, force: true });
   await mkdir(path.join(output, "bundles"), { recursive: true });
   const applets = [];
-  for (const entry of await readPackages()) {
-    if (published && !entry.release) throw new Error(`A ${variant} build needs a published release for ${entry.id}: add release to its moksha.packages.json entry`);
+  const selected = await readPackages();
+  if (variant !== "release") {
+    const base = path.join(root, "applets/example.com");
+    const { readApplet } = await import("../../packages/cli/tools/applet/manifest.mjs");
+    const { manifest } = await readApplet(base);
+    if (!selected.some(entry => entry.id === manifest.id)) {
+      selected.push({ id: manifest.id, base, manifest, drawer: false });
+    }
+  }
+  for (const entry of selected) {
+    if (variant === "release" && !entry.release) throw new Error(`A ${variant} build needs a published release for ${entry.id}: add release to its moksha.packages.json entry`);
     requireSource(entry);
     const applet = await resolveApplet(entry);
     for (const file of [applet.bundleFile, applet.recordFile].filter(Boolean)) {

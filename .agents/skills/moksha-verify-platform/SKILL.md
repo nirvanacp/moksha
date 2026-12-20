@@ -1,6 +1,6 @@
 ---
 name: moksha-verify-platform
-description: Verify a platform change in the Moksha workspace - the order the components build in, the check commands of each, the release-type builds and the standing device checklist. Use after changing the Rust crates, the Android shell, the hacklet package or the workspace tooling, when planning the verification of such a change, or before a release.
+description: Verify a platform change in the Moksha workspace - the order the components build in, the check commands of each, the release-type builds and the standing device checklist. Use after changing the Rust crates, the Android shell, the SDKs or the workspace tooling, when planning the verification of such a change, or before a release.
 ---
 
 # Platform verification
@@ -21,12 +21,12 @@ Components build in this order. Verify a step with only the components already r
 | --- | --- | --- | --- | --- |
 | 1 | `crates/contracts` | nothing | `.` | `cargo build -p moksha-contracts` |
 | 2 | `crates/host` (`moksha-host`), `android/native` (`moksha-host-android`) | 1 | `.` | `cargo build -p moksha-host -p moksha-host-android`, `cargo clippy -p moksha-host -p moksha-host-android -- -D warnings`; `grep -rn jni crates/` finds nothing |
-| 3 to 5 | `packages/hacklet` (contracts, SDK, `hacklet applet` and `hacklet servelet`) | nothing | `hacklet/` | `npm run check:names`, `npm run typecheck`, `npm test`, `node packages/hacklet/tools/cli.mjs --help` |
-| 5a | `crates/servelet-runtime` | nothing | `.` | `cargo build -p moksha-servelet-runtime`, `cargo clippy -p moksha-servelet-runtime -- -D warnings`, `cargo test -p moksha-servelet-runtime` |
-| 6 | `android/app` | 2, 5 | `.` | `android/gradlew -p android :app:assembleDebug` (runs `android/tools/build.mjs`) |
-| 7 | servelets, then applets | 3 to 5 | each applet repository | `node <moksha>/hacklet/scripts/link-framework.mjs .` once; `npx hacklet servelet check servelets/<id>` for each servelet the applet has; `npx hacklet applet check .`, `npx hacklet applet build .` |
-| 8 | whole workspace | all | `.` | `npm run workspace -- check`, `npm run typecheck` (the framework's typecheck), `npm run check:packages`, `npm run check:names`, `npm run build`. `npm run check:packages` also checks the compatibility table mirror between `hacklet/packages/hacklet/src/contracts/compat.ts` and `crates/contracts` |
-| 9 | release-type builds | 1 to 6 | `.` | `android/gradlew -p android :app:assembleRelease :app:assembleDeveloper` (and `:app:bundleRelease` before a release). Needs a `release` pin for every applet in `moksha.packages.json`; without one, verify with an uncommitted pin and a cache seeded from the applet's `published/` files in `target/moksha/releases/<id>/<tag with / as _>/`, and restore both |
+| 3 | Browser packages and CLI | none | root | `npm ci`, `npm run build:local`, `npm test`, `node packages/cli/bin/moksha.mjs doctor` |
+| 4 | Go and servelets | 3 | owner | `node "$MOKSHA_HOME/packages/cli/bin/moksha.mjs" servelet check <dir>` against a disposable DB. Run `cargo test --workspace` and `cargo clippy --workspace -- -D warnings` in Moksha. |
+| 5 | Web applet | 3 and 4 | owner | `npm run check` and `npm run build` using the local artifacts |
+| 6 | Workspace | all | root | `npm run workspace -- check`, `npm run check:instructions`, `npm run check:names`, `npm run check:packages`, `npm run check:example` and `npm run build` |
+| 7 | Android | 6 | root | `android/gradlew -p android lint :app:assembleDeveloper`. On a disposable emulator with Dev installed run `ANDROID_SERIAL=<serial> npm run verify:android -- --suite monorepo --device <serial> --application computer.nirvana.moksha.dev`. |
+| 8 | Release builds | 7 | root | `android/gradlew -p android :app:assembleRelease :app:bundleRelease`. No release signing credentials. |
 
 - A step that changes a `package.json` runs `npm install` in that repository and commits its lockfile with it.
 - If a check cannot run, say why and name what stays unverified.
@@ -48,5 +48,5 @@ When changing agent policy, ask fresh sessions to describe their next action wit
 A change that reaches a device is also checked on one, with the [device checklist](device-checklist.md): the in-place upgrade, the standing checklist, publishing and installing, the presentation scenarios and the contract matrix. Run the parts the change touches, and all of it before a release.
 
 - Follow **Devices** in the Moksha `AGENTS.md` and the [moksha-emulator](../moksha-emulator/SKILL.md) skill: your thread's own emulator, its serial on every command, Moksha Dev as the app under test, a question first when a step would erase data, and the phone only with permission.
-- `adb` is at `$ANDROID_HOME/platform-tools/adb`, not on `PATH`. The `hacklet applet` device commands fail with `ENOENT` when `ANDROID_HOME` is unset.
+- `adb` is at `$ANDROID_HOME/platform-tools/adb`, not on `PATH`. The `moksha applet` device commands fail with `ENOENT` when `ANDROID_HOME` is unset.
 - Save each run as a report in the development records ([moksha-developer-records](../moksha-developer-records/SKILL.md)).

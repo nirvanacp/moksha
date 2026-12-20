@@ -40,7 +40,7 @@ public abstract class SiteData {
      */
     public abstract void signOut(List<String> origins, List<String> visitedUrls, Runnable done);
 
-    /** Sets the cookies of a `hacklet applet dev cookies` import and returns how many it set. */
+    /** Sets the cookies of a `moksha applet dev cookies` import and returns how many it set. */
     abstract int importCookies(JSONObject payload) throws JSONException;
 
     /** Clears every cookie, all site data and every permission answer, then runs `done` on the main thread. */

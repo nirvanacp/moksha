@@ -16,15 +16,15 @@ During checks, never post, vote, follow or change account settings unless the op
 
 ## In-place upgrade
 
-Run this first when the change alters a compatibility constant or the manifest or bundle shape, on an emulator that runs the previous Moksha Dev with both applets used (X preferences and operations written, Hacker News Saved categories created). A shape change without a new number (as in the open SDK cut-over) drops old revisions from the launcher instead of marking them: step 2 then expects only the bundled applets to be listed, and step 3 is the same.
+Use a compatible, signed Dev reference on a disposable emulator. Install a synthetic reference applet and verify it works. Upgrade in place with the same signing key. Check that the old applet remains listed and incompatible after a breaking format change. Verify the mismatch details, install the current build with an explicit serial and Dev ID and check its data. Use `tools/verification/reference.md` only for the frozen comparison build.
 
-1. Install the new APK over it with `ANDROID_SERIAL=<serial> android/gradlew -p android :app:installDeveloper` and launch.
-2. Both applets are listed with "Needs update"; opening one shows the status dialog with each mismatch (applet value, host value) and the `npx hacklet applet build <dir> && npx hacklet applet dev install <dir> --device <serial>` advice, and does not open; nothing crashes. `npx hacklet applet dev status --device <serial> --application computer.nirvana.moksha.dev` shows the same status, direction and mismatches.
-3. `dev install` the current builds of both applets. Both open, X preferences and Hacker News categories read their existing records (storage is keyed by applet id and untouched by installs).
+For the local packages run `npm run verify:android -- --suite monorepo --device <serial> --application computer.nirvana.moksha.dev` with ANDROID_SERIAL set. Set MOKSHA_TEST_SERVELET and MOKSHA_SERVELETS_DIR only on an empty disposable emulator to execute an owner's synthetic checks. The suite writes to that service's database.
+
+Examples below describe optional applet journeys. Substitute compatible fixtures for projects unavailable in this checkout. Record uncovered cases separately.
 
 ## Checklist
 
-1. On the installed build check the launcher against the bundled index. From the selected applet with dependencies installed run `npx hacklet applet build .` then `npx hacklet applet dev install . --device <serial> --application computer.nirvana.moksha.dev`. Confirm it appears without restarting. Use the public example when optional applets are unavailable.
+1. On the installed build check the launcher against the bundled index. From the selected applet with dependencies installed run `npx moksha applet build .` then `npx moksha applet dev install . --device <serial> --application computer.nirvana.moksha.dev`. Confirm it appears without restarting. Use the public example when optional applets are unavailable.
 2. Hacker News: the Home tab shows the front page within 15 seconds, skeletons first. Switch between the feeds and the Post and Me tabs. Open a story: comments render nested, a branch collapses, a same-page comment link reveals its target. The story's external link shows the article as the website in the same context; Back returns to the story at the same scroll position. Save a story into a category, read it back in Saved, delete the category (the story stays as Uncategorized) and remove the story. Back from a detail screen returns to the previous page; Back on the Home tab's start page returns to the screen the applet was opened from (the Moksha list when opened there).
 3. X: Home, Explore, Notifications, Saved and Profile render. Open a post: the conversation renders; open an image in the media viewer and page Next and Previous (replace mode, see the matrix). Saved shows Bookmarks, Likes and Categories. Add a post to a category, read it back after leaving Home and reopening, then remove it. Profile renders the signed-in account. A page no route maps, such as compose, shows as the website; Done returns to the screen that opened it. Like and bookmark change X state, so run them only with an account the operator approves for it.
 4. Lifecycle: with an overlay open, press Home, wait 40 seconds and reopen; the overlay and the active context's URL return (`restored: true`) and the pages publish again. Force-stop Moksha and relaunch; saved records persist. Rotate the device and switch the system appearance while a detail screen is open; the screen survives.
@@ -46,7 +46,7 @@ Run this first when the change alters a compatibility constant or the manifest o
 
 Run this when a change touches publishing, the release record, fetching, the review flows or bundled staging. Use the developer APK (`android/gradlew -p android :app:assembleDeveloper`) for the install checks. It bundles the same published releases as the release APK. Check 6 installs the release APK, which is the production app, so it needs the developer's explicit request.
 
-1. From a disposable checkout of the applet repository with its committed lockfile, run `npm ci`, `npx hacklet applet applets .` and `npx hacklet applet publish <dir> --verify` using the installed package. Verify the published artifacts against the release record. Do not create tags or releases.
+1. From a disposable checkout of the applet repository with its committed lockfile, run `npm ci`, `npx moksha applet applets .` and `npx moksha applet publish <dir> --verify` using the installed package. Verify the published artifacts against the release record. Do not create tags or releases.
 2. Bundling: `assembleRelease` prints `published release <version>` for each bundled applet, and the APK's `assets/bundles/` holds the bundle byte-identical to `published/` beside its `.release.json`. `assembleDebug` prints `built from source`.
 3. Fresh install of the developer APK: the bundled applets appear with their version and open. Upgrading over an APK from before applet publishing keeps every applet and its data (legacy adoption).
 4. Add from file: `"$adb" -s <serial> push` a `published/` bundle and its record to Downloads, pick both through Add applet, Add from file. The review shows Install, the source, origins and storage; install and open. Picking the same file again says it is already installed or offers Reinstall. A modified bundle with the original record is refused for its hash.
@@ -106,7 +106,7 @@ Manual or temporary-script checks; no test files are added. Watch messages, patc
 
 - agent-device, through the T3 device tools, for taps, text and screenshots. Applets reload from the Moksha menu, Reload applet.
 - WebView DevTools: `"$adb" -s <serial> forward tcp:9333 localabstract:webview_devtools_remote_<pid>`, then `curl localhost:9333/json` lists the foreground and context pages. Reading context pages this way exposes account content; keep it out of records.
-- `npx hacklet applet dev status --device <serial> --application computer.nirvana.moksha.dev` shows the installed index with each applet's status and mismatches, and the last install receipt.
+- `npx moksha applet dev status . --device <serial> --application computer.nirvana.moksha.dev` shows the installed index with each applet's status and mismatches, and the last install receipt.
 
 ## Developer upgrade and watch continuity
 

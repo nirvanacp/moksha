@@ -1,7 +1,7 @@
 import { useLayoutEffect } from "react";
 import { createRoot } from "react-dom/client";
-import type { Hacklet } from "hacklet/sdk";
-import { HackletProvider, ScreenStack } from "hacklet/sdk/react";
+import type { Hacklet } from "@moksha/web";
+import { HackletProvider, ScreenStack } from "@moksha/react";
 import type { Renderer } from "../view/renderer";
 import { Home } from "../screens/home";
 import { DataContext } from "./data";

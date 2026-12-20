@@ -1,5 +1,5 @@
 import { memo, useState } from "react";
-import { ScrollMemory, useHacklet, useRouter, useStore } from "hacklet/sdk/react";
+import { ScrollMemory, useHacklet, useRouter, useStore } from "@moksha/react";
 import type { Link } from "../shared/types";
 import { useData } from "../ui/data";
 

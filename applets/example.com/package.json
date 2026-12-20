@@ -7,13 +7,16 @@
     "node": ">=24.15.0"
   },
   "scripts": {
-    "check": "hacklet applet check .",
-    "build": "hacklet applet build ."
+    "check": "moksha applet check .",
+    "build": "moksha applet build ."
   },
   "dependencies": {
-    "hacklet": "0.0.4",
     "react": "19.3.1",
-    "react-dom": "19.3.1"
+    "react-dom": "19.3.1",
+    "@moksha/page": "0.8.0",
+    "@moksha/react": "0.8.0",
+    "@moksha/web": "0.8.0",
+    "@moksha/contracts": "0.8.0"
   },
   "devDependencies": {
     "@types/react": "19.3.0",

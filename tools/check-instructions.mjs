@@ -5,8 +5,7 @@ import { basename, dirname, join, resolve } from 'node:path';
 const read = file => readFileSync(file, 'utf8');
 const files = new Set([
   'AGENTS.md', 'android/app/AGENTS.md', 'applets/example.com/AGENTS.md',
-  'hacklet/AGENTS.md', 'hacklet/factory/applets/AGENTS.md', 'hacklet/factory/servelets/AGENTS.md',
-  ...globSync('.agents/**/*.md'), ...globSync('hacklet/factory/**/*.md'),
+  ...globSync('.agents/**/*.md'), ...globSync('factory/**/*.md'),
 ]);
 let failures = 0;
 function fail(file, message) {
@@ -32,12 +31,12 @@ for (const file of globSync('.agents/skills/*/SKILL.md')) {
 function checkCommand(file, command) {
   if (/^(?:\$?adb|"?\$adb"?|\S+\/adb)\s+(?!-s\s+\S|devices\b|version\b)/.test(command) ||
       (/\bgradlew\b.*:install\w+/.test(command) && !/ANDROID_SERIAL=\S+/.test(command)) ||
-      (/\bhacklet applet dev (install|status|cookies)\b/.test(command) && !/--device\s+\S/.test(command))) {
+      (/\bmoksha applet dev (install|status|cookies)\b/.test(command) && !/--device\s+\S/.test(command))) {
     fail(file, `device command needs a serial: ${command}`);
   }
   const script = command.match(/^node ([\w./-]+\.mjs)\b/)?.[1];
   if (script === 'android/tools/bench.mjs' && !/--device\s+\S/.test(command)) fail(file, 'benchmark needs a device');
-  if (script && !existsSync(script) && !existsSync(join('hacklet', script))) fail(file, `missing script ${script}`);
+  if (script && !existsSync(script)) fail(file, `missing script ${script}`);
 }
 
 function hasHeading(file, fragment) {
@@ -60,8 +59,6 @@ for (const file of files) {
   }
   for (const [, target, fragment] of source.matchAll(/\]\(([^\s)#]*)(?:#([^)]*))?\)/g)) {
     if (/^[a-z]+:/i.test(target)) continue;
-    // The reference applet gets this link target at kit export time.
-    if (file === 'applets/example.com/AGENTS.md' && target === 'hacklet/AGENTS.md') continue;
     const destination = target ? resolve(dirname(file), target) : file;
     if (destination.split(/[\\/]/).includes('.developer')) fail(file, 'link to private records');
     else if (!existsSync(destination)) fail(file, `missing link target ${target}`);

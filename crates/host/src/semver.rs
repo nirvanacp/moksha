@@ -1,5 +1,5 @@
 //! Semantic versions: `MAJOR.MINOR.PATCH` with an optional `-prerelease`. Build metadata (`+...`)
-//! is refused, as `hacklet applet publish` refuses it.
+//! is refused, as `moksha applet publish` refuses it.
 use std::cmp::Ordering;
 
 #[derive(Clone, Debug, PartialEq, Eq)]

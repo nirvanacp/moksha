@@ -4,7 +4,6 @@
 !/.agents/
 !/.github/
 !/.gitignore
-!/.gitmodules
 !/.greptile/
 !/.nvmrc
 !/AGENTS.md
@@ -16,7 +15,6 @@
 !/android/
 !/crates/
 !/docs/
-!/hacklet
 !/moksha.packages.json
 !/moksha.workspace.json
 !/package-lock.json
@@ -50,3 +48,10 @@ build/
 *.aab
 .build-lock
 .build-stamp
+
+!/packages/
+!/contracts/
+!/go/
+!/factory/
+!/licenses/
+!/tsconfig.base.json

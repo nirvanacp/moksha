@@ -1,4 +1,4 @@
-import { definePageModule, feed } from "hacklet/sdk/page";
+import { definePageModule, feed } from "@moksha/page";
 import { readLinks } from "./page/links";
 import { FEEDS } from "./shared/types";
 

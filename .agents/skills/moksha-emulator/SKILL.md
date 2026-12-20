@@ -39,14 +39,14 @@ Find your emulator's adb serial, such as `emulator-5556`, from `adb devices` and
 | Command | With the serial and Moksha Dev |
 | --- | --- |
 | adb | `adb -s <serial> ...` |
-| Applet tools | `hacklet applet ... --device <serial> --application computer.nirvana.moksha.dev`. Without `--application` they target the production app. `applet-servers.mjs` has no such option, so set `HACKLET_APPLICATION_ID=computer.nirvana.moksha.dev` for it |
+| Applet tools | `node packages/cli/bin/moksha.mjs applet dev install <dir> --device <serial> --application computer.nirvana.moksha.dev`. Pass both arguments explicitly for status as well. |
 | Gradle install | `ANDROID_SERIAL=<serial> android/gradlew -p android :app:installDeveloper` (without the serial Gradle installs on every connected device) |
 | Gradle install, debug build | `ANDROID_SERIAL=<serial> android/gradlew -p android :app:installDebug -Pmoksha.applicationId=computer.nirvana.moksha.dev` |
 | Open the app | `adb -s <serial> shell am start -n computer.nirvana.moksha.dev/computer.nirvana.moksha.MainActivity`. Name the activity: each app has several launcher entries, so opening by package alone can show Android's app chooser |
 | Benchmark | `node android/tools/bench.mjs --device <serial> --package computer.nirvana.moksha.dev ...`, on the debug build |
 | Secret entry | `enter-secret.mjs --device <serial>`, where a test accounts skill provides it |
 
-The `developer` build bundles the pinned applet releases. Use the debug build only when a check needs bundled applets built from source, or for the benchmark. The property gives it the id of Moksha Dev, so it replaces Moksha Dev in place. Its label is then "Moksha", so tell the two apps apart by id. Never run `installDebug` without the property: the `debug` and `release` build types both use the production id.
+The developer build includes the neutral local web example. Use the debug build only when a check needs bundled applets built from source, or for the benchmark. The property gives it the id of Moksha Dev, so it replaces Moksha Dev in place. Its label is then "Moksha", so tell the two apps apart by id. Never run `installDebug` without the property: the `debug` and `release` build types both use the production id.
 
 Java class names and the `debug.moksha.*` properties start the same way in both apps. Only the application id differs.
 

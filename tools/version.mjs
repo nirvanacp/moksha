@@ -84,6 +84,14 @@ function fail(message) {
 
 function problems(current) {
   const found = [];
+  if (current.package !== current.name) found.push('Root package version differs from Android.');
+  for (const dir of ['contracts', 'packages/web', 'packages/page', 'packages/cli', 'packages/react', 'applets/example.com']) {
+    const pkg = JSON.parse(read(dir + '/package.json'));
+    if (dir !== 'applets/example.com' && pkg.version !== current.name) found.push(dir + ' version differs from Android.');
+    for (const [key, value] of Object.entries({ ...pkg.dependencies, ...pkg.devDependencies })) {
+      if (key.startsWith('@moksha/') && value !== current.name) found.push(dir + ' has a mismatched ' + key);
+    }
+  }
   if (!SEMVER.test(current.name)) found.push(`versionName ${current.name} is not x.y.z or x.y.z-suffix.`);
   if (current.crates !== current.name) found.push(`The crate version ${current.crates} in ${CARGO} differs from versionName ${current.name}.`);
   for (const crate of members()) {

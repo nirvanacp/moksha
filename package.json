@@ -1,6 +1,6 @@
 {
   "name": "moksha",
-  "version": "0.7.2",
+  "version": "0.8.0",
   "license": "MIT",
   "private": true,
   "engines": {
@@ -10,14 +10,29 @@
   "packageManager": "npm@11.14.1",
   "scripts": {
     "setup": "node tools/setup.mjs",
-    "typecheck": "node tools/workspace.mjs typecheck",
+    "typecheck": "node packages/cli/build.mjs && node packages/cli/check-syntax.mjs",
     "check:packages": "node tools/check-packages.mjs",
     "check:instructions": "node tools/check-instructions.mjs",
     "check:names": "node tools/check-names.mjs",
-    "check:example": "node tools/example.mjs",
+    "check:example": "node packages/cli/bin/moksha.mjs applet check applets/example.com && node packages/cli/bin/moksha.mjs applet build applets/example.com",
     "workspace": "node tools/workspace.mjs",
     "build": "node android/tools/build.mjs --stage all --variant debug",
     "app:version": "node tools/version.mjs",
-    "verify:android": "node tools/verification/android.mjs"
+    "verify:android": "node tools/verification/android.mjs",
+    "test": "node packages/cli/build.mjs && node --test \"packages/cli/test/**/*.test.mjs\"",
+    "build:local": "npm run typecheck && node tools/build-local.mjs"
+  },
+  "workspaces": [
+    "contracts",
+    "packages/*",
+    "applets/example.com"
+  ],
+  "devDependencies": {
+    "esbuild": "0.28.2",
+    "typescript": "7.0.2",
+    "@types/react": "19.3.0",
+    "@types/react-dom": "19.3.0",
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
   }
 }

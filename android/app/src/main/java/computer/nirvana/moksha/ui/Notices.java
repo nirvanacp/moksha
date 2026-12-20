@@ -20,7 +20,7 @@ import org.json.JSONObject;
  */
 public final class Notices {
     static final String STOPPED = "stopped", CANT_RUN = "cantRun:", OFFLINE = "offline", WEBVIEW = "webview";
-    private static final String REBUILD = "hacklet applet build <dir> && hacklet applet dev install <dir>";
+    private static final String REBUILD = "npx moksha applet build <dir> && npx moksha applet dev install <dir> --device <serial> --application computer.nirvana.moksha.dev";
 
     private final Ui ui;
     /** "Use another version": asks the host for the applet's repository versions. */

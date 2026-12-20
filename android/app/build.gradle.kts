@@ -6,7 +6,7 @@ plugins {
 
 val workspaceRoot = rootProject.layout.projectDirectory.dir("..").asFile
 // The framework checkout and the applets folder named in moksha.workspace.json, each relative to the
-// Moksha root or absolute; by default the submodule hacklet/ and the untracked applets/. A linked
+// Moksha root or absolute; by default the untracked applets/. A linked
 // worktree whose own applets/ holds no repository uses the main checkout's, as tools/workspace.mjs does.
 val workspaceConfig = workspaceRoot.resolve("moksha.workspace.json").let { file ->
     if (file.exists()) groovy.json.JsonSlurper().parse(file) as Map<*, *> else emptyMap<Any, Any>()
@@ -22,7 +22,6 @@ fun holdsRepository(directory: File, depth: Int = 0): Boolean =
     directory.resolve(".git").exists() || depth < 6 && (directory.listFiles() ?: emptyArray()).any {
         it.isDirectory && !it.name.startsWith(".") && it.name !in skippedDirectories && holdsRepository(it, depth + 1)
     }
-val hackletDirectory = workspaceDirectory("hacklet", "hacklet")
 val appletsDirectory = workspaceDirectory("applets", "applets").let { directory ->
     if (mainCheckout != null && directory == workspaceRoot.resolve("applets") && !holdsRepository(directory))
         mainCheckout.resolve("applets") else directory
@@ -100,8 +99,8 @@ android {
         applicationId = providers.gradleProperty("moksha.applicationId").getOrElse("computer.nirvana.moksha")
         minSdk = 26
         targetSdk = 37
-        versionCode = 9
-        versionName = "0.7.2"
+        versionCode = 10
+        versionName = "0.8.0"
         ndk { abiFilters += listOf("arm64-v8a", "x86_64") }
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         buildConfigField("String", "GITHUB_CLIENT_ID", "\"$githubClientId\"")
@@ -165,11 +164,11 @@ androidComponents {
                     ".nvmrc", "tools/**", "android/tools/**", "crates/**", "moksha.workspace.json", "moksha.packages.json", "android/native/**")
                 exclude("**/node_modules/**", "**/target/**")
             })
-            inputs.files(fileTree(hackletDirectory) {
-                include("packages/**", "package.json", "package-lock.json", "tsconfig.base.json")
+            inputs.files(fileTree(workspaceRoot) {
+                include("contracts/**", "go/**", "packages/**", "applets/example.com/**", "package.json", "package-lock.json", "tsconfig.base.json")
                 exclude("**/node_modules/**", "**/dist/**")
             })
-            // Release and developer builds bundle the published releases moksha.packages.json pins,
+            // Release builds bundle the published releases moksha.packages.json pins,
             // so only debug builds read applet source, servelets included. A missing directory is an
             // empty tree.
             if (variant.buildType == "debug") {

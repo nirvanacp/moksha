@@ -55,7 +55,7 @@ final class Files {
         return list(imports, name -> name.startsWith("service-") && name.endsWith(".json") && !name.endsWith(".receipt.json"));
     }
 
-    /** `hacklet applet dev cookies` imports, which debug builds take. */
+    /** `moksha applet dev cookies` imports, which debug builds take. */
     List<File> cookieImports() {
         return list(imports, name -> name.startsWith("cookies-") && name.endsWith(".json") && !name.endsWith(".receipt.json"));
     }

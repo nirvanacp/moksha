@@ -1,16 +1,16 @@
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { checkLayout, findApplets, importHacklet, readWorkspace, root } from './workspace.mjs';
+import { checkLayout, findApplets, readWorkspace, root } from './workspace.mjs';
 
-// The applet tools of the hacklet package in the framework checkout that moksha.workspace.json names.
-const { readApplet, requireValue } = await importHacklet('packages/hacklet/tools/applet/manifest.mjs');
-const { appletCompat, formatMismatches } = await importHacklet('packages/hacklet/tools/applet/compat.mjs');
-const COMPAT_SOURCE = 'packages/hacklet/src/contracts/compat.ts';
+// The applet tools of the Moksha package in the workspace that moksha.workspace.json names.
+const { readApplet, requireValue } = await import('../packages/cli/tools/applet/manifest.mjs');
+const { appletCompat, formatMismatches } = await import('../packages/cli/tools/applet/compat.mjs');
+const COMPAT_SOURCE = 'contracts/src/compat.ts';
 
-/** `COMPAT` as written in the framework's `packages/hacklet/src/contracts/compat.ts`. */
+/** `COMPAT` as written in the framework's `contracts/src/compat.ts`. */
 async function typescriptTable() {
-  const source = await readFile(path.join(readWorkspace().hackletDirectory, COMPAT_SOURCE), 'utf8');
+  const source = await readFile(path.join(root, COMPAT_SOURCE), 'utf8');
   const body = source.match(/export const COMPAT = \{([^}]*)\}/)?.[1];
   requireValue(body, `The framework's ${COMPAT_SOURCE} must define COMPAT`);
   const table = {};
@@ -42,9 +42,9 @@ export async function checkCompatMirror() {
   return table;
 }
 
-/** The version of the hacklet package in the framework checkout. */
+/** The version of the Moksha package in the workspace. */
 async function frameworkVersion() {
-  const file = path.join(readWorkspace().hackletDirectory, 'packages/hacklet/package.json');
+  const file = path.join(root, 'packages/cli/package.json');
   return JSON.parse(await readFile(file, 'utf8')).version;
 }
 
@@ -111,7 +111,7 @@ export async function readPackages() {
 
 /**
  * The workspace checks: the workspace layout, the compat mirror and the selected applets.
- * A selected applet built for other versions is reported, not failed: `hacklet applet check`
+ * A selected applet built for other versions is reported, not failed: `moksha applet check`
  * and the APK build refuse it. Without an applets directory, as in the release workflow, every
  * selected applet must name its published release, which is checked from that `release` entry.
  */
@@ -136,7 +136,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   try {
     const { framework, passed, incompatible } = await checkWorkspace();
     for (const applet of incompatible) console.warn(`warning: selected applet needs an update and cannot be built: ${applet}`);
-    console.log(`Package checks passed: compat tables agree, hacklet ${framework} in the framework checkout, selected applets ready: ${passed.join(', ') || 'none'}. Device qualification is recorded separately.`);
+    console.log(`Package checks passed: compat tables agree, Moksha ${framework} in the workspace, selected applets ready: ${passed.join(', ') || 'none'}. Device qualification is recorded separately.`);
   } catch (error) {
     console.error(error.message);
     process.exitCode = 1;
