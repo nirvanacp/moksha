@@ -27,6 +27,9 @@ class BaselineTest {
         if (root.packageName?.toString() != dev) return null
         // WebView exposes virtual children but does not implement Android text search.
         fun visit(node: AccessibilityNodeInfo): AccessibilityNodeInfo? {
+            if (label == "Choose type" && node.isVisibleToUser &&
+                (node.className?.toString() == "android.widget.Spinner" ||
+                    node.text?.toString()?.contains("Current type") == true)) return node
             if (label == "Cache sample" && node.isVisibleToUser &&
                 node.text?.toString()?.matches(Regex("Replay [0-9]+")) == true) return node
             if (label == "Work sample" && node.isVisibleToUser &&
@@ -249,6 +252,13 @@ class BaselineTest {
         check(find("No activation") == null)
         blocked.performAction(AccessibilityNodeInfo.ACTION_CLICK)
         await("No activation")
+        val plain = await("Plain handler")
+        check(plain.performAction(AccessibilityNodeInfo.ACTION_CLICK)) { "Plain click rejected, clickable=${plain.isClickable}" }
+        await("Plain activated")
+        val select = await("Choose type")
+        check(select.performAction(AccessibilityNodeInfo.ACTION_CLICK)) { "Select rejected, role=${select.className}" }
+        click("New type")
+        await("Type changed")
         val targets = listOf("Choose document", "Choose document", "Document link", "Document checkbox",
             "Document tab", "Custom document", "Document menu item", "Redirect focus", "Covered row", "Wrapped link", "Scrolled row", "Submit with Enter", "Submit with Enter")
         for ((index, label) in targets.withIndex()) {
@@ -258,7 +268,8 @@ class BaselineTest {
             while (!button.isClickable && !button.isEditable) {
                 button = checkNotNull(button.parent) { "No clickable ancestor at $index for $label ($role)" }
             }
-            if (index == targets.lastIndex) {
+            if (index == targets.lastIndex - 1) {
+                check(!button.isFocused) { "Editor was already focused" }
                 check(button.performAction(AccessibilityNodeInfo.ACTION_CLICK))
                 ui.waitForIdle(500, 5000)
                 check(button.refresh() && button.isFocused) { "Editor did not receive focus" }

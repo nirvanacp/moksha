@@ -75,7 +75,9 @@ internal class UserActions(
     }
     private var pending: PendingActivation? = null
 
-    fun beginActivation(): (Boolean) -> Unit {
+    // The completion reports whether this attempt was still current. An expired
+    // or superseded click must not delegate to a native control either.
+    fun beginActivation(): (Boolean) -> Boolean {
         cancelActivation()
         val start = SystemClock.uptimeMillis()
         val attempt = PendingActivation()
@@ -83,15 +85,17 @@ internal class UserActions(
         val timeout = Runnable { if (pending === attempt) cancelActivation() }
         main.postDelayed(timeout, 750)
         return { confirmed ->
+            val active = pending === attempt && SystemClock.uptimeMillis() - start < 750
             if (pending === attempt) {
                 main.removeCallbacks(timeout)
                 pending = null
-                if (confirmed && SystemClock.uptimeMillis() - start < 750) {
+                if (confirmed && active) {
                     lastTapAt = start
                     tapUsed = false
                 }
                 attempt.resume?.invoke()
             }
+            active
         }
     }
 

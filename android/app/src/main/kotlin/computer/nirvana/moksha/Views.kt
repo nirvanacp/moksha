@@ -44,7 +44,7 @@ internal class Views(private val activity: Activity, private val listener: Liste
         fun handOff(intent: Intent): Boolean
         fun acceptsActivation(page: Page): Boolean
         fun activated(page: Page)
-        fun beginActivation(page: Page): (Boolean) -> Unit
+        fun beginActivation(page: Page): (Boolean) -> Boolean
         fun windowInFront(): Boolean
         fun windowVisible(): Boolean
         fun presentsWebsite(page: Page?): Boolean

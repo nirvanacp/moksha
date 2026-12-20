@@ -578,10 +578,20 @@ internal class WebViewPage private constructor(
                                 action != EditorInfo.IME_ACTION_SEND && action != EditorInfo.IME_ACTION_SEARCH) {
                                 return super.performEditorAction(action)
                             }
+                            return submit { super.performEditorAction(action) }
+                        }
+
+                        override fun sendKeyEvent(event: KeyEvent): Boolean {
+                            if (event.flags and KeyEvent.FLAG_SOFT_KEYBOARD == 0 || !event.isEnter() ||
+                                !event.isActivationKey(true)) return super.sendKeyEvent(event)
+                            return submit { super.sendKeyEvent(event) }
+                        }
+
+                        private fun submit(forward: () -> Boolean): Boolean {
                             // Chromium can serve the IME on a worker. Queue the guard before
                             // submitting, since the page can request an action during submission.
                             val editor = this
-                            var finish: ((Boolean) -> Unit)? = null
+                            var finish: ((Boolean) -> Boolean)? = null
                             var document = -1
                             val ui = android.os.Handler(android.os.Looper.getMainLooper())
                             fun onMain(work: () -> Unit) {
@@ -596,7 +606,7 @@ internal class WebViewPage private constructor(
                             }
                             var handled = false
                             try {
-                                handled = super.performEditorAction(action)
+                                handled = forward()
                                 return handled
                             } finally {
                                 onMain { finish?.invoke(handled && document == documents && !destroyed && !rendererLost) }

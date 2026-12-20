@@ -35,6 +35,15 @@ async function start() {
     status.textContent = await denied() ? "Covered request blocked" : "Unexpected result";
   };
   if (!await denied()) throw Error("Unexpected startup picker result");
+  const extra = document.createElement("div");
+  extra.innerHTML = `
+    <select aria-label="Choose type"><option>Current type</option><option>New type</option></select>
+    <div>Plain handler</div>
+  `;
+  const plain = extra.querySelector("div")!;
+  plain.onclick = () => { plain.textContent = "Plain activated"; };
+  extra.querySelector("select")!.onchange = () => { status.textContent = "Type changed"; };
+  document.getElementById("root")!.append(extra);
   const cases = document.createElement("section");
   cases.innerHTML = `
     <div style="position:relative;width:220px">
