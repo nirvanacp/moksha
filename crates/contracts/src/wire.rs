@@ -183,6 +183,12 @@ pub fn decode(bytes: &[u8]) -> Result<Value, FailureCode> {
     Ok(frame)
 }
 
+pub fn valid_website_route(route: &crate::generated::WebsiteRoute) -> bool {
+    serde_json::to_value(route)
+        .is_ok_and(|v| matches(&RULES.definitions["WebsiteRoute"], &v))
+        && route.pattern.starts_with('/')
+}
+
 pub fn decode_applet(bytes: &[u8]) -> Result<crate::generated::Applet, FailureCode> {
     let config = decode(bytes)?;
     if !matches(&RULES.definitions["Applet"], &config) {

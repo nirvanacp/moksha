@@ -15,6 +15,7 @@
       "startUrl": "https://example.com/"
     }
   ],
+  "websiteRoutes": [{ "id": "root", "pattern": "/", "screen": "home", "context": "primary" }],
   "feeds": { "links": { "context": "primary" } },
   "capabilities": {},
   "build": {

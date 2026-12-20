@@ -29,6 +29,7 @@ async function installFixture(dir, options) {
   const history = JSON.parse(await readFile(new URL('../../contracts/test/traces/history.json', import.meta.url), 'utf8'));
   const manifest = {
     feeds: { rows: { context: 'primary' } },
+    websiteRoutes: [{ id: 'root', pattern: '/', screen: 'home', context: 'primary', onError: 'website' }],
     screens: ['home', 'edit', 'preview', 'details'],
     schemaVersion: 7, id, name, origins: ['https://example.com'],
     contexts: [{ id: 'primary', startUrl: 'https://example.com/' }],

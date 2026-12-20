@@ -79,6 +79,10 @@ function matches(rule: Rule, value: unknown): boolean {
   }
 }
 
+export function isWebsiteRoute(value: unknown): value is import('./runtime.generated.js').WebsiteRoute {
+  return matches(definitions.WebsiteRoute, value);
+}
+
 export function decodeFrame(input: string): Frame {
   let message: unknown;
   try {

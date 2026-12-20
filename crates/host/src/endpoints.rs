@@ -61,7 +61,8 @@ impl TryFrom<Applet> for Policy {
         let mut ids = HashSet::new();
         if rules.len() > 256
             || rules.iter().any(|r| {
-                !ids.insert(&r.id)
+                !moksha_contracts::wire::valid_website_route(r)
+                    || !ids.insert(&r.id)
                     || !config.routes.contains(&r.screen)
                     || r.context.as_ref().is_some_and(|c| !contexts.contains(c))
             })
@@ -419,6 +420,41 @@ mod tests {
         let reply = reg.request(key, &frame.to_string(), mono_ms()).unwrap();
         wire::decode_frame(reply.as_bytes()).unwrap()
     }
+    #[test]
+    fn identical_browser_effects_for_both_transports() {
+        let mut registry = Registry::default();
+        let keys = [
+            Endpoint::Document("web".into()),
+            Endpoint::Embedded("native".into()),
+        ];
+        for key in &keys {
+            let mut config = policy("main");
+            config.origins.push("https://example.org".into());
+            config
+                .starts
+                .insert("main".into(), "https://example.org/".into());
+            config.rules.push(
+                serde_json::from_value(json!({
+                    "id":"root","pattern":"/","screen":"home","onError":"website"
+                }))
+                .unwrap(),
+            );
+            registry.bind(key.clone(), config).unwrap();
+            send(&mut registry, key, &open("main"));
+        }
+        let trace: Vec<(Value, Value)> =
+            serde_json::from_str(include_str!("../../../contracts/test/traces/browser.json"))
+                .unwrap();
+        for (event, expected) in trace {
+            let results = keys.each_ref().map(|key| {
+                let reply = registry.report(key, "main", &event.to_string()).unwrap();
+                serde_json::from_str::<Value>(&reply).unwrap()
+            });
+            assert_eq!(results[0], results[1]);
+            assert_eq!(results[0]["effect"], expected);
+        }
+    }
+
     #[test]
     fn serial_requests_do_not_exhaust_the_opaque_id_budget() {
         let mut r = Registry::default();

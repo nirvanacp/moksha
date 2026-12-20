@@ -120,6 +120,14 @@ pub(crate) fn parse_bundle(envelope: &ImportEnvelope) -> Result<Bundle, ErrorBod
     if let Some(context) = contexts.iter().find(|c| !is_id(&c.id) || !ids.insert(c.id.as_str())) {
         return Err(invalid(format!("manifest context id {} is invalid or repeats", context.id)));
     }
+    let mut route_ids = HashSet::new();
+    if bundle.manifest.website_routes.len() > 256 || bundle.manifest.website_routes.iter().any(|route| {
+        !moksha_contracts::wire::valid_website_route(route) || !route_ids.insert(&route.id)
+            || route.context.as_ref().is_some_and(|c| !ids.contains(c.as_str()))
+            || !bundle.manifest.screens.as_ref().map_or_else(|| route.screen == "home", |s| s.contains(&route.screen))
+    }) {
+        return Err(invalid("Invalid website routes".into()));
+    }
     if bundle.manifest.feeds.len() > 256 || bundle.manifest.feeds.iter().any(|(name, declaration)| {
         name.len() > 64 || !name.starts_with(|c: char| c.is_ascii_alphabetic()) ||
             !name.bytes().all(|c| c.is_ascii_alphanumeric() || b"_.-".contains(&c)) ||

@@ -1,3 +1,5 @@
+import { isWebsiteRoute } from "./runtime.js";
+import type { WebsiteRoute } from "./runtime.generated.js";
 import { COMPAT } from "./compat.js";
 import { isBundlePath } from "./bundle.js";
 
@@ -14,6 +16,7 @@ export interface Manifest {
   /** One WebView each, with its own history. The first is active at launch. */
   contexts: Context[];
   screens?: string[];
+  websiteRoutes?: WebsiteRoute[];
   /** Approved memory collection readers and the context that owns each one. */
   feeds?: Record<string, { context: string }>;
   capabilities: Capabilities;
@@ -151,7 +154,7 @@ export function parseManifest(json: unknown, exists: (relativePath: string) => b
   const fail = (path: string, message: string) => { errors.push({ path, message }); };
 
   if (!isObject(json)) return { errors: [{ path: "", message: "manifest must be an object" }] };
-  allowKeys(json, "", ["schemaVersion", "id", "name", "origins", "foreground", "contexts", "screens", "feeds", "capabilities", "shell"], fail);
+  allowKeys(json, "", ["schemaVersion", "id", "name", "origins", "foreground", "contexts", "screens", "websiteRoutes", "feeds", "capabilities", "shell"], fail);
 
   if (json.schemaVersion !== MANIFEST_SCHEMA_VERSION) fail("/schemaVersion", `must be ${MANIFEST_SCHEMA_VERSION}`);
   if (typeof json.id !== "string" || !ID.test(json.id)) fail("/id", "must match [a-z0-9-]+, at most 64 characters");
@@ -196,6 +199,18 @@ export function parseManifest(json: unknown, exists: (relativePath: string) => b
     });
   }
 
+  if (json.websiteRoutes !== undefined) {
+    const ids = new Set<string>();
+    const screens = new Set(Array.isArray(json.screens) ? json.screens : ["home"]);
+    if (!Array.isArray(json.websiteRoutes) || json.websiteRoutes.length > 256) {
+      fail("/websiteRoutes", "expected up to 256 website routes");
+    } else json.websiteRoutes.forEach((route, i) => {
+      if (!isWebsiteRoute(route) || !route.pattern.startsWith("/") || ids.has(route.id) ||
+          !screens.has(route.screen) || (route.context !== undefined && !contextIds.has(route.context))) {
+        fail(`/websiteRoutes/${i}`, "expected a unique route for a declared screen and context");
+      } else ids.add(route.id);
+    });
+  }
   if (json.feeds !== undefined) {
     if (!isObject(json.feeds) || Object.keys(json.feeds).length > 256) fail("/feeds", "expected up to 256 named feeds");
     else for (const [name, declaration] of Object.entries(json.feeds)) {

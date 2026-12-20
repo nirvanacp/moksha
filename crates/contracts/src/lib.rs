@@ -1051,6 +1051,8 @@ pub struct Manifest {
     pub foreground: Foreground,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub screens: Option<Vec<String>>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub website_routes: Vec<generated::WebsiteRoute>,
     #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
     pub feeds: std::collections::BTreeMap<String, Value>,
     pub contexts: Vec<Context>,
