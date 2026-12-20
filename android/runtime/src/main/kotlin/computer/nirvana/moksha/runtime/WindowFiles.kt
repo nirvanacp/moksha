@@ -137,8 +137,14 @@ class WindowFiles internal constructor(
         })
     }
 
+    /** Check again on the UI thread before delivering an asynchronously encoded preview. */
+    fun canDeliver(grant: FileGrant): Boolean {
+        check(Looper.myLooper() == main.looper)
+        return holds.isEmpty() && "media" in capabilities && current(grant.handle)?.grant == grant
+    }
+
     fun preview(grant: FileGrant, width: Int, height: Int): CompletableFuture<Bitmap> = runOnMain { result ->
-        if (holds.isNotEmpty() || "media" !in capabilities || current(grant.handle)?.grant != grant)
+        if (!canDeliver(grant))
             throw FileFailure(FailureCode.permissionDenied)
         val key = MediaQueue.Image(grant.handle, width, height)
         var lease: String? = null

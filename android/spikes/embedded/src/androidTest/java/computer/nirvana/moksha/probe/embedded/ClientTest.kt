@@ -35,6 +35,23 @@ class ClientTest {
         assertEquals(expected, (error.cause as ClientFailure).code)
     }
 
+    // Serve a real HTTPS navigation without depending on the timing of a DNS error
+    // from the initial .invalid address or reusing its URL for a data document.
+    private fun serveFixture(page: android.webkit.WebView, html: String) {
+        val navigation = page.webViewClient
+        val url = "https://example.invalid/client-fixture"
+        page.webViewClient = object : android.webkit.WebViewClient() {
+            override fun shouldInterceptRequest(view: android.webkit.WebView, request: android.webkit.WebResourceRequest) =
+                if (request.url.toString() == url)
+                    android.webkit.WebResourceResponse("text/html", "UTF-8", html.byteInputStream())
+                else android.webkit.WebResourceResponse("text/plain", "UTF-8", "".byteInputStream())
+
+            override fun onPageStarted(view: android.webkit.WebView, address: String, icon: android.graphics.Bitmap?) =
+                navigation.onPageStarted(view, address, icon)
+        }
+        page.loadUrl(url)
+    }
+
     @Test fun toolkitSession() {
         ActivityScenario.launch(ProbeActivity::class.java).use { scenario ->
             val events = java.util.concurrent.LinkedBlockingQueue<JSONObject>()
@@ -79,9 +96,7 @@ class ClientTest {
                 panel = root.getChildAt(0)
                 assertEquals(android.view.View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS, panel.importantForAccessibility)
                 val site = checkNotNull(page(panel))
-                site.stopLoading()
-                val url = "https://example.invalid/"
-                site.loadDataWithBaseURL(url, "<body data-owner=first><main>Toolkit</main></body>", "text/html", "UTF-8", url)
+                serveFixture(site, "<body data-owner=first><main>Toolkit</main></body>")
             }
             fun rows(): JSONObject {
                 while (true) {
@@ -109,6 +124,32 @@ class ClientTest {
             scenario.onActivity {
                 assertEquals(android.view.View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS, panel.importantForAccessibility)
             }
+            val image = java.io.File(activity.cacheDir, "test-images/thumbnail.png")
+            image.parentFile!!.mkdirs()
+            image.outputStream().use { output ->
+                android.graphics.Bitmap.createBitmap(8, 8, android.graphics.Bitmap.Config.ARGB_8888)
+                    .compress(android.graphics.Bitmap.CompressFormat.PNG, 100, output)
+            }
+            val selected = androidx.core.content.FileProvider.getUriForFile(activity, activity.packageName + ".fixture", image)
+            val picker = CompletableFuture<Int>()
+            lateinit var choice: CompletableFuture<String>
+            scenario.onActivity {
+                it.onPick = { code -> picker.complete(code) }
+                choice = bridge.request("pickFiles", """{"types":["image/png"],"multiple":false}""")
+            }
+            val code = picker.waitFor()
+            scenario.onActivity {
+                assertTrue(activity.activityResultRegistry.dispatchResult(code, android.app.Activity.RESULT_OK,
+                    android.content.Intent().setData(selected)))
+            }
+            val file = JSONObject(choice.waitFor()).getJSONObject("value").getJSONArray("files").getJSONObject(0)
+            val size = file.put("width", 8).put("height", 8)
+            val png = android.util.Base64.decode(value("preview", size.toString()).getString("png"), android.util.Base64.DEFAULT)
+            assertEquals(8, android.graphics.BitmapFactory.decodeByteArray(png, 0, png.size).width)
+            assertEquals("invalidInput", call("preview", size.put("width", 257).toString()).getJSONObject("error").getString("code"))
+            value("releaseFile", file.toString())
+            assertEquals("permissionDenied", call("preview", size.put("width", 8).toString()).getJSONObject("error").getString("code"))
+            image.delete()
             value("unsubscribe", """{"id":"read"}""")
             assertEquals("contextReplaced", call("refresh", """{"id":"read"}""").getJSONObject("error").getString("code"))
             scenario.onActivity {
@@ -479,13 +520,10 @@ class ClientTest {
                             }
                             val page = checkNotNull(browser(root))
                             website = page
-                            val url = "https://example.invalid/"
-                            page.stopLoading()
-                            page.loadDataWithBaseURL(url, """<meta name=viewport content='width=device-width'>
+                            serveFixture(page, """<meta name=viewport content='width=device-width'>
                                 <body data-owner=first><main>Kotlin</main>
                                 <button data-count=1 style="position:fixed;inset:0;width:100%;height:100%"
-                                onclick="if(event.isTrusted)this.dataset.count=String(Number(this.dataset.count)+1)">Tap</button>""",
-                                "text/html", "UTF-8", url)
+                                onclick="if(event.isTrusted)this.dataset.count=String(Number(this.dataset.count)+1)">Tap</button>""")
                         }
                         live.states.first { it is FeedState.Rows }
                         assertTrue(session.verifyAccount("main"))

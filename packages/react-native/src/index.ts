@@ -7,6 +7,8 @@ export { projectedStore } from '@moksha/web/data';
 type Submission = Pick<runtime.Perform, 'context' | 'command' | 'target' | 'attemptId' | 'submissionId' | 'beforeRevision'>;
 type Scope = Pick<Submission, 'context' | 'command' | 'target'>;
 export interface NativeRenderer extends Renderer {
+  /** PNG data URI for a live grant, up to 256 pixels per edge. */
+  preview(file: runtime.File, width: number, height: number): Promise<string>;
   verifyAccount(context: string): Promise<boolean>;
   actionRevision(target: Scope): Promise<string>;
   lookup(key: Submission): Promise<runtime.LookupResult>;
@@ -129,6 +131,10 @@ export async function openNative(): Promise<NativeRenderer> {
   }
   const renderer: NativeRenderer = {
     ready, observe, close, perform,
+    async preview(file, width, height) {
+      const image = await call<{png: string}>('preview', { handle: file.handle, width, height });
+      return 'data:image/png;base64,' + image.png;
+    },
     async verifyAccount(context) { return (await call<{verified:boolean}>('verifyAccount', { context })).verified; },
     async actionRevision(target) { return (await call<runtime.Revision>('actionRevision', target)).revision; },
     lookup: key => call('lookup', key),

@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:typed_data';
 import 'package:flutter/services.dart'
     show MethodChannel, MethodCall, PlatformException;
 import 'src/runtime_models.dart';
@@ -318,6 +319,11 @@ final class MokshaSession {
             File(handle: file['handle'], expiresMs: file['expiresMs']))
         .toList(growable: false);
   }
+
+  /// Returns PNG bytes for a live grant. Each edge is limited to 256 pixels.
+  Future<Uint8List> preview(File file, int width, int height) async =>
+      base64Decode((await _call('preview',
+          {'handle': file.handle, 'width': width, 'height': height}))['png']);
 
   Future<void> release(File file) async {
     await _call('releaseFile', {'handle': file.handle});

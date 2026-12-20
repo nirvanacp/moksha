@@ -244,6 +244,22 @@ class ToolkitBridge(private val activity: Activity, private val host: ToolkitHos
         JSONObject().put("status", it.status).put("submissionId", it.submissionId).put("attemptId", it.attemptId)
     } ?: JSONObject.NULL)
 
+    private fun preview(client: NativeSession, body: JSONObject): CompletableFuture<JSONObject> {
+        val grant = documents[body.getString("handle")] ?: return failed(FailureCode.permissionDenied)
+        val width = body.getInt("width")
+        val height = body.getInt("height")
+        if (width !in 1..256 || height !in 1..256) return failed(FailureCode.invalidInput)
+        return client.files.preview(grant, width, height).thenApplyAsync { bitmap ->
+            val bytes = java.io.ByteArrayOutputStream()
+            val scale = minOf(1.0, width.toDouble() / bitmap.width, height.toDouble() / bitmap.height)
+            val thumb = if (scale == 1.0) bitmap else android.graphics.Bitmap.createScaledBitmap(
+                bitmap, (bitmap.width * scale).toInt().coerceAtLeast(1), (bitmap.height * scale).toInt().coerceAtLeast(1), true)
+            if (!thumb.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, bytes) || bytes.size() > 384 * 1024)
+                throw ClientFailure(FailureCode.overload)
+            JSONObject().put("png", android.util.Base64.encodeToString(bytes.toByteArray(), android.util.Base64.NO_WRAP))
+        }
+    }
+
     private fun dispatch(op: String, body: JSONObject): CompletableFuture<JSONObject> {
         if (op == "open") return open(body)
         val client = session ?: return failed(FailureCode.contextReplaced)
@@ -304,6 +320,7 @@ class ToolkitBridge(private val activity: Activity, private val host: ToolkitHos
                 }
                 JSONObject().put("files", list)
             }
+            "preview" -> preview(client, body)
             "releaseFile" -> {
                 val file = documents.remove(body.getString("handle")) ?: return failed(FailureCode.permissionDenied)
                 client.files.release(file).thenApply { JSONObject() }
@@ -331,11 +348,18 @@ class ToolkitBridge(private val activity: Activity, private val host: ToolkitHos
         pending.add(result)
         try {
             require(data.length <= Versions.MAX_BYTES && data.toByteArray().size <= Versions.MAX_BYTES)
-            dispatch(operation, JSONObject(data)).whenComplete { value, fault -> main.post {
+            val input = JSONObject(data)
+            val grant = if (operation == "preview") documents[input.getString("handle")] else null
+            dispatch(operation, input).whenComplete { value, fault -> main.post {
                 pending.remove(result)
                 if (closed) result.completeExceptionally(ClientFailure(FailureCode.contextReplaced))
                 else result.complete(JSONObject().apply {
-                    if (fault == null) put("value", value) else put("error", errorBody(fault))
+                    when {
+                        fault != null -> put("error", errorBody(fault))
+                        grant != null && session?.files?.canDeliver(grant) != true ->
+                            put("error", errorBody(ClientFailure(FailureCode.permissionDenied)))
+                        else -> put("value", value)
+                    }
                 }.toString())
             } }
         } catch (error: Exception) {
