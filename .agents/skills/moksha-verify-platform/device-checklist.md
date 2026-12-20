@@ -20,6 +20,8 @@ Use a compatible, signed Dev reference on a disposable emulator. Install a synth
 
 The monorepo suite requires an empty Dev slot and removes its own temporary install on exit. For the local packages run `npm run verify:android -- --suite monorepo --device <serial> --application computer.nirvana.moksha.dev` with ANDROID_SERIAL set. Set MOKSHA_TEST_SERVELET and MOKSHA_SERVELETS_DIR only on an empty disposable emulator to execute an owner's synthetic checks. The suite writes to that service's database.
 
+If a run is interrupted after installation, the next run will refuse the occupied slot. Check the emulator serial, the prior run's install evidence and the Dev package identity. Remove only a confirmed task-created test installation. If ownership is uncertain, leave it installed and follow the root data protection rules.
+
 Examples below describe optional applet journeys. Substitute compatible fixtures for projects unavailable in this checkout. Record uncovered cases separately.
 
 ## Checklist

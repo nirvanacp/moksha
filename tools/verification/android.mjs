@@ -12,6 +12,9 @@ if (!/^emulator-\d+$/.test(device) || device !== process.env.ANDROID_SERIAL) {
   throw new Error('Pass the assigned emulator in both --device and ANDROID_SERIAL');
 }
 if (application !== 'computer.nirvana.moksha.dev') throw new Error('Only Moksha Dev is supported');
+if (['monorepo', 'baseline'].includes(suite) && !process.env.ANDROID_HOME) {
+  throw Error('Set ANDROID_HOME to the Android SDK directory before running ' + suite);
+}
 const suites = new Map([
   ['monorepo', ['localServiceRecovery']],
   ['origins', ['controlledResponses']],
