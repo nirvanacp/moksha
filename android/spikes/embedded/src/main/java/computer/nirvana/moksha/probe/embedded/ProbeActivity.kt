@@ -12,6 +12,19 @@ import android.widget.*
 import java.util.concurrent.CompletableFuture
 
 class ProbeActivity : ComponentActivity() {
+    var starting: (() -> Unit)? = null
+    var resuming: (() -> Unit)? = null
+
+    override fun onStart() {
+        super.onStart()
+        starting?.invoke()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        resuming?.invoke()
+    }
+
     var onPick: ((Int) -> Unit)? = null
 
     @Deprecated("Test hook for the platform picker")

@@ -358,9 +358,17 @@ internal class WebsitePort(
         if (query.privateRows) verifyAccount(::attach) else attach(null)
     }
 
-    fun verifyAccount(done: (OwnerGate.Proof?) -> Unit) = prove(true, done)
+    fun verifyAccount(done: (OwnerGate.Proof?) -> Unit) = verify(true, done)
 
-    fun recheck(done: (OwnerGate.Proof?) -> Unit) = prove(false, done)
+    fun recheck(done: (OwnerGate.Proof?) -> Unit) = verify(false, done)
+
+    private fun verify(reset: Boolean, done: (OwnerGate.Proof?) -> Unit) {
+        val selection = held ?: return prove(reset, done)
+        // Stop already retired the old epoch. Join the one fresh lifecycle read
+        // whether this call was posted before or after the runtime's onStart.
+        if (!acceptsInput || selection.waiters.size >= 32) return done(null)
+        selection.waiters.add(done)
+    }
 
     private fun prove(reset: Boolean, done: (OwnerGate.Proof?) -> Unit) {
         val gate = owner ?: return done(null)
@@ -379,15 +387,31 @@ internal class WebsitePort(
         call("read", JSONObject().put("spec", spec), callId)
     }
 
-    private class HeldFiles(val files: WindowFiles, val expected: String)
+    private class HeldFiles(val files: WindowFiles, val expected: String) {
+        val waiters = mutableListOf<(OwnerGate.Proof?) -> Unit>()
+    }
+
+    private fun HeldFiles.finish(proof: OwnerGate.Proof?) {
+        waiters.forEach { done ->
+            // Earlier callbacks may have closed or navigated the window.
+            val live = proof?.takeIf { acceptsInput && owner?.accepts(it) == true }
+            try { done(live) } catch (_: RuntimeException) { failure("ownerChanged") }
+        }
+        waiters.clear()
+    }
+
     private var held: HeldFiles? = null
 
     fun stop(files: WindowFiles) {
+        val previous = held
         val proof = verified
-        if (proof != null && files.hold(context)) held = HeldFiles(files, proof.owner)
-        // Retire a previous resume callback if Android stops us again mid-read.
-        held = held?.let { HeldFiles(it.files, it.expected) }
+        held = when {
+            previous != null -> HeldFiles(previous.files, previous.expected)
+            proof != null && files.hold(context) -> HeldFiles(files, proof.owner)
+            else -> null
+        }
         invalidateAccount(retainFiles = held != null)
+        previous?.finish(null)
     }
 
     fun start() {
@@ -395,11 +419,12 @@ internal class WebsitePort(
         // Lifecycle STARTED can precede visibility of the host window.
         main.post {
             if (held !== selection) return@post
-            recheck { proof ->
-                if (held !== selection) return@recheck
+            prove(false) { proof ->
+                if (held !== selection) return@prove
                 held = null
                 if (acceptsInput && proof?.owner == selection.expected) selection.files.resume(context)
                 else selection.files.clear()
+                selection.finish(proof)
             }
         }
     }
@@ -409,6 +434,7 @@ internal class WebsitePort(
         held = null
         selection?.files?.clear()
         invalidateAccount(retainFiles = false)
+        selection?.finish(null)
     }
 
     private fun invalidateAccount(retainFiles: Boolean) {

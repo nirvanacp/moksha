@@ -451,7 +451,7 @@ class ClientTest {
                         }
                         val uri = androidx.core.content.FileProvider.getUriForFile(activity,
                             activity.packageName + ".fixture", image)
-                        suspend fun pick(change: Boolean) = kotlinx.coroutines.coroutineScope {
+                        suspend fun pick(change: Boolean, early: Boolean? = null) = kotlinx.coroutines.coroutineScope {
                             val request = kotlinx.coroutines.CompletableDeferred<Int>()
                             scenario.onActivity { it.onPick = { code -> request.complete(code) } }
                             val selection = async { runCatching { session.pickFiles(listOf("image/png")).single() } }
@@ -468,11 +468,31 @@ class ClientTest {
                             }
                             kotlinx.coroutines.yield()
                             assertFalse(selection.isCompleted)
+                            val verification = CompletableDeferred<Boolean>()
+                            val checkOwner: () -> Unit = {
+                                launch(start = CoroutineStart.UNDISPATCHED) {
+                                    verification.complete(session.verifyAccount("main"))
+                                }
+                                Unit
+                            }
+                            withContext(Dispatchers.Main) {
+                                activity.starting = checkOwner.takeIf { early == true }
+                                activity.resuming = checkOwner.takeIf { early == false }
+                            }
                             scenario.moveToState(androidx.lifecycle.Lifecycle.State.RESUMED)
+                            if (early != null) {
+                                assertTrue(verification.await())
+                                assertEquals("3", session.actionRevision("main", "activate", "control"))
+                            }
                             selection.await()
                         }
                         val grant = pick(false).getOrThrow()
                         assertTrue(session.preview(grant, 8, 8).width > 0)
+                        for (early in listOf(true, false)) {
+                            val next = pick(false, early).getOrThrow()
+                            assertTrue(session.preview(next, 8, 8).width > 0)
+                            assertTrue(session.preview(grant, 8, 8).width > 0)
+                        }
                         assertTrue(pick(true).isFailure)
                         assertTrue(runCatching { session.preview(grant, 8, 8) }.isFailure)
                         image.delete()
