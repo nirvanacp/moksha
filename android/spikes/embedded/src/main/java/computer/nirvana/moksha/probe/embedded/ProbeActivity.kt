@@ -48,6 +48,12 @@ class ProbeActivity : Activity() {
 
             override fun onReceivedTitle(view: WebView, title: String?) {
                 if (isDestroyed || result.isDone) return
+                if (title?.startsWith("Failed") == true) {
+                    val error = AssertionError(title)
+                    pickerReady.completeExceptionally(error)
+                    result.completeExceptionally(error)
+                    return
+                }
                 when (title) {
                     "Choose" -> {
                         layer.reveal(true)
@@ -55,7 +61,7 @@ class ProbeActivity : Activity() {
                             override fun onComplete(requestId: Long) { pickerReady.complete(Unit) }
                         })
                     }
-                    "Passed", "Failed" -> result.complete(journeys && chooserCancelled && title == "Passed")
+                    "Passed" -> result.complete(journeys && chooserCancelled)
                     "Ready" -> view.evaluateJavascript("scrollTo(0,document.body.scrollHeight)", null)
                     "Loaded" -> view.evaluateJavascript("button.click()", null)
                     "Changed" -> view.evaluateJavascript(

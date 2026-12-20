@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, readFileSync, readdirSync, rmdirSync, statSync } from 'node:fs';
+import { mkdirSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 
@@ -13,7 +13,7 @@ if (!/^emulator-\d+$/.test(device) || device !== process.env.ANDROID_SERIAL) {
 }
 if (application !== 'computer.nirvana.moksha.dev') throw new Error('Only Moksha Dev is supported');
 const suites = new Map([
-  ['baseline', ['exercisesLocalJourneyFixtures']],
+  ['fixture-selftest', ['exercisesLocalJourneyFixtures']],
   ['embedded-probe', ['loadsAndUpdatesBehindOpaqueNativeScreen', 'revealResumeAndRecreate']],
 ]);
 const required = suites.get(suite);
@@ -21,10 +21,27 @@ if (!required) throw new Error('Unknown suite. Choose ' + [...suites.keys()].joi
 
 const project = resolve(root, 'android/spikes/embedded');
 const results = resolve(project, 'build/outputs/androidTest-results/connected/debug');
+// A kernel-owned lock is released even when the Node process is killed.
 const lock = resolve(root, 'target/verification.lock');
 mkdirSync(resolve(root, 'target'), { recursive: true });
-mkdirSync(lock);
+const { DatabaseSync } = await import('node:sqlite');
+const db = new DatabaseSync(lock + '.sqlite');
 try {
+  try {
+    db.exec('BEGIN EXCLUSIVE');
+  } catch (error) {
+    throw new Error('Cannot acquire verification lock. Check for an active Gradle run before retrying.', { cause: error });
+  }
+  const build = spawnSync(resolve(root, 'android/gradlew'), [
+    '-p', project, 'assembleDebug', 'assembleDebugAndroidTest', '--max-workers=2',
+  ], { cwd: root, stdio: 'inherit' });
+  if (build.error) throw build.error;
+  if (build.status !== 0) throw new Error('Probe assembly failed');
+  const expected = 'computer.nirvana.moksha.probe.embedded.dev';
+  for (const [folder, id] of [['debug', expected], ['androidTest/debug', expected + '.test']]) {
+    const metadata = resolve(project, 'build/outputs/apk', folder, 'output-metadata.json');
+    if (JSON.parse(readFileSync(metadata)).applicationId !== id) throw new Error('Unexpected probe ID');
+  }
   const started = Date.now();
   const run = spawnSync(resolve(root, 'android/gradlew'), [
     '-p', project, 'connectedDebugAndroidTest', 'lintDebug', '--max-workers=2',
@@ -45,7 +62,7 @@ try {
       !summary.includes('tests="' + cases.length + '"')) {
     throw new Error('Missing, skipped or unsuccessful embedded browser checks');
   }
-  console.log(JSON.stringify({ suite, device, cases, elapsedMs: Date.now() - started }));
+  console.log(JSON.stringify({ suite, device, application: expected, cases, elapsedMs: Date.now() - started }));
 } finally {
-  rmdirSync(lock);
+  db.close();
 }

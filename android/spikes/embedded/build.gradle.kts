@@ -1,4 +1,4 @@
-plugins { id("com.android.application") version "9.1.1" }
+plugins { alias(libs.plugins.android.application) }
 
 android {
     namespace = "computer.nirvana.moksha.probe.embedded"
@@ -16,6 +16,6 @@ android {
 }
 androidComponents.beforeVariants { it.enable = it.buildType == "debug" }
 dependencies {
-    androidTestImplementation("androidx.test.ext:junit:1.1.5")
-    androidTestImplementation("androidx.test:runner:1.5.2")
+    androidTestImplementation(libs.androidx.junit)
+    androidTestImplementation(libs.androidx.test.runner)
 }

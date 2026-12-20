@@ -118,5 +118,5 @@ async function exercise() {
   };
   document.title = 'Choose';
 }
-exercise().catch(() => { document.title = 'Failed'; });
+exercise().catch(error => { document.title = 'Failed:' + error.message; });
 </script>
