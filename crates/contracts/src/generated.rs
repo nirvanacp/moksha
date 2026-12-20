@@ -232,6 +232,22 @@ pub struct Route {
 
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct WebsiteRoute {
+    pub id: String,
+    pub pattern: String,
+    pub screen: String,
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "present")]
+    pub query: Option<Vec<String>>,
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "present")]
+    pub context: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "present")]
+    pub website: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "present")]
+    pub on_error: Option<String>,
+}
+
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Applet {
     pub applet_id: String,
     pub revision: String,
@@ -243,6 +259,8 @@ pub struct Applet {
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "present")]
     pub page_module: Option<String>,
     pub routes: Vec<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "present")]
+    pub website_routes: Option<Vec<WebsiteRoute>>,
     pub feeds: std::collections::BTreeMap<String, serde_json::Value>,
     pub commands: std::collections::BTreeMap<String, serde_json::Value>,
     pub services: Vec<String>,

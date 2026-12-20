@@ -11,6 +11,8 @@ class RendererBridge private constructor(private var handle: String) : Closeable
 
         @JvmStatic private external fun exchange(handle: String, message: String): String
 
+        @JvmStatic private external fun observe(handle: String, context: String, message: String): String
+
         private fun checkThread() {
             check(Looper.myLooper() == Looper.getMainLooper()) { "Renderer must use its host thread" }
         }
@@ -29,6 +31,13 @@ class RendererBridge private constructor(private var handle: String) : Closeable
         check(handle.isNotEmpty()) { "Renderer retired" }
         require(frame.length in 1..Versions.MAX_BYTES)
         return exchange(handle, frame)
+    }
+
+    internal fun reportBrowser(context: String, message: String): String {
+        checkThread()
+        check(handle.isNotEmpty())
+        require(message.length in 1..Versions.MAX_BYTES)
+        return observe(handle, context, message)
     }
 
     override fun close() {

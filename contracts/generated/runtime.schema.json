@@ -129,6 +129,55 @@
         "parameters"
       ]
     },
+    "WebsiteRoute": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "pattern": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "screen": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "query": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256
+          }
+        },
+        "context": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "website": {
+          "type": "boolean"
+        },
+        "onError": {
+          "type": "string",
+          "enum": [
+            "applet",
+            "website"
+          ]
+        }
+      },
+      "required": [
+        "id",
+        "pattern",
+        "screen"
+      ]
+    },
     "Applet": {
       "type": "object",
       "additionalProperties": false,
@@ -191,6 +240,12 @@
             "type": "string",
             "minLength": 1,
             "maxLength": 256
+          }
+        },
+        "websiteRoutes": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/WebsiteRoute"
           }
         },
         "feeds": {

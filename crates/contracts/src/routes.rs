@@ -1,17 +1,8 @@
 //! URL classification shared by page observation and renderer navigation.
+pub use crate::generated::WebsiteRoute as Rule;
 use percent_encoding::percent_decode_str;
-use serde::{Deserialize, Serialize};
+use serde::Serialize;
 use std::collections::BTreeMap;
-
-#[derive(Clone, Debug, Deserialize)]
-pub struct Rule {
-    pub id: String,
-    pub pattern: String,
-    pub screen: String,
-    #[serde(default)]
-    pub query: Vec<String>,
-    pub context: Option<String>,
-}
 
 #[derive(Debug, Serialize)]
 #[serde(
@@ -124,10 +115,15 @@ pub fn classify<'a>(origins: &[String], rules: &'a [Rule], url: &'a str) -> Matc
         let Some(mut params) = captures(&rule.pattern, &actual) else {
             continue;
         };
-        if !rule.query.iter().all(|k| query.contains_key(k.as_str())) {
+        if !rule
+            .query
+            .iter()
+            .flatten()
+            .all(|k| query.contains_key(k.as_str()))
+        {
             continue;
         }
-        for key in &rule.query {
+        for key in rule.query.iter().flatten() {
             params.insert(key.clone(), query[key.as_str()].to_string());
         }
         return Match::Route {
@@ -145,7 +141,7 @@ mod tests {
     use super::*;
     #[test]
     fn shared_url_matrix() {
-        #[derive(Deserialize)]
+        #[derive(serde::Deserialize)]
         struct Fixture {
             origins: Vec<String>,
             routes: Vec<Rule>,

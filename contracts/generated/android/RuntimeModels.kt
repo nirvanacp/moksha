@@ -90,6 +90,16 @@ data class Route(
     val parameters: Map<String, Any?>
 )
 
+data class WebsiteRoute(
+    val id: String,
+    val pattern: String,
+    val screen: String,
+    val query: Present<List<String>>? = null,
+    val context: Present<String>? = null,
+    val website: Present<Boolean>? = null,
+    val onError: Present<String>? = null
+)
+
 data class Applet(
     val appletId: String,
     val revision: String,
@@ -100,6 +110,7 @@ data class Applet(
     val capabilities: List<String>,
     val pageModule: Present<String>? = null,
     val routes: List<String>,
+    val websiteRoutes: Present<List<WebsiteRoute>>? = null,
     val feeds: Map<String, Any?>,
     val commands: Map<String, Any?>,
     val services: List<String>,

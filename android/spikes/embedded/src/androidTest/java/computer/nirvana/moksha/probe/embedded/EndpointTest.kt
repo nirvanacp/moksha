@@ -12,6 +12,7 @@ class EndpointTest {
         "appletId":"$id","revision":"1","target":"kotlin","entry":"Main",
         "origins":["https://example.org"],"contexts":[
             {"id":"$id","startUrl":"https://example.org/","lazy":true}],
+        "websiteRoutes":[{"id":"root","pattern":"/","screen":"home","onError":"website"}],
         "routes":["home","edit","preview","details"],"capabilities":[],"feeds":{},"commands":{},
         "services":[],"classification":"memory"
     }"""
@@ -25,6 +26,39 @@ class EndpointTest {
         assertEquals(0, ready.getJSONArray("capabilities").length())
         assertEquals(id, ready.getJSONArray("contexts").getString(0))
         return ready.getString("session")
+    }
+
+    @Test fun staleBrowserEvents() {
+        InstrumentationRegistry.getInstrumentation().runOnMainSync {
+            RendererBridge.attach(config("main")).use { bridge ->
+                open(bridge, "main")
+                fun send(event: String) = JSONObject(bridge.reportBrowser("main", event))
+                fun observe(turn: Int) = send("""{"kind":"observed","generation":1,"turn":$turn,
+                    "url":"https://example.org/?page=$turn"}""")
+                fun status(turn: Int, value: String, signedIn: Boolean = false) = send(
+                    """{"kind":"page","generation":1,"turn":$turn,"status":"$value",
+                        "signedIn":$signedIn,"stale":false}""")
+                val first = observe(1)
+                assertFalse(first.getBoolean("website"))
+                val deadline = first.getLong("deadline")
+                assertTrue(observe(1).isNull("deadline"))
+                val next = observe(2).getLong("deadline")
+                assertEquals("outOfSync", send("""{"kind":"deadline","token":$deadline}""").getString("transportError"))
+                assertEquals("contextReplaced", status(1, "auth").getString("transportError"))
+                assertTrue(send("""{"kind":"deadline","token":$next}""").getBoolean("website"))
+                assertTrue(status(2, "auth").getBoolean("website"))
+                assertTrue(status(2, "ready").getBoolean("website"))
+                assertFalse(status(2, "ready", true).getBoolean("website"))
+                assertTrue(send("""{"kind":"pin"}""").getBoolean("website"))
+                assertTrue(observe(3).getBoolean("website"))
+                assertFalse(send("""{"kind":"done"}""").getBoolean("website"))
+                assertTrue(send("""{"kind":"lost","generation":1}""").getBoolean("website"))
+                assertEquals("contextReplaced", status(3, "ready").getString("transportError"))
+                assertEquals("contextReplaced", observe(4).getString("transportError"))
+                assertTrue(send("""{"kind":"observed","generation":2,"turn":1,
+                    "url":"https://example.org/unknown"}""").getBoolean("website"))
+            }
+        }
     }
 
     @Test fun replayScreenHistory() {

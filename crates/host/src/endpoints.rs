@@ -21,6 +21,8 @@ pub struct Policy {
     pub applet: String,
     pub contexts: Vec<String>,
     pub routes: Vec<String>,
+    pub origins: Vec<String>,
+    pub rules: Vec<moksha_contracts::routes::Rule>,
     pub capabilities: Vec<String>,
 }
 
@@ -51,7 +53,20 @@ impl TryFrom<Applet> for Policy {
             }
             contexts.push(c.id);
         }
+        let rules = config.website_routes.unwrap_or_default();
+        let mut ids = HashSet::new();
+        if rules.len() > 256
+            || rules.iter().any(|r| {
+                !ids.insert(&r.id)
+                    || !config.routes.contains(&r.screen)
+                    || r.context.as_ref().is_some_and(|c| !contexts.contains(c))
+            })
+        {
+            return Err(Fault::InvalidInput);
+        }
         Ok(Self {
+            origins: config.origins,
+            rules,
             applet: config.applet_id,
             contexts,
             routes: config.routes,
@@ -65,6 +80,7 @@ struct Client {
     session: String,
     granted: Vec<String>,
     history: crate::history::History,
+    presentation: crate::presentation::Presentation,
     last_serial: Option<u64>,
     seen: HashSet<String>,
     bytes: usize,
@@ -101,6 +117,7 @@ impl Registry {
                 session: String::new(),
                 granted: vec![],
                 history: Default::default(),
+                presentation: Default::default(),
                 last_serial: None,
                 seen: HashSet::new(),
                 bytes: 0,
@@ -113,6 +130,24 @@ impl Registry {
     }
     pub fn retire_applet(&mut self, applet: &str) {
         self.clients.retain(|_, c| c.policy.applet != applet);
+    }
+
+    pub fn report(&mut self, key: &Endpoint, context: &str, raw: &str) -> Result<String, Fault> {
+        let client = self.clients.get_mut(key).ok_or(Fault::ContextReplaced)?;
+        if !client.policy.contexts.iter().any(|c| c == context) {
+            return Err(Fault::PermissionDenied);
+        }
+        if raw.len() > MAX_BYTES {
+            return Err(Fault::InvalidInput);
+        }
+        let event = serde_json::from_str(raw).map_err(|_| Fault::InvalidInput)?;
+        let decision = client.presentation.report(
+            context,
+            event,
+            &client.policy.origins,
+            &client.policy.rules,
+        )?;
+        serde_json::to_string(&decision).map_err(|_| Fault::InvalidInput)
     }
 
     pub fn request(&mut self, key: &Endpoint, raw: &str) -> Result<String, Fault> {
@@ -264,6 +299,8 @@ mod tests {
     fn policy(name: &str) -> Policy {
         Policy {
             applet: name.into(),
+            origins: vec![],
+            rules: vec![],
             contexts: vec![name.into()],
             routes: vec!["home".into()],
             capabilities: vec!["storage".into()],

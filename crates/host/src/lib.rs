@@ -16,6 +16,7 @@ mod host;
 mod imports;
 mod journal;
 mod outbound;
+mod presentation;
 mod projection;
 mod remote;
 mod rpc;
@@ -62,6 +63,15 @@ pub fn embedded(handle: &str, message: &str) -> String {
             registry.request(&Endpoint::Embedded(handle.into()), message)
         };
         result.unwrap_or_else(|code| serde_json::json!({"transportError":code}).to_string())
+    })
+}
+
+/// Reports originate in the browser driver, never the renderer RPC.
+pub fn observe_browser(handle: &str, context: &str, observation: &str) -> String {
+    HOST.with(|host| {
+        let key = endpoints::Endpoint::Embedded(handle.into());
+        host.borrow_mut().renderers.report(&key, context, observation)
+            .unwrap_or_else(|code| serde_json::json!({"transportError":code}).to_string())
     })
 }
 

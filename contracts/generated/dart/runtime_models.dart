@@ -91,6 +91,17 @@ final class Route {
   const Route({required this.name, required this.parameters});
 }
 
+final class WebsiteRoute {
+  final String id;
+  final String pattern;
+  final String screen;
+  final Present<List<String>>? query;
+  final Present<String>? context;
+  final Present<bool>? website;
+  final Present<String>? onError;
+  const WebsiteRoute({required this.id, required this.pattern, required this.screen, this.query, this.context, this.website, this.onError});
+}
+
 final class Applet {
   final String appletId;
   final String revision;
@@ -101,12 +112,13 @@ final class Applet {
   final List<String> capabilities;
   final Present<String>? pageModule;
   final List<String> routes;
+  final Present<List<WebsiteRoute>>? websiteRoutes;
   final Map<String, Object?> feeds;
   final Map<String, Object?> commands;
   final List<String> services;
   final String classification;
   final Present<Launch>? launch;
-  const Applet({required this.appletId, required this.revision, required this.target, required this.entry, required this.origins, required this.contexts, required this.capabilities, this.pageModule, required this.routes, required this.feeds, required this.commands, required this.services, required this.classification, this.launch});
+  const Applet({required this.appletId, required this.revision, required this.target, required this.entry, required this.origins, required this.contexts, required this.capabilities, this.pageModule, required this.routes, this.websiteRoutes, required this.feeds, required this.commands, required this.services, required this.classification, this.launch});
 }
 
 final class Open {
