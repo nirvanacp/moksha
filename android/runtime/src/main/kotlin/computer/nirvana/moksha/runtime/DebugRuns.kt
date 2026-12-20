@@ -47,7 +47,7 @@ object DebugRuns {
     /** Called on a settings worker. Validate a bounded tail even when rotation races the read. */
     fun recent(context: Context, owner: String, limit: Int): List<JSONObject> {
         val dir = folder(context, owner).listFiles().orEmpty()
-            .filter { it.isDirectory && DebugSchema.validId(it.name) }
+            .filter { it.isDirectory && DebugSchema.validId(it.name) && segments(it).any { file -> file.length() > 0 } }
             .maxByOrNull { it.lastModified() } ?: return emptyList()
         val file = File(dir, "events-0.jsonl")
         if (dir.name != current(owner)?.id && System.currentTimeMillis() - dir.lastModified() !in 0 until KEEP_MS)
@@ -64,7 +64,12 @@ object DebugRuns {
         }.getOrDefault(emptyList())
     }
 
-    fun current(owner: String): Run? = active[owner]
+    fun current(owner: String): Run? {
+        val run = active[owner] ?: return null
+        if (run.elapsed < LIMIT_MS) return run
+        run.stop(DebugStage.TIMEOUT)
+        return null
+    }
     fun exists(owner: String) = active.containsKey(owner) || known.contains(key(owner))
 
     /** Initialize at application startup. A process restart never resumes recording. */
@@ -82,18 +87,27 @@ object DebugRuns {
     }
 
     /** Only the last incomplete write may be removed. Keep the original retention deadline. */
-    internal fun recover(dir: File, app: Context) {
+    internal fun recover(dir: File, app: Context, lost: Int? = null) {
         if (!dir.isDirectory || dir.name in streams || !DebugSchema.validId(dir.name)) return
         val recorded = dir.lastModified()
         val file = File(dir, "events-0.jsonl")
-        if (!file.isFile || file.length() > SEGMENT) return
+        if (!file.isFile || file.length() == 0L) {
+            if (segments(dir).none { it.length() > 0L }) {
+                dir.deleteRecursively()
+                return
+            }
+        }
+        if (file.length() > SEGMENT) return
         val last = java.io.RandomAccessFile(file, "rw").use { input ->
             val length = input.length()
             val bytes = ByteArray(minOf(length, 2048L).toInt())
             input.seek(length - bytes.size)
             input.readFully(bytes)
             val end = bytes.indexOfLast { it == 10.toByte() } + 1
-            require(end > 0)
+            if (end == 0) {
+                if (length <= 1024 && segments(dir).size == 1) dir.deleteRecursively()
+                return
+            }
             val value = String(bytes, 0, end, Charsets.UTF_8).trimEnd().substringAfterLast('\n')
             val event = DebugSchema.checked(JSONObject(value), dir.name)
             if (end != bytes.size) input.setLength(length - bytes.size + end)
@@ -102,9 +116,9 @@ object DebugRuns {
         if (last.getString("layer") == "SYSTEM" && last.getString("stage") in terminal) return
         val reason = if (Build.VERSION.SDK_INT >= 30) runCatching {
             val manager = app.getSystemService(android.app.ActivityManager::class.java)
-            manager.getHistoricalProcessExitReasons(null, 0, 1).firstOrNull()?.takeIf {
-                it.timestamp >= recorded && it.processName == app.packageName
-            }?.reason
+            manager.getHistoricalProcessExitReasons(null, 0, 32).filter {
+                it.timestamp in recorded..(recorded + LIMIT_MS) && it.processName == app.packageName
+            }.minByOrNull { it.timestamp }?.reason
         }.getOrNull() else null
         val crash = when (reason) {
             android.app.ApplicationExitInfo.REASON_CRASH -> 1
@@ -116,7 +130,15 @@ object DebugRuns {
             .put("ms", last.getLong("ms")).put("layer", "SYSTEM")
             .put("stage", if (crash == 0) "INTERRUPTED" else "CRASH")
         if (crash != 0) marker.put("exit", crash)
-        Journal(dir, file.length()).use { it.append(marker) }
+        Journal(dir, file.length()).use { journal ->
+            if (lost != null) {
+                journal.append(JSONObject().put("run", dir.name).put("seq", last.getInt("seq") + 1)
+                    .put("ms", last.getLong("ms")).put("layer", "SYSTEM").put("stage", "DROPPED").put("count", lost))
+                marker.remove("exit")
+                marker.put("seq", last.getInt("seq") + 2).put("stage", "FAILED")
+            }
+            journal.append(marker)
+        }
         dir.setLastModified(recorded)
     }
 
@@ -125,7 +147,7 @@ object DebugRuns {
         require(owner.isNotBlank())
         val app = context.applicationContext
         initialize(app)
-        active[owner]?.let { return it }
+        current(owner)?.let { return it }
         val run = Run(owner, app, stopped)
         val first = run.line(DebugLayer.SYSTEM, DebugStage.START).put("engine", engine.name)
             .put("api", Build.VERSION.SDK_INT).put("build", build.coerceAtLeast(0))
@@ -139,11 +161,25 @@ object DebugRuns {
                 streams[run.id] = journal
                 journal.append(first)
                 known.add(dir.parentFile!!.name)
-            } catch (_: Exception) { run.stop(DebugStage.FAILED) }
+            } catch (_: Exception) {
+                streams.remove(run.id)?.let { journal ->
+                    runCatching { journal.close() }
+                    runCatching { journal.dir.deleteRecursively() }
+                }
+                run.stop(DebugStage.FAILED)
+                failureNotice(app)
+            }
         }
         DebugControls.changed(owner)
         main.postDelayed(run.timeout, LIMIT_MS)
         run
+    }
+
+    private fun failureNotice(app: Context) {
+        main.post {
+            android.widget.Toast.makeText(app, "Recording stopped. Free storage or stop another debug run.",
+                android.widget.Toast.LENGTH_LONG).show()
+        }
     }
 
     class Run internal constructor(internal val owner: String, private val app: Context,
@@ -188,8 +224,14 @@ object DebugRuns {
                         if (parent > 0) value.put("parent", parent)
                         journal.append(value)
                     } catch (_: Exception) {
-                        runCatching { streams.remove(id)?.close() }
+                        val journal = streams.remove(id)
                         stop(DebugStage.FAILED)
+                        if (journal != null) {
+                            runCatching { journal.close() }
+                            // Best effort only. A completely full volume may also reject the marker.
+                            runCatching { recover(journal.dir, app, dropped.get() + queued.get()) }
+                        }
+                        failureNotice(app)
                     } finally { queued.decrementAndGet() }
                 }
             }
@@ -261,7 +303,11 @@ object DebugRuns {
             if (expired || (dir != protect && used > MAX_DISK)) {
                 val bytes = segments(dir).sumOf(File::length)
                 if (dir.deleteRecursively()) used -= bytes
-                copies.filter { it.name.startsWith(dir.name + "-") }.forEach { revoke(app, it) }
+                copies.filter { it.name.startsWith(dir.name + "-") }.forEach {
+                    val size = it.length()
+                    revoke(app, it)
+                    if (!it.exists()) used -= size
+                }
             }
         }
         for (owner in owners) {
@@ -355,7 +401,7 @@ object DebugRuns {
         return submit {
             prune(app)
             val dir = folder(app, owner).listFiles().orEmpty().filter {
-                it.isDirectory && DebugSchema.validId(it.name) && it.name !in streams
+                it.isDirectory && DebugSchema.validId(it.name) && it.name !in streams && segments(it).any { file -> file.length() > 0 }
             }.maxByOrNull { it.lastModified() } ?: throw IOException()
             read(dir)
         }

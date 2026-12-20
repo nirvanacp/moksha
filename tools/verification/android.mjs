@@ -59,7 +59,7 @@ const suites = new Map([
   ['consumers', ['restoreJava', 'restoreKotlin']],
   ['toolkits', ['flutterReader', 'reactNativeReader']],
   ['java-sdk', ['publicJavaSession']],
-  ['debug', ['debugPrivacyAndExpiry', 'debugStopAndDelete', 'debugConsent', 'debugRecovery', 'debugPressure', 'debugReplay']],
+  ['debug', ['debugPrivacyAndExpiry', 'debugStopAndDelete', 'debugConsent', 'debugRecovery', 'debugPressure', 'debugReplay', 'debugEmptyAndFailed', 'debugEvictionOrder']],
   ['client', ['toolkitSession', 'roundTripAndLifecycle', 'boundedDeliveryAndStaleReplies', 'closingInterruptsUnansweredExchange', 'feedDeliveryAndRefresh', 'embeddedDomLifecycle', 'storageAndServices', 'publicKotlinSession']],
   ['adapter', ['adapterPublishesDomChanges', 'liveAccountControlsReplay', 'grantDrivesPageCommand']],
   ['receipts', ['navigationAfterInput', 'serializedEffectsAndSupersededToggles', 'cancellationAroundDispatch', 'interruptedInputNeverReplays', 'expiredGrantDoesNotClick', 'oneBrowserEffectAfterLostConfirmation']],
@@ -279,6 +279,9 @@ try {
     if (reports.length !== 1) throw Error('Missing synthetic Android debug archive');
     const { readReport } = await import('../../packages/cli/tools/report.mjs');
     const result = readReport(reports[0]);
+    const rotated = readReport(resolve(reports[0], '../rotated-run.zip'));
+    if (rotated.events < 30000 || !rotated.missing || rotated.interrupted)
+      throw Error('Rotated diagnostic archive lost order or terminal state');
     if (result.events !== 405 || result.missing || result.dropped || result.interrupted ||
         result.uncertain.length !== 1 || result.slow.length !== 1 || result.groups[0]?.events.length !== 3)
       throw Error('Android report reader mismatch');
@@ -287,6 +290,9 @@ try {
     const sample = logs.length === 1 && readFileSync(logs[0], 'utf8').match(/MokshaReplay: events=400 offNs=(\d+) onNs=(\d+)/);
     if (!sample) throw Error('Missing replay measurements');
     timing = { events: 400, offNs: Number(sample[1]), onNs: Number(sample[2]) };
+    // Guard gross regressions in a synthetic burst, independent of actual UI frame budgets.
+    if (timing.offNs > 16_000_000 || timing.onNs - timing.offNs > 50_000_000)
+      throw Error('Diagnostic enqueue overhead exceeded the replay budget');
   }
   if (suite === 'isolation') {
     const files = readdirSync(results, { recursive: true })

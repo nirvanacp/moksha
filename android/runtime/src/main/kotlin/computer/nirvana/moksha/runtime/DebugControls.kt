@@ -51,7 +51,7 @@ object DebugControls {
                 val version = activity.packageManager.getPackageInfo(activity.packageName, 0)
                 @Suppress("DEPRECATION")
                 val code = if (Build.VERSION.SDK_INT >= 28) version.longVersionCode.toInt() else version.versionCode
-                DebugRuns.start(activity, owner, DebugEngine.WEBVIEW, code)
+                DebugRuns.start(activity, owner, DebugEngine.NATIVE, code)
                 activity.recreate()
             }
         }
@@ -152,7 +152,7 @@ object DebugControls {
         prompt.show(if (current == null) "Run in debug mode?" else "Recording diagnostics",
             "Records timing, action outcomes and error codes for up to 30 minutes. " +
                 "Page contents, addresses and credentials are excluded. Reports stay on this device for 24 hours unless you share them." +
-                if (current == null) " Starting restarts the applet." else "", choices)
+                if (current == null) " Starting reloads this applet. The app process stays open." else "", choices)
     }
 
     fun delete(activity: Activity, owner: String, prompt: Prompt, done: () -> Unit = {}) {
@@ -187,7 +187,7 @@ object DebugControls {
                     DebugRuns.archive(activity, owner, summary).whenComplete { uri, fault -> main.post share@{
                         if (!alive(activity)) return@share
                         if (fault != null) {
-                            feedback(activity, "Report changed or unavailable")
+                            feedback(activity, "Report unavailable. Check storage or stop another run.")
                             return@share
                         }
                         val send = Intent(Intent.ACTION_SEND).apply {

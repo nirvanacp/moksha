@@ -105,6 +105,51 @@ class DebugTest {
         } finally { DebugRuns.delete(app, owner).await() }
     }
 
+    @Test fun debugEmptyAndFailed() {
+        val owner = "failed"
+        val run = DebugRuns.start(app, owner, DebugEngine.NATIVE)
+        try {
+            run.close()
+            DebugRuns.preview(app, owner).await()
+            val base = DebugRuns.monitorDirectory(app, owner)
+            val empty = File(base, DebugSchema.id()).apply { mkdirs() }
+            File(empty, "events-0.jsonl").createNewFile()
+            assertEquals(run.id, DebugRuns.preview(app, owner).await().id)
+            DebugRuns.submit { DebugRuns.recover(empty, app) }.await()
+            assertFalse(empty.exists())
+            val dir = File(base, run.id)
+            val file = File(dir, "events-0.jsonl")
+            file.writeText(file.readLines().first() + "\n")
+            DebugRuns.submit { DebugRuns.recover(dir, app, 18) }.await()
+            val report = DebugRuns.preview(app, owner).await()
+            assertEquals(18, report.dropped)
+            assertTrue(report.timeline.last().contains("FAILED"))
+        } finally { DebugRuns.delete(app, owner).await() }
+    }
+
+    @Test fun debugEvictionOrder() {
+        val owners = (1..5).map { "cap-$it" }
+        try {
+            val oldest = DebugRuns.start(app, owners.first(), DebugEngine.NATIVE)
+            oldest.close()
+            DebugRuns.preview(app, owners.first()).await()
+            val old = File(DebugRuns.monitorDirectory(app, owners.first()), oldest.id)
+            old.setLastModified(System.currentTimeMillis() - 60000)
+            val next = DebugRuns.start(app, owners[1], DebugEngine.NATIVE)
+            next.close()
+            DebugRuns.preview(app, owners[1]).await()
+            // Sparse fixture fills the remainder of one 8 MiB reservation.
+            val dir = File(DebugRuns.monitorDirectory(app, owners[1]), next.id)
+            val files = (0..3).map { File(dir, "events-$it.jsonl") }
+            for (file in files) java.io.RandomAccessFile(file, "rw").use { it.setLength(DebugRuns.SEGMENT) }
+            owners.drop(2).forEach { DebugRuns.start(app, it, DebugEngine.WEBVIEW) }
+            DebugRuns.submit { Unit }.await()
+            assertFalse(old.exists())
+            assertTrue(dir.exists())
+            assertTrue(owners.drop(2).all { DebugRuns.current(it) != null })
+        } finally { owners.forEach { DebugRuns.delete(app, it).await() } }
+    }
+
     @Test fun debugPressure() {
         val owner = "pressure"
         val run = DebugRuns.start(app, owner, DebugEngine.WEBVIEW)
@@ -128,7 +173,13 @@ class DebugTest {
             }.await()
             assertEquals(4, dir.listFiles()!!.size)
             assertTrue(dir.listFiles()!!.all { it.length() <= DebugRuns.SEGMENT })
-            assertEquals(4, DebugRuns.preview(app, owner).await().files.size)
+            val rotated = DebugRuns.preview(app, owner).await()
+            assertEquals(4, rotated.files.size)
+            val uri = DebugRuns.archive(app, owner, rotated).await()
+            val output = requireNotNull(InstrumentationRegistry.getArguments().getString("additionalTestOutputDir"))
+            app.contentResolver.openInputStream(uri)!!.use { input ->
+                File(output, "rotated-run.zip").outputStream().use { input.copyTo(it) }
+            }
         } finally {
             gate.countDown()
             DebugRuns.delete(app, owner).await()
