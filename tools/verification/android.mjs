@@ -57,7 +57,7 @@ const suites = new Map([
   ['consumers', ['restoreJava', 'restoreKotlin']],
   ['toolkits', ['flutterReader', 'reactNativeReader']],
   ['java-sdk', ['publicJavaSession']],
-  ['debug', ['debugPrivacyAndExpiry', 'debugStopAndDelete', 'debugConsent']],
+  ['debug', ['debugPrivacyAndExpiry', 'debugStopAndDelete', 'debugConsent', 'debugRecovery', 'debugPressure', 'debugReplay']],
   ['client', ['toolkitSession', 'roundTripAndLifecycle', 'boundedDeliveryAndStaleReplies', 'closingInterruptsUnansweredExchange', 'feedDeliveryAndRefresh', 'embeddedDomLifecycle', 'storageAndServices', 'publicKotlinSession']],
   ['adapter', ['adapterPublishesDomChanges', 'liveAccountControlsReplay', 'grantDrivesPageCommand']],
   ['receipts', ['navigationAfterInput', 'serializedEffectsAndSupersededToggles', 'cancellationAroundDispatch', 'interruptedInputNeverReplays', 'expiredGrantDoesNotClick', 'oneBrowserEffectAfterLostConfirmation']],
@@ -270,6 +270,22 @@ try {
 
   const cases = checkedCases();
   let timing;
+  if (suite === 'debug') {
+    const output = resolve(project, 'build/outputs/connected_android_test_additional_output/debugAndroidTest/connected');
+    const reports = readdirSync(output, { recursive: true }).filter(name => name.endsWith('/synthetic-run.zip'))
+      .map(name => resolve(output, name)).filter(path => statSync(path).mtimeMs >= started);
+    if (reports.length !== 1) throw Error('Missing synthetic Android debug archive');
+    const { readReport } = await import('../../packages/cli/tools/report.mjs');
+    const result = readReport(reports[0]);
+    if (result.events !== 405 || result.missing || result.dropped || result.interrupted ||
+        result.uncertain.length !== 1 || result.slow.length !== 1 || result.groups[0]?.events.length !== 3)
+      throw Error('Android report reader mismatch');
+    const logs = readdirSync(results, { recursive: true }).filter(name => name.endsWith('.DebugTest-debugReplay.txt'))
+      .map(name => resolve(results, name)).filter(path => statSync(path).mtimeMs >= started);
+    const sample = logs.length === 1 && readFileSync(logs[0], 'utf8').match(/MokshaReplay: events=400 offNs=(\d+) onNs=(\d+)/);
+    if (!sample) throw Error('Missing replay measurements');
+    timing = { events: 400, offNs: Number(sample[1]), onNs: Number(sample[2]) };
+  }
   if (suite === 'isolation') {
     const files = readdirSync(results, { recursive: true })
       .filter(name => name.endsWith('.ConsumerTest-independentSessions.txt'))

@@ -53,7 +53,7 @@ const enums = {
   engine: 'WEBVIEW GECKO NATIVE'.split(' '),
   code: runtime.definitions.Fault.properties.code.enum,
 };
-const limits = { seq: 2147483647, ms: 1800000, duration: 1800000, api: 100, context: 65535, route: 65535,
+const limits = { seq: 2147483647, ms: 1800000, duration: 1800000, exit: 3, api: 100, context: 65535, route: 65535,
   op: 2147483647, parent: 2147483647, count: 2147483647, bytes: 2147483647, depth: 2147483647, build: 2147483647 };
 
 export function summarize(zip) {

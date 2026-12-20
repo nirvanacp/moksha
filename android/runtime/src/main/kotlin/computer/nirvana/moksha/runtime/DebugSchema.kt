@@ -18,7 +18,7 @@ enum class DebugEngine { WEBVIEW, GECKO, NATIVE }
 /** No text field, exception, wall clock, applet or caller-supplied identifier is serialized. */
 internal object DebugSchema {
     private val fields = setOf("run", "seq", "ms", "layer", "stage", "op", "parent", "duration",
-        "count", "bytes", "depth", "context", "code", "engine", "api", "build", "route")
+        "count", "bytes", "depth", "context", "code", "engine", "api", "build", "route", "exit")
     private val uuid = Regex("[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}")
     private val layers = DebugLayer.entries.map { it.name }.toSet()
     private val stages = DebugStage.entries.map { it.name }.toSet()
@@ -45,6 +45,7 @@ internal object DebugSchema {
                         "ms", "duration" -> 1800000L
                         "context", "route" -> 65535L
                         "api" -> 100L
+                        "exit" -> 3L
                         else -> Int.MAX_VALUE.toLong()
                     }
                     require((value as Number).toLong() in 0..max)

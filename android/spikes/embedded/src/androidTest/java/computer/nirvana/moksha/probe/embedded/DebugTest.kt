@@ -86,6 +86,85 @@ class DebugTest {
         }
     }
 
+    @Test fun debugRecovery() {
+        val owner = "interruption"
+        val run = DebugRuns.start(app, owner, DebugEngine.WEBVIEW)
+        try {
+            run.close()
+            DebugRuns.preview(app, owner).await()
+            val dir = File(DebugRuns.monitorDirectory(app, owner), run.id)
+            val file = File(dir, "events-0.jsonl")
+            file.writeText(file.readLines().first() + "\n" + "{\"url\":\"partial-canary")
+            DebugRuns.submit { DebugRuns.recover(dir, app) }.await()
+            DebugRuns.submit { DebugRuns.recover(dir, app) }.await()
+            val report = DebugRuns.preview(app, owner).await()
+            assertTrue(report.interrupted)
+            assertEquals(2, report.lines)
+            assertFalse(file.readText().contains("partial-canary"))
+            assertNull(DebugRuns.current(owner))
+        } finally { DebugRuns.delete(app, owner).await() }
+    }
+
+    @Test fun debugPressure() {
+        val owner = "pressure"
+        val run = DebugRuns.start(app, owner, DebugEngine.WEBVIEW)
+        val gate = java.util.concurrent.CountDownLatch(1)
+        try {
+            DebugRuns.submit { gate.await(15, TimeUnit.SECONDS) }
+            repeat(1100) { run.event(DebugLayer.UI, DebugStage.INPUT) }
+            gate.countDown()
+            run.close()
+            val report = DebugRuns.preview(app, owner).await()
+            assertEquals(76, report.dropped)
+            val dir = File(DebugRuns.monitorDirectory(app, owner), run.id)
+            DebugRuns.submit {
+                DebugRuns.Journal(dir, File(dir, "events-0.jsonl").length()).use { journal ->
+                    repeat(72000) {
+                        journal.append(run.line(DebugLayer.CLIENT, DebugStage.BATCH)
+                            .put("duration", 100).put("bytes", 200).put("count", 70))
+                    }
+                    journal.append(run.line(DebugLayer.SYSTEM, DebugStage.STOP))
+                }
+            }.await()
+            assertEquals(4, dir.listFiles()!!.size)
+            assertTrue(dir.listFiles()!!.all { it.length() <= DebugRuns.SEGMENT })
+            assertEquals(4, DebugRuns.preview(app, owner).await().files.size)
+        } finally {
+            gate.countDown()
+            DebugRuns.delete(app, owner).await()
+        }
+    }
+
+    @Test fun debugReplay() {
+        val owner = "synthetic"
+        fun replay(): Long {
+            val start = System.nanoTime()
+            repeat(400) { DebugRuns.current(owner)?.event(DebugLayer.CLIENT, DebugStage.INPUT) }
+            return System.nanoTime() - start
+        }
+        replay()
+        val off = replay()
+        val run = DebugRuns.start(app, owner, DebugEngine.NATIVE)
+        try {
+            val on = replay()
+            val op = run.operation()
+            run.event(DebugLayer.CLIENT, DebugStage.REQUEST, op)
+            run.event(DebugLayer.TRANSPORT, DebugStage.REQUEST, op)
+            run.event(DebugLayer.RENDERER, DebugStage.UNCERTAIN, op, duration = 130)
+            run.close()
+            val report = DebugRuns.preview(app, owner).await()
+            assertEquals(405, report.lines)
+            val uri = DebugRuns.archive(app, owner, report).await()
+            val output = InstrumentationRegistry.getArguments().getString("additionalTestOutputDir")
+            if (output != null) {
+                app.contentResolver.openInputStream(uri)!!.use { input ->
+                    File(output, "synthetic-run.zip").outputStream().use { input.copyTo(it) }
+                }
+            }
+            android.util.Log.i("MokshaReplay", "events=400 offNs=$off onNs=$on")
+        } finally { DebugRuns.delete(app, owner).await() }
+    }
+
     @Test fun debugStopAndDelete() {
         val owner = "disposable"
         val run = DebugRuns.start(app, owner, DebugEngine.NATIVE)

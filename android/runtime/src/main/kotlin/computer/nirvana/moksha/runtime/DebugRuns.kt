@@ -33,7 +33,7 @@ object DebugRuns {
     private val streams = mutableMapOf<String, Journal>()
     private fun root(context: Context) = File(context.noBackupFilesDir, "diagnostics")
     private fun key(owner: String) = MessageDigest.getInstance("SHA-256")
-        .digest(owner.toByteArray()).joinToString("") { "%02x".format(it) }
+        .digest(owner.toByteArray()).joinToString("") { (it.toInt() and 255).toString(16).padStart(2, '0') }
     private fun folder(context: Context, owner: String) = File(root(context), key(owner))
     internal fun shares(context: Context) = File(context.cacheDir, "diagnostic-shares")
     private fun segments(dir: File) = (3 downTo 0).map { File(dir, "events-$it.jsonl") }.filter { it.isFile }
@@ -71,8 +71,53 @@ object DebugRuns {
     fun initialize(context: Context) {
         val app = context.applicationContext
         if (initialized.add(app.packageName)) worker.execute {
-            runCatching { prune(app) }
+            runCatching {
+                prune(app)
+                for (parent in root(app).listFiles().orEmpty()) {
+                    for (dir in parent.listFiles().orEmpty()) runCatching { recover(dir, app) }
+                }
+                prune(app)
+            }
         }
+    }
+
+    /** Only the last incomplete write may be removed. Keep the original retention deadline. */
+    internal fun recover(dir: File, app: Context) {
+        if (!dir.isDirectory || dir.name in streams || !DebugSchema.validId(dir.name)) return
+        val recorded = dir.lastModified()
+        val file = File(dir, "events-0.jsonl")
+        if (!file.isFile || file.length() > SEGMENT) return
+        val last = java.io.RandomAccessFile(file, "rw").use { input ->
+            val length = input.length()
+            val bytes = ByteArray(minOf(length, 2048L).toInt())
+            input.seek(length - bytes.size)
+            input.readFully(bytes)
+            val end = bytes.indexOfLast { it == 10.toByte() } + 1
+            require(end > 0)
+            val value = String(bytes, 0, end, Charsets.UTF_8).trimEnd().substringAfterLast('\n')
+            val event = DebugSchema.checked(JSONObject(value), dir.name)
+            if (end != bytes.size) input.setLength(length - bytes.size + end)
+            event
+        }
+        if (last.getString("layer") == "SYSTEM" && last.getString("stage") in terminal) return
+        val reason = if (Build.VERSION.SDK_INT >= 30) runCatching {
+            val manager = app.getSystemService(android.app.ActivityManager::class.java)
+            manager.getHistoricalProcessExitReasons(null, 0, 1).firstOrNull()?.takeIf {
+                it.timestamp >= recorded && it.processName == app.packageName
+            }?.reason
+        }.getOrNull() else null
+        val crash = when (reason) {
+            android.app.ApplicationExitInfo.REASON_CRASH -> 1
+            android.app.ApplicationExitInfo.REASON_CRASH_NATIVE -> 2
+            android.app.ApplicationExitInfo.REASON_ANR -> 3
+            else -> 0
+        }
+        val marker = JSONObject().put("run", dir.name).put("seq", last.getInt("seq") + 1)
+            .put("ms", last.getLong("ms")).put("layer", "SYSTEM")
+            .put("stage", if (crash == 0) "INTERRUPTED" else "CRASH")
+        if (crash != 0) marker.put("exit", crash)
+        Journal(dir, file.length()).use { it.append(marker) }
+        dir.setLastModified(recorded)
     }
 
     fun start(context: Context, owner: String, engine: DebugEngine, build: Int = 0,
@@ -127,17 +172,20 @@ object DebugRuns {
                     dropped.incrementAndGet()
                     return
                 }
-                val value = line(layer, stage).put("duration", duration).put("count", count)
-                    .put("bytes", bytes).put("depth", depth).put("context", context)
-                    .put("route", route).put("code", code?.name)
-                if (op > 0) value.put("op", op)
-                if (parent > 0) value.put("parent", parent)
-                val checked = try { DebugSchema.checked(value, id) } catch (_: Exception) { return }
+                if (op < 0 || parent < 0 || (duration ?: 0L) !in 0..LIMIT_MS ||
+                    (count ?: 0) < 0 || (bytes ?: 0) < 0 || (depth ?: 0) < 0 ||
+                    (context ?: 0) !in 0..65535 || (route ?: 0) !in 0..65535) return
+                val offset = elapsed
                 queued.incrementAndGet()
                 worker.execute {
                     try {
                         val journal = streams[id] ?: return@execute
-                        journal.append(checked)
+                        val value = line(layer, stage).put("ms", offset).put("duration", duration)
+                            .put("count", count).put("bytes", bytes).put("depth", depth)
+                            .put("context", context).put("route", route).put("code", code?.name)
+                        if (op > 0) value.put("op", op)
+                        if (parent > 0) value.put("parent", parent)
+                        journal.append(value)
                     } catch (_: Exception) {
                         runCatching { streams.remove(id)?.close() }
                         stop(DebugStage.FAILED)
@@ -157,9 +205,9 @@ object DebugRuns {
                             val loss = dropped.get()
                             if (loss > 0) journal.append(line(DebugLayer.SYSTEM, DebugStage.DROPPED).put("count", loss))
                             journal.append(line(DebugLayer.SYSTEM, reason))
+                            journal.dir.setLastModified(System.currentTimeMillis())
                         }
                         prune(app)
-                        main.postDelayed({ worker.execute { runCatching { prune(app) } } }, KEEP_MS + 1000)
                     }
                 }
                 DebugControls.changed(owner)
@@ -168,9 +216,8 @@ object DebugRuns {
         }
     }
 
-    private class Journal(val dir: File) : Closeable {
+    internal class Journal(val dir: File, private var size: Long = 0L) : Closeable {
         private var out: java.io.OutputStream? = null
-        private var size = 0L
         fun append(event: JSONObject) {
             val data = (DebugSchema.checked(event, dir.name).toString() + "\n").toByteArray()
             require(data.size <= 1024)
@@ -184,7 +231,7 @@ object DebugRuns {
                 size = 0L
             }
             // Each write is one complete line. No UI-thread flushes or timer required.
-            val stream = out ?: File(dir, "events-0.jsonl").outputStream().also { out = it }
+            val stream = out ?: java.io.FileOutputStream(File(dir, "events-0.jsonl"), size > 0).also { out = it }
             stream.write(data)
             size += data.size
         }
@@ -194,6 +241,8 @@ object DebugRuns {
             old?.close()
         }
     }
+
+    private var expiry: Runnable? = null
 
     // Reserve the maximum size for active journals. Evict completed runs oldest first.
     private fun prune(app: Context, reserve: Long = 0, protect: File? = null) {
@@ -220,6 +269,16 @@ object DebugRuns {
                 owner.delete()
             } else known.add(owner.name)
         }
+        expiry?.let { main.removeCallbacks(it) }
+        val next = listOfNotNull(
+            completed.filter { it.exists() }.minOfOrNull { it.lastModified() + KEEP_MS },
+            copies.filter { it.exists() }.minOfOrNull { it.lastModified() + SHARE_MS }
+        ).minOrNull()
+        expiry = next?.let { deadline ->
+            Runnable { worker.execute { runCatching { prune(app) } } }.also {
+                main.postDelayed(it, (deadline - now).coerceAtLeast(1000L))
+            }
+        }
         if (used > MAX_DISK) throw IOException()
     }
 
@@ -233,7 +292,7 @@ object DebugRuns {
     private fun uri(app: Context, file: File) = androidx.core.content.FileProvider.getUriForFile(
         app, app.packageName + ".moksha.diagnostics", file)
 
-    private fun <T> submit(block: () -> T): CompletableFuture<T> = CompletableFuture.supplyAsync(block, worker)
+    internal fun <T> submit(block: () -> T): CompletableFuture<T> = CompletableFuture.supplyAsync(block, worker)
     fun delete(context: Context, owner: String): CompletableFuture<Unit> = synchronized(lock) {
         val app = context.applicationContext
         current(owner)?.close()
@@ -282,9 +341,9 @@ object DebugRuns {
             output?.closeEntry()
         }
         require(lines > 0)
-        val interrupted = dir.name !in streams && last !in terminal
+        val interrupted = last == "INTERRUPTED" || last == "CRASH" || last !in terminal
         return Report(dir.name, lines, dropped, timeline.toList(), files.map { it.name }, interrupted,
-            digest.digest().joinToString("") { "%02x".format(it) })
+            digest.digest().joinToString("") { (it.toInt() and 255).toString(16).padStart(2, '0') })
     }
 
     private val terminal = setOf("STOP", "INTERRUPTED", "CRASH", "TIMEOUT", "FAILED")
