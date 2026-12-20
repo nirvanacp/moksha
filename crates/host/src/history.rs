@@ -33,11 +33,16 @@ impl History {
             .map_err(|_| Fault::InvalidInput)?
             .len();
         let removed: usize = self.stack[keep..].iter().map(|(_, n)| n).sum();
-        let next = self.bytes - removed + size;
-        if keep >= MAX_ENTRIES || next > MAX_BYTES {
+        if size > MAX_BYTES {
             return Err(Fault::Overload);
         }
+        let mut next = self.bytes - removed + size;
         self.stack.truncate(keep);
+        while self.stack.len() >= MAX_ENTRIES || next > MAX_BYTES {
+            // Preserve the tab root whenever the root and incoming route fit together.
+            let index = usize::from(self.stack.len() > 1);
+            next -= self.stack.remove(index).1;
+        }
         self.stack.push((route, size));
         self.bytes = next;
         Ok(())
@@ -87,7 +92,8 @@ mod tests {
     #[test]
     fn foreground_coordinator_trace() {
         let trace: Vec<(String, Option<String>, String)> =
-            serde_json::from_str(include_str!("../../../contracts/test/traces/history.json")).unwrap();
+            serde_json::from_str(include_str!("../../../contracts/test/traces/history.json"))
+                .unwrap();
         let names = ["home", "edit", "preview", "details"].map(String::from);
         let mut h = History::default();
         h.open(destination("home")).unwrap();
@@ -114,10 +120,10 @@ mod tests {
         for _ in 1..MAX_ENTRIES {
             h.navigate(push.clone(), &allowed).unwrap();
         }
-        assert_eq!(
-            h.navigate(push.clone(), &allowed).unwrap_err(),
-            Fault::Overload
-        );
+        for _ in 0..MAX_ENTRIES {
+            h.navigate(push.clone(), &allowed).unwrap();
+            assert_eq!(h.stack.len(), MAX_ENTRIES);
+        }
         let mut oversized = destination("home");
         oversized
             .parameters

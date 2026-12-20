@@ -334,7 +334,8 @@ impl Presentation {
                     }
                 } else {
                     let pending = page.pending.take().filter(|i| {
-                        (invocation.is_some_and(|v| v != i.token)
+                        (i.superseded && invocation.is_none()
+                            || invocation.is_some_and(|v| v != i.token)
                             || entry(&url) != entry(&i.target))
                             && !matches!(classify(origins, rules, &url), Match::External { .. })
                     });

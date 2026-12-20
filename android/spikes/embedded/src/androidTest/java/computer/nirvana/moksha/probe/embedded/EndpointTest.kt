@@ -434,11 +434,14 @@ class EndpointTest {
                 assertEquals(next, old.getLong("intent"))
                 val position = send("""{"kind":"position","generation":2,"turn":0,"index":1,"canBack":true}""")
                 assertEquals(next, position.getLong("intent"))
-                val current = send("""{"kind":"observed","generation":2,"turn":1,"invocation":$next,
+                val ambiguous = send("""{"kind":"observed","generation":2,"turn":1,
+                    "url":"https://example.org/?item=two"}""")
+                assertEquals(next, ambiguous.getLong("intent"))
+                val current = send("""{"kind":"observed","generation":2,"turn":2,"invocation":$next,
                     "url":"https://example.org/?item=two#details"}""")
                 assertFalse(current.has("intent"))
                 assertEquals("home", current.getString("route"))
-                val back = send("""{"kind":"intent","generation":2,"turn":1,"mode":"back",
+                val back = send("""{"kind":"intent","generation":2,"turn":2,"mode":"back",
                     "url":"https://example.org/"}""").getLong("intent")
                 val cancelled = send("""{"kind":"cancelIntent","token":$back}""")
                 assertFalse(cancelled.has("intent"))
