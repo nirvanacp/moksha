@@ -15,6 +15,29 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class HostingTest {
+    @Test fun reactStoreLifecycle() {
+        val script = InstrumentationRegistry.getInstrumentation().context.assets
+            .open("react.js").bufferedReader().use { it.readText() }
+        ActivityScenario.launch(ProbeActivity::class.java).use { scenario ->
+            lateinit var loaded: CompletableFuture<Boolean>
+            scenario.onActivity { loaded = it.result }
+            assertTrue(loaded.get(30, TimeUnit.SECONDS))
+            val result = CompletableFuture<String>()
+            scenario.onActivity {
+                val page = it.layer.page
+                fun poll() {
+                    if (result.isDone || it.isDestroyed) return
+                    page.evaluateJavascript("globalThis.sdkResult") { value ->
+                        if (value == null || value == "null") page.postDelayed({ poll() }, 50)
+                        else result.complete(org.json.JSONTokener(value).nextValue().toString())
+                    }
+                }
+                page.evaluateJavascript(script) { poll() }
+            }
+            assertEquals("passed", result.get(30, TimeUnit.SECONDS))
+        }
+    }
+
     @Test fun loadsAndUpdatesBehindOpaqueNativeScreen() {
         runPage(false)
     }

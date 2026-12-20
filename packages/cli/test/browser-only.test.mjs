@@ -22,3 +22,13 @@ test("the SDK bundles only browser code", async () => {
   const externals = [...new Set(Object.values(metafile.outputs).flatMap(output => output.imports.filter(item => item.external).map(item => item.path)))].sort();
   assert.ok(externals.every(name => name.startsWith("react")), `Unexpected external imports: ${externals.join(", ")}`);
 });
+
+test("the native React entry resolves without the DOM, browser transport or Node", async () => {
+  const result = await build({
+    ...SDK_OPTIONS, entryPoints: ["@moksha/react"], platform: "neutral", conditions: ["react-native"],
+    external: ["react", "react/jsx-runtime"], write: false, metafile: true,
+  });
+  const files = Object.keys(result.metafile.inputs).map(file => file.split(path.sep).join("/"));
+  assert(files.some(file => file.endsWith("packages/react/dist/core.js")));
+  assert.deepEqual(files.filter(file => !file.endsWith("packages/react/dist/core.js")), []);
+});

@@ -970,3 +970,5 @@ export type { EntitySpec } from "@moksha/web/internal/client/entities.js";
 export type { ScreenData, ScreenDataOptions, ScreenPhase, ScreenWatch } from "./react/screen-data.js";
 export type { ScreenPresentation, ScreenStackProps, SheetHostProps, StackChange, StackMotion } from "./react/stack.js";
 export type { DataStatus, WatchValue } from "@moksha/web/internal/client/watch.js";
+
+export { MokshaProvider, useRenderer, useRow, useSelection } from "./core.js";

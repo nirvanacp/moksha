@@ -44,6 +44,7 @@ const suites = new Map([
     'serviceRequiresAnHttpsOrigin',
     'validateFullBatchBeforeDispatch',
   ]],
+  ['react-sdk', ['reactStoreLifecycle']],
   ['profiles', ['isolatedSignOut']],
   ['media', ['grantsExpireAndStayInWindow', 'stalledProvidersReleaseDecoders', 'sharedDecodeAndRevocation', 'trimCancelsHiddenWork', 'saturatedQueueMakesProgress']],
   ['isolation', ['independentSessions']],
@@ -133,6 +134,14 @@ try {
     if (!apk || shell('sha256sum', apk).split(/\s/)[0] !== expectedHash) {
       throw new Error('Installed Dev APK does not match the reference');
     }
+  }
+  if (suite === 'react-sdk') {
+    const { build } = await import('esbuild');
+    await build({
+      entryPoints: [resolve(root, 'tools/verification/fixtures/react.jsx')],
+      jsx: 'automatic', bundle: true, format: 'iife', define: { 'process.env.NODE_ENV': '"development"' },
+      outfile: resolve(project, 'build/probe-adapter/react.js'),
+    });
   }
   if (['adapter', 'client', 'java-sdk'].includes(suite)) {
     const { build } = await import('esbuild');
