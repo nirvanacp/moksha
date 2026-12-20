@@ -143,6 +143,22 @@ class BaselineTest {
         }
     }
 
+    @Test fun geckoReader() {
+        shell("am start -W -n $dev/computer.nirvana.moksha.MainActivity")
+        var tile = await("Example")
+        while (!tile.isLongClickable) tile = checkNotNull(tile.parent)
+        check(tile.performAction(AccessibilityNodeInfo.ACTION_LONG_CLICK))
+        click("Runtime")
+        click("GeckoView")
+        await("Switch Example to GeckoView?")
+        click("Switch")
+        ui.waitForIdle(500, 5000)
+        check(await("GeckoView").isSelected)
+        // Relaunch to exercise the saved choice and a fresh browser process.
+        shell("am force-stop $dev")
+        bundledReader()
+    }
+
     @Test fun bundledReader() {
         shell("am start -W -n $dev/computer.nirvana.moksha.MainActivity")
         await("Example")
