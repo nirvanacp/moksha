@@ -16,6 +16,24 @@ if (['monorepo', 'candidate', 'example', 'baseline', 'manager', 'gecko', 'window
   throw Error('Set ANDROID_HOME to the Android SDK directory before running ' + suite);
 }
 const suites = new Map([
+  ['shell-direct', [
+    'archivePrioritizesPublishedAndCountsSkippedFiles',
+    'copyHonorsExactLimitAcrossBuffers',
+    'denyLocalDestinationsBeforeOpeningSocket',
+    'disappearingPageRestoresAccessibilityAndBackStack',
+    'exportedCopyExpiresAndStagingIsPrivate',
+    'failedSaveReturnsOnlyOpaqueFailure',
+    'grantScopeAndRevocation',
+    'handoffRequiresAnExternalDestination',
+    'lateResultAfterCancellationIsIgnored',
+    'launcherDropsRemovedAndIncompatibleEntries',
+    'notificationLinksStayOnDeclaredOrigins',
+    'providerBoundariesAndDiagnosticRedaction',
+    'reentrantCancelCannotAnswerTwice',
+    'referenceListIsParsedAndTruncatedInputRejected',
+    'serviceRequiresAnHttpsOrigin',
+    'validateFullBatchBeforeDispatch',
+  ]],
   ['profiles', ['isolatedSignOut']],
   ['media', ['stalledProvidersReleaseDecoders', 'sharedDecodeAndRevocation', 'trimCancelsHiddenWork', 'saturatedQueueMakesProgress']],
   ['adapter', ['adapterPublishesDomChanges', 'liveAccountControlsReplay', 'grantDrivesPageCommand']],
@@ -35,30 +53,49 @@ const suites = new Map([
   ['embedded-probe', ['loadsAndUpdatesBehindOpaqueNativeScreen', 'revealResumeAndRecreate', 'replaceLostRenderer']],
 ]);
 // Keep each fixture's install, lock, fresh result check and teardown in its own process.
-if (suite === 'core') {
-  if (!process.env.ANDROID_HOME) throw Error('Set ANDROID_HOME for the core suite');
-  const groups = ['schema', 'endpoints', 'cache', 'media', 'receipts', 'adapter', 'monorepo', 'example', 'candidate'];
+if (suite === 'core' || suite === 'shell') {
+  if (!process.env.ANDROID_HOME) throw Error('Set ANDROID_HOME for Android suites');
+  const groups = suite === 'shell'
+    ? ['shell-direct', 'manager', 'windows', 'gecko', 'profiles', 'monorepo', 'embedded-probe', 'endpoints', 'adapter']
+    : ['schema', 'endpoints', 'cache', 'media', 'receipts', 'adapter', 'monorepo', 'example', 'candidate'];
   const start = Date.now();
   for (const group of groups) {
     const child = spawnSync(process.execPath, [process.argv[1],
       '--suite', group, '--device', device, '--application', application,
     ], { cwd: root, stdio: 'inherit' });
     if (child.error) throw child.error;
-    if (child.status !== 0) throw Error('Core verification failed at ' + group);
+    if (child.status !== 0) throw Error(suite + ' verification failed at ' + group);
   }
   console.log(JSON.stringify({ suite, device, application, groups,
     cases: groups.flatMap(group => suites.get(group)), elapsedMs: Date.now() - start }));
   process.exit(0);
 }
 const required = suites.get(suite);
-if (!required) throw new Error('Unknown suite. Choose core or ' + [...suites.keys()].join(' or '));
+if (!required) throw new Error('Unknown suite. Choose core, shell or ' + [...suites.keys()].join(' or '));
 
-const project = resolve(root, 'android/spikes/embedded');
-const results = resolve(project, 'build/outputs/androidTest-results/connected/debug');
+const direct = suite === 'shell-direct';
+const project = resolve(root, direct ? 'android/app' : 'android/spikes/embedded');
+const variant = direct ? 'developer' : 'debug';
+const results = resolve(project, 'build/outputs/androidTest-results/connected', variant);
 // A kernel-owned lock is released even when the Node process is killed.
 const lock = resolve(root, 'target/verification.lock');
 mkdirSync(resolve(root, 'target'), { recursive: true });
 const { DatabaseSync } = await import('node:sqlite');
+function checkedCases() {
+  const reports = readdirSync(results).filter(name => name.startsWith('TEST-') && name.endsWith('.xml'))
+    .map(name => resolve(results, name)).filter(path => statSync(path).mtimeMs >= started);
+  if (reports.length !== 1) throw new Error('Expected fresh instrumentation results for one emulator');
+  const report = readFileSync(reports[0], 'utf8');
+  const summary = report.match(/<testsuites\b[^>]*>/)?.[0] ?? '';
+  const cases = Array.from(report.matchAll(/<testcase\b[^>]*?\bname="([^"]+)"/g), match => match[1]);
+  if (cases.length !== required.length || !required.every(name => cases.includes(name)) ||
+      !['failures', 'errors', 'skipped'].every(field => summary.includes(field + '="0"')) ||
+      !summary.includes('tests="' + cases.length + '"')) {
+    throw new Error('Missing, skipped or unsuccessful Android checks');
+  }
+  return cases;
+}
+
 let started, uninstallFixture;
 const db = new DatabaseSync(lock + '.sqlite');
 try {
@@ -118,14 +155,26 @@ try {
     });
   }
   const build = spawnSync(resolve(root, 'android/gradlew'), [
-    '-p', project, ':assembleDebug', ':assembleDebugAndroidTest', '--max-workers=2',
+    '--max-workers=2', ...(direct
+      ? ['-p', resolve(root, 'android'), ':app:assembleDeveloper', ':app:assembleDeveloperAndroidTest']
+      : ['-p', project, ':assembleDebug', ':assembleDebugAndroidTest']),
   ], { cwd: root, stdio: 'inherit' });
   if (build.error) throw build.error;
   if (build.status !== 0) throw new Error('Probe assembly failed');
-  const expected = 'computer.nirvana.moksha.probe.embedded.dev';
-  for (const [folder, id] of [['debug', expected], ['androidTest/debug', expected + '.test']]) {
+  const expected = direct ? application : 'computer.nirvana.moksha.probe.embedded.dev';
+  for (const [folder, id] of [[variant, expected], ['androidTest/' + variant, expected + '.test']]) {
     const metadata = resolve(project, 'build/outputs/apk', folder, 'output-metadata.json');
     if (JSON.parse(readFileSync(metadata)).applicationId !== id) throw new Error('Unexpected probe ID');
+  }
+  if (direct) {
+    const sdk = process.env.ANDROID_HOME;
+    if (!sdk) throw Error('Set ANDROID_HOME for shell instrumentation');
+    const installed = execFileSync(resolve(sdk, 'platform-tools/adb'),
+      ['-s', device, 'shell', 'pm', 'list', 'packages', '-u'], { encoding: 'utf8' }).split(/\r?\n/);
+    if (!installed.includes('package:android') ||
+        [expected, expected + '.test'].some(id => installed.includes('package:' + id))) {
+      throw Error('Shell instrumentation needs empty Dev and Dev test slots');
+    }
   }
   const testClass = ({ profiles: 'ProfileTest', media: 'MediaTest', adapter: 'EndpointTest', receipts: 'ReceiptTest', cache: 'CacheTest', endpoints: 'EndpointTest', schema: 'ContractTest', monorepo: 'BaselineTest', baseline: 'BaselineTest', candidate: 'BaselineTest', example: 'BaselineTest', manager: 'BaselineTest', windows: 'BaselineTest', gecko: 'BaselineTest', origins: 'OriginTest' })[suite] ?? 'HostingTest';
   if (suite === 'monorepo' || suite === 'candidate' || suite === 'example' || suite === 'manager' || suite === 'windows' || suite === 'gecko') {
@@ -151,28 +200,20 @@ try {
   started = Date.now();
   const measured = process.env.MOKSHA_MEASURE_WORK === '1' && ['baseline', 'candidate'].includes(suite);
   const run = spawnSync(resolve(root, 'android/gradlew'), [
-    '-p', project, ':connectedDebugAndroidTest', 'lintDebug', '--max-workers=2',
+    '--max-workers=2', ...(direct
+      ? ['-p', resolve(root, 'android'), ':app:connectedDeveloperAndroidTest', ':app:lintDeveloper']
+      : ['-p', project, ':connectedDebugAndroidTest', 'lintDebug',
     ...(measured && suite === 'baseline' && process.env.MOKSHA_MEASURE_CACHE === '1'
       ? ['-Pandroid.testInstrumentationRunnerArguments.measureCache=1'] : []),
     ...(measured ? ['-Pandroid.testInstrumentationRunnerArguments.measureWork=1'] : []),
     ...(fixture ? ['-Pandroid.testInstrumentationRunnerArguments.fixtureName=' + fixture] : []),
     '-Pandroid.testInstrumentationRunnerArguments.class=' +
-      required.map(name => 'computer.nirvana.moksha.probe.embedded.' + testClass + '#' + name).join(','),
+      required.map(name => 'computer.nirvana.moksha.probe.embedded.' + testClass + '#' + name).join(',')]),
   ], { cwd: root, stdio: 'inherit' });
   if (run.error) throw run.error;
   if (run.status !== 0) throw new Error('Android instrumentation or lint failed');
 
-  const reports = readdirSync(results).filter(name => name.startsWith('TEST-') && name.endsWith('.xml'))
-    .map(name => resolve(results, name)).filter(path => statSync(path).mtimeMs >= started);
-  if (reports.length !== 1) throw new Error('Expected fresh instrumentation results for one emulator');
-  const report = readFileSync(reports[0], 'utf8');
-  const summary = report.match(/<testsuites\b[^>]*>/)?.[0] ?? '';
-  const cases = Array.from(report.matchAll(/<testcase\b[^>]*?\bname="([^"]+)"/g), match => match[1]);
-  if (cases.length !== required.length || !required.every(name => cases.includes(name)) ||
-      !['failures', 'errors', 'skipped'].every(field => summary.includes(field + '="0"')) ||
-      !summary.includes('tests="' + cases.length + '"')) {
-    throw new Error('Missing, skipped or unsuccessful embedded browser checks');
-  }
+  const cases = checkedCases();
   let timing;
   if (fixture) {
     const logs = readdirSync(results, { recursive: true })
