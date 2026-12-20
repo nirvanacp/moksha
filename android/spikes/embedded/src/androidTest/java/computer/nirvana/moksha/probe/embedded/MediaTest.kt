@@ -57,6 +57,23 @@ class MediaTest {
                 denied(second, grant)
                 val bitmap = first.preview(grant, 64, 32).get(5, TimeUnit.SECONDS)
                 assertTrue(bitmap.width in 64..128)
+                // Queue the hold after the request and before the cached callback.
+                lateinit var held: java.util.concurrent.CompletableFuture<Bitmap>
+                main {
+                    held = first.preview(grant, 64, 32)
+                    android.os.Handler(android.os.Looper.getMainLooper()).post {
+                        first.hold("one")
+                        first.hold("two")
+                    }
+                }
+                InstrumentationRegistry.getInstrumentation().waitForIdleSync()
+                main { first.trim(); first.resume("one") }
+                denied(first, grant)
+                assertFalse(held.isDone)
+                main { first.resume("two") }
+                val resumed = held.get(5, TimeUnit.SECONDS)
+                assertNotSame(bitmap, resumed)
+                assertTrue(resumed.width in 64..128)
                 assertTrue(first.release(grant).get(5, TimeUnit.SECONDS))
                 denied(first, grant)
                 android.os.SystemClock.sleep(30)

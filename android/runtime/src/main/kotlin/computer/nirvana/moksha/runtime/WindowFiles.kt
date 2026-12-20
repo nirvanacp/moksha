@@ -141,20 +141,38 @@ class WindowFiles internal constructor(
         if (holds.isNotEmpty() || "media" !in capabilities || current(grant.handle)?.grant != grant)
             throw FileFailure(FailureCode.permissionDenied)
         val key = MediaQueue.Image(grant.handle, width, height)
-        fun deliver(bitmap: Bitmap?) {
+        var lease: String? = null
+        fun loadPreview() {
             if (result.isDone) return
-            if (holds.isNotEmpty()) {
-                deferred[result] = { deliver(bitmap) }
+            if (current(grant.handle)?.grant != grant) {
+                result.completeExceptionally(FileFailure(FailureCode.permissionDenied))
                 return
             }
-            if (current(grant.handle)?.grant != grant) result.completeExceptionally(FileFailure(FailureCode.permissionDenied))
-            else if (bitmap == null) result.completeExceptionally(FileFailure(FailureCode.unavailable))
-            else result.complete(bitmap)
+            if (holds.isNotEmpty()) {
+                deferred[result] = ::loadPreview
+                return
+            }
+            lease = queue.request(key, MediaQueue.Priority.VISIBLE) { bitmap ->
+                if (result.isDone) return@request
+                if (holds.isNotEmpty()) {
+                    // Drop the decoded pixels on stop. Only keep enough to
+                    // request them again after all accounts have returned.
+                    lease?.let(queue::release)
+                    lease = null
+                    queue.discard(key)
+                    deferred[result] = ::loadPreview
+                } else if (current(grant.handle)?.grant != grant) {
+                    result.completeExceptionally(FileFailure(FailureCode.permissionDenied))
+                } else if (bitmap == null) result.completeExceptionally(FileFailure(FailureCode.unavailable))
+                else result.complete(bitmap)
+            }
+            if (lease == null) result.completeExceptionally(FileFailure(FailureCode.overload))
         }
-        val id = queue.request(key, MediaQueue.Priority.VISIBLE, ::deliver)
-            ?: throw FileFailure(FailureCode.overload)
         loads[result] = grant.handle
-        result.whenComplete { _, _ -> main.post { deferred.remove(result); loads.remove(result); queue.release(id) } }
+        result.whenComplete { _, _ ->
+            main.post { deferred.remove(result); loads.remove(result); lease?.let(queue::release) }
+        }
+        loadPreview()
     }
 
     fun release(grant: FileGrant): CompletableFuture<Boolean> = runOnMain { it.complete(revoke(grant.handle)) }

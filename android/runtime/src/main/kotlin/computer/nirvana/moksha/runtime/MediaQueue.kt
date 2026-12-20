@@ -170,6 +170,11 @@ internal class MediaQueue(
         return BitmapFactory.decodeByteArray(data, 0, data.size, options)
     }
 
+    fun discard(key: Image) {
+        checkMain()
+        cache.remove(key)
+    }
+
     fun trim() {
         checkMain()
         cache.evictAll()
