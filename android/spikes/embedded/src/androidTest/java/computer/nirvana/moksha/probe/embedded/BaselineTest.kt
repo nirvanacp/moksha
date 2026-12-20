@@ -85,6 +85,33 @@ class BaselineTest {
         }
     }
 
+    @Test fun managerIntentsAndAppearance() {
+        val manager = "$dev/computer.nirvana.moksha.MainActivity"
+        shell("am start -W -n $manager")
+        await("Example")
+        shell("am start -W -n $manager -a android.intent.action.SEND -t text/plain --es android.intent.extra.TEXT sample")
+        await("This doesn't contain a website link")
+        click("Close")
+        val settings = "Settings, tab, 5 of 5"
+        val themes = listOf("Light theme. Crisp white", "Dimmed theme. Soft dark slate",
+            "Dark theme. True black for OLED", "Solarized theme. Warm cream, Cardinal red")
+        for (theme in themes) {
+            ui.waitForIdle(300, 5000)
+            click(settings)
+            click("Appearance")
+            click(theme)
+            ui.waitForIdle(500, 5000)
+            val item = await(theme)
+            if (android.os.Build.VERSION.SDK_INT >= 30) {
+                check(item.stateDescription?.toString() == "Selected") { "Theme selection missing for $theme" }
+            }
+            shell("input keyevent KEYCODE_BACK")
+            await("Appearance")
+            click("Applets, tab, 1 of 5")
+            await("Example")
+        }
+    }
+
     @Test fun bundledReader() {
         shell("am start -W -n $dev/computer.nirvana.moksha.MainActivity")
         await("Example")

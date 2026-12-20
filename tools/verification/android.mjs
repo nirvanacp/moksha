@@ -12,7 +12,7 @@ if (!/^emulator-\d+$/.test(device) || device !== process.env.ANDROID_SERIAL) {
   throw new Error('Pass the assigned emulator in both --device and ANDROID_SERIAL');
 }
 if (application !== 'computer.nirvana.moksha.dev') throw new Error('Only Moksha Dev is supported');
-if (['monorepo', 'candidate', 'example', 'baseline'].includes(suite) && !process.env.ANDROID_HOME) {
+if (['monorepo', 'candidate', 'example', 'baseline', 'manager'].includes(suite) && !process.env.ANDROID_HOME) {
   throw Error('Set ANDROID_HOME to the Android SDK directory before running ' + suite);
 }
 const suites = new Map([
@@ -25,6 +25,7 @@ const suites = new Map([
   ['monorepo', ['localServiceRecovery']],
   ['origins', ['controlledResponses']],
   ['example', ['bundledReader']],
+  ['manager', ['managerIntentsAndAppearance']],
   ['candidate', ['referenceFeedRoundTrip']],
   ['baseline', ['referenceFeedRoundTrip']],
   ['fixture-selftest', ['exercisesLocalJourneyFixtures']],
@@ -123,8 +124,8 @@ try {
     const metadata = resolve(project, 'build/outputs/apk', folder, 'output-metadata.json');
     if (JSON.parse(readFileSync(metadata)).applicationId !== id) throw new Error('Unexpected probe ID');
   }
-  const testClass = ({ media: 'MediaTest', adapter: 'EndpointTest', receipts: 'ReceiptTest', cache: 'CacheTest', endpoints: 'EndpointTest', schema: 'ContractTest', monorepo: 'BaselineTest', baseline: 'BaselineTest', candidate: 'BaselineTest', example: 'BaselineTest', origins: 'OriginTest' })[suite] ?? 'HostingTest';
-  if (suite === 'monorepo' || suite === 'candidate' || suite === 'example') {
+  const testClass = ({ media: 'MediaTest', adapter: 'EndpointTest', receipts: 'ReceiptTest', cache: 'CacheTest', endpoints: 'EndpointTest', schema: 'ContractTest', monorepo: 'BaselineTest', baseline: 'BaselineTest', candidate: 'BaselineTest', example: 'BaselineTest', manager: 'BaselineTest', origins: 'OriginTest' })[suite] ?? 'HostingTest';
+  if (suite === 'monorepo' || suite === 'candidate' || suite === 'example' || suite === 'manager') {
     // Own the entire disposable install. Refuse a pre-existing Dev even if it is disabled.
     const sdk = process.env.ANDROID_HOME;
     const adb = (...args) => execFileSync(resolve(sdk, 'platform-tools/adb'), ['-s', device, ...args],
@@ -202,7 +203,7 @@ try {
       timing.work = { rows, extractionUs, deliveryMs, pages, valueBytes, buttons, renderUs };
     }
   }
-  console.log(JSON.stringify({ suite, device, timing, application: suite === 'baseline' || suite === 'candidate' || suite === 'example' || fixture ? application : expected, cases, elapsedMs: Date.now() - started }));
+  console.log(JSON.stringify({ suite, device, timing, application: suite === 'baseline' || suite === 'candidate' || suite === 'example' || suite === 'manager' || fixture ? application : expected, cases, elapsedMs: Date.now() - started }));
 } finally {
   try {
     if (started && existsSync(results)) {
