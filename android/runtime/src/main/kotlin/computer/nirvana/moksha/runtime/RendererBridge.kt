@@ -6,7 +6,10 @@ import java.io.Closeable
 import org.json.JSONObject
 
 /** One transport per embedded renderer. Only the trusted APK loader supplies configuration. */
-class RendererBridge private constructor(private var handle: String) : Closeable {
+class RendererBridge private constructor(
+    private var handle: String,
+    private val recoveryKeys: Map<String, String>,
+) : Closeable {
     companion object {
         init { System.loadLibrary("moksha_host") }
 
@@ -18,13 +21,47 @@ class RendererBridge private constructor(private var handle: String) : Closeable
             check(Looper.myLooper() == Looper.getMainLooper()) { "Renderer must use its host thread" }
         }
 
-        @JvmStatic fun attach(configuration: String): RendererBridge {
+        @JvmStatic fun attach(configuration: String): RendererBridge =
+            attach(configuration, emptySet(), null)
+
+        /** The APK owner opts in to individual screens. Configuration changes invalidate old keys. */
+        internal fun attach(configuration: String, safeScreens: Set<String>, saved: String?): RendererBridge {
             checkThread()
             require(configuration.length in 1..Versions.MAX_BYTES)
             val id = exchange("", configuration)
             require(id.matches(Regex("[0-9a-f]{32}"))) { "Embedded renderer registration failed" }
-            return RendererBridge(id)
+            val keys = mutableMapOf<String, String>()
+            try {
+                if (safeScreens.isNotEmpty()) {
+                    val routes = JSONObject(configuration).getJSONArray("routes")
+                    val digest = java.security.MessageDigest.getInstance("SHA-256")
+                    val build = digest.digest(configuration.toByteArray())
+                    for (index in 0 until routes.length()) {
+                        val name = routes.getString(index)
+                        if (name !in safeScreens) continue
+                        digest.update(build)
+                        keys[name] = android.util.Base64.encodeToString(
+                            digest.digest(name.toByteArray()), android.util.Base64.NO_WRAP)
+                    }
+                }
+                val bridge = RendererBridge(id, keys)
+                val screen = keys.entries.firstOrNull { it.value == saved }?.key
+                if (screen != null) {
+                    val request = JSONObject().put("kind", "restore").put("screen", screen)
+                    check(!JSONObject(bridge.reportBrowser("", request.toString())).has("transportError"))
+                }
+                return bridge
+            } catch (failure: Exception) {
+                exchange(id, "")
+                throw failure
+            }
         }
+    }
+
+    internal fun checkpoint(): String? {
+        if (recoveryKeys.isEmpty()) return null
+        val state = JSONObject(reportBrowser("", """{"kind":"checkpoint"}"""))
+        return recoveryKeys[state.optString("screen")]
     }
 
     private val ports = mutableMapOf<String, WebsitePort>()

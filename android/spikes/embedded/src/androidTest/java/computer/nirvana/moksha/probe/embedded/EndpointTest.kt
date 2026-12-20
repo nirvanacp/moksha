@@ -410,6 +410,41 @@ class EndpointTest {
         }
     }
 
+    @Test fun safeScreenRecovery() {
+        InstrumentationRegistry.getInstrumentation().runOnMainSync {
+            val configuration = config("main")
+            val safe = setOf("preview")
+            val saved = RendererBridge.attach(configuration, safe, null).use { renderer ->
+                val session = open(renderer, "main")
+                assertNull(renderer.checkpoint())
+                fun visit(id: Int, parameters: String) {
+                    val result = renderer.request("""{"contract":1,"id":"$id","kind":"request","session":"$session",
+                        "operation":"navigate","timeoutMs":1000,"body":{"mode":"push",
+                        "destination":{"name":"preview","parameters":$parameters}}}""")
+                    assertEquals("reply", JSONObject(result).getString("kind"))
+                }
+                visit(2, """{"item":"private"}""")
+                assertNull(renderer.checkpoint())
+                visit(3, "{}")
+                checkNotNull(renderer.checkpoint())
+            }
+            fun restored(config: String, allowed: Set<String>, intent: String = ""): String {
+                return RendererBridge.attach(config, allowed, saved).use { renderer ->
+                    val frame = renderer.request("""{"contract":1,"id":"1","kind":"request","operation":"open",
+                        "timeoutMs":1000,"body":{"appletId":"main","contracts":[1],"lifetime":"view",
+                        "features":[]$intent}}""")
+                    val late = renderer.reportBrowser("", """{"kind":"restore","screen":"edit"}""")
+                    assertTrue(JSONObject(late).has("transportError"))
+                    JSONObject(frame).getJSONObject("body").getJSONObject("route").getString("name")
+                }
+            }
+            assertEquals("preview", restored(configuration, safe))
+            assertEquals("home", restored(configuration, emptySet()))
+            assertEquals("home", restored(configuration.replace(""""revision":"1"""", """"revision":"2""""), safe))
+            assertEquals("edit", restored(configuration, safe, ""","route":{"name":"edit","parameters":{}}"""))
+        }
+    }
+
     @Test fun replayScreenHistory() {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val trace = instrumentation.context.assets.open("history.json").bufferedReader().use {

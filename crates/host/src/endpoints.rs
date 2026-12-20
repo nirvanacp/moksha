@@ -86,6 +86,7 @@ struct Client {
     session: String,
     granted: Vec<String>,
     history: crate::history::History,
+    restored: Option<String>,
     presentation: crate::presentation::Presentation,
     streams: crate::streams::Streams,
     last_serial: Option<u64>,
@@ -133,6 +134,7 @@ impl Registry {
                 session: String::new(),
                 granted: vec![],
                 history: Default::default(),
+                restored: None,
                 presentation: Default::default(),
                 streams: Default::default(),
                 last_serial: None,
@@ -156,13 +158,35 @@ impl Registry {
     }
     pub fn report(&mut self, key: &Endpoint, context: &str, raw: &str) -> Result<String, Fault> {
         let client = self.clients.get_mut(key).ok_or(Fault::ContextReplaced)?;
-        if !client.policy.contexts.iter().any(|c| c == context) {
-            return Err(Fault::PermissionDenied);
-        }
         if raw.len() > MAX_BYTES {
             return Err(Fault::InvalidInput);
         }
         let data = wire::decode(raw.as_bytes())?;
+        // Lifecycle events come only from the embedded owner, never a page or renderer frame.
+        if context.is_empty() && matches!(key, Endpoint::Embedded(_)) {
+            return match data["kind"].as_str() {
+                Some("checkpoint") if !client.session.is_empty() => {
+                    let route = client.history.current()?;
+                    Ok(if route.parameters.is_empty() {
+                        json!({"screen":route.name}).to_string()
+                    } else {
+                        "{}".into()
+                    })
+                }
+                Some("restore") if client.session.is_empty() && client.restored.is_none() => {
+                    let screen = data["screen"].as_str().ok_or(Fault::InvalidInput)?;
+                    if !client.policy.routes.iter().any(|name| name == screen) {
+                        return Err(Fault::MissingTarget);
+                    }
+                    client.restored = Some(screen.to_owned());
+                    Ok("{}".into())
+                }
+                _ => Err(Fault::PermissionDenied),
+            };
+        }
+        if !client.policy.contexts.iter().any(|c| c == context) {
+            return Err(Fault::PermissionDenied);
+        }
         let before = client.presentation.scope(context, &client.policy.origins);
         if data["kind"] == "binding" {
             // Expose only limits supported by the read adapter. In particular the
@@ -299,7 +323,10 @@ impl Client {
                 return Err(Fault::PermissionDenied);
             }
             let route = open.route.unwrap_or_else(|| Route {
-                name: self.policy.routes[0].clone(),
+                name: self
+                    .restored
+                    .clone()
+                    .unwrap_or_else(|| self.policy.routes[0].clone()),
                 parameters: Default::default(),
             });
             if !self.policy.routes.contains(&route.name) {
@@ -307,6 +334,7 @@ impl Client {
             }
             let session = token()?;
             self.history.open(route.clone())?;
+            self.restored = None;
             self.session = session;
             self.granted = self
                 .policy
