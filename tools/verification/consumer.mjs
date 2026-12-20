@@ -8,7 +8,19 @@ const cli = join(home, 'packages/cli/bin/moksha.mjs');
 const version = JSON.parse(readFileSync(join(home, 'package.json'))).version;
 const run = (cwd, cmd, args, env = process.env) => execFileSync(cmd, args, { cwd, env, stdio: 'inherit' });
 
-function verify(dir) {
+function verify(dir, offline) {
+  const lock = offline ? null : JSON.parse(readFileSync(join(dir, 'package-lock.json')));
+  if (lock) {
+    for (const [key, entry] of Object.entries(lock.packages)) {
+      const name = key.split('node_modules/').at(-1);
+      if (!name.startsWith('@moksha/') && !entry.name?.startsWith('@moksha/')) continue;
+      const target = name.slice('@moksha/'.length);
+      if (!['contracts', 'cli', 'web', 'page', 'react'].includes(target) ||
+          entry.resolved !== 'file:.moksha/moksha-' + target + '-' + version + '.tgz') {
+        throw Error('Expected local SDK archive in lockfile for ' + name);
+      }
+    }
+  }
   const pkg = JSON.parse(readFileSync(join(dir, 'package.json')));
   for (const key of ['dependencies', 'devDependencies', 'optionalDependencies', 'peerDependencies']) {
     for (const [name, value] of Object.entries(pkg[key] ?? {})) {
@@ -24,13 +36,13 @@ function verify(dir) {
   for (const name of ['cli', 'web', 'page', 'contracts']) {
     if (!pkg.dependencies?.['@moksha/' + name]) throw Error('Missing local ' + name);
   }
-  const env = { ...process.env, MOKSHA_HOME: home, npm_config_offline: 'true', npm_config_audit: 'false' };
-  run(dir, 'npm', ['install', '--offline', '--ignore-scripts', '--no-audit'], env);
+  const env = { ...process.env, MOKSHA_HOME: home, npm_config_offline: String(offline), npm_config_audit: 'false' };
+  run(dir, 'npm', [...(offline ? ['install', '--offline'] : ['ci']), '--ignore-scripts', '--no-audit'], env);
   for (const script of ['check', 'build']) run(dir, 'npm', ['run', script], env);
 }
 
 if (process.argv[2]) {
-  verify(resolve(process.argv[2]));
+  verify(resolve(process.argv[2]), false);
 } else {
   const base = mkdtempSync(join(tmpdir(), 'moksha-check-'));
   try {
@@ -38,7 +50,7 @@ if (process.argv[2]) {
       const dir = join(base, target);
       run(home, process.execPath, [cli, 'applet', 'create', dir, '--mode', 'hosted', '--target', target]);
       rmSync(join(dir, '.moksha'), { recursive: true });
-      verify(dir);
+      verify(dir, true);
       const installed = join(dir, 'node_modules/@moksha/cli/bin/moksha.mjs');
       for (const linked of [false, true]) {
         const env = { ...process.env, GOPROXY: 'off' };
