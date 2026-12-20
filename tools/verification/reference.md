@@ -1,0 +1,41 @@
+# Repeat the old Android reference
+
+Use a disposable thread-owned emulator with an empty Dev slot. Keep a separate Git
+worktree of Moksha at `75fe925acf6a69afb4f452b152083a07720072bd` with its pinned
+framework `489326a7cac14058a8b299c60338b2aaeb319efa`. Use its setup instructions
+to build the developer variant. Set REFERENCE to its absolute directory and
+ANDROID_SERIAL to the assigned emulator. Run these commands in the candidate checkout.
+Check the developer APK metadata and the recorded artifact hash before installation.
+Do not install over any existing app. The hash comparison below checks the installed
+APK again before the driver stops its process.
+
+```sh
+set -eu
+: "${REFERENCE:?}" "${ANDROID_HOME:?}" "${ANDROID_SERIAL:?}"
+dev=computer.nirvana.moksha.dev
+apk="$REFERENCE/android/app/build/outputs/apk/developer/app-developer.apk"
+export MOKSHA_REFERENCE_APK_SHA256="$(shasum -a 256 "$apk" | cut -d ' ' -f1)"
+test "$("$ANDROID_HOME/cmdline-tools/latest/bin/apkanalyzer" manifest application-id "$apk")" = "$dev"
+"$ANDROID_HOME/platform-tools/adb" -s "$ANDROID_SERIAL" install "$apk"
+sdk="$REFERENCE/hacklet/packages/hacklet"
+mkdir -p target
+stage="$(mktemp -d target/reference.XXXXXX)"
+cp -R tools/verification/reference/. "$stage/"
+npm install --prefix "$stage" --ignore-scripts --no-save --no-package-lock "$sdk"
+node "$sdk/tools/cli.mjs" applet build "$stage"
+node "$sdk/tools/cli.mjs" applet dev install "$stage" --device "$ANDROID_SERIAL" --application "$dev"
+npm run verify:android -- --suite baseline --device "$ANDROID_SERIAL" --application "$dev"
+```
+
+Discard onboarding and setup runs. Repeat the last command for each cold process.
+The test uses the exported manager Activity and its launcher tile. It reads the
+public example page title, creates 5,000 detached DOM rows on the emulator, waits
+500 ms, then sends 50 pages through the old watch. A real tap issues an inspect
+command against the page module. No form is sent to the site. The device needs a
+network connection. A changed page title fails the run.
+
+The Android elapsed clock measures cold manager launch to accessible rows, the
+subset after selecting the tile, and touch dispatch through visible confirmation.
+These include polling and input overhead. They cannot measure the first changed
+frame. Use the separate frame measurements for that. Remove only the disposable
+Dev install after the run. The probe APK and instrumentation are Gradle-managed.

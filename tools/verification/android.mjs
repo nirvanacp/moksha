@@ -1,4 +1,4 @@
-import { spawnSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { mkdirSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { parseArgs } from 'node:util';
@@ -13,6 +13,7 @@ if (!/^emulator-\d+$/.test(device) || device !== process.env.ANDROID_SERIAL) {
 }
 if (application !== 'computer.nirvana.moksha.dev') throw new Error('Only Moksha Dev is supported');
 const suites = new Map([
+  ['baseline', ['referenceFeedRoundTrip']],
   ['fixture-selftest', ['exercisesLocalJourneyFixtures']],
   ['embedded-probe', ['loadsAndUpdatesBehindOpaqueNativeScreen', 'revealResumeAndRecreate']],
 ]);
@@ -32,6 +33,17 @@ try {
   } catch (error) {
     throw new Error('Cannot acquire verification lock. Check for an active Gradle run before retrying.', { cause: error });
   }
+  if (suite === 'baseline') {
+    const expectedHash = process.env.MOKSHA_REFERENCE_APK_SHA256;
+    if (!/^[a-f0-9]{64}$/.test(expectedHash)) throw new Error('Set MOKSHA_REFERENCE_APK_SHA256 for the frozen Dev APK');
+    const adb = resolve(process.env.ANDROID_HOME, 'platform-tools/adb');
+    const shell = (...args) => execFileSync(adb, ['-s', device, 'shell', ...args],
+      { encoding: 'utf8', timeout: 30000 }).trim();
+    const apk = shell('pm', 'path', application).match(/^package:(\/data\/app\/[\w~=/+.-]+\/base\.apk)$/)?.[1];
+    if (!apk || shell('sha256sum', apk).split(/\s/)[0] !== expectedHash) {
+      throw new Error('Installed Dev APK does not match the reference');
+    }
+  }
   const build = spawnSync(resolve(root, 'android/gradlew'), [
     '-p', project, 'assembleDebug', 'assembleDebugAndroidTest', '--max-workers=2',
   ], { cwd: root, stdio: 'inherit' });
@@ -42,11 +54,12 @@ try {
     const metadata = resolve(project, 'build/outputs/apk', folder, 'output-metadata.json');
     if (JSON.parse(readFileSync(metadata)).applicationId !== id) throw new Error('Unexpected probe ID');
   }
+  const testClass = suite === 'baseline' ? 'BaselineTest' : 'HostingTest';
   const started = Date.now();
   const run = spawnSync(resolve(root, 'android/gradlew'), [
     '-p', project, 'connectedDebugAndroidTest', 'lintDebug', '--max-workers=2',
     '-Pandroid.testInstrumentationRunnerArguments.class=' +
-      required.map(name => 'computer.nirvana.moksha.probe.embedded.HostingTest#' + name).join(','),
+      required.map(name => 'computer.nirvana.moksha.probe.embedded.' + testClass + '#' + name).join(','),
   ], { cwd: root, stdio: 'inherit' });
   if (run.error) throw run.error;
   if (run.status !== 0) throw new Error('Android instrumentation or lint failed');
@@ -62,7 +75,17 @@ try {
       !summary.includes('tests="' + cases.length + '"')) {
     throw new Error('Missing, skipped or unsuccessful embedded browser checks');
   }
-  console.log(JSON.stringify({ suite, device, application: expected, cases, elapsedMs: Date.now() - started }));
+  let timing;
+  if (suite === 'baseline') {
+    const logs = readdirSync(results, { recursive: true })
+      .filter(name => name.endsWith('.BaselineTest-referenceFeedRoundTrip.txt'))
+      .map(name => resolve(results, name)).filter(path => statSync(path).mtimeMs >= started);
+    const sample = logs.length === 1 && readFileSync(logs[0], 'utf8')
+      .match(/MokshaBaseline: coldMs=(\d+) openMs=(\d+) confirmMs=(\d+)/);
+    if (!sample) throw new Error('Missing baseline measurement');
+    timing = { coldMs: Number(sample[1]), openMs: Number(sample[2]), confirmMs: Number(sample[3]) };
+  }
+  console.log(JSON.stringify({ suite, device, timing, application: suite === 'baseline' ? application : expected, cases, elapsedMs: Date.now() - started }));
 } finally {
   db.close();
 }
