@@ -14,7 +14,14 @@ export interface RendererWatch {
   close(): Promise<void>;
 }
 
+type Feature = Exclude<Operation, "open" | "observe" | "unsubscribe" | "acknowledge" | "setVisibleRange" | "refresh" | "close">;
+type EventFrame = Extract<runtime.Frame, { kind: "event" }>;
+type Signals = { [F in EventFrame as F["operation"]]: F["body"] };
+
 export interface Renderer {
+  /** Feature requests use generated payload types. Hosts reject unsupported capabilities explicitly. */
+  invoke<K extends Feature>(operation: K, body: Inputs[K]): Promise<Results[K]>;
+  on<K extends keyof Signals>(name: K, callback: (body: Signals[K]) => void): () => void;
   /** Delivery credit returns only after the application commits this batch. */
   observe(input: runtime.Observe, apply: (feed: runtime.Feed) => void | Promise<void>,
     onError: (error: RendererError) => void): Promise<RendererWatch>;
@@ -147,7 +154,11 @@ export async function openRenderer(session: Session, options: Partial<Pick<runti
       pending = event.body;
       void drain();
     });
-    const retire = session.on("retired", dispose);
+    const retire = session.on("retired", () => {
+      if (!alive) return;
+      dispose();
+      onError(failure("contextReplaced"));
+    });
     function dispose() {
       alive = false;
       stopRefresh(failure("contextReplaced"));
@@ -188,6 +199,29 @@ export async function openRenderer(session: Session, options: Partial<Pick<runti
   return {
     ready,
     observe,
+    async invoke(operation, body) {
+      if (["open", "close", "observe", "unsubscribe", "acknowledge", "setVisibleRange", "refresh"].includes(operation))
+        throw failure("invalidInput");
+      return call(operation, body);
+    },
+    on(name, callback) {
+      if (closed || session.retired) throw failure("contextReplaced");
+      const off = session.on("runtime.event", raw => {
+        if (!active.has(dispose) || closed || session.retired || typeof raw !== "string") return;
+        let frame: runtime.Frame;
+        try { frame = decodeFrame(raw); } catch { return; }
+        if (frame.kind === "event" && frame.session === token && frame.operation === name)
+          callback(frame.body as Signals[typeof name]);
+      });
+      const retire = session.on("retired", dispose);
+      function dispose() {
+        if (!active.delete(dispose)) return;
+        off();
+        retire();
+      }
+      active.add(dispose);
+      return dispose;
+    },
     navigate: input => call("navigate", input),
     back: async () => (await call("back", {})).handled,
     async close() {

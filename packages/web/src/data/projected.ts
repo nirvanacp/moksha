@@ -12,15 +12,20 @@ export interface ProjectedRows<T> {
 }
 
 export interface ProjectedStore<T> extends Store<ProjectedRows<T>> {
+  getRow(key: string): T | undefined;
+  subscribeRow(key: string, listener: () => void): () => void;
   refresh(): Promise<runtime.Revision>;
   setVisibleRange(range: runtime.Bounds): Promise<void>;
   close(): Promise<void>;
 }
 
 /** Commit a bounded viewport atomically. A replacement always starts at offset zero. */
-export function projectedStore<T>(renderer: Promise<Renderer>, input: runtime.Observe,
+export function projectedStore<T>(renderer: Promise<Pick<Renderer, "observe">>, input: runtime.Observe,
   read: (value: unknown, key: string, previous?: T) => T): ProjectedStore<T> {
   const listeners = new Set<() => void>();
+  const observers = new Map<string, Set<() => void>>();
+  let scope: string | undefined;
+  let closing: Promise<void> | undefined;
   let snapshot: ProjectedRows<T> = { status: "loading", items: [], keys: [], start: 0, total: 0 };
   let previous = new Map<string, T>();
   let assembly: { id: string; start: number; total: number; rows: Map<string, T> } | undefined;
@@ -30,16 +35,43 @@ export function projectedStore<T>(renderer: Promise<Renderer>, input: runtime.Ob
     clearTimeout(timer);
     assembly = undefined;
   }
-  function publish(next: ProjectedRows<T>) {
-    snapshot = next;
-    for (const listener of listeners) listener();
+  function publish(next: ProjectedRows<T>, rows = new Map<string, T>()) {
+    const notify = new Set(listeners);
+    for (const [id, callbacks] of observers) {
+      if (previous.has(id) !== rows.has(id) || !Object.is(previous.get(id), rows.get(id))) {
+        for (const callback of callbacks) notify.add(callback);
+      }
+    }
+    previous = rows;
+    Object.freeze(next.keys);
+    Object.freeze(next.items);
+    snapshot = Object.freeze(next);
+    for (const listener of notify) {
+      if (closed) break;
+      listener();
+    }
   }
   function fail(reason: unknown) {
     reset();
-    if (!closed) publish({ ...snapshot, status: "error", error: reason instanceof Error ? reason : new Error("Read failed") });
+    if (closed) return;
+    const error = reason instanceof Error ? reason : new Error("Read failed");
+    const code = (reason as { fault?: runtime.Fault } | null)?.fault?.code;
+    if (input.query?.cache === "public" && (code === "deadline" || code === "unavailable")) {
+      publish({ ...snapshot, status: "error", error }, previous);
+      return;
+    }
+    scope = undefined;
+    publish({ keys: [], items: [], start: 0, total: 0, status: "error", error });
   }
   function accept(batch: runtime.Feed) {
     if (closed) return;
+    const incoming = [batch.ownerEpoch, batch.generation, batch.turn].join("/");
+    if (scope !== undefined && scope !== incoming) {
+      reset();
+      publish({ status: "loading", items: [], keys: [], start: 0, total: 0 });
+      if (closed) return;
+    }
+    scope = incoming;
     const { start, total, offset } = batch;
     if (batch.kind !== "snapshot" || start === undefined || total === undefined || offset === undefined)
       throw Error("Expected a projected snapshot");
@@ -61,14 +93,14 @@ export function projectedStore<T>(renderer: Promise<Renderer>, input: runtime.Ob
       return;
     }
     const beginning = assembly.start;
-    previous = assembly.rows;
+    const rows = assembly.rows;
     reset();
-    const keys = [...previous.keys()];
-    const items = [...previous.values()];
+    const keys = [...rows.keys()];
+    const items = [...rows.values()];
     if (snapshot.status === "ready" && snapshot.start === beginning && snapshot.total === total &&
         snapshot.keys.length === keys.length && keys.every((key, i) =>
           snapshot.keys[i] === key && Object.is(snapshot.items[i], items[i]))) return;
-    publish({ status: "ready", total, start: beginning, keys, items });
+    publish({ status: "ready", total, start: beginning, keys, items }, rows);
   }
   const watch: Promise<RendererWatch | undefined> = renderer.then(async connection => {
     if (closed) return;
@@ -82,6 +114,17 @@ export function projectedStore<T>(renderer: Promise<Renderer>, input: runtime.Ob
       return () => { listeners.delete(listener); };
     },
     getSnapshot: () => snapshot,
+    getRow: key => previous.get(key),
+    subscribeRow(key, listener) {
+      if (closed) return () => {};
+      const callbacks = observers.get(key) ?? new Set();
+      callbacks.add(listener);
+      observers.set(key, callbacks);
+      return () => {
+        callbacks.delete(listener);
+        if (!callbacks.size && observers.get(key) === callbacks) observers.delete(key);
+      };
+    },
     async refresh() {
       const subscription = await watch;
       if (closed || !subscription) throw Error("No active subscription");
@@ -89,15 +132,19 @@ export function projectedStore<T>(renderer: Promise<Renderer>, input: runtime.Ob
     },
     async setVisibleRange(range) {
       const subscription = await watch;
-      if (!closed) await subscription?.setVisibleRange(range);
+      if (closed || !subscription) throw Error("No active subscription");
+      await subscription.setVisibleRange(range);
     },
-    async close() {
-      if (closed) return;
+    close() {
+      if (closing) return closing;
       closed = true;
       reset();
       previous.clear();
       listeners.clear();
-      await (await watch)?.close();
+      observers.clear();
+      snapshot = { status: "loading", items: [], keys: [], start: 0, total: 0 };
+      closing = watch.then(subscription => subscription?.close());
+      return closing;
     },
   };
 }

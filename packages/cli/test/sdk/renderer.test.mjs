@@ -118,3 +118,29 @@ test("hosted feeds acknowledge only committed revisions and detach on retirement
   assert.equal(callbacks.size, 0);
   await assert.rejects(watch.setVisibleRange({ start: 0, end: 1 }), /contextReplaced/);
 });
+
+test("feature calls and lifecycle events stay within the bound renderer", async () => {
+  const callbacks = new Map();
+  const transport = session(reply => reply.operation === "service" ?
+    { ...reply, body: { value: 42 } } : reply);
+  transport.on = (name, fn) => {
+    callbacks.set(name, fn);
+    return () => callbacks.delete(name);
+  };
+  const client = await openRenderer(transport);
+  assert.deepEqual(await client.invoke("service", { service: "example", operation: "echo", arguments: 42 }), { value: 42 });
+  await assert.rejects(client.invoke("close", {}), /invalidInput/);
+  const seen = [];
+  const off = client.on("lifecycle", event => seen.push(event.state));
+  const send = callbacks.get("runtime.event");
+  const event = { contract: 1, id: "one", kind: "event", stream: "1", lifetime: "view",
+    operation: "lifecycle", body: { state: "hidden" } };
+  for (const session of ["other", "one"]) send(JSON.stringify({ ...event, session }));
+  assert.deepEqual(seen, ["hidden"]);
+  off();
+  off();
+  assert.equal(callbacks.size, 0);
+  client.on("account", () => assert.fail());
+  await client.close();
+  assert.equal(callbacks.size, 0);
+});
