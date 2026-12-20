@@ -88,6 +88,8 @@ abstract class MokshaBuild : DefaultTask() {
 
 android {
     namespace = "computer.nirvana.moksha"
+    // Instrument only the isolated Dev application, including from Android Studio.
+    testBuildType = "developer"
     compileSdk = 37
     buildToolsVersion = "36.0.0"
     ndkVersion = "28.2.13676358"
