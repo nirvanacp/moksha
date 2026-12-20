@@ -84,7 +84,8 @@ class FeedClient(transport: Transport, private val onTerminal: (ClientFailure) -
     ) : Closeable {
         private val closed = AtomicBoolean()
         private val disposed = CompletableFuture<Unit>()
-        fun onClosed(listener: Runnable) { disposed.thenRun(listener) }
+        fun onClosed(listener: Runnable) { disposed.whenComplete { _, _ -> listener.run() } }
+        fun onNormalClose(listener: Runnable) { disposed.thenRun(listener) }
         private val timer = Handler(Looper.getMainLooper())
         private val rows = ArrayList<Row>()
         private var scope = emptyList<String>()
@@ -129,7 +130,11 @@ class FeedClient(transport: Transport, private val onTerminal: (ClientFailure) -
             }
             val snapshot = if (body.getBoolean("truncated")) null else Snapshot(
                 revision, start, total, body.getBoolean("complete"), Collections.unmodifiableList(ArrayList(rows)), scope)
-            if (snapshot != null) apply(snapshot)
+            if (snapshot != null) try {
+                apply(snapshot)
+            } catch (_: Exception) {
+                return finish(ClientFailure(FailureCode.invalidInput))
+            }
             if (closed.get() || stopped.get()) return
             val ack = ticket().put("sequence", seq.toString()).put("revision", revision)
             frames.request(Operation.acknowledge, ack.toString()).whenComplete { _, fault ->
@@ -195,7 +200,11 @@ class FeedClient(transport: Transport, private val onTerminal: (ClientFailure) -
                 committed = null
             }
             if (!frames.isClosed) frames.request(Operation.unsubscribe, ticket().toString())
-            if (reason != null) error(reason) else disposed.complete(Unit)
+            if (reason == null) disposed.complete(Unit)
+            else {
+                disposed.completeExceptionally(reason)
+                try { error(reason) } catch (_: Exception) { /* Isolate observer failures. */ }
+            }
         }
 
         override fun close() = finish(null)

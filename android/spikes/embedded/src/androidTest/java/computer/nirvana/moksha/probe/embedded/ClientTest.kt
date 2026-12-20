@@ -112,6 +112,7 @@ class ClientTest {
     private class Stream : Transport {
         lateinit var emit: (String) -> Unit
         val calls = java.util.concurrent.LinkedBlockingQueue<String>()
+        var watermark = 1
         val ticket = """{"subscriptionId":"rows","lifetime":"owner"}"""
         override fun connect(events: (String) -> Unit, retired: () -> Unit) { emit = events }
         override fun start() = 0L
@@ -122,7 +123,7 @@ class ClientTest {
             val body = when (op) {
                 "open" -> """{"session":"session"}"""
                 "observe" -> { batch(1, 1, more = true); ticket }
-                "refresh" -> """{"revision":"1"}"""
+                "refresh" -> """{"revision":"$watermark"}"""
                 else -> "{}"
             }
             calls.add(op)
@@ -174,6 +175,7 @@ class ClientTest {
             stream.next("acknowledge")
             assertEquals(listOf("1", "2"), states.map { it.revision })
             assertEquals("\"data1\"", original.rows.first().json)
+            stream.watermark = 2
             val pending = watch.refresh()
             stream.next("refresh")
             watch.close()
@@ -184,6 +186,18 @@ class ClientTest {
             client.frames.request(Operation.back, "{}").waitFor()
             stream.next("back")
             assertEquals(2, states.size)
+            val rejected = CompletableFuture<ClientFailure>()
+            val disposed = CompletableFuture<Unit>()
+            val bad = client.observe(query, Bounds(0, 2), { error("bad row") }, rejected::complete).waitFor()
+            bad.onClosed { disposed.complete(Unit) }
+            stream.next("observe")
+            stream.next("acknowledge")
+            stream.batch(2, 1, offset = 1)
+            assertEquals(FailureCode.invalidInput, rejected.waitFor().code)
+            disposed.waitFor()
+            stream.next("unsubscribe")
+            client.frames.request(Operation.back, "{}").waitFor()
+            stream.next("back")
         }
     }
 
@@ -254,9 +268,14 @@ class ClientTest {
         val options = JSONObject(open).put("features", config.getJSONArray("capabilities")).toString()
         val key = JSONObject().put("collection", "drafts").put("key", java.util.UUID.randomUUID().toString())
         val create = JSONObject(key.toString()).put("expectedRevision", JSONObject.NULL).put("value", "first")
+        val started = CompletableFuture<Unit>()
+        val release = CompletableFuture<Unit>()
         val handler = computer.nirvana.moksha.runtime.LocalService { operation, arguments ->
             check(android.os.Looper.myLooper() != android.os.Looper.getMainLooper())
-            check(operation == "echo")
+            if (operation == "slow") {
+                started.complete(Unit)
+                release.waitFor()
+            } else check(operation == "echo")
             arguments
         }
         ActivityScenario.launch(ProbeActivity::class.java).use { scenario ->
@@ -289,6 +308,16 @@ class ClientTest {
             assertEquals("second", latest.getString("value"))
             val service = JSONObject().put("service", "example").put("operation", "echo").put("arguments", 42)
             assertEquals(42, JSONObject(client.request(Operation.service, service.toString()).waitFor()).getInt("value"))
+            failure(client.request(Operation.service, service.put("operation", "bad").toString()), FailureCode.unavailable)
+            val slow = client.request(Operation.service, service.put("operation", "slow").toString(), 1500)
+            started.waitFor()
+            try {
+                client.request(Operation.storageGet, key.toString()).waitFor()
+                assertFalse(slow.isDone)
+                failure(slow, FailureCode.deadline)
+            } finally { release.complete(Unit) }
+            assertEquals(42, JSONObject(client.request(Operation.service,
+                service.put("operation", "echo").toString()).waitFor()).getInt("value"))
             failure(client.request(Operation.service, service.put("service", "other").toString()), FailureCode.permissionDenied)
             client.close()
         }

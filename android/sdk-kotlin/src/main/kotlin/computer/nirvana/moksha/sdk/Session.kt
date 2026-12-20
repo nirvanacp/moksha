@@ -37,7 +37,7 @@ sealed interface FeedState<out T> {
 class Subscription<T> internal constructor(private val handle: FeedClient.Watch,
                                            private val current: MutableStateFlow<FeedState<T>>) : Closeable {
     val states = current.asStateFlow()
-    init { handle.onClosed { current.value = FeedState.Closed } }
+    init { handle.onNormalClose { current.value = FeedState.Closed } }
     suspend fun refresh() = handle.refresh().awaitResult()
     suspend fun setVisibleRange(start: Int, endExclusive: Int) {
         handle.setVisibleRange(Bounds(start, endExclusive)).awaitResult()
@@ -109,8 +109,8 @@ class Session private constructor(private val client: NativeSession, val failure
         client.get(collection, key, decoder).awaitResult()
     suspend fun <T> put(collection: String, key: String, value: T, expected: String?, codec: Codec<T>) =
         withContext(Dispatchers.Default) { client.put(collection, key, value, expected, codec).awaitResult() }
-    suspend fun <A, R> call(service: String, operation: String, arguments: A, codec: Codec<A>, decoder: Decoder<R>) =
-        withContext(Dispatchers.Default) { client.service(service, operation, arguments, codec, decoder).awaitResult() }
+    suspend fun <A, R> call(service: String, operation: String, arguments: A, codec: Codec<A>, decoder: Decoder<R>, timeoutMs: Int = 15000) =
+        withContext(Dispatchers.Default) { client.service(service, operation, arguments, codec, decoder, timeoutMs).awaitResult() }
 
     suspend fun verifyAccount(context: String) = client.verifyAccount(context).awaitResult()
     suspend fun lookup(identity: Submission) = client.lookup(identity).awaitResult()

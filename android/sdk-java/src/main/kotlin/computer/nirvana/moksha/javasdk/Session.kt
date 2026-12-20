@@ -85,8 +85,8 @@ class Session private constructor(private val client: NativeSession) : Closeable
         }
     fun <T> put(collection: String, key: String, value: T, expected: String?, codec: Codec<T>) =
         client.put(collection, key, value, expected, codec)
-    fun <A, R> call(service: String, operation: String, arguments: A, codec: Codec<A>, decoder: Decoder<R>) =
-        client.service(service, operation, arguments, codec, decoder)
+    @JvmOverloads fun <A, R> call(service: String, operation: String, arguments: A, codec: Codec<A>, decoder: Decoder<R>, timeoutMs: Int = 15000) =
+        client.service(service, operation, arguments, codec, decoder, timeoutMs)
 
     /** Supply a UI executor for Views. Only the newest undelivered window is retained. */
     fun <T> observe(source: Feed<T>, start: Int, endExclusive: Int, executor: Executor,
@@ -154,7 +154,7 @@ class Subscription private constructor() : Closeable {
     val closed get() = stopped.get()
     @JvmSynthetic internal fun bind(handle: FeedClient.Watch) {
         watch = handle
-        handle.onClosed { stopped.set(true) }
+        handle.onNormalClose { stopped.set(true) }
         if (closed) handle.close()
     }
     fun refresh(): CompletableFuture<String> = checkNotNull(watch).refresh()

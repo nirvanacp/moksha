@@ -86,8 +86,8 @@ class NativeSession private constructor(
     fun observe(query: Query, range: Bounds, apply: (Snapshot) -> Unit, error: (ClientFailure) -> Unit) =
         feeds.observe(query, range, apply, error)
 
-    private fun <T> call(op: Operation, body: JSONObject, decode: (JSONObject) -> T): CompletableFuture<T> {
-        val pending = feeds.frames.request(op, body.toString())
+    private fun <T> call(op: Operation, body: JSONObject, timeoutMs: Int = 15000, decode: (JSONObject) -> T): CompletableFuture<T> {
+        val pending = feeds.frames.request(op, body.toString(), timeoutMs)
         val answer = CompletableFuture<T>()
         answer.whenComplete { _, _ -> if (answer.isCancelled) pending.cancel(false) }
         pending.whenComplete { raw, error ->
@@ -104,7 +104,7 @@ class NativeSession private constructor(
     fun navigate(target: Destination, mode: Mode): CompletableFuture<Destination> = try {
         val destination = JSONObject().put("name", target.name).put("parameters", JSONObject(target.parameters))
         call(Operation.navigate, JSONObject().put("mode", mode.name.lowercase()).put("destination", destination),
-            ::destination)
+            decode = ::destination)
     } catch (_: Exception) { failed(FailureCode.invalidInput) }
 
     fun back() = call(Operation.back, JSONObject()) { it.getBoolean("handled") }
@@ -134,10 +134,10 @@ class NativeSession private constructor(
         } catch (_: Exception) { failed(FailureCode.invalidInput) }
 
     fun <A, R> service(name: String, operation: String, arguments: A, codec: Codec<A>,
-                       decode: Decoder<R>): CompletableFuture<R> = try {
+                       decode: Decoder<R>, timeoutMs: Int = 15000): CompletableFuture<R> = try {
         val input = JSONObject().put("service", name).put("operation", operation)
             .put("arguments", parse(codec.encode(arguments)))
-        call(Operation.service, input) { decode.decode(json(it.get("value"))) }
+        call(Operation.service, input, timeoutMs) { decode.decode(json(it.get("value"))) }
     } catch (_: Exception) { failed(FailureCode.invalidInput) }
 
     private fun <T> onWindow(start: (CompletableFuture<T>) -> Unit): CompletableFuture<T> {

@@ -28,6 +28,11 @@ internal class AppDocuments(
     private val closed = AtomicBoolean()
     private val worker = Executors.newSingleThreadExecutor { Thread(it, "Moksha-local") }
 
+    // Keep a stalled extension isolated from storage. Bound even cancelled work.
+    private val servicesWorker = java.util.concurrent.ThreadPoolExecutor(1, 1, 0L,
+        java.util.concurrent.TimeUnit.MILLISECONDS, java.util.concurrent.ArrayBlockingQueue(16),
+        java.util.concurrent.ThreadFactory { Thread(it, "Moksha-service") })
+
     init {
         val config = JSONObject(configuration)
         applet = config.getString("appletId")
@@ -44,33 +49,46 @@ internal class AppDocuments(
     }
 
     fun dispatch(frame: String, started: Long, result: CompletableFuture<String>) {
-        worker.execute {
-            if (closed.get() || result.isDone) return@execute
-            val request = JSONObject(frame)
-            val timeout = request.getLong("timeoutMs")
-            request.remove("timeoutMs")
-            val body = try {
-                when {
-                    RendererBridge.startRequest() - started >= timeout -> fault("deadline")
-                    request.getString("operation") == "service" -> service(request.getJSONObject("body"))
-                    else -> {
-                        val path = File(application.noBackupFilesDir, "moksha-documents.db").absolutePath
-                        val response = JSONObject(record(path, applet, frame))
-                        if (response.has("transportError")) fault("serviceFailure") else response
-                    }
-                }
-            } catch (_: Exception) {
-                fault("serviceFailure")
-            }
-            if (closed.get() || result.isDone) return@execute
-            val raw = request.put("kind", if (body.has("code")) "error" else "reply")
-                .put("body", body).toString()
-            result.complete(if (raw.toByteArray().size <= Versions.MAX_BYTES) raw else
-                request.put("kind", "error").put("body", fault("overload")).toString())
+        val local = JSONObject(frame).getString("operation") == "service"
+        val executor = if (local) servicesWorker else worker
+        try {
+            executor.execute { deliver(frame, started, result, local) }
+        } catch (_: java.util.concurrent.RejectedExecutionException) {
+            val reply = JSONObject(frame).put("kind", "error").put("body", fault("overload"))
+            reply.remove("timeoutMs")
+            result.complete(reply.toString())
         }
     }
 
+    private fun deliver(frame: String, started: Long, result: CompletableFuture<String>, local: Boolean) {
+        if (closed.get() || result.isDone) return
+        val request = JSONObject(frame)
+        val timeout = request.getLong("timeoutMs")
+        request.remove("timeoutMs")
+        val body = try {
+            when {
+                RendererBridge.startRequest() - started >= timeout -> fault("deadline")
+                local -> service(request.getJSONObject("body"))
+                else -> {
+                    val path = File(application.noBackupFilesDir, "moksha-documents.db").absolutePath
+                    val response = JSONObject(record(path, applet, frame))
+                    if (response.has("transportError")) fault("serviceFailure") else response
+                }
+            }
+        } catch (_: Exception) {
+            fault(if (local) "unavailable" else "serviceFailure")
+        }
+        if (closed.get() || result.isDone) return
+        val raw = request.put("kind", if (body.has("code")) "error" else "reply")
+            .put("body", body).toString()
+        result.complete(if (raw.toByteArray().size <= Versions.MAX_BYTES) raw else
+            request.put("kind", "error").put("body", fault("overload")).toString())
+    }
+
     override fun close() {
-        if (closed.compareAndSet(false, true)) worker.shutdownNow()
+        if (closed.compareAndSet(false, true)) {
+            servicesWorker.shutdownNow()
+            worker.shutdownNow()
+        }
     }
 }

@@ -33,6 +33,9 @@ class FrameClient(
         ArrayBlockingQueue(64), java.util.concurrent.ThreadFactory { Thread(it, "Moksha-client") })
     private val closed = AtomicBoolean()
     private val waiting = AtomicReference<CompletableFuture<String>?>()
+    private val deadlines = java.util.concurrent.ScheduledThreadPoolExecutor(1).apply {
+        removeOnCancelPolicy = true
+    }
     private var serial = 0L
     private var session: String? = null
     private val pending = mutableSetOf<CompletableFuture<String>>()
@@ -110,6 +113,40 @@ class FrameClient(
                     if (remaining <= 0) throw ClientFailure(FailureCode.deadline)
                     if (result.isDone || closed.get()) return@enqueue
                     val exchange = transport.exchange(message, started)
+                    // Local handlers are independent of renderer ordering. Never hold
+                    // the event and navigation worker while one is running.
+                    if (operation == Operation.service) {
+                        val alarm = deadlines.schedule({
+                            result.completeExceptionally(ClientFailure(FailureCode.deadline))
+                        }, remaining, TimeUnit.MILLISECONDS)
+                        result.whenComplete { _, _ ->
+                            alarm.cancel(false)
+                            if (!exchange.isDone) exchange.cancel(false)
+                        }
+                        exchange.whenComplete { raw, error ->
+                            if (result.isDone || closed.get()) return@whenComplete
+                            try {
+                                enqueue {
+                                    if (!result.isDone && !closed.get()) try {
+                                        if (SystemClock.elapsedRealtime() >= deadline)
+                                            throw ClientFailure(FailureCode.deadline)
+                                        if (error != null) throw ClientFailure(FailureCode.serviceFailure)
+                                        val answer = decode(raw, id, operation)
+                                        accepted(answer)
+                                        result.complete(answer)
+                                    } catch (failure: Exception) {
+                                        val fault = failure as? ClientFailure ?: ClientFailure(FailureCode.invalidInput)
+                                        result.completeExceptionally(fault)
+                                        if (fault.code in setOf(FailureCode.contextReplaced,
+                                                FailureCode.serviceFailure, FailureCode.outOfSync)) stop(fault)
+                                    }
+                                }
+                            } catch (_: RejectedExecutionException) {
+                                result.completeExceptionally(ClientFailure(FailureCode.overload))
+                            }
+                        }
+                        return@enqueue
+                    }
                     waiting.set(exchange)
                     if (closed.get()) exchange.cancel(false)
                     val raw = try {
@@ -172,6 +209,7 @@ class FrameClient(
             for (request in abandoned) request.completeExceptionally(reason ?: ClientFailure(FailureCode.cancelled))
             if (reason != null) terminal(reason)
         }
+        deadlines.shutdownNow()
         worker.shutdown()
         transport.close()
     }
