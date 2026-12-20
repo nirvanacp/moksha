@@ -1,0 +1,7 @@
+<resources>
+    <string name="moksha_website">Website</string>
+    <string name="moksha_cover">Return to applet</string>
+    <string name="moksha_offline">You’re offline. Check your connection.</string>
+    <string name="moksha_lost">Website closed unexpectedly.</string>
+    <string name="moksha_retry">Try again</string>
+</resources>

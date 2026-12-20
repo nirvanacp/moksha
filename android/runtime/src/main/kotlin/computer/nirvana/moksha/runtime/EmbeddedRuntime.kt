@@ -4,6 +4,9 @@ import android.app.Activity
 import android.os.Bundle
 import android.os.Looper
 import android.view.View
+import android.view.ViewGroup
+import computer.nirvana.moksha.browser.BrowserControls
+import computer.nirvana.moksha.browser.R
 import android.webkit.WebView
 import android.widget.FrameLayout
 import androidx.lifecycle.DefaultLifecycleObserver
@@ -50,7 +53,16 @@ class EmbeddedRuntime(private val configuration: String, safeScreens: Set<String
         private val key: String,
         internal val bridge: RendererBridge
     ) : DefaultLifecycleObserver, Closeable {
-        private val layers = mutableMapOf<String, BrowserLayer>()
+        private class Surface(val controls: BrowserControls, val layer: BrowserLayer) : Closeable {
+            var offline = false
+
+            override fun close() {
+                controls.hide()
+                (controls.parent as? ViewGroup)?.removeView(controls)
+                layer.close()
+            }
+        }
+        private val layers = mutableMapOf<String, Surface>()
         val closed get() = owner == null
 
         internal fun mount(
@@ -60,19 +72,67 @@ class EmbeddedRuntime(private val configuration: String, safeScreens: Set<String
             background: Int,
             configure: (WebView) -> Unit,
             retire: () -> Unit,
-            onLost: () -> Unit = {}
+            onLost: () -> Unit = {},
+            recover: ((WebView) -> Unit)? = null
         ): BrowserLayer {
             check(Looper.myLooper() == Looper.getMainLooper())
             val activity = checkNotNull(owner) as Activity
-            check(layers[context]?.closed != false)
-            val layer = BrowserLayer.attach(activity, container, foreground, background, configure, retire, onLost)
-            layers[context] = layer
-            return layer
+            val previous = layers[context]
+            check(previous?.layer?.closed != false)
+            previous?.close()
+            require(container.childCount == 0)
+            val controls = BrowserControls(activity)
+            container.addView(controls, -1, -1)
+            try {
+                val layer = BrowserLayer.attach(activity, controls.content, foreground, background, configure, retire) {
+                    controls.hide()
+                    if (recover != null) {
+                        controls.show(R.string.moksha_lost, R.string.moksha_retry) {
+                            val active = layers[context]?.layer ?: return@show
+                            if (!active.closed && !active.available) {
+                                active.replace()
+                                recover(active.page)
+                            }
+                        }
+                    }
+                    onLost()
+                }
+                layers[context] = Surface(controls, layer)
+                return layer
+            } catch (failure: Throwable) {
+                container.removeView(controls)
+                throw failure
+            }
         }
 
         fun reveal(context: String, show: Boolean) {
             check(Looper.myLooper() == Looper.getMainLooper())
-            checkNotNull(layers[context]).reveal(show)
+            val surface = checkNotNull(layers[context])
+            surface.layer.reveal(show)
+            surface.offline = false
+            if (show) {
+                surface.controls.show(R.string.moksha_website, R.string.moksha_cover) { reveal(context, false) }
+            } else surface.controls.hide()
+        }
+
+        /** Keep the foreground usable. The host supplies a fresh read, never a replay of a pending write. */
+        fun offline(context: String, retryRead: Runnable) {
+            reveal(context, false)
+            val surface = checkNotNull(layers[context])
+            surface.offline = true
+            surface.controls.show(R.string.moksha_offline, R.string.moksha_retry) {
+                surface.offline = false
+                if (surface.layer.available) retryRead.run()
+            }
+        }
+
+        fun online(context: String) {
+            check(Looper.myLooper() == Looper.getMainLooper())
+            val surface = checkNotNull(layers[context])
+            if (surface.layer.available && surface.offline) {
+                surface.offline = false
+                surface.controls.hide()
+            }
         }
 
         override fun onDestroy(owner: LifecycleOwner) = close()

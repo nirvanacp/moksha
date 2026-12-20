@@ -32,11 +32,15 @@ class HostingTest {
             var retirements = 0
             lateinit var layer: computer.nirvana.moksha.browser.BrowserLayer
             lateinit var old: android.webkit.WebView
+            lateinit var parent: android.widget.FrameLayout
+            lateinit var window: computer.nirvana.moksha.runtime.EmbeddedRuntime.Window
             scenario.onActivity { activity ->
-                val parent = android.widget.FrameLayout(activity)
+                parent = android.widget.FrameLayout(activity)
                 activity.layer.root.addView(parent, -1, -1)
-                layer = computer.nirvana.moksha.browser.BrowserLayer.attach(
-                    activity, parent, android.widget.TextView(activity), android.graphics.Color.WHITE,
+                window = computer.nirvana.moksha.runtime.EmbeddedRuntime(endpointConfig("main"), emptySet())
+                    .attach(activity, "recovery")
+                layer = window.mount(
+                    "main", parent, android.widget.TextView(activity), android.graphics.Color.WHITE,
                     configure = { web ->
                         starts++
                         check(androidx.webkit.WebViewFeature.isFeatureSupported(androidx.webkit.WebViewFeature.MULTI_PROFILE))
@@ -49,14 +53,15 @@ class HostingTest {
                             }
                         }
                     },
-                    retire = { retirements++ }, onLost = { gone.complete(Unit) }
+                    retire = { retirements++ }, onLost = { gone.complete(Unit) },
+                    recover = { it.loadData("<title>Recovered</title>", "text/html", "utf-8") }
                 )
                 old = layer.page
                 old.loadData("<title>First</title>", "text/html", "utf-8")
             }
             loaded.get(15, TimeUnit.SECONDS)
             scenario.onActivity {
-                layer.reveal(true)
+                window.reveal("main", true)
                 check(androidx.webkit.WebViewFeature.isFeatureSupported(androidx.webkit.WebViewFeature.GET_WEB_VIEW_RENDERER))
                 check(androidx.webkit.WebViewFeature.isFeatureSupported(androidx.webkit.WebViewFeature.WEB_VIEW_RENDERER_TERMINATE))
                 val renderer = checkNotNull(androidx.webkit.WebViewCompat.getWebViewRenderProcess(old))
@@ -71,15 +76,19 @@ class HostingTest {
                 assertEquals(1, layer.root.childCount)
                 assertEquals(View.VISIBLE, layer.root.getChildAt(0).visibility)
                 assertTrue(it.layer.available)
-                layer.replace()
+                val matches = arrayListOf<View>()
+                parent.findViewsWithText(matches, "Try again", View.FIND_VIEWS_WITH_TEXT)
+                val retry = matches.filterIsInstance<android.widget.Button>().single()
+                retry.performClick()
+                retry.performClick()
                 assertTrue(layer.page !== old)
                 assertFalse(layer.page.isFocusable)
-                layer.page.loadData("<title>Recovered</title>", "text/html", "utf-8")
             }
             recovered.get(15, TimeUnit.SECONDS)
             scenario.onActivity {
                 assertEquals(2, starts)
-                layer.close()
+                window.close()
+                assertEquals(0, parent.childCount)
                 assertEquals(2, retirements)
             }
         }

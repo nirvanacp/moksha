@@ -19,8 +19,7 @@ import org.json.JSONObject
 import org.junit.Assert.*
 import org.junit.Test
 
-class EndpointTest {
-    private fun config(id: String) = """{
+internal fun endpointConfig(id: String) = """{
         "appletId":"$id","revision":"1","target":"kotlin","entry":"Main",
         "origins":["https://example.org"],"contexts":[
             {"id":"$id","startUrl":"https://example.org/","lazy":true}],
@@ -29,6 +28,7 @@ class EndpointTest {
         "services":[],"classification":"memory"
     }"""
 
+class EndpointTest {
     private fun open(renderer: RendererBridge, id: String): String {
         val response = JSONObject(renderer.request("""{
             "contract":1,"id":"1","kind":"request","operation":"open","timeoutMs":1000,
@@ -58,7 +58,7 @@ class EndpointTest {
             val results = java.util.concurrent.LinkedBlockingQueue<ActionLane.Result>()
             var dispatches = 0
             scenario.onActivity {
-                bridge = RendererBridge.attach(config("main").replace("example.org", "example.invalid"))
+                bridge = RendererBridge.attach(endpointConfig("main").replace("example.org", "example.invalid"))
                 val session = open(bridge, "main")
                 val page = it.layer.page
                 port = WebsitePort(page, bridge, "main", 1, origin, script, { live.complete(Unit) },
@@ -156,7 +156,7 @@ class EndpointTest {
                 changed.get(10, TimeUnit.SECONDS)
             }
             scenario.onActivity {
-                bridge = RendererBridge.attach(config("main").replace("example.org", "example.invalid")
+                bridge = RendererBridge.attach(endpointConfig("main").replace("example.org", "example.invalid")
                     .replace(""""feeds":{""", """"feeds":{"secured":{"context":"main","cache":"private"},"""))
                 session = open(bridge, "main")
                 val page = it.layer.page
@@ -277,7 +277,7 @@ class EndpointTest {
                 return body
             }
             scenario.onActivity { activity ->
-                bridge = RendererBridge.attach(config("main").replace("example.org", "example.invalid")
+                bridge = RendererBridge.attach(endpointConfig("main").replace("example.org", "example.invalid")
                     .replace(""""feeds":{""", """"feeds":{"account":{"context":"main"},"""))
                 session = open(bridge, "main")
                 sub = request("observe", JSONObject("""{
@@ -371,7 +371,7 @@ class EndpointTest {
             }
             val rows = JSONObject(snapshot.get(10, TimeUnit.SECONDS))
             scenario.onActivity { activity ->
-                val config = config("main").replace("example.org", "example.invalid")
+                val config = endpointConfig("main").replace("example.org", "example.invalid")
                 RendererBridge.attach(config).use { bridge ->
                     val session = open(bridge, "main")
                     var serial = 1
@@ -421,7 +421,7 @@ class EndpointTest {
 
     @Test fun staleBrowserEvents() {
         InstrumentationRegistry.getInstrumentation().runOnMainSync {
-            RendererBridge.attach(config("main")).use { bridge ->
+            RendererBridge.attach(endpointConfig("main")).use { bridge ->
                 open(bridge, "main")
                 fun send(event: String) = JSONObject(bridge.reportBrowser("main", event))
                 fun observe(turn: Int) = send("""{"kind":"observed","generation":1,"turn":$turn,
@@ -454,7 +454,7 @@ class EndpointTest {
 
     @Test fun newerNavigationWins() {
         InstrumentationRegistry.getInstrumentation().runOnMainSync {
-            RendererBridge.attach(config("main")).use { bridge ->
+            RendererBridge.attach(endpointConfig("main")).use { bridge ->
                 open(bridge, "main")
                 fun send(raw: String) = JSONObject(bridge.reportBrowser("main", raw))
                 fun begin(target: String) = send("""{"kind":"intent","generation":1,"turn":0,
@@ -491,7 +491,7 @@ class EndpointTest {
             JSONArray(it.readText())
         }
         instrumentation.runOnMainSync {
-            RendererBridge.attach(config("main")).use { bridge ->
+            RendererBridge.attach(endpointConfig("main")).use { bridge ->
                 open(bridge, "main")
                 fun send(event: JSONObject) = JSONObject(bridge.reportBrowser("main", event.toString()))
                 for (index in 0 until trace.length()) {
@@ -514,7 +514,7 @@ class EndpointTest {
         val beforeQueue = RendererBridge.startRequest()
         android.os.SystemClock.sleep(25)
         InstrumentationRegistry.getInstrumentation().runOnMainSync {
-            RendererBridge.attach(config("main")).use { bridge ->
+            RendererBridge.attach(endpointConfig("main")).use { bridge ->
                 val result = bridge.request("""{"contract":1,"id":"1","kind":"request","operation":"open",
                     "timeoutMs":5,"body":{"appletId":"main","contracts":[1],"lifetime":"view","features":[]}}""", beforeQueue)
                 assertEquals("deadline", JSONObject(result).getJSONObject("body").getString("code"))
@@ -524,7 +524,7 @@ class EndpointTest {
     }
 
     @Test fun windowRestoresSafeRoute() {
-        val runtime = computer.nirvana.moksha.runtime.EmbeddedRuntime(config("main"), setOf("preview"))
+        val runtime = computer.nirvana.moksha.runtime.EmbeddedRuntime(endpointConfig("main"), setOf("preview"))
         lateinit var old: computer.nirvana.moksha.runtime.EmbeddedRuntime.Window
         lateinit var replacement: computer.nirvana.moksha.runtime.EmbeddedRuntime.Window
         var released = 0
@@ -543,8 +543,26 @@ class EndpointTest {
                     android.graphics.Color.WHITE, { it.settings.blockNetworkLoads = true }, { released++ })
                 old.reveal("main", true)
                 assertTrue(layer.page.isFocusable)
-                old.reveal("main", false)
+                fun button(label: String): android.widget.Button {
+                    val matches = arrayListOf<android.view.View>()
+                    parent.findViewsWithText(matches, label, android.view.View.FIND_VIEWS_WITH_TEXT)
+                    return matches.filterIsInstance<android.widget.Button>().single()
+                }
+                val original = layer.page
+                button("Return to applet").performClick()
                 assertFalse(layer.page.isFocusable)
+                assertTrue(original === layer.page)
+                var reads = 0
+                old.offline("main") { reads++ }
+                val retry = button("Try again")
+                retry.performClick()
+                retry.performClick()
+                assertEquals(1, reads)
+                old.offline("main") { reads++ }
+                old.online("main")
+                retry.performClick()
+                assertEquals(1, reads)
+                assertTrue(original === layer.page)
                 assertTrue(runCatching { runtime.attach(activity, "primary") }.isFailure)
                 assertNotNull(old.bridge.checkpoint())
             }
@@ -569,7 +587,7 @@ class EndpointTest {
 
     @Test fun safeScreenRecovery() {
         InstrumentationRegistry.getInstrumentation().runOnMainSync {
-            val configuration = config("main")
+            val configuration = endpointConfig("main")
             val safe = setOf("preview")
             val saved = RendererBridge.attach(configuration, safe, null).use { renderer ->
                 val session = open(renderer, "main")
@@ -608,7 +626,7 @@ class EndpointTest {
             JSONArray(it.readText())
         }
         instrumentation.runOnMainSync {
-            RendererBridge.attach(config("main")).use { bridge ->
+            RendererBridge.attach(endpointConfig("main")).use { bridge ->
                 val session = open(bridge, "main")
                 for (index in 0 until trace.length()) {
                     val step = trace.getJSONArray(index)
@@ -631,10 +649,10 @@ class EndpointTest {
     @Test fun isolatesAndRetires() {
         InstrumentationRegistry.getInstrumentation().runOnMainSync {
             assertTrue(runCatching {
-                RendererBridge.attach(config("a").replace("example.org/", "other.org/")).close()
+                RendererBridge.attach(endpointConfig("a").replace("example.org/", "other.org/")).close()
             }.exceptionOrNull() is IllegalArgumentException)
-            RendererBridge.attach(config("a")).use { first ->
-                RendererBridge.attach(config("b")).use { second ->
+            RendererBridge.attach(endpointConfig("a")).use { first ->
+                RendererBridge.attach(endpointConfig("b")).use { second ->
                     val a = open(first, "a")
                     val b = open(second, "b")
                     assertNotEquals(a, b)
@@ -646,7 +664,7 @@ class EndpointTest {
                     assertEquals("reply", JSONObject(second.request(close.replace(a, b))).getString("kind"))
                 }
             }
-            repeat(32) { RendererBridge.attach(config("a")).use { open(it, "a") } }
+            repeat(32) { RendererBridge.attach(endpointConfig("a")).use { open(it, "a") } }
         }
     }
 }
