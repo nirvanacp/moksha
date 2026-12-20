@@ -77,7 +77,11 @@ class FrameClient(
     }
 
     @JvmOverloads
-    fun request(operation: Operation, body: String, timeoutMs: Int = 15000): CompletableFuture<String> {
+    fun request(operation: Operation, body: String, timeoutMs: Int = 15000): CompletableFuture<String> =
+        exchange(operation, body, timeoutMs) {}
+
+    internal fun exchange(operation: Operation, body: String, timeoutMs: Int,
+                          accepted: (String) -> Unit): CompletableFuture<String> {
         val result = CompletableFuture<String>()
         fun reject(code: FailureCode): CompletableFuture<String> {
             result.completeExceptionally(ClientFailure(code))
@@ -117,7 +121,10 @@ class FrameClient(
                         waiting.compareAndSet(exchange, null)
                     }
                     val answer = decode(raw, id, operation)
-                    if (!closed.get()) result.complete(answer)
+                    if (!closed.get()) {
+                        accepted(answer)
+                        result.complete(answer)
+                    }
                     if (operation == Operation.close) close()
                 } catch (failure: Exception) {
                     if (closed.get()) return@enqueue

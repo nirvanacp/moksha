@@ -1,0 +1,201 @@
+package computer.nirvana.moksha.client
+
+import android.os.Handler
+import android.os.Looper
+import computer.nirvana.moksha.contracts.*
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.Closeable
+import java.util.Collections
+import java.util.concurrent.CompletableFuture
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicBoolean
+
+internal fun bounds(value: Bounds): JSONObject {
+    if (value.start < 0 || value.end < value.start || value.end - value.start > 256)
+        throw ClientFailure(FailureCode.invalidInput)
+    return JSONObject().put("start", value.start).put("end", value.end)
+}
+
+internal fun <T> failed(code: FailureCode) =
+    CompletableFuture<T>().apply { completeExceptionally(ClientFailure(code)) }
+
+data class Row(val id: String, val json: String)
+class Snapshot internal constructor(
+    val revision: String, val start: Int, val total: Int, val complete: Boolean,
+    val rows: List<Row>, internal val scope: List<String>
+)
+
+/** Apply snapshots to a bounded state holder on the client worker. Never block for UI work. */
+class FeedClient(transport: Transport, private val onTerminal: (ClientFailure) -> Unit) : Closeable {
+    private val live = ConcurrentHashMap<String, Watch>()
+    private val stopped = AtomicBoolean()
+    val frames = FrameClient(transport, ::receive) { fault ->
+        if (stopped.compareAndSet(false, true)) {
+            live.values.forEach { it.finish(fault) }
+            onTerminal(fault)
+        }
+    }
+
+    private fun receive(raw: String) {
+        val frame = JSONObject(raw)
+        val watch = live[frame.getString("stream")] ?: return
+        if (frame.getString("lifetime") != watch.lifetime) return
+        val body = frame.getJSONObject("body")
+        when (frame.getString("operation")) {
+            "feed" -> watch.accept(body)
+            "status" -> watch.finish(ClientFailure(FailureCode.valueOf(body.getString("code")),
+                body.getString("recovery"), body.opt("currentRevision") as? String))
+        }
+    }
+
+    fun observe(query: Query, range: Bounds, apply: (Snapshot) -> Unit,
+                error: (ClientFailure) -> Unit): CompletableFuture<Watch> {
+        val result = CompletableFuture<Watch>()
+        val input = try {
+            val source = JSONObject().put("context", query.context).put("feed", query.feed)
+                .put("arguments", JSONObject(query.arguments)).put("ownerScope", query.ownerScope)
+                .put("projection", JSONArray(query.projection)).put("cache", query.cache)
+            JSONObject().put("query", source).put("range", bounds(range)).toString()
+        } catch (_: Exception) { return failed(FailureCode.invalidInput) }
+        // Register on the worker before the next event can run, even for an immediate reply.
+        frames.exchange(Operation.observe, input, 15000) { body ->
+            val ticket = JSONObject(body)
+            val id = ticket.getString("subscriptionId")
+            val watch = Watch(id, ticket.getString("lifetime"), query.context, apply, error)
+            live[id] = watch
+            if (stopped.get() || !result.complete(watch)) watch.close()
+        }.whenComplete { _, failure ->
+            if (failure != null) result.completeExceptionally(failure)
+            else if (!result.isDone) result.completeExceptionally(ClientFailure(FailureCode.contextReplaced))
+        }
+        return result
+    }
+
+    override fun close() {
+        if (!stopped.compareAndSet(false, true)) return
+        frames.close()
+        live.values.forEach { it.close() }
+    }
+
+    inner class Watch internal constructor(
+        private val id: String, internal val lifetime: String, private val context: String,
+        private val apply: (Snapshot) -> Unit, private val error: (ClientFailure) -> Unit
+    ) : Closeable {
+        private val closed = AtomicBoolean()
+        private val timer = Handler(Looper.getMainLooper())
+        private val rows = ArrayList<Row>()
+        private var scope = emptyList<String>()
+        private var revision = ""
+        private var start = 0
+        private var total = 0
+        private var sequence = 0uL
+        private var committed: Snapshot? = null
+        private var refreshing: CompletableFuture<String>? = null
+        private var watermark: ULong? = null
+        private fun ticket() = JSONObject().put("subscriptionId", id).put("lifetime", lifetime)
+        private fun requireSync(value: Boolean) {
+            if (!value) throw ClientFailure(FailureCode.outOfSync)
+        }
+
+        internal fun accept(body: JSONObject) {
+            if (closed.get() || stopped.get()) return
+            requireSync(body.getString("subscriptionId") == id && body.getString("lifetime") == lifetime &&
+                body.getString("context") == context && body.getString("kind") == "snapshot")
+            val seq = body.getString("sequence").toULong()
+            if (seq <= sequence) return
+            sequence = seq
+            val owner = listOf("generation", "turn", "ownerEpoch").map(body::getString)
+            val offset = body.getInt("offset")
+            if (offset == 0) {
+                rows.clear()
+                scope = owner
+                revision = body.getString("revision")
+                start = body.getInt("start")
+                total = body.getInt("total")
+            }
+            val ids = body.getJSONArray("orderedIds")
+            val values = body.getJSONObject("upserts")
+            requireSync(scope == owner && revision == body.getString("revision") &&
+                start >= 0 && total == body.getInt("total") && rows.size == offset &&
+                start + offset == body.getInt("start") && rows.size + ids.length() <= 768 &&
+                start.toLong() + offset + ids.length() <= total)
+            for (i in 0 until ids.length()) {
+                val key = ids.getString(i)
+                val value = values.get(key)
+                rows.add(Row(key, if (value is String) JSONObject.quote(value) else value.toString()))
+            }
+            val snapshot = if (body.getBoolean("truncated")) null else Snapshot(
+                revision, start, total, body.getBoolean("complete"), Collections.unmodifiableList(ArrayList(rows)), scope)
+            if (snapshot != null) apply(snapshot)
+            if (closed.get() || stopped.get()) return
+            val ack = ticket().put("sequence", seq.toString()).put("revision", revision)
+            frames.request(Operation.acknowledge, ack.toString()).whenComplete { _, fault ->
+                if (fault != null) finish(fault as? ClientFailure ?: ClientFailure(FailureCode.outOfSync))
+                else if (snapshot != null) commit(snapshot)
+            }
+        }
+
+        @Synchronized private fun commit(value: Snapshot) {
+            if (closed.get()) return
+            val old = committed
+            committed = value
+            if (old != null && old.scope != value.scope)
+                refreshing?.completeExceptionally(ClientFailure(FailureCode.contextReplaced))
+            checkRefresh()
+        }
+
+        private fun checkRefresh() {
+            val mark = watermark ?: return
+            val value = committed ?: return
+            if (value.revision.toULong() > mark) refreshing?.complete(value.revision)
+        }
+
+        @Synchronized fun refresh(): CompletableFuture<String> {
+            if (closed.get()) return failed(FailureCode.contextReplaced)
+            if (refreshing != null) return failed(FailureCode.conflict)
+            if (committed == null) return failed(FailureCode.outOfSync)
+            val future = CompletableFuture<String>()
+            refreshing = future
+            watermark = null
+            val deadline = Runnable { future.completeExceptionally(ClientFailure(FailureCode.deadline)) }
+            timer.postDelayed(deadline, 15000)
+            future.whenComplete { _, _ ->
+                timer.removeCallbacks(deadline)
+                synchronized(this) { if (refreshing === future) refreshing = null }
+            }
+            frames.request(Operation.refresh, ticket().toString()).whenComplete { reply, fault ->
+                synchronized(this) {
+                    if (refreshing === future) {
+                        if (fault != null) future.completeExceptionally(fault)
+                        else {
+                            watermark = JSONObject(reply).getString("revision").toULong()
+                            checkRefresh()
+                        }
+                    }
+                }
+            }
+            return future
+        }
+
+        fun setVisibleRange(range: Bounds): CompletableFuture<String> {
+            if (closed.get()) return failed(FailureCode.contextReplaced)
+            val body = try { ticket().put("range", bounds(range)) }
+                catch (_: ClientFailure) { return failed(FailureCode.invalidInput) }
+            return frames.request(Operation.setVisibleRange, body.toString())
+        }
+
+        internal fun finish(reason: ClientFailure?) {
+            if (!closed.compareAndSet(false, true)) return
+            live.remove(id, this)
+            synchronized(this) {
+                refreshing?.completeExceptionally(reason ?: ClientFailure(FailureCode.cancelled))
+                committed = null
+            }
+            if (!frames.isClosed) frames.request(Operation.unsubscribe, ticket().toString())
+            if (reason != null) error(reason)
+        }
+
+        override fun close() = finish(null)
+    }
+}

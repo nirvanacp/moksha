@@ -1,5 +1,9 @@
 package computer.nirvana.moksha.probe.embedded
 
+import computer.nirvana.moksha.client.FeedClient
+import computer.nirvana.moksha.client.Snapshot
+import computer.nirvana.moksha.contracts.Query
+import computer.nirvana.moksha.contracts.Bounds
 import androidx.test.core.app.ActivityScenario
 import computer.nirvana.moksha.client.ClientFailure
 import computer.nirvana.moksha.client.EmbeddedTransport
@@ -97,6 +101,84 @@ class ClientTest {
             assertTrue(client.isClosed)
         } finally {
             client.close()
+        }
+    }
+
+    private class Stream : Transport {
+        lateinit var emit: (String) -> Unit
+        val calls = java.util.concurrent.LinkedBlockingQueue<String>()
+        val ticket = """{"subscriptionId":"rows","lifetime":"owner"}"""
+        override fun connect(events: (String) -> Unit, retired: () -> Unit) { emit = events }
+        override fun start() = 0L
+        override fun close() {}
+        override fun exchange(frame: String, started: Long): CompletableFuture<String> {
+            val reply = JSONObject(frame).put("kind", "reply")
+            val op = reply.getString("operation")
+            val body = when (op) {
+                "open" -> """{"session":"session"}"""
+                "observe" -> { batch(1, 1, more = true); ticket }
+                "refresh" -> """{"revision":"1"}"""
+                else -> "{}"
+            }
+            calls.add(op)
+            return CompletableFuture.completedFuture(reply.put("body", JSONObject(body)).toString())
+        }
+        fun next(name: String) = assertEquals(name, calls.poll(5, TimeUnit.SECONDS))
+        fun batch(seq: Int, revision: Int, offset: Int = 0, more: Boolean = false, lifetime: String = "owner") {
+            val data = JSONObject(ticket).put("context", "main").put("sequence", seq.toString())
+                .put("generation", "1").put("turn", "1").put("ownerEpoch", "0")
+                .put("kind", "snapshot").put("revision", revision.toString())
+                .put("start", offset).put("offset", offset).put("total", 2)
+                .put("truncated", more).put("complete", true)
+                .put("orderedIds", org.json.JSONArray().put("row$offset"))
+                .put("upserts", JSONObject().put("row$offset", "data$seq"))
+            emit(JSONObject().put("kind", "event").put("operation", "feed").put("session", "session")
+                .put("contract", Versions.SDK_CONTRACT).put("stream", "rows").put("lifetime", lifetime)
+                .put("body", data).toString())
+        }
+    }
+
+    @Test fun feedDeliveryAndRefresh() {
+        val stream = Stream()
+        val states = java.util.concurrent.LinkedBlockingQueue<Snapshot>()
+        val query = Query("main", "rows", emptyMap(), "memory", emptyList(), "memory")
+        FeedClient(stream) { fail(it.message) }.use { client ->
+            client.frames.request(Operation.open, open).waitFor()
+            stream.next("open")
+            val watch = client.observe(query, Bounds(0, 2), { states.add(it) }, { fail(it.message) }).waitFor()
+            stream.next("observe")
+            stream.next("acknowledge")
+            assertTrue(states.isEmpty())
+            stream.batch(1, 1, more = true)
+            stream.batch(2, 1, offset = 1)
+            stream.next("acknowledge")
+            val original = states.poll(5, TimeUnit.SECONDS)!!
+            assertEquals(listOf("row0", "row1"), original.rows.map { it.id })
+            watch.setVisibleRange(Bounds(0, 1)).waitFor()
+            stream.next("setVisibleRange")
+            failure(watch.setVisibleRange(Bounds(2, 1)), FailureCode.invalidInput)
+            val refresh = watch.refresh()
+            stream.next("refresh")
+            failure(watch.refresh(), FailureCode.conflict)
+            stream.batch(3, 1)
+            stream.next("acknowledge")
+            assertFalse(refresh.isDone)
+            stream.batch(4, 2, lifetime = "old")
+            stream.batch(5, 2)
+            assertEquals("2", refresh.waitFor())
+            stream.next("acknowledge")
+            assertEquals(listOf("1", "2"), states.map { it.revision })
+            assertEquals("\"data1\"", original.rows.first().json)
+            val pending = watch.refresh()
+            stream.next("refresh")
+            watch.close()
+            failure(pending, FailureCode.cancelled)
+            stream.next("unsubscribe")
+            watch.close()
+            stream.batch(6, 3)
+            client.frames.request(Operation.back, "{}").waitFor()
+            stream.next("back")
+            assertEquals(2, states.size)
         }
     }
 }
