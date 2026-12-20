@@ -76,7 +76,10 @@ class ProbeActivity : Activity() {
             }
         }
         val html = assets.open(if (journeys) "journeys.html" else "probe.html").bufferedReader().use { it.readText() }
-        browser.loadDataWithBaseURL("https://example.invalid/", html, "text/html", "utf-8", null)
+        // WebView reports the history URL to the driver. A null value gives
+        // this local fixture about:blank even though the DOM has an HTTPS base.
+        val origin = "https://example.invalid/"
+        browser.loadDataWithBaseURL(origin, html, "text/html", "utf-8", origin)
     }
 
     override fun onResume() {

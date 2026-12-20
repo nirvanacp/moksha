@@ -19,6 +19,7 @@ pub enum Endpoint {
 
 pub struct Policy {
     pub applet: String,
+    pub feeds: std::collections::BTreeMap<String, Value>,
     pub contexts: Vec<String>,
     pub routes: Vec<String>,
     pub origins: Vec<String>,
@@ -68,6 +69,7 @@ impl TryFrom<Applet> for Policy {
             origins: config.origins,
             rules,
             applet: config.applet_id,
+            feeds: config.feeds,
             contexts,
             routes: config.routes,
             capabilities: config.capabilities,
@@ -81,6 +83,7 @@ struct Client {
     granted: Vec<String>,
     history: crate::history::History,
     presentation: crate::presentation::Presentation,
+    streams: crate::streams::Streams,
     last_serial: Option<u64>,
     seen: HashSet<String>,
     bytes: usize,
@@ -91,7 +94,7 @@ pub struct Registry {
     clients: HashMap<Endpoint, Client>,
 }
 
-fn token() -> Result<String, Fault> {
+pub(crate) fn token() -> Result<String, Fault> {
     let mut bytes = [0u8; 16];
     getrandom::fill(&mut bytes).map_err(|_| Fault::Unavailable)?;
     Ok(format!("{:032x}", u128::from_be_bytes(bytes)))
@@ -127,6 +130,7 @@ impl Registry {
                 granted: vec![],
                 history: Default::default(),
                 presentation: Default::default(),
+                streams: Default::default(),
                 last_serial: None,
                 seen: HashSet::new(),
                 bytes: 0,
@@ -149,13 +153,28 @@ impl Registry {
         if raw.len() > MAX_BYTES {
             return Err(Fault::InvalidInput);
         }
-        let event = serde_json::from_str(raw).map_err(|_| Fault::InvalidInput)?;
+        let data = wire::decode(raw.as_bytes())?;
+        let before = client.presentation.scope(context, &client.policy.origins);
+        if matches!(data["kind"].as_str(), Some("publish" | "drain")) {
+            let driver = serde_json::from_value(data).map_err(|_| Fault::InvalidInput)?;
+            return client.streams.drive(
+                driver,
+                context,
+                before.ok_or(Fault::ContextReplaced)?,
+                &client.session,
+                mono_ms(),
+            );
+        }
+        let event = serde_json::from_value(data).map_err(|_| Fault::InvalidInput)?;
         let decision = client.presentation.report(
             context,
             event,
             &client.policy.origins,
             &client.policy.rules,
         )?;
+        if before != client.presentation.scope(context, &client.policy.origins) {
+            client.streams.invalidate(context);
+        }
         serde_json::to_string(&decision).map_err(|_| Fault::InvalidInput)
     }
 
@@ -290,6 +309,10 @@ impl Client {
             return Err(Fault::PermissionDenied);
         }
         match op {
+            Operation::Observe => self.streams.observe(body, &self.policy.feeds),
+            Operation::Acknowledge | Operation::SetVisibleRange | Operation::Unsubscribe => {
+                self.streams.control(op, body)
+            }
             Operation::Navigate => {
                 let request =
                     serde_json::from_value(body.clone()).map_err(|_| Fault::InvalidInput)?;
@@ -308,6 +331,7 @@ mod tests {
     fn policy(name: &str) -> Policy {
         Policy {
             applet: name.into(),
+            feeds: Default::default(),
             origins: vec![],
             rules: vec![],
             contexts: vec![name.into()],

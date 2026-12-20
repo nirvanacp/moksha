@@ -589,6 +589,21 @@
         "truncated": {
           "type": "boolean"
         },
+        "start": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 2147483647
+        },
+        "total": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 2147483647
+        },
+        "offset": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 2147483647
+        },
         "orderedIds": {
           "type": "array",
           "items": {

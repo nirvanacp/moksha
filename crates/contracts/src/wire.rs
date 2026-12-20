@@ -173,7 +173,7 @@ fn matches(rule: &Value, value: &Value) -> bool {
     }
 }
 
-fn decode(bytes: &[u8]) -> Result<Value, FailureCode> {
+pub fn decode(bytes: &[u8]) -> Result<Value, FailureCode> {
     if bytes.len() > MAX_BYTES {
         return Err(INVALID);
     }

@@ -61,6 +61,7 @@ export const models = {
   DeliveryAck: object({ ...subscription, sequence: decimal, revision: decimal }),
   Feed: object({ ...subscription, ...scope, kind: choice('status', 'snapshot', 'patch'), sequence: decimal,
     revision: decimal, baseRevision: optional(decimal), ageMs: decimal, complete: bool, truncated: bool,
+    start: optional(index), total: optional(index), offset: optional(index),
     orderedIds: list(id), upserts: map(data), removals: list(id), continuation: optional(id) }),
   Perform: object({ ...scope, ...attempt, command: id, target: id, arguments: map(data),
     actionClass: choice('toggle', 'once', 'local'), desired: optional(data), beforeRevision: decimal }),

@@ -193,11 +193,14 @@ final class Feed {
   final String ageMs;
   final bool complete;
   final bool truncated;
+  final Present<int>? start;
+  final Present<int>? total;
+  final Present<int>? offset;
   final List<String> orderedIds;
   final Map<String, Object?> upserts;
   final List<String> removals;
   final Present<String>? continuation;
-  const Feed({required this.subscriptionId, required this.lifetime, required this.context, required this.generation, required this.turn, required this.ownerEpoch, required this.kind, required this.sequence, required this.revision, this.baseRevision, required this.ageMs, required this.complete, required this.truncated, required this.orderedIds, required this.upserts, required this.removals, this.continuation});
+  const Feed({required this.subscriptionId, required this.lifetime, required this.context, required this.generation, required this.turn, required this.ownerEpoch, required this.kind, required this.sequence, required this.revision, this.baseRevision, required this.ageMs, required this.complete, required this.truncated, this.start, this.total, this.offset, required this.orderedIds, required this.upserts, required this.removals, this.continuation});
 }
 
 final class Perform {

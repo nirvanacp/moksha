@@ -348,7 +348,7 @@ impl Host {
             let policy = Policy {
                 applet: view.applet_id.clone(),
                 contexts: manifest.contexts.iter().map(|c| c.id.clone()).collect(),
-                origins: manifest.origins.clone(), rules: vec![],
+                origins: manifest.origins.clone(), rules: vec![], feeds: Default::default(),
                 routes: manifest.screens.clone().unwrap_or_else(|| vec!["home".into()]),
                 capabilities: vec![],
             };

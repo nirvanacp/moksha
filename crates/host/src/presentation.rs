@@ -107,6 +107,17 @@ pub struct Presentation {
 }
 
 impl Presentation {
+    pub fn scope(&self, context: &str, origins: &[String]) -> Option<(u64, u64)> {
+        let p = self.pages.get(context)?;
+        if p.lost
+            || matches!(p.status, Status::Auth | Status::Unsupported)
+            || matches!(classify(origins, &[], &p.url), Match::External { .. })
+        {
+            return None;
+        }
+        Some((p.generation, p.turn))
+    }
+
     pub fn report(
         &mut self,
         context: &str,

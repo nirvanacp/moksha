@@ -16,7 +16,7 @@ if (['monorepo', 'baseline'].includes(suite) && !process.env.ANDROID_HOME) {
   throw Error('Set ANDROID_HOME to the Android SDK directory before running ' + suite);
 }
 const suites = new Map([
-  ['endpoints', ['isolatesAndRetires', 'replayScreenHistory', 'staleBrowserEvents']],
+  ['endpoints', ['isolatesAndRetires', 'replayScreenHistory', 'staleBrowserEvents', 'projectedDomRows']],
   ['schema', ['generatedModelsFromJava']],
   ['monorepo', ['localServiceRecovery']],
   ['origins', ['controlledResponses']],

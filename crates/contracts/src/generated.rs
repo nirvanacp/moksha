@@ -354,6 +354,12 @@ pub struct Feed {
     pub age_ms: String,
     pub complete: bool,
     pub truncated: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "present")]
+    pub start: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "present")]
+    pub total: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "present")]
+    pub offset: Option<u32>,
     pub ordered_ids: Vec<String>,
     pub upserts: std::collections::BTreeMap<String, serde_json::Value>,
     pub removals: Vec<String>,

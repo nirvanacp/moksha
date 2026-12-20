@@ -1,6 +1,9 @@
 package computer.nirvana.moksha.probe.embedded
 
+import androidx.test.core.app.ActivityScenario
 import androidx.test.platform.app.InstrumentationRegistry
+import java.util.concurrent.CompletableFuture
+import java.util.concurrent.TimeUnit
 import computer.nirvana.moksha.runtime.RendererBridge
 import org.json.JSONArray
 import org.json.JSONObject
@@ -13,7 +16,7 @@ class EndpointTest {
         "origins":["https://example.org"],"contexts":[
             {"id":"$id","startUrl":"https://example.org/","lazy":true}],
         "websiteRoutes":[{"id":"root","pattern":"/","screen":"home","onError":"website"}],
-        "routes":["home","edit","preview","details"],"capabilities":[],"feeds":{},"commands":{},
+        "routes":["home","edit","preview","details"],"capabilities":[],"feeds":{"rows":{"context":"$id"}},"commands":{},
         "services":[],"classification":"memory"
     }"""
 
@@ -26,6 +29,73 @@ class EndpointTest {
         assertEquals(0, ready.getJSONArray("capabilities").length())
         assertEquals(id, ready.getJSONArray("contexts").getString(0))
         return ready.getString("session")
+    }
+
+    @Test fun projectedDomRows() {
+        ActivityScenario.launch(ProbeActivity::class.java).use { scenario ->
+            lateinit var ready: CompletableFuture<Boolean>
+            scenario.onActivity { ready = it.result }
+            assertTrue(ready.get(30, TimeUnit.SECONDS))
+            val snapshot = CompletableFuture<String>()
+            scenario.onActivity { activity ->
+                activity.layer.page.evaluateJavascript("""
+                    (() => {
+                        const rows = [...document.querySelectorAll("main div")];
+                        return {generation:1,turn:1,revision:1,complete:true,
+                            order:rows.map(row=>row.textContent),
+                            upserts:Object.fromEntries(rows.map(row=>[row.textContent,
+                                {label:row.textContent, other:"omitted"}]))};
+                    })()
+                """) { snapshot.complete(it) }
+            }
+            val rows = JSONObject(snapshot.get(10, TimeUnit.SECONDS))
+            scenario.onActivity { activity ->
+                val config = config("main").replace("example.org", "example.invalid")
+                RendererBridge.attach(config).use { bridge ->
+                    val session = open(bridge, "main")
+                    var serial = 1
+                    fun request(op: String, body: JSONObject): JSONObject {
+                        val frame = JSONObject().put("kind", "request").put("operation", op)
+                            .put("contract", 1).put("timeoutMs", 1000).put("id", (++serial).toString())
+                            .put("session", session).put("body", body)
+                        return JSONObject(bridge.request(frame.toString())).getJSONObject("body")
+                    }
+                    fun observe(turn: Int) {
+                        val url = checkNotNull(activity.layer.page.url)
+                        assertEquals("https://example.invalid/", url)
+                        val report = JSONObject().put("kind", "observed").put("url", url)
+                            .put("generation", 1).put("turn", turn)
+                        assertFalse(JSONObject(bridge.reportBrowser("main", report.toString())).getBoolean("website"))
+                    }
+                    observe(1)
+                    val sub = request("observe", JSONObject("""{
+                        "query":{"context":"main","feed":"rows","arguments":{},"ownerScope":"memory",
+                            "projection":["label"],"cache":"memory"},"range":{"start":10,"end":15}
+                    }"""))
+                    fun driver(kind: String, change: JSONObject? = null): String {
+                        val input = JSONObject(sub.toString()).put("kind", kind).put("change", change)
+                        return bridge.reportBrowser("main", input.toString())
+                    }
+                    val feed = JSONObject(driver("publish", rows)).getJSONObject("body")
+                    assertEquals(40, feed.getInt("total"))
+                    assertEquals(5, feed.getInt("start"))
+                    assertEquals(15, feed.getJSONArray("orderedIds").length())
+                    assertEquals("11", feed.getJSONObject("upserts").getJSONObject("11").getString("label"))
+                    assertFalse(feed.getJSONObject("upserts").getJSONObject("11").has("other"))
+                    val range = JSONObject(sub.toString()).put("range", JSONObject("""{"start":35,"end":40}"""))
+                    request("setVisibleRange", range)
+                    assertEquals("null", driver("drain"))
+                    request("acknowledge", JSONObject(sub.toString()).put("sequence", "1").put("revision", "1"))
+                    val moved = JSONObject(driver("drain")).getJSONObject("body")
+                    assertEquals(30, moved.getInt("start"))
+                    assertEquals(10, moved.getJSONArray("orderedIds").length())
+                    observe(2)
+                    assertEquals("contextReplaced", JSONObject(driver("publish", rows)).getString("transportError"))
+                    request("unsubscribe", sub)
+                    assertEquals("contextReplaced", JSONObject(driver("drain")).getString("transportError"))
+                }
+            }
+        }
     }
 
     @Test fun staleBrowserEvents() {
