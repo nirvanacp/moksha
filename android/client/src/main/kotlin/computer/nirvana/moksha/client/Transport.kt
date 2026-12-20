@@ -46,7 +46,7 @@ class EmbeddedTransport(private val window: EmbeddedRuntime.Window) : Transport 
             } else {
                 try {
                     run?.event(DebugLayer.RUNTIME, DebugStage.REQUEST, op)
-                    window.exchange(frame, started, result)
+                    window.exchange(frame, started, result, run, op)
                 } catch (failure: RuntimeException) {
                     result.completeExceptionally(failure)
                 }

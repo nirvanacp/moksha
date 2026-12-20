@@ -33,7 +33,14 @@ class EmbeddedRuntime @JvmOverloads constructor(
         val registry = activity.savedStateRegistry
         val key = "computer.nirvana.moksha.window.$slot"
         val saved = registry.consumeRestoredStateForKey(key)?.getString("route")
-        val bridge = RendererBridge.attach(configuration, recoverable, saved)
+        val run = DebugRuns.current(activity.packageName)
+        run?.event(DebugLayer.RUNTIME, DebugStage.OPEN)
+        val bridge = try {
+            RendererBridge.attach(configuration, recoverable, saved)
+        } catch (fault: Throwable) {
+            run?.event(DebugLayer.RUNTIME, DebugStage.FAILED)
+            throw fault
+        }
         // Claim the slot before allocating window resources. A duplicate must
         // leave the original window's provider intact.
         try {
@@ -60,6 +67,7 @@ class EmbeddedRuntime @JvmOverloads constructor(
         try {
             activity.registerComponentCallbacks(window)
             activity.lifecycle.addObserver(window)
+            run?.event(DebugLayer.RUNTIME, DebugStage.READY)
             return window
         } catch (error: Throwable) {
             window.close()
@@ -76,6 +84,20 @@ class EmbeddedRuntime @JvmOverloads constructor(
     ) : DefaultLifecycleObserver, android.content.ComponentCallbacks2, Closeable {
         private val packageName = (owner as Activity).packageName
         fun diagnostics() = DebugRuns.current(packageName)
+
+        // Only configuration positions can leave the renderer. Never retain names or parameters.
+        private val indices by lazy {
+            val config = org.json.JSONObject(configuration)
+            val contexts = config.getJSONArray("contexts")
+            val routes = config.getJSONArray("routes")
+            (0 until contexts.length()).associateBy { contexts.getJSONObject(it).getString("id") } to
+                (0 until routes.length()).associateBy { routes.getString(it) }
+        }
+        private var requestRun: DebugRuns.Run? = null
+        private var requestOp = 0
+        private fun browserEvent(context: String, stage: DebugStage) {
+            diagnostics()?.event(DebugLayer.RENDERER, stage, context = indices.first[context])
+        }
         internal val visible get() = owner?.lifecycle?.currentState?.isAtLeast(Lifecycle.State.STARTED) == true
 
         override fun onConfigurationChanged(newConfig: android.content.res.Configuration) = Unit
@@ -143,7 +165,7 @@ class EmbeddedRuntime @JvmOverloads constructor(
                     "uncertain" -> DebugStage.UNCERTAIN
                     else -> DebugStage.FAILED
                 }
-                run?.event(DebugLayer.RENDERER, stage, op)
+                run?.event(DebugLayer.RENDERER, stage, op, context = indices.first[identity.context])
                 signal?.invoke("action", org.json.JSONObject().put("submissionId", identity.submissionId)
                     .put("attemptId", identity.attemptId).put("status", status))
             }
@@ -181,9 +203,15 @@ class EmbeddedRuntime @JvmOverloads constructor(
             if (!closed) eventSink?.invoke(event.toString())
         }
 
-        fun exchange(frame: String, started: Long, result: java.util.concurrent.CompletableFuture<String>) {
+        fun exchange(frame: String, started: Long, result: java.util.concurrent.CompletableFuture<String>,
+                     run: DebugRuns.Run? = null, op: Int = 0) {
             check(!closed && eventSink != null)
-            val response = bridge.request(frame, started)
+            requestRun = run
+            requestOp = op
+            val response = try { bridge.request(frame, started) } finally {
+                requestRun = null
+                requestOp = 0
+            }
             if (response.length < 64 && org.json.JSONObject(response).has("dispatch")) documents.dispatch(frame, started, result)
             else result.complete(response)
         }
@@ -215,11 +243,13 @@ class EmbeddedRuntime @JvmOverloads constructor(
                         controls.show(R.string.moksha_lost, R.string.moksha_retry) {
                             val active = layers[context]?.layer ?: return@show
                             if (!active.closed && !active.available) {
+                                browserEvent(context, DebugStage.RETRY)
                                 active.replace()
                                 recover(active.page)
                             }
                         }
                     }
+                    browserEvent(context, DebugStage.CRASH)
                     onLost()
                 }
                 layers[context] = Surface(controls, layer)
@@ -234,7 +264,14 @@ class EmbeddedRuntime @JvmOverloads constructor(
         var signal: ((String, org.json.JSONObject) -> Unit)? = null
             set(value) {
                 field = value
-                bridge.routeChanged = if (value == null) null else { route -> value("route", route) }
+                bridge.routeChanged = if (value == null) null else { route ->
+                    diagnostics()?.let { run ->
+                        run.event(DebugLayer.RENDERER, DebugStage.NAVIGATE, run.operation(),
+                            parent = if (run === requestRun) requestOp else 0,
+                            route = indices.second[route.optString("name")])
+                    }
+                    value("route", route)
+                }
             }
 
         var presentation: ((String, Boolean) -> Unit)? = null
@@ -244,6 +281,7 @@ class EmbeddedRuntime @JvmOverloads constructor(
             val surface = checkNotNull(layers[context])
             if (show) bridge.lockAccounts(context)
             surface.layer.reveal(show)
+            browserEvent(context, if (show) DebugStage.REVEAL else DebugStage.COVER)
             surface.offline = false
             if (show) {
                 surface.controls.show(R.string.moksha_website, R.string.moksha_cover) { reveal(context, false) }
@@ -256,9 +294,13 @@ class EmbeddedRuntime @JvmOverloads constructor(
             reveal(context, false)
             val surface = checkNotNull(layers[context])
             surface.offline = true
+            browserEvent(context, DebugStage.ERROR)
             surface.controls.show(R.string.moksha_offline, R.string.moksha_retry) {
                 surface.offline = false
-                if (surface.layer.available) retryRead.run()
+                if (surface.layer.available) {
+                    browserEvent(context, DebugStage.RETRY)
+                    retryRead.run()
+                }
             }
         }
 
