@@ -57,7 +57,7 @@ object UpdateScreens {
             page.add(Kit.section(context, "Needs your review"))
             val card = page.card()
             for (applet in review) {
-                val update = applet.update
+                val update = applet.update ?: continue
                 val asks: MutableList<String?> = ArrayList<String?>()
                 for (origin in update.newOrigins) asks.add("new site " + Ui.host(origin))
                 for (service in update.newServices) asks.add("new service " + service)
@@ -106,7 +106,7 @@ object UpdateScreens {
                     item(
                         ctx,
                         applet,
-                        applet.update.incompatible + " requires a newer version of Moksha. You can keep using your current applet.",
+                        applet.update?.incompatible + " requires a newer version of Moksha. You can keep using your current applet.",
                         null
                     )
                 )
@@ -116,7 +116,7 @@ object UpdateScreens {
             page.add(Kit.section(context, "Release withdrawn"))
             val card = page.card()
             for (applet in withdrawn) {
-                val offered = applet.update.version
+                val offered = applet.update?.version
                 val installed = applet.version
                 val buttons = Kit.horizontal(context)
                 if (offered != null) buttons.addView(
@@ -192,7 +192,7 @@ object UpdateScreens {
 
     private fun arrow(applet: Models.Applet): String {
         val from = applet.version
-        val to = applet.update.version
+        val to = applet.update?.version
         return (if (from != null) from + " → " else "") + (if (to != null) to else "")
     }
 

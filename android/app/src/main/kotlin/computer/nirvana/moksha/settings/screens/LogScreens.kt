@@ -898,7 +898,7 @@ object LogScreens {
                 if (check.state == CheckState.WARNING || check.state == CheckState.FAILED) attention++
                 wired.add(checkRow(ctx, check))
                 summary.append(stateMark(check.state)).append(' ').append(check.title).append(": ")
-                    .append(if (check.value == null) "" else check.value + " · ")
+                    .append(check.value.orEmpty() + " · ")
                     .append(if (check.detail == null) "" else check.detail).append("\n")
             }
             checks.addView(wired, Kit.margins(ctx.context, Brand.CARD_MARGIN, 0, 0))
@@ -965,7 +965,7 @@ object LogScreens {
     private fun checkRow(ctx: Screen, check: DiagnosticCheck): View {
         var icon = R.drawable.ns_check_circle
         var tile = Brand.TILE_RUNTIME
-        val id = if (check.id == null) "" else check.id
+        val id = check.id.orEmpty()
         if (id == "webview") {
             icon = R.drawable.ns_globe
             tile = Brand.TILE_UPDATES
@@ -1003,7 +1003,7 @@ object LogScreens {
             icon = R.drawable.ns_bolt
             tile = Brand.TILE_NOTIFICATIONS
         }
-        var value = if (check.value == null) "" else check.value
+        var value = check.value.orEmpty()
         val color: Int
         when (check.state) {
             CheckState.OK -> {

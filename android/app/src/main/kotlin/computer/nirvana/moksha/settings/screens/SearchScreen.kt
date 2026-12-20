@@ -325,8 +325,8 @@ object SearchScreen {
 
         var servelets: Card? = null
         for (servelet in ctx.data.servelets()) {
-            val name = servelet.name ?: servelet.id
-            if (!servelet.id.lowercase().contains(query) && !name.lowercase()
+            val name = servelet.name ?: servelet.id ?: continue
+            if (!servelet.id.orEmpty().lowercase().contains(query) && !name.lowercase()
                     .contains(query)
             ) continue
             if (servelets == null) servelets = group(ctx, results, "Servelets", false)

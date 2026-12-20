@@ -222,7 +222,7 @@ object FactoryScreens {
         }
         if (!names.isEmpty()) return java.lang.String.join(", ", names)
         if (repo.added) return "Added by you"
-        return if (repo.summary != null) repo.summary else ""
+        return repo.summary.orEmpty()
     }
 
     private fun repoRow(ctx: Screen, repo: Repo, subtitle: String?): View? {
@@ -464,8 +464,8 @@ object FactoryScreens {
         }
         liveNotes(ctx, page)
 
-        val pulls: MutableList<Pull?> = ctx.data.pulls(null)
-        val issues: MutableList<Issue?> = ctx.data.issues(null)
+        val pulls: MutableList<Pull> = ctx.data.pulls(null)
+        val issues: MutableList<Issue> = ctx.data.issues(null)
         val activity: MutableList<FactoryItem> = ctx.data.activity()
         val waiting = ctx.data.liveLoading() && pulls.isEmpty() && issues.isEmpty()
         var failing = 0
@@ -1115,7 +1115,7 @@ object FactoryScreens {
         val meta =
             (if (showRepo) pull.repo + " · " else "") + "#" + pull.number + (if (pull.ago != null) " · " + pull.ago else "")
         val line =
-            (if (pull.branch != null && pull.base != null) pull.branch + " → " + pull.base + " · " else "") + (if (pull.author == null) "" else pull.author)
+            (if (pull.branch != null && pull.base != null) pull.branch + " → " + pull.base + " · " else "") + (pull.author.orEmpty())
         return Kit.workRow(
             ctx.context, meta, pull.title, line, pills,
             Runnable {
@@ -1557,7 +1557,7 @@ object FactoryScreens {
                 else
                     Status.pill(ctx.context, "Closed", Status.Tone.GRAY)
         )
-        var who = if (pull.author == null) "" else pull.author
+        var who = pull.author.orEmpty()
         if (pull.branch != null && pull.base != null) {
             who += (if (who.isEmpty()) "" else " · ") + pull.branch + " → " + pull.base
         }
@@ -1753,7 +1753,7 @@ object FactoryScreens {
             page.add(Kit.sectionPreview(ctx.context, "Attachments"))
             val card: Card = page.card()
             for (attachment in issue.attachments) {
-                val image = attachment[0].endsWith(".png") || attachment[0].endsWith(".jpg")
+                val image = attachment[0].orEmpty().endsWith(".png") || attachment[0].orEmpty().endsWith(".jpg")
                 card.add(
                     Kit.Row(ctx.context).tile(
                         if (image) R.drawable.ns_image else R.drawable.ns_file,

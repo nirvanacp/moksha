@@ -153,7 +153,7 @@ object AppletSheets {
         )
         val text = Kit.vertical(ctx.context)
         text.addView(Brand.heading(ctx.context, applet.name, Brand.Style.SHEET_TITLE))
-        val line = if (applet.entry != null) Copy.versionLine(applet.entry) else applet.version
+        val line = applet.entry?.let(Copy::versionLine) ?: applet.version
         text.addView(Brand.text(ctx.context, line, Brand.Style.SUBTITLE, Brand.MUTED))
         if (applet.incompatible) {
             val pill = LinearLayout.LayoutParams(-2, -2)

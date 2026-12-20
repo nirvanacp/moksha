@@ -93,7 +93,7 @@ object AppletPage {
                     applet.mismatches
                 )
             page.inset(Status.note(ctx.context, Status.Note.ERROR, "Can't run.", why), 8)
-        } else if (applet.update != null && applet.update.withdrawn) {
+        } else if (applet.update?.withdrawn == true) {
             page.inset(
                 Status.note(
                     ctx.context, Status.Note.ERROR, "Withdrawn.",
@@ -222,16 +222,16 @@ object AppletPage {
     }
 
     fun updateProblem(ctx: Screen, page: Kit.Page, applet: Models.Applet, top: Int) {
-        if (applet.updateProblem == null) return
+        val problem = applet.updateProblem ?: return
         page.inset(
             Status.note(
                 ctx.context, Status.Note.WARN, "Couldn't check for updates.",
-                sentence(applet.updateProblem) + " The installed version keeps working."
+                sentence(problem) + " The installed version keeps working."
             ), top
         )
         // The branch it followed was deleted: offer the repository's releases instead. The add flow
         // reads releases unless a link names a branch, and keeps the applet's data for the same source.
-        if (applet.updateProblem.contains("no longer exists") && applet.fromRepository()) {
+        if (problem.contains("no longer exists") && applet.fromRepository()) {
             page.inset(
                 Controls.block(
                     ctx.context, Controls.secondary(
@@ -247,7 +247,7 @@ object AppletPage {
             )
             return
         }
-        if (!applet.updateProblem.contains("Sign in")) return
+        if (!problem.contains("Sign in")) return
         val provider = if (applet.fromGitlab()) "GitLab" else "GitHub"
         page.inset(
             Controls.block(
@@ -265,7 +265,7 @@ object AppletPage {
 
     /** "Version 0.4.0 · from github.com/owner/name". */
     private fun heroMeta(applet: Models.Applet): String? {
-        return if (applet.entry != null) Copy.versionLine(applet.entry) else applet.version
+        return applet.entry?.let(Copy::versionLine) ?: applet.version
     }
 
     /** The channel pill: Dev build, File, Bundled, or Releases; pre-release, branch and PR channels are previews. */
@@ -273,7 +273,7 @@ object AppletPage {
         val pills: LinearLayout = Kit.horizontal(ctx.context)
         pills.setGravity(Gravity.CENTER)
         var channel: String =
-            if (applet.channel != null) applet.channel else Copy.channel(applet.sourceKind)
+            applet.channel ?: Copy.channel(applet.sourceKind)
         if (applet.channelPreview && !ctx.previews.on()) channel = Copy.channel(applet.sourceKind)
         val tone: Tone =
             if (applet.dev()) Status.Tone.PURPLE else if (applet.fromRepository()) Status.Tone.GREEN else Status.Tone.GRAY
@@ -387,7 +387,7 @@ object AppletPage {
     /** "Notifications", off until the user turns it on. Android may refuse, which turns it back off. */
     private fun notifications(ctx: Screen, applet: Models.Applet): View? {
         val declaration: JSONObject? =
-            if (applet.entry == null) null else applet.entry.optJSONObject("notifications")
+            applet.entry?.optJSONObject("notifications")
         val detail: String = if (declaration != null && declaration.has("service"))
             applet.name + " checks for notifications about every " + Ui.minutes(
                 declaration.optInt(
@@ -989,14 +989,14 @@ object AppletPage {
                     )
                 )
             }
-            if (storage.servelet != null) {
+            storage.servelet?.let { bucket ->
                 val servelet: Card = page.card()
                 (servelet.getLayoutParams() as LinearLayout.LayoutParams).topMargin =
                     Brand.dp(ctx.context, 12f)
                 servelet.add(
                     Kit.Row(ctx.context).tile(R.drawable.ns_server, Brand.TILE_SERVELETS)
-                        .title(storage.servelet.label)
-                        .subtitle(storage.servelet.detail).value(Copy.size(storage.servelet.bytes))
+                        .title(bucket.label)
+                        .subtitle(bucket.detail).value(Copy.size(bucket.bytes))
                         .build()
                 )
             }
@@ -1069,8 +1069,9 @@ object AppletPage {
         val date: String? = Copy.date(applet.installedAt)
         if (date != null) installed.add(Kit.keyValue(ctx.context, "Installed", date, false))
 
-        if (applet.update != null) {
-            if (applet.update.withdrawn) {
+        val update = applet.update
+        if (update != null) {
+            if (update.withdrawn) {
                 page.inset(
                     Status.note(
                         ctx.context, Status.Note.ERROR, "Withdrawn.",
@@ -1081,11 +1082,11 @@ object AppletPage {
                     ctx.actions.keepVersion(applet.id)
                     ctx.refresh()
                 }), 8)
-            } else if (applet.update.incompatible != null) {
+            } else if (update.incompatible != null) {
                 page.inset(
                     Status.note(
                         ctx.context, Status.Note.WARN, "Needs a newer version of Moksha.",
-                        applet.update.version + " is out, but " + applet.update.incompatible
+                        update.version + " is out, but " + update.incompatible
                     ), 16
                 )
             }
@@ -1099,7 +1100,7 @@ object AppletPage {
                 Kit.Row(ctx.context).tile(R.drawable.ns_arrow_up, Brand.TILE_UPDATES)
                     .title("Update to " + offered)
                     .pill(
-                        if (applet.update.prerelease) "Pre-release" else "Ready",
+                        if (update?.prerelease == true) "Pre-release" else "Ready",
                         Status.Tone.BLUE
                     )
                     .click(Runnable { ctx.actions.checkUpdates(applet.id, true) }).build()

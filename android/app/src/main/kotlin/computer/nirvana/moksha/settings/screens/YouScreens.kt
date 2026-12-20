@@ -1452,7 +1452,7 @@ object YouScreens {
         )
         engines.add(geckoRow.build())
 
-        val live: MutableList<String?> = ctx.data.liveApplets()
+        val live = ctx.data.liveApplets()
         if (!live.isEmpty()) {
             page.add(Kit.section(ctx.context, "Open now"))
             val open: Card = page.card()

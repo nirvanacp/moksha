@@ -148,7 +148,7 @@ object AssistantScreens {
         val feature = "feature" == draft.kind
         val title =
             "Draft: " + (if (blank(draft.title)) (if (blank(draft.happened)) "Untitled" else firstLine(
-                draft.happened
+                draft.happened.orEmpty()
             )) else draft.title)
         val meta: MutableList<String?> = ArrayList<String?>()
         if (!blank(draft.repo)) meta.add(draft.repo)
@@ -569,7 +569,7 @@ object AssistantScreens {
     }
 
     private fun canSubmit(draft: Models.Draft): Boolean {
-        return draft.repo != null && REPO.matcher(draft.repo).matches() && !blank(draft.title)
+        return REPO.matcher(draft.repo.orEmpty()).matches() && !blank(draft.title)
     }
 
     private fun chooseApplet(ctx: Screen, state: State) {
@@ -685,7 +685,7 @@ object AssistantScreens {
             text.append(time(line.time)).append(' ').append(line.level.name)
             if (line.event != null) text.append(' ').append(line.event)
             if (line.code != null) text.append(' ').append(line.code)
-            if (line.message != null) text.append(' ').append(line.message.replace('\n', ' '))
+            line.message?.let { text.append(' ').append(it.replace('\n', ' ')) }
             text.append('\n')
         }
         return text.toString()
@@ -693,7 +693,7 @@ object AssistantScreens {
 
     /** The issue title, with the applet id first for a repository that holds several applets. */
     fun title(ctx: Screen, draft: Models.Draft): String {
-        var title = if (draft.title == null) "" else draft.title.trim { it <= ' ' }
+        var title = draft.title.orEmpty().trim { it <= ' ' }
         val applet = if (draft.appletId == null) null else ctx.data.applet(draft.appletId)
         if (applet != null && applet.path != null && !title.startsWith("[" + applet.id + "]")) title =
             "[" + applet.id + "] " + title
@@ -818,10 +818,11 @@ object AssistantScreens {
     private fun submit(ctx: Screen, state: State) {
         val draft = state.draft
         if (!canSubmit(draft)) return
+        val destination = draft.repo ?: return
         if (draft.id == null) ctx.data.saveDraft(draft)
         val title = title(ctx, draft)
         val body = body(ctx, state)
-        val cut = !issueUrl(draft.repo, title, body, CUT_COPIED).endsWith(encode(body))
+        val cut = !issueUrl(destination, title, body, CUT_COPIED).endsWith(encode(body))
         val column = Kit.vertical(ctx.context)
         column.setPadding(Brand.dp(ctx.context, 20f), 0, Brand.dp(ctx.context, 20f), 0)
         column.addView(
@@ -840,7 +841,7 @@ object AssistantScreens {
                 Controls.primary(ctx.context, "Copy and open GitHub", Runnable {
                     dialog.dismiss()
                     Kit.copy(ctx.context, "Issue report", title + "\n\n" + body)
-                    FactoryScreens.openGitHub(ctx, issueUrl(draft.repo, title, body, CUT_COPIED))
+                    FactoryScreens.openGitHub(ctx, issueUrl(destination, title, body, CUT_COPIED))
                 }),
                 18
             )
@@ -850,7 +851,7 @@ object AssistantScreens {
                 ctx.context,
                 Controls.secondary(ctx.context, "Open without copying", Runnable {
                     dialog.dismiss()
-                    FactoryScreens.openGitHub(ctx, issueUrl(draft.repo, title, body, CUT_PLAIN))
+                    FactoryScreens.openGitHub(ctx, issueUrl(destination, title, body, CUT_PLAIN))
                 }),
                 8
             )

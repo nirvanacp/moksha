@@ -142,7 +142,7 @@ object AppletsScreens {
 
     /** The version an applet can update to, or null (none, or only a withdrawn or incompatible notice). */
     @JvmStatic fun offered(applet: Models.Applet): String? {
-        return if (applet.update == null || applet.update.withdrawn || applet.update.incompatible != null) null else applet.update.version
+        return applet.update?.takeUnless { it.withdrawn || it.incompatible != null }?.version
     }
 
     /** HOME-2: the 4-column tile grid with one corner badge per tile, the Add tile and the legend. */
@@ -155,7 +155,7 @@ object AppletsScreens {
         var anySignIn = false
         var anyErasing = false
         for (applet in applets) {
-            val red = applet.incompatible || (applet.update != null && applet.update.withdrawn)
+            val red = applet.incompatible || (applet.update?.withdrawn == true)
             val tile = Visuals.appletTile(
                 ctx.context,
                 applet.name,
@@ -243,7 +243,7 @@ object AppletsScreens {
 
     /** The row's state pill: withdrawn, update, dev build, or needs sign-in (preview). */
     private fun pill(ctx: Screen, row: Kit.Row, applet: Models.Applet) {
-        if (applet.update != null && applet.update.withdrawn) row.pill("Withdrawn", Tone.RED)
+        if (applet.update?.withdrawn == true) row.pill("Withdrawn", Tone.RED)
         else if (offered(applet) != null) row.pill("Update", Tone.BLUE)
         else if (applet.dev()) row.pill("Dev build", Tone.PURPLE)
         else if (ctx.previews.on() && applet.needsSignIn) row.pill("Needs sign-in", Tone.AMBER)
@@ -366,7 +366,7 @@ object AppletsScreens {
     /** Can't run, erasing, withdrawn, an update that needs a newer version of Moksha, or (preview) needs sign-in. */
     fun needsAttention(ctx: Screen, applet: Models.Applet): Boolean {
         if (applet.incompatible || applet.erasing) return true
-        if (applet.update != null && (applet.update.withdrawn || applet.update.incompatible != null)) return true
+        if (applet.update?.let { it.withdrawn || it.incompatible != null } == true) return true
         return ctx.previews.on() && applet.needsSignIn
     }
 
