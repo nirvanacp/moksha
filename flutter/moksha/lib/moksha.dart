@@ -50,11 +50,11 @@ final class ActionHandle {
 
 final class Rows<T> {
   final List<({String id, T value})> items;
-  final String revision, ownerEpoch;
+  final String revision, ownerEpoch, ageMs;
   final int start, total;
   final bool complete;
-  Rows._(this.items, this.revision, this.ownerEpoch, this.start, this.total,
-      this.complete);
+  Rows._(this.items, this.revision, this.ownerEpoch, this.ageMs, this.start,
+      this.total, this.complete);
 }
 
 final class FeedSubscription<T> {
@@ -117,6 +117,7 @@ final class FeedSubscription<T> {
           List.unmodifiable(items),
           value['revision'],
           value['ownerEpoch'],
+          value['ageMs'],
           value['start'],
           value['total'],
           value['complete']));

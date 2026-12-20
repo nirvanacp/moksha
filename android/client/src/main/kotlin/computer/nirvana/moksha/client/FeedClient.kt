@@ -23,7 +23,7 @@ internal fun <T> failed(code: FailureCode) =
 data class Row(val id: String, val json: String)
 class Snapshot internal constructor(
     val revision: String, val start: Int, val total: Int, val complete: Boolean,
-    val rows: List<Row>, internal val scope: List<String>
+    val rows: List<Row>, internal val scope: List<String>, val ageMs: String
 )
 
 /** Apply snapshots to a bounded state holder on the client worker. Never block for UI work. */
@@ -131,7 +131,7 @@ class FeedClient(transport: Transport, private val onTerminal: (ClientFailure) -
                 rows.add(Row(key, if (value is String) JSONObject.quote(value) else value.toString()))
             }
             val snapshot = if (body.getBoolean("truncated")) null else Snapshot(
-                revision, start, total, body.getBoolean("complete"), Collections.unmodifiableList(ArrayList(rows)), scope)
+                revision, start, total, body.getBoolean("complete"), Collections.unmodifiableList(ArrayList(rows)), scope, body.getString("ageMs"))
             if (snapshot != null) try {
                 apply(snapshot)
             } catch (_: Exception) {

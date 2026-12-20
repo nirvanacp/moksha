@@ -93,6 +93,7 @@ class ClientTest {
                         val ack = """{"id":"read","sequence":"$sequence"}"""
                         value("acknowledge", ack)
                         assertEquals("outOfSync", call("acknowledge", ack).getJSONObject("error").getString("code"))
+                        assertTrue(delivery.getJSONObject("value").getString("ageMs").toLong() >= 0)
                         return delivery.getJSONObject("value")
                     }
                     assertNotEquals("error", next.getString("type"))
@@ -229,7 +230,7 @@ class ClientTest {
                 .put("generation", "1").put("turn", "1").put("ownerEpoch", "0")
                 .put("kind", "snapshot").put("revision", revision.toString())
                 .put("start", offset).put("offset", offset).put("total", 2)
-                .put("truncated", more).put("complete", true)
+                .put("ageMs", "123").put("truncated", more).put("complete", true)
                 .put("orderedIds", org.json.JSONArray().put("row$offset"))
                 .put("upserts", JSONObject().put("row$offset", "data$seq"))
             emit(JSONObject().put("kind", "event").put("operation", "feed").put("session", "session")
@@ -253,6 +254,7 @@ class ClientTest {
             stream.batch(2, 1, offset = 1)
             stream.next("acknowledge")
             val original = states.poll(5, TimeUnit.SECONDS)!!
+            assertEquals("123", original.ageMs)
             assertEquals(listOf("row0", "row1"), original.rows.map { it.id })
             watch.setVisibleRange(Bounds(0, 1)).waitFor()
             stream.next("setVisibleRange")

@@ -149,7 +149,7 @@ class ToolkitBridge(private val activity: Activity, private val host: ToolkitHos
 
         fun update(snapshot: Snapshot) {
             val data = JSONObject().put("revision", snapshot.revision).put("start", snapshot.start)
-                .put("total", snapshot.total).put("complete", snapshot.complete)
+                .put("ageMs", snapshot.ageMs).put("total", snapshot.total).put("complete", snapshot.complete)
                 .put("generation", snapshot.scope[0]).put("turn", snapshot.scope[1]).put("ownerEpoch", snapshot.scope[2])
             val ids = JSONArray()
             val values = JSONObject()
