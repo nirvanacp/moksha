@@ -90,6 +90,12 @@ class RendererBridge private constructor(
         ports.remove(context, port)
     }
 
+    internal fun lockAccounts(context: String? = null) {
+        checkThread()
+        if (context == null) ports.values.toList().forEach { it.lockAccount() }
+        else ports[context]?.lockAccount()
+    }
+
     private fun retirePorts() {
         ports.values.toList().forEach { it.close() }
         subscriptions.clear()

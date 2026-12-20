@@ -58,6 +58,7 @@ class EmbeddedRuntime @JvmOverloads constructor(
             throw error
         }
         try {
+            activity.registerComponentCallbacks(window)
             activity.lifecycle.addObserver(window)
             return window
         } catch (error: Throwable) {
@@ -72,7 +73,20 @@ class EmbeddedRuntime @JvmOverloads constructor(
         internal val bridge: RendererBridge,
         internal val configuration: String,
         private val documents: AppDocuments
-    ) : DefaultLifecycleObserver, Closeable {
+    ) : DefaultLifecycleObserver, android.content.ComponentCallbacks2, Closeable {
+        internal val visible get() = owner?.lifecycle?.currentState?.isAtLeast(Lifecycle.State.STARTED) == true
+
+        override fun onConfigurationChanged(newConfig: android.content.res.Configuration) = Unit
+        @Deprecated("Android now calls onTrimMemory")
+        override fun onLowMemory() = files.trim()
+        override fun onTrimMemory(level: Int) = files.trim()
+
+        override fun onStop(owner: LifecycleOwner) {
+            if (closed) return
+            bridge.lockAccounts()
+            files.trim()
+        }
+
         private class Surface(val controls: BrowserControls, val layer: BrowserLayer) : Closeable {
             var offline = false
 
@@ -177,6 +191,7 @@ class EmbeddedRuntime @JvmOverloads constructor(
         fun reveal(context: String, show: Boolean) {
             check(Looper.myLooper() == Looper.getMainLooper())
             val surface = checkNotNull(layers[context])
+            if (show) bridge.lockAccounts(context)
             surface.layer.reveal(show)
             surface.offline = false
             if (show) {
@@ -215,6 +230,7 @@ class EmbeddedRuntime @JvmOverloads constructor(
             eventSink = null
             val notify = retired
             retired = null
+            (current as Activity).unregisterComponentCallbacks(this)
             current.lifecycle.removeObserver(this)
             current.savedStateRegistry.unregisterSavedStateProvider(key)
             var failure: Throwable? = null

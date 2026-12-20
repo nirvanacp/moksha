@@ -136,6 +136,8 @@ class WindowFiles internal constructor(
         return true
     }
 
+    internal fun trim() = queue.trim()
+
     internal fun clear() {
         val pending = waiting
         detachPicker()

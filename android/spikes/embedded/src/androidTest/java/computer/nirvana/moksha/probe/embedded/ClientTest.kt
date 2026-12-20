@@ -238,7 +238,9 @@ class ClientTest {
         ActivityScenario.launch(ProbeActivity::class.java).use { scenario ->
             scenario.onActivity { activity ->
                 window = EmbeddedRuntime(module.configuration, emptySet()).attach(activity, "browser")
-                client = FeedClient(EmbeddedTransport(window)) { failures.add(it.code.name) }
+                client = FeedClient(EmbeddedTransport(window)) {
+                    if (it.code != FailureCode.contextReplaced) failures.add(it.code.name)
+                }
             }
             client.use {
                 client.frames.request(Operation.open, open).waitFor()
@@ -266,6 +268,11 @@ class ClientTest {
                 scenario.onActivity {
                     assertEquals(0, site.port!!.activeWatches)
                     assertEquals(0, window.bridge.activeSubscriptions)
+                    window.onTrimMemory(android.content.ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN)
+                    window.close()
+                    assertTrue(window.closed)
+                    assertTrue(site.layer.closed)
+                    assertTrue(client.frames.isClosed)
                 }
                 assertTrue(failures.toString(), failures.isEmpty())
             }
@@ -394,6 +401,17 @@ class ClientTest {
                                 "text/html", "UTF-8", url)
                         }
                         live.states.first { it is FeedState.Rows }
+                        assertTrue(session.verifyAccount("main"))
+                        assertTrue(session.showWebsite("main", true))
+                        assertFalse(session.verifyAccount("main"))
+                        assertTrue(session.showWebsite("main", false))
+                        assertTrue(session.verifyAccount("main"))
+                        scenario.moveToState(androidx.lifecycle.Lifecycle.State.STARTED)
+                        assertEquals("2", session.actionRevision("main", "activate", "control"))
+                        scenario.moveToState(androidx.lifecycle.Lifecycle.State.CREATED)
+                        assertFalse(session.verifyAccount("main"))
+                        scenario.moveToState(androidx.lifecycle.Lifecycle.State.RESUMED)
+                        assertTrue(runCatching { session.actionRevision("main", "activate", "control") }.isFailure)
                         assertTrue(session.verifyAccount("main"))
                         val parallel = List(2) { async { session.actionRevision("main", "activate", "control") } }
                         val before = parallel.awaitAll().distinct().single()

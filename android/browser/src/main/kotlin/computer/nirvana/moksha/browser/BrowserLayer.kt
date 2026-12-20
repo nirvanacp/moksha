@@ -113,7 +113,7 @@ class BrowserLayer private constructor(
             }
             root.addView(next, 0, FrameLayout.LayoutParams(-1, -1))
             reveal(false)
-            if (!lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) next.onPause()
+            if (!lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) next.onPause()
         } catch (error: Throwable) {
             if (active === next) detach(next, lost = false)
             throw error
@@ -151,11 +151,13 @@ class BrowserLayer private constructor(
         }
     }
 
-    override fun onResume(owner: LifecycleOwner) {
+    // In split screen a paused Activity may still be visible and processing
+    // a website action. Pause only the browser belonging to a stopped window.
+    override fun onStart(owner: LifecycleOwner) {
         active?.onResume()
     }
 
-    override fun onPause(owner: LifecycleOwner) {
+    override fun onStop(owner: LifecycleOwner) {
         active?.onPause()
     }
 

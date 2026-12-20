@@ -34,6 +34,7 @@ internal class WebsitePort(
     private var document = binding.getString("documentId")
     private val name = "__hackletBridge"
     private val main = android.os.Handler(android.os.Looper.getMainLooper())
+    internal val acceptsInput get() = !closed && hidden()
     internal val activeWatches: Int get() = watches.size
     private val watches = mutableMapOf<String, Watch>()
     private var reply: JavaScriptReplyProxy? = null
