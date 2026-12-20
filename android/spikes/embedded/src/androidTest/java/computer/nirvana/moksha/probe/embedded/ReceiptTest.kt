@@ -1,0 +1,129 @@
+package computer.nirvana.moksha.probe.embedded
+
+import android.os.SystemClock
+import android.view.MotionEvent
+import androidx.test.core.app.ActivityScenario
+import java.util.concurrent.CompletableFuture
+import java.util.concurrent.TimeUnit
+import androidx.test.platform.app.InstrumentationRegistry
+import computer.nirvana.moksha.runtime.InputLease
+import computer.nirvana.moksha.runtime.OwnerGate
+import computer.nirvana.moksha.runtime.ReceiptStore
+import java.util.UUID
+import org.junit.Assert.*
+import org.junit.Test
+
+class ReceiptTest {
+    private val runner = InstrumentationRegistry.getInstrumentation()
+    private val gate = OwnerGate("profile", "page", "https://example.org", "account") {}
+    private val app = UUID.randomUUID().toString()
+    private val store = ReceiptStore(runner.targetContext, app, gate)
+    private val attempt = ReceiptStore.Attempt("submission", "attempt", "save", "target", "7")
+    private fun proof(): OwnerGate.Proof {
+        gate.document("profile", "page", "https://example.org/", 1, 1)
+        return checkNotNull(gate.observed(checkNotNull(gate.begin()), "account", "synthetic"))
+    }
+
+    @Test fun interruptedInputNeverReplays() {
+        val owner = proof()
+        val grant = checkNotNull(store.grant(owner, attempt))
+        assertTrue(grant.execute)
+        assertFalse(checkNotNull(store.grant(owner, attempt)).execute)
+        val deadline = SystemClock.elapsedRealtime() + 5000
+        val input = InputLease(grant, owner, attempt, gate, deadline) { true }
+        assertTrue(runCatching { InputLease(grant, owner, attempt, gate, deadline) { true } }.isFailure)
+        var effects = 0
+        runner.runOnMainSync {
+            assertTrue(input.step(0) { effects++ })
+            assertFalse(input.step(0) { effects++ })
+            gate.invalidate()
+            assertFalse(input.step(1) { effects++ })
+        }
+        assertEquals(1, effects)
+        store.interrupted(owner, attempt, input.inputPossible)
+        assertNull(store.lookup(owner, attempt))
+        val verified = proof()
+        val restored = ReceiptStore(runner.targetContext, app, gate)
+        assertEquals("uncertain", restored.lookup(verified, attempt)?.status)
+        assertFalse(checkNotNull(restored.grant(verified, attempt)).execute)
+        val other = attempt.copy(submission = "new", attempt = "new")
+        assertEquals("conflict", runCatching { restored.grant(verified, other) }.exceptionOrNull()?.message)
+        val read = ReceiptStore.Evidence.INDEPENDENT_READ
+        assertEquals("outOfSync", runCatching { restored.settle(verified, attempt, read, "7", true) }.exceptionOrNull()?.message)
+        assertEquals("confirmed", restored.settle(verified, attempt, read, "8", true)?.status)
+        restored.consume(verified, attempt)
+        assertEquals("conflict", runCatching { restored.grant(verified, attempt) }.exceptionOrNull()?.message)
+        assertTrue(checkNotNull(restored.grant(verified, other)).execute)
+    }
+
+    @Test fun oneBrowserEffectAfterLostConfirmation() {
+        ActivityScenario.launch(ProbeActivity::class.java).use { scenario ->
+            lateinit var ready: CompletableFuture<Boolean>
+            scenario.onActivity { ready = it.result }
+            assertTrue(ready.get(30, TimeUnit.SECONDS))
+            val painted = CompletableFuture<Unit>()
+            scenario.onActivity {
+                val page = it.layer.page
+                page.evaluateJavascript("""
+                    const control = document.createElement("button");
+                    control.style.cssText = "position:fixed;inset:0;width:100%;height:100%;z-index:2";
+                    control.textContent = "Counter";
+                    control.dataset.count = "0";
+                    control.addEventListener("click", event => {
+                        if (event.isTrusted) control.dataset.count = String(Number(control.dataset.count) + 1);
+                    });
+                    document.body.appendChild(control);
+                """) {
+                    page.postVisualStateCallback(4, object : android.webkit.WebView.VisualStateCallback() {
+                        override fun onComplete(requestId: Long) { painted.complete(Unit) }
+                    })
+                }
+            }
+            painted.get(10, TimeUnit.SECONDS)
+            val pageGate = OwnerGate("profile", "page", "https://example.invalid", "account") {}
+            pageGate.document("profile", "page", "https://example.invalid/", 1, 1)
+            val owner = checkNotNull(pageGate.observed(checkNotNull(pageGate.begin()), "account", "a"))
+            val ledger = ReceiptStore(runner.targetContext, app, pageGate)
+            val permission = checkNotNull(ledger.grant(owner, attempt))
+            scenario.onActivity {
+                val page = it.layer.page
+                val lease = InputLease(permission, owner, attempt, pageGate, SystemClock.elapsedRealtime() + 5000) {
+                    page.isAttachedToWindow && page.url == "https://example.invalid/"
+                }
+                val down = SystemClock.uptimeMillis()
+                assertTrue(lease.step(0) {
+                    for (action in listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP)) {
+                        val event = MotionEvent.obtain(down, SystemClock.uptimeMillis(), action,
+                            page.width / 2f, page.height / 2f, 0)
+                        try { page.dispatchTouchEvent(event) } finally { event.recycle() }
+                    }
+                })
+                assertFalse(lease.step(0) { fail("duplicate effect") })
+                lease.retire()
+            }
+            ledger.interrupted(owner, attempt, true)
+            assertFalse(checkNotNull(ledger.grant(owner, attempt)).execute)
+            val until = SystemClock.elapsedRealtime() + 5000
+            var count = 0
+            while (count == 0 && SystemClock.elapsedRealtime() < until) {
+                val read = CompletableFuture<String>()
+                scenario.onActivity {
+                    it.layer.page.evaluateJavascript("Number(control.dataset.count)") { value -> read.complete(value) }
+                }
+                count = read.get(2, TimeUnit.SECONDS).toInt()
+                if (count == 0) SystemClock.sleep(16)
+            }
+            assertEquals(1, count)
+            // A changing DOM alone does not confirm a durable write.
+            assertEquals("uncertain", ledger.lookup(owner, attempt)?.status)
+        }
+    }
+
+    @Test fun expiredGrantDoesNotClick() {
+        val owner = proof()
+        val grant = checkNotNull(store.grant(owner, attempt))
+        val lease = InputLease(grant, owner, attempt, gate, 0) { true }
+        runner.runOnMainSync { assertFalse(lease.step(0) { fail("unexpected input") }) }
+        assertEquals("cancelled", store.interrupted(owner, attempt, lease.inputPossible)?.status)
+    }
+}
