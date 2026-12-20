@@ -32,6 +32,10 @@ Personal preferences can add habits and change designated defaults only. Report 
 - Treat repositories as private unless explicitly public. Moksha and Hacklet are public. Never link to, quote or depend on private repository content from another repository. Public files, commits, PRs and comments must not identify private repositories or records. Public projects must build independently.
 - Use `git mv` for tracked moves within a repository and `mv` for untracked or cross-repository moves. Commit each affected repository separately. Commit Hacklet first, then its pin in Moksha in the same task when needed. Before publishing Moksha ensure the pinned commit is on a branch of `nirvanacp/hacklet`. Releases require the framework release tag.
 
+### Framework consolidation
+
+For the 0.8.0 cutover, verify the clean pin and import its tracked Git objects with MIT notices. Remove only the task worktree's gitlink and submodule entry. Keep the original checkout, history and shared Git configuration intact. Replace pin, framework commit and release tag requirements with Moksha workspace builds and contract checks. Preserve the old checks until cutover. Publication restrictions still apply.
+
 ### Worktrees and handoffs
 
 Use separate Git worktrees for concurrent writers. Never symlink or copy working trees as substitutes, or stash, reset or discard another person's work. Give every receiving thread, agent or reviewer each checkout's path, branch, full SHA and working-tree state. Verify these on receipt. Report resulting checkouts, commits and uncommitted work.
