@@ -30,6 +30,7 @@ const suites = new Map([
     'launcherDropsRemovedAndIncompatibleEntries',
     'linkTrimmingPreservesBackslash',
     'notificationLinksStayOnDeclaredOrigins',
+    'onlyInitialUnmodifiedActivationKeysCount',
     'providerBoundariesAndDiagnosticRedaction',
     'reentrantCancelCannotAnswerTwice',
     'referenceListIsParsedAndTruncatedInputRejected',

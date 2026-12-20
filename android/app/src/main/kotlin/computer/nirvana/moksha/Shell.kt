@@ -660,6 +660,7 @@ internal class Shell(
         websiteChosen = false
         bar.setVisibility(View.VISIBLE)
         MokshaMenu.tint(menu, tokens, true)
+        actions.cancelActivation()
         revealedPage = page
         val height = website.getHeight()
         if (animated() && height > 0) {
@@ -2282,8 +2283,11 @@ internal class Shell(
     }
 
     override fun acceptsActivation(page: Views.Page): Boolean =
-        !destroyed && inFront && page === foregroundPage() && revealedPage == null &&
-            popup == null && customView == null && ui.pages.top() == null
+        page === foregroundPage() && acceptsUserAction()
+
+    fun acceptsUserAction(): Boolean =
+        !destroyed && inFront && foregroundReady && revealedPage == null && motionEnd == null &&
+            popup == null && customView == null && ui.pages.top() == null && activity.hasWindowFocus()
 
     override fun windowInFront(): Boolean {
         return inFront
@@ -2295,6 +2299,7 @@ internal class Shell(
 
     fun frontChanged(front: Boolean) {
         inFront = front
+        if (!front) actions.cancelActivation()
         // Revealed and full-screen pages skip setActivity. The host ignores hang reports
         // while suspended, so end the old check even if the page stays revealed.
         for (page in pages.values) {
@@ -2753,7 +2758,7 @@ internal class Shell(
         // website and its popups sit above this container and keep their touches.
         foreground = object : FrameLayout(activity) {
             override fun dispatchTouchEvent(event: MotionEvent): Boolean {
-                if (event.getActionMasked() == MotionEvent.ACTION_UP) actions.tapped()
+                if (event.actionMasked == MotionEvent.ACTION_UP && acceptsUserAction()) actions.tapped()
                 return super.dispatchTouchEvent(event)
             }
         }
@@ -2780,7 +2785,7 @@ internal class Shell(
         bar.setVisibility(View.GONE)
         website.addView(bar, LinearLayout.LayoutParams(-1, -2))
         revealed = Views.Revealed(activity)
-        // A real touch on the shown website lets its own Share button share once.
+        // Website input authorizes its own Share only, never a foreground system action.
         revealed.touched = Runnable {
             if (revealedPage != null) revealedPage!!.touchedAt = SystemClock.uptimeMillis()
         }

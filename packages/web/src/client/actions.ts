@@ -38,8 +38,9 @@ export interface Links {
 }
 
 /**
- * Actions only the user may start. A foreground touch or activation key (including an accessibility
- * button press) allows one action within 3 seconds. Otherwise it rejects with `USER_ACTION_REQUIRED`.
+ * A foreground touch, handled activation key or accessibility click allows one action within
+ * 3 seconds. Use semantic controls. WebView may expose a generic clickable div as static text.
+ * Hidden browser input never counts. Without activation the request rejects with `USER_ACTION_REQUIRED`.
  */
 interface UserActions {
   readonly files: Files;

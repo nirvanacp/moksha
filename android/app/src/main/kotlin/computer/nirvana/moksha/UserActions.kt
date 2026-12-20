@@ -68,6 +68,8 @@ internal class UserActions(
 
     // -----------------------------------------------------------------------------------------
     // The tap gate
+    fun cancelActivation() { tapUsed = true }
+
     /** A touch or activation key reached the foreground applet. */
     fun tapped() {
         lastTapAt = SystemClock.uptimeMillis()
@@ -76,12 +78,12 @@ internal class UserActions(
 
     /** Capture the foreground tap before a renderer probe can outlast the tap window. */
     fun currentTap(): Long {
-        return if (tapUsed || SystemClock.uptimeMillis() - lastTapAt > SitePolicy.USER_ACTION_MS) 0 else lastTapAt
+        return if (tapUsed || !shell.acceptsUserAction() || SystemClock.uptimeMillis() - lastTapAt > SitePolicy.USER_ACTION_MS) 0 else lastTapAt
     }
 
     /** A delayed action can use only its original tap, once. Trusted website input never counts. */
     fun consumeTap(tap: Long): Boolean {
-        if (tap == 0L || tapUsed || tap != lastTapAt) return false
+        if (tap == 0L || tapUsed || tap != lastTapAt || !shell.acceptsUserAction()) return false
         tapUsed = true
         return true
     }
@@ -92,8 +94,8 @@ internal class UserActions(
     fun run(appletId: String, token: Long, view: JSONObject?, action: JSONObject) {
         val kind = action.optString("kind")
         if (kind == "share" && view != null) {
-            // The website's own Share button: the user sees that website and just lifted a finger
-            // on it. The page's own claim of user activation is not trusted; one touch shares once.
+            // The website's own Share button: the user sees that website and interacted
+            // with it. The page's own claim of user activation is not trusted; one interaction shares once.
             val page = shell.page(view)
             if (page == null || !page.isRevealed()) {
                 answer(
@@ -111,7 +113,7 @@ internal class UserActions(
                     done(
                         token,
                         "USER_ACTION_REQUIRED",
-                        "The website shares only after a tap on it",
+                        "The website needs a fresh user interaction to share",
                         null
                     )
                 )

@@ -7,6 +7,7 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Handler
 import android.os.Looper
+import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.View
 import android.webkit.WebResourceResponse
@@ -141,11 +142,18 @@ internal class Views(private val activity: Activity, private val listener: Liste
 
     /**
      * The container a revealed context is reparented into, above the foreground, and the one a
-     * website's full screen shows in. A finger lifted on it is the user's own touch.
+     * website's full screen shows in. Only user input on this container counts toward a website share.
       */
     internal class Revealed(context: Context) : FrameLayout(context) {
-        /** Runs when the user lifts a finger on the revealed context, or null. */
+        /** Called for a touch or handled activation key on the revealed context. */
         var touched: Runnable? = null
+
+        override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+            val handled = super.dispatchKeyEvent(event)
+            if (handled && hasWindowFocus() && isShown && hasFocus() &&
+                event.isActivationKey(findFocus()?.onCheckIsTextEditor() == true)) touched?.run()
+            return handled
+        }
 
         override fun dispatchTouchEvent(event: MotionEvent): Boolean {
             if (event.actionMasked == MotionEvent.ACTION_UP) touched?.run()
@@ -415,5 +423,16 @@ internal class Views(private val activity: Activity, private val listener: Liste
                 port == -1 || ("https" == uri.getScheme() && port == 443) || ("http" == uri.getScheme() && port == 80)
             return uri.getScheme() + "://" + uri.getHost() + (if (defaultPort) "" else ":" + port)
         }
+    }
+}
+
+internal fun KeyEvent.isEnter() = keyCode == KeyEvent.KEYCODE_ENTER || keyCode == KeyEvent.KEYCODE_NUMPAD_ENTER
+
+internal fun KeyEvent.isActivationKey(editing: Boolean): Boolean {
+    if (action != KeyEvent.ACTION_DOWN || repeatCount != 0 || !hasNoModifiers() || isCanceled) return false
+    return when (keyCode) {
+        KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER -> true
+        KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_SPACE -> !editing
+        else -> false
     }
 }

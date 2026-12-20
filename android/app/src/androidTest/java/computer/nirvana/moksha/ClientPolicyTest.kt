@@ -1,5 +1,6 @@
 package computer.nirvana.moksha
 
+import android.view.KeyEvent
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import java.io.ByteArrayOutputStream
@@ -10,6 +11,19 @@ import org.junit.runner.RunWith
 
 @RunWith(AndroidJUnit4::class)
 class ClientPolicyTest {
+    @Test fun onlyInitialUnmodifiedActivationKeysCount() {
+        fun key(code: Int, repeat: Int = 0, meta: Int = 0) =
+            KeyEvent(1, 1, KeyEvent.ACTION_DOWN, code, repeat, meta)
+        assertTrue(key(KeyEvent.KEYCODE_ENTER).isActivationKey(true))
+        assertTrue(key(KeyEvent.KEYCODE_DPAD_CENTER).isActivationKey(false))
+        assertTrue(key(KeyEvent.KEYCODE_SPACE).isActivationKey(false))
+        assertFalse(key(KeyEvent.KEYCODE_SPACE).isActivationKey(true))
+        assertFalse(key(KeyEvent.KEYCODE_ENTER, 1).isActivationKey(false))
+        assertFalse(key(KeyEvent.KEYCODE_ENTER, meta = KeyEvent.META_CTRL_ON).isActivationKey(false))
+        assertFalse(key(KeyEvent.KEYCODE_TAB).isActivationKey(false))
+        assertFalse(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_ENTER).isActivationKey(false))
+    }
+
     @Test fun copyHonorsExactLimitAcrossBuffers() {
         val data = ByteArray(65537) { it.toByte() }
         val output = ByteArrayOutputStream()

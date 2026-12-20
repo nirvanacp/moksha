@@ -32,6 +32,7 @@ class BaselineTest {
             if (label == "Work sample" && node.isVisibleToUser &&
                 node.text?.toString()?.matches(Regex("Work( [0-9]+){7}")) == true) return node
             if (node.isVisibleToUser && (node.text?.toString()?.trim() == label ||
+                    (label == "Submit with Enter" && node.isEditable && node.className?.toString() == "android.widget.EditText") ||
                     node.contentDescription?.toString()?.trim() == label)) return node
             for (i in 0 until minOf(node.childCount, 24)) {
                 val child = node.getChild(i) ?: continue
@@ -194,29 +195,49 @@ class BaselineTest {
             SystemClock.sleep(50)
         }
         check(button.isFocused)
+        if (button.isEditable) {
+            // Wait for the input connection and keyboard transition before sending the key.
+            ui.waitForIdle(500, 5000)
+            check(button.refresh() && button.isFocused && button.isEditable)
+        }
         shell("input keyevent KEYCODE_ENTER")
     }
 
     @Test fun keyboardAndServicePicker() {
-        for (keyboard in listOf(true, false)) {
-            shell("am force-stop $dev")
-            shell("am start -W -n $dev/computer.nirvana.moksha.MainActivity")
-            await("Runtime baseline")
+        shell("am force-stop $dev")
+        shell("am start -W -n $dev/computer.nirvana.moksha.MainActivity")
+        await("Runtime baseline")
+        ui.waitForIdle(350, 5000)
+        click("Runtime baseline")
+        await("Hidden key blocked")
+        val targets = listOf("Choose document", "Choose document", "Document link", "Document checkbox",
+            "Document tab", "Custom document", "Document menu item", "Redirect focus", "Submit with Enter")
+        for ((index, label) in targets.withIndex()) {
             ui.waitForIdle(350, 5000)
-            click("Runtime baseline")
-            await("Automatic request blocked")
-            ui.waitForIdle(350, 5000)
-            var button = await("Choose document")
-            while (!button.isClickable) button = checkNotNull(button.parent)
-            if (keyboard) pressEnter(button) else check(button.performAction(AccessibilityNodeInfo.ACTION_CLICK))
+            var button = await(label)
+            val role = button.className
+            while (!button.isClickable && !button.isEditable) {
+                button = checkNotNull(button.parent) { "No clickable ancestor at $index for $label ($role)" }
+            }
+            if (index == 0 || button.isEditable) pressEnter(button)
+            else check(button.performAction(AccessibilityNodeInfo.ACTION_CLICK)) { "Failed click on $label" }
             val until = SystemClock.elapsedRealtime() + 10000
             while (ui.rootInActiveWindow?.packageName?.toString()?.endsWith(".documentsui") != true) {
-                check(SystemClock.elapsedRealtime() < until) { "Picker did not open, keyboard=$keyboard" }
+                check(SystemClock.elapsedRealtime() < until) {
+                    val state = listOf("Choosing $label", "USER_ACTION_REQUIRED", "Wrong target", "Picker failed",
+                        "Unexpected result").firstOrNull { find(it) != null } ?: "no request"
+                    "Picker did not open at $index for $label ($state)"
+                }
                 SystemClock.sleep(100)
             }
             shell("input keyevent KEYCODE_BACK")
-            await("Reuse blocked")
+            await("Reuse blocked ${index + 1} $label")
         }
+        click("Show website")
+        await("Example Domain")
+        ui.waitForIdle(500, 5000)
+        click("Done")
+        await("Covered request blocked")
     }
 
     private fun freshReaderButton(): AccessibilityNodeInfo {
@@ -368,6 +389,7 @@ class BaselineTest {
         check(shell("pidof $dev").isBlank())
         val start = SystemClock.elapsedRealtime()
         shell("am start -W -n $dev/computer.nirvana.moksha.MainActivity")
+        await("Runtime baseline")
         click("Runtime baseline")
         val opened = SystemClock.elapsedRealtime()
         await("ready 5000")
@@ -400,6 +422,7 @@ class BaselineTest {
         shell("am force-stop $dev")
         check(shell("pidof $dev").isBlank())
         shell("am start -W -n $dev/computer.nirvana.moksha.MainActivity")
+        await("Runtime baseline")
         click("Runtime baseline")
         val replay = await("Cache sample").text.toString()
         val app = java.util.UUID.randomUUID().toString()

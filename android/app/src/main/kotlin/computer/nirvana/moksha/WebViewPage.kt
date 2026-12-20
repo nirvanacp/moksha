@@ -16,7 +16,6 @@ import android.view.View
 import android.view.ViewGroup
 import android.view.ViewTreeObserver.OnWindowFocusChangeListener
 import android.view.KeyEvent
-import android.view.MotionEvent
 import android.view.accessibility.AccessibilityNodeProvider
 import android.webkit.ClientCertRequest
 import android.webkit.ConsoleMessage
@@ -563,22 +562,23 @@ internal class WebViewPage private constructor(
                     applyClip()
                 }
 
-                override fun dispatchTouchEvent(event: MotionEvent): Boolean {
-                    if (event.actionMasked == MotionEvent.ACTION_DOWN) appletProvider?.cancel()
-                    return super.dispatchTouchEvent(event)
+                private var imeEnter = Long.MIN_VALUE
+
+                override fun dispatchKeyEventPreIme(event: KeyEvent): Boolean {
+                    // The IME can translate Enter to submit without a second dispatch to WebView.
+                    if (page.isForeground() && isShown && hasFocus() && hasWindowFocus() &&
+                        event.isEnter() && event.isActivationKey(true) && listener.acceptsActivation(page)) {
+                        imeEnter = event.downTime
+                        listener.activated(page)
+                    }
+                    return super.dispatchKeyEventPreIme(event)
                 }
 
                 override fun dispatchKeyEvent(event: KeyEvent): Boolean {
-                    if (event.action == KeyEvent.ACTION_DOWN) appletProvider?.cancel()
                     val handled = super.dispatchKeyEvent(event)
                     if (handled && page.isForeground() && isShown && hasFocus() && hasWindowFocus() &&
-                        event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0 &&
-                        event.hasNoModifiers() && !event.isCanceled && !onCheckIsTextEditor()) {
-                        when (event.keyCode) {
-                            KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER,
-                            KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_SPACE -> listener.activated(page)
-                        }
-                    }
+                        !(event.isEnter() && event.downTime == imeEnter) &&
+                        event.isActivationKey(onCheckIsTextEditor())) listener.activated(page)
                     return handled
                 }
 
@@ -589,7 +589,7 @@ internal class WebViewPage private constructor(
                     val existing = appletProvider
                     if (existing?.provider === delegate) return existing
                     lateinit var next: AppletAccessibility
-                    next = AppletAccessibility(this, delegate) {
+                    next = AppletAccessibility(this, delegate, { listener.activated(page) }) {
                         !destroyed && !rendererLost && appletProvider === next &&
                             isShown && hasWindowFocus() && listener.acceptsActivation(page)
                     }
