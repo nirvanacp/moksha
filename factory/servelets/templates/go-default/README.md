@@ -1,30 +1,3 @@
-# __NAME__
+# Local service
 
-The `__ID__` servelet. It runs on the phone inside Moksha, with its own SQLite database.
-
-## Routes
-
-| Method and path | Body | Answer |
-| --- | --- | --- |
-| `GET /health` | | 200 `{ "ready": true }` |
-| `GET /v1/notes?after=<id>&limit=<n>` | | 200 `{ "notes": [note], "next": "<id or empty>" }` |
-| `POST /v1/notes` | `{ "id", "title", "body" }` | 201 note; 200 when the same note exists; 409 `EXISTS` |
-| `GET /v1/notes/{id}` | | 200 note; 404 `NOT_FOUND` |
-| `PUT /v1/notes/{id}` | `{ "title", "body", "revision" }` | 200 note; 409 `STALE_REVISION`; 404 |
-| `DELETE /v1/notes/{id}?revision=<n>` | | 204; 409 `STALE_REVISION`; 404 |
-
-A note is `{ "id", "title", "body", "revision", "createdAtMs", "updatedAtMs" }`. Errors are `{ "error": { "code", "message" } }`; 400 means invalid input.
-
-## Schema
-
-| Version | Change |
-| --- | --- |
-| 1 | `notes` table |
-
-## Build and check
-
-```sh
-# Run from the applet root with the local SDK installed.
-node node_modules/@moksha/cli/bin/moksha.mjs servelet check servelets/__ID__
-node node_modules/@moksha/cli/bin/moksha.mjs servelet run servelets/__ID__ --port 8790
-```
+Review servelet.json and the routes in main.go. Replace the sample schema and operations in store.go with your own. Keep checks.json aligned and run `moksha servelet check .` with disposable data before connecting an applet.
