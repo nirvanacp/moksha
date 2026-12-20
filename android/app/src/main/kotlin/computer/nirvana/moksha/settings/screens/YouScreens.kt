@@ -948,8 +948,9 @@ object YouScreens {
         ctx.nav.restore(Nav.Tab.YOU)
         ctx.nav.restore(Nav.Tab.FACTORY)
         ctx.refresh()
-        val provider: String = result.account.provider.label
-        val title = "Signed in to " + provider + " as " + result.account.handle()
+        val account = result.account ?: return
+        val provider = account.provider.label
+        val title = "Signed in to " + provider + " as " + account.handle()
         if (result.warning == null && result.notice == null) {
             Toast.makeText(ctx.context, title, Toast.LENGTH_SHORT).show()
             return
@@ -1207,9 +1208,9 @@ object YouScreens {
                     codeSteps(
                         ctx,
                         provider,
-                        given.userCode,
+                        given.userCode.orEmpty(),
                         given.openUrl(),
-                        given.verificationUri
+                        given.verificationUri.orEmpty()
                     ), Kit.margins(ctx.context, Brand.CARD_MARGIN, 0, 0)
                 )
                 val waiting: LinearLayout =
@@ -2459,14 +2460,14 @@ object YouScreens {
         }
 
         companion object {
-            private val RUNNING: MutableMap<GitProvider?, RunningSignIn?> =
-                EnumMap<GitProvider?, RunningSignIn?>(GitProvider::class.java)
+            private val RUNNING: MutableMap<GitProvider, RunningSignIn> =
+                EnumMap<GitProvider, RunningSignIn>(GitProvider::class.java)
 
             /** How long a sign-in waits for a rebuilt page before it stops. */
             private const val REBUILD_GRACE_MS: Long = 1000
 
             /** Shows the provider's running sign-in on `page`, or starts one when none runs. */
-            fun show(provider: GitProvider?, page: DeviceFlow.Listener) {
+            fun show(provider: GitProvider, page: DeviceFlow.Listener) {
                 var running: RunningSignIn? = RUNNING.get(provider)
                 if (running == null || running.session.cancelled()) {
                     running = RunningSignIn(provider)
@@ -2476,7 +2477,7 @@ object YouScreens {
                     return
                 }
                 running.page = page
-                if (running.code != null) page.code(running.code)
+                running.code?.let(page::code)
             }
 
             /** `page` went away: stop the sign-in unless a rebuilt page shows it again soon. */
