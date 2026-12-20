@@ -19,7 +19,7 @@ const suites = new Map([
   ['media', ['sharedDecodeAndRevocation', 'trimCancelsHiddenWork', 'saturatedQueueMakesProgress']],
   ['adapter', ['adapterPublishesDomChanges', 'liveAccountControlsReplay', 'grantDrivesPageCommand']],
   ['receipts', ['serializedEffectsAndSupersededToggles', 'cancellationAroundDispatch', 'interruptedInputNeverReplays', 'expiredGrantDoesNotClick', 'oneBrowserEffectAfterLostConfirmation']],
-  ['cache', ['privateProofAndExpiry', 'publicExpiryClockAndKeyLoss', 'lateReadsLoseToLiveAndRevocation', 'damagedCacheAndByteLimit', 'evictionAndProfileIsolation']],
+  ['cache', ['bindingOwnershipAndDisposal', 'privateProofAndExpiry', 'publicExpiryClockAndKeyLoss', 'lateReadsLoseToLiveAndRevocation', 'damagedCacheAndByteLimit', 'evictionAndProfileIsolation']],
   ['endpoints', ['isolatesAndRetires', 'replayBrowserHistory', 'replayScreenHistory', 'staleBrowserEvents', 'projectedDomRows']],
   ['schema', ['generatedModelsFromJava']],
   ['monorepo', ['localServiceRecovery']],

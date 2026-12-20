@@ -70,8 +70,78 @@ internal class LaunchWorker(context: Context, applet: String, private val gate: 
         }
     }
 
+    private val bindings = mutableSetOf<Binding>()
+
+    /** One visible projection per binding. A new proof always needs a new binding. */
+    inner class Binding internal constructor(
+        query: LaunchQuery,
+        private val proof: OwnerGate.Proof?,
+        private val clear: () -> Unit,
+        private val released: (Binding) -> Unit,
+    ) : Closeable {
+        private val slot = Slot(query)
+        private val expire = Runnable {
+            if (!live && !disposed) {
+                submit { it.prune() }
+                visible = false
+                clear()
+            }
+        }
+        private var live = false
+        private var disposed = false
+        private var visible = false
+        private val listener = if (query.privateRows) gate.onRevoked { close() } else null
+
+        internal fun start(draw: (JSONObject) -> Unit) {
+            bindings.add(this)
+            slot.restore(proof) { data ->
+                val remaining = data.getLong("expires") - System.currentTimeMillis()
+                if (remaining > 0) {
+                    visible = true
+                    main.postDelayed(expire, remaining)
+                    draw(data)
+                }
+            }
+        }
+
+        /** Call just before committing a complete live projection. Disk refusal is nonfatal. */
+        fun publish(revision: String, rows: JSONArray, anchor: String?): Boolean {
+            check(Looper.myLooper() == main.looper)
+            if (disposed || closed || proof != null && !gate.accepts(proof)) return false
+            live = true
+            visible = true
+            main.removeCallbacks(expire)
+            slot.publish(proof, revision, rows, anchor)
+            return true
+        }
+
+        override fun close() {
+            check(Looper.myLooper() == main.looper)
+            if (disposed) return
+            disposed = true
+            slot.close()
+            bindings.remove(this)
+            listener?.close()
+            released(this)
+            main.removeCallbacks(expire)
+            if (visible) clear()
+        }
+    }
+
+    fun bind(
+        query: LaunchQuery, proof: OwnerGate.Proof?, clear: () -> Unit,
+        draw: (JSONObject) -> Unit, released: (Binding) -> Unit = {},
+    ): Binding? {
+        check(Looper.myLooper() == main.looper)
+        if (closed || bindings.size >= 16 || query.privateRows != (proof != null) ||
+            proof != null && !gate.accepts(proof)) return null
+        return Binding(query, proof, clear, released).also { it.start(draw) }
+    }
+
     fun purgePrivate() {
         check(Looper.myLooper() == main.looper)
+        if (closed) return
+        gate.invalidate()
         jobs.clear()
         submit { it.revoke() }
     }
@@ -80,6 +150,7 @@ internal class LaunchWorker(context: Context, applet: String, private val gate: 
         check(Looper.myLooper() == main.looper)
         if (closed) return
         closed = true
+        bindings.toList().forEach { it.close() }
         executor.execute { if (storage.isInitialized()) storage.value.close() }
         executor.shutdown()
     }

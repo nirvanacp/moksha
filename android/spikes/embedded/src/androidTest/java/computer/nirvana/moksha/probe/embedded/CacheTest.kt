@@ -35,6 +35,32 @@ class CacheTest {
         return checkNotNull(gate.observed(checkNotNull(gate.begin()), "account", name))
     }
 
+    @Test fun bindingOwnershipAndDisposal() {
+        val public = LaunchQuery("public", "1", false, setOf("title"))
+        InstrumentationRegistry.getInstrumentation().runOnMainSync {
+            val owner = proof("a")
+            var removed = 0
+            var released = 0
+            LaunchWorker(context, app, gate).use { worker ->
+                assertNull(worker.bind(public, owner, {}, {}))
+                assertNull(worker.bind(query, null, {}, {}))
+                val privateBinding = checkNotNull(worker.bind(query, owner, { removed++ }, { fail() }) { released++ })
+                val open = checkNotNull(worker.bind(public, null, { removed++ }, { fail() }) { released++ })
+                assertTrue(privateBinding.publish("1", rows, null))
+                assertTrue(open.publish("1", rows, null))
+                worker.purgePrivate()
+                assertEquals(1, removed)
+                assertEquals(1, released)
+                assertFalse(privateBinding.publish("2", rows, null))
+                assertTrue(open.publish("2", rows, null))
+                assertNull(worker.bind(query, owner, {}, {}))
+                repeat(40) { checkNotNull(worker.bind(public, null, {}, { fail() })).close() }
+            }
+            assertEquals(2, removed)
+            assertEquals(2, released)
+        }
+    }
+
     @Test fun lateReadsLoseToLiveAndRevocation() {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val public = LaunchQuery("public", "1", false, setOf("title"))

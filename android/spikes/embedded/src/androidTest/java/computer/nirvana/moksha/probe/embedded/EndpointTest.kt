@@ -8,6 +8,7 @@ import computer.nirvana.moksha.runtime.RendererBridge
 import computer.nirvana.moksha.runtime.WebsitePort
 import computer.nirvana.moksha.runtime.LaunchCache
 import computer.nirvana.moksha.runtime.LaunchQuery
+import computer.nirvana.moksha.runtime.LaunchWorker
 import computer.nirvana.moksha.runtime.OwnerGate
 import android.view.InputDevice
 import android.view.MotionEvent
@@ -174,8 +175,26 @@ class EndpointTest {
                     val again = checkNotNull(verify())
                     assertTrue(again.epoch > first.epoch)
                     assertNotNull(cache.read(query, again))
+                    val displayed = CompletableFuture<String>()
+                    var cleared = 0
+                    lateinit var worker: LaunchWorker
+                    val binding = CompletableFuture<LaunchWorker.Binding?>()
+                    scenario.onActivity {
+                        worker = LaunchWorker(instr.targetContext, app, gate)
+                        port.launch(worker, query, { cleared++ }, {
+                            displayed.complete(it.getJSONArray("rows").getJSONObject(0).getString("label"))
+                        }) { binding.complete(it) }
+                    }
+                    val active = checkNotNull(binding.get(10, TimeUnit.SECONDS))
+                    assertEquals("Stored", displayed.get(10, TimeUnit.SECONDS))
                     change("b")
                     val other = checkNotNull(verify())
+                    scenario.onActivity {
+                        assertEquals(1, cleared)
+                        assertFalse(active.publish("2", rows, null))
+                        worker.close()
+                        assertEquals(1, cleared)
+                    }
                     assertFalse(gate.accepts(again))
                     assertNull(cache.read(query, other))
                     change("")

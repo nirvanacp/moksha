@@ -65,10 +65,20 @@ internal class OwnerGate(
         revoke()
     }
 
+    private val replicas = mutableSetOf<() -> Unit>()
+
+    fun onRevoked(clear: () -> Unit): java.io.Closeable {
+        replicas.add(clear)
+        return java.io.Closeable { replicas.remove(clear) }
+    }
+
     private fun revoke() {
         counter.incrementAndGet()
         val visible = current != null
         current = null
-        if (visible) clearReplicas()
+        if (visible) {
+            replicas.toList().forEach { it() }
+            clearReplicas()
+        }
     }
 }

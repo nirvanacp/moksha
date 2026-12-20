@@ -232,8 +232,24 @@ internal class WebsitePort(
 
     private var account: PendingProof? = null
 
+    private val launches = mutableSetOf<LaunchWorker.Binding>()
+
     /** Revalidate at the lifecycle boundary before attempting a private restore.
      * Only the APK's approved reader is invoked. Neither RPC nor a feed can provide proof. */
+    fun launch(
+        worker: LaunchWorker, query: LaunchQuery, clear: () -> Unit,
+        draw: (JSONObject) -> Unit, ready: (LaunchWorker.Binding?) -> Unit,
+    ) {
+        if (closed) return ready(null)
+        fun attach(proof: OwnerGate.Proof?) {
+            if (closed || query.privateRows && proof == null) return ready(null)
+            val binding = worker.bind(query, proof, clear, draw) { launches.remove(it) }
+            if (binding != null) launches.add(binding)
+            ready(binding)
+        }
+        if (query.privateRows) verifyAccount(::attach) else attach(null)
+    }
+
     fun verifyAccount(done: (OwnerGate.Proof?) -> Unit) {
         val gate = owner ?: return done(null)
         if (closed || account != null) return done(null)
@@ -387,6 +403,7 @@ internal class WebsitePort(
         if (closed) return
         closed = true
         lockAccount()
+        launches.toList().forEach { it.close() }
         if (reply != null) bridge.reportBrowser(context, """{"kind":"lost","generation":$generation}""")
         reply = null
         bridge.detach(context, this)
