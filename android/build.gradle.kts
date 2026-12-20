@@ -6,3 +6,35 @@ plugins {
     alias(libs.plugins.android.application) apply false
     alias(libs.plugins.android.library) apply false
 }
+
+// Export Android libraries into this checkout only. Toolkit applications use
+// their own Android plugin, wrapper and Kotlin compiler.
+val toolkitLibraries = listOf("browser", "runtime", "client", "sdk-kotlin", "sdk-java")
+val sdkVersion = groovy.json.JsonSlurper().parseText(
+    providers.fileContents(layout.projectDirectory.file("../package.json")).asText.get()
+).let { (it as Map<*, *>)["version"].toString() }
+val exportAndroidSdk = tasks.register("exportAndroidSdk")
+toolkitLibraries.forEach { module ->
+    val library = project(":$module")
+    library.group = "computer.nirvana.moksha"
+    library.version = sdkVersion
+    library.pluginManager.apply("maven-publish")
+    library.plugins.withId("com.android.library") {
+        library.extensions.configure<com.android.build.api.dsl.LibraryExtension> {
+            publishing.singleVariant("release")
+        }
+    }
+    library.extensions.configure<PublishingExtension> {
+        repositories.maven {
+            name = "workspace"
+            url = uri(rootProject.layout.projectDirectory.dir("../target/local/android"))
+        }
+        publications.create<MavenPublication>("sdk") {
+            val publication = this
+            library.components.all {
+                if (name == "release") publication.from(this)
+            }
+        }
+    }
+    exportAndroidSdk.configure { dependsOn(":$module:publishSdkPublicationToWorkspaceRepository") }
+}
