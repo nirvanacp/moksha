@@ -9,7 +9,7 @@ internal class OwnerGate(
     val profile: String,
     private val context: String,
     private val origin: String,
-    private val approvedReader: String,
+    internal val approvedReader: String,
     private val clearReplicas: () -> Unit,
 ) {
     class Challenge internal constructor(internal val generation: Long, internal val turn: Long)

@@ -6,6 +6,9 @@ import java.util.concurrent.CompletableFuture
 import java.util.concurrent.TimeUnit
 import computer.nirvana.moksha.runtime.RendererBridge
 import computer.nirvana.moksha.runtime.WebsitePort
+import computer.nirvana.moksha.runtime.LaunchCache
+import computer.nirvana.moksha.runtime.LaunchQuery
+import computer.nirvana.moksha.runtime.OwnerGate
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.*
@@ -30,6 +33,75 @@ class EndpointTest {
         assertEquals(0, ready.getJSONArray("capabilities").length())
         assertEquals(id, ready.getJSONArray("contexts").getString(0))
         return ready.getString("session")
+    }
+
+    @Test fun liveAccountControlsReplay() {
+        val instr = InstrumentationRegistry.getInstrumentation()
+        val script = instr.context.assets.open("reader.js").bufferedReader().use { it.readText() }
+        val app = java.util.UUID.randomUUID().toString()
+        val origin = "https://example.invalid"
+        val query = LaunchQuery("rows", "one", true, setOf("label"))
+        val gate = OwnerGate("local", "main", origin, "account") {}
+        val rows = JSONArray().put(JSONObject().put("label", "Stored"))
+        ActivityScenario.launch(ProbeActivity::class.java).use { scenario ->
+            lateinit var ready: CompletableFuture<Boolean>
+            scenario.onActivity { ready = it.result }
+            assertTrue(ready.get(30, TimeUnit.SECONDS))
+            lateinit var port: WebsitePort
+            lateinit var bridge: RendererBridge
+            val live = CompletableFuture<Unit>()
+            fun verify(): OwnerGate.Proof? {
+                val result = CompletableFuture<OwnerGate.Proof?>()
+                scenario.onActivity { port.verifyAccount { result.complete(it) } }
+                return result.get(10, TimeUnit.SECONDS)
+            }
+            fun change(name: String) {
+                val changed = CompletableFuture<Unit>()
+                scenario.onActivity {
+                    it.layer.page.evaluateJavascript("document.body.dataset.owner='$name'") { changed.complete(Unit) }
+                }
+                changed.get(10, TimeUnit.SECONDS)
+            }
+            scenario.onActivity {
+                bridge = RendererBridge.attach(config("main").replace("example.org", "example.invalid"))
+                val session = open(bridge, "main")
+                val page = it.layer.page
+                port = WebsitePort(page, bridge, "main", 1, origin, script, { live.complete(Unit) },
+                    { error -> live.completeExceptionally(IllegalStateException(error)) }, gate, "local")
+                assertTrue(JSONObject(bridge.request("""{
+                  "contract":1,"id":"2","kind":"request","operation":"observe","timeoutMs":1000,"session":"$session",
+                  "body":{"query":{"context":"main","feed":"rows","arguments":{},"ownerScope":"memory",
+                  "projection":["label"],"cache":"memory"},"range":{"start":0,"end":1}}
+                }""")).has("body"))
+                page.loadDataWithBaseURL("$origin/", "<body data-owner='a'><main>Live</main></body>", "text/html", "UTF-8", "$origin/")
+            }
+            try {
+                live.get(10, TimeUnit.SECONDS)
+                val first = checkNotNull(verify())
+                LaunchCache(instr.targetContext, app, gate).use { cache ->
+                    assertTrue(cache.save(query, first, "1", rows, null))
+                    val retired = CompletableFuture<OwnerGate.Proof?>()
+                    scenario.onActivity {
+                        port.verifyAccount { result -> retired.complete(result) }
+                        port.lockAccount()
+                    }
+                    assertNull(retired.get(5, TimeUnit.SECONDS))
+                    assertNull(cache.read(query, first))
+                    val again = checkNotNull(verify())
+                    assertTrue(again.epoch > first.epoch)
+                    assertNotNull(cache.read(query, again))
+                    change("b")
+                    val other = checkNotNull(verify())
+                    assertFalse(gate.accepts(again))
+                    assertNull(cache.read(query, other))
+                    change("")
+                    assertNull(verify())
+                    assertFalse(gate.accepts(other))
+                }
+            } finally {
+                scenario.onActivity { port.close(); bridge.close() }
+            }
+        }
     }
 
     @Test fun adapterPublishesDomChanges() {

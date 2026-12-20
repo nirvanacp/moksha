@@ -21,7 +21,9 @@ internal class WebsitePort(
     private val origin: String,
     script: String,
     private val deliver: (JSONObject) -> Unit,
-    private val failure: (String) -> Unit
+    private val failure: (String) -> Unit,
+    private val owner: OwnerGate? = null,
+    private val profile: String = ""
 ) : Closeable {
     private val binding = JSONObject(bridge.reportBrowser(context, """{"kind":"binding"}"""))
     private val document = binding.getString("documentId")
@@ -132,13 +134,68 @@ internal class WebsitePort(
         return true
     }
 
+    private class PendingProof(
+        val call: String,
+        val url: String,
+        val challenge: OwnerGate.Challenge,
+        val expires: Long,
+        val done: (OwnerGate.Proof?) -> Unit
+    )
+
+    private var account: PendingProof? = null
+
+    /** Revalidate at the lifecycle boundary before attempting a private restore.
+     * Only the APK's approved reader is invoked. Neither RPC nor a feed can provide proof. */
+    fun verifyAccount(done: (OwnerGate.Proof?) -> Unit) {
+        val gate = owner ?: return done(null)
+        if (closed || account != null) return done(null)
+        gate.invalidate()
+        val url = page.url
+        if (reply == null || url == null) return done(null)
+        if (!observe(url, turn)) return done(null)
+        gate.document(profile, context, url, generation, turn)
+        val challenge = gate.begin() ?: return done(null)
+        val callId = (++serial).toString()
+        val pending = PendingProof(callId, url, challenge, android.os.SystemClock.elapsedRealtime() + 5000, done)
+        account = pending
+        main.postAtTime({ if (account === pending) lockAccount() }, pending, android.os.SystemClock.uptimeMillis() + 5000)
+        val spec = JSONObject().put("reader", gate.approvedReader)
+        call("read", JSONObject().put("spec", spec), callId)
+    }
+
+    fun lockAccount() {
+        val pending = account
+        account = null
+        owner?.invalidate()
+        if (pending != null) {
+            main.removeCallbacksAndMessages(pending)
+            pending.done(null)
+        }
+    }
+
+    private fun finishAccount(params: JSONObject): Boolean {
+        val pending = account ?: return false
+        if (params.optString("callId") != pending.call) return false
+        val gate = checkNotNull(owner)
+        if (page.url != pending.url || pending.challenge.turn != turn ||
+            !params.optBoolean("ok") || android.os.SystemClock.elapsedRealtime() >= pending.expires) {
+            lockAccount()
+            return true
+        }
+        main.removeCallbacksAndMessages(pending)
+        account = null
+        val proof = gate.observed(pending.challenge, gate.approvedReader, params.opt("value") as? String)
+        pending.done(proof)
+        return true
+    }
+
     private fun open(id: String, spec: JSONObject) {
         call("watch.open", JSONObject().put("id", id).put("incarnation", generation).put("spec", spec))
     }
 
-    private fun call(op: String, args: JSONObject) {
+    private fun call(op: String, args: JSONObject, callId: String = (++serial).toString()) {
         val channel = reply ?: return
-        val data = JSONObject().put("callId", (++serial).toString()).put("op", op)
+        val data = JSONObject().put("callId", callId).put("op", op)
             .put("args", args).put("deadlineMs", 15000)
         channel.postMessage(JSONObject().put("type", "event").put("name", "call")
             .put("documentId", document).put("data", data).toString())
@@ -150,6 +207,7 @@ internal class WebsitePort(
         val event = JSONObject().put("kind", "observed").put("generation", generation)
             .put("turn", next).put("url", url)
         if (JSONObject(bridge.reportBrowser(context, event.toString())).has("transportError")) return false
+        if (turn != next) lockAccount()
         if (turn != next) watches.values.forEach {
             it.pending?.let(main::removeCallbacks)
             it.pending = null
@@ -174,7 +232,7 @@ internal class WebsitePort(
         val applied = when (message.getString("method")) {
             "page.emit" -> emit(params)
             "page.result" -> {
-                if (!params.getBoolean("ok")) failure("readerFailed")
+                if (!finishAccount(params) && !params.getBoolean("ok")) failure("readerFailed")
                 true
             }
             else -> false
@@ -230,6 +288,7 @@ internal class WebsitePort(
     override fun close() {
         if (closed) return
         closed = true
+        lockAccount()
         if (reply != null) bridge.reportBrowser(context, """{"kind":"lost","generation":$generation}""")
         reply = null
         bridge.detach(context, this)

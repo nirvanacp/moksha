@@ -17,7 +17,7 @@ if (['monorepo', 'candidate', 'example', 'baseline'].includes(suite) && !process
 }
 const suites = new Map([
   ['media', ['sharedDecodeAndRevocation', 'trimCancelsHiddenWork', 'saturatedQueueMakesProgress']],
-  ['adapter', ['adapterPublishesDomChanges']],
+  ['adapter', ['adapterPublishesDomChanges', 'liveAccountControlsReplay']],
   ['receipts', ['interruptedInputNeverReplays', 'expiredGrantDoesNotClick', 'oneBrowserEffectAfterLostConfirmation']],
   ['cache', ['privateProofAndExpiry', 'publicExpiryClockAndKeyLoss', 'lateReadsLoseToLiveAndRevocation', 'damagedCacheAndByteLimit', 'evictionAndProfileIsolation']],
   ['endpoints', ['isolatesAndRetires', 'replayScreenHistory', 'staleBrowserEvents', 'projectedDomRows']],
@@ -62,9 +62,9 @@ try {
     const { build } = await import('esbuild');
     await build({
       stdin: { resolveDir: root, contents: `
-        import { startAgent, definePageModule, feed } from '@moksha/page';
+        import { startAgent, definePageModule, feed, value } from '@moksha/page';
         startAgent(definePageModule({
-          readers: { rows: feed({ max: 100 }) },
+          readers: { rows: feed({ max: 100 }), account: value(doc => doc.body.dataset.owner ?? null) },
           start(page) {
             page.onDocument(doc => {
               const main = doc.querySelector('main');
