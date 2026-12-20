@@ -6,6 +6,11 @@
             android:grantUriPermissions="true">
             <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/fixture_paths"/>
         </provider>
+        <provider android:name="computer.nirvana.moksha.runtime.DiagnosticProvider"
+            android:authorities="${applicationId}.moksha.diagnostics" android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/diagnostic_paths"/>
+        </provider>
         <activity android:name=".ProbeActivity" android:exported="false"/>
     </application>
 </manifest>

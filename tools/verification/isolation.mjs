@@ -26,13 +26,15 @@ function install(id, apk) {
   if (id !== manager) {
     const manifest = inspect('print');
     const components = manifest.match(/<(?:provider|service|receiver)\b[^>]*>/g) ?? [];
-    const exposed = components.some(tag => tag.includes('android:grantUriPermissions="true"') ||
+    const exposed = components.some(tag => (tag.includes('android:grantUriPermissions="true"') &&
+        !(tag.includes('android:name="computer.nirvana.moksha.runtime.DiagnosticProvider"') &&
+          tag.includes('android:authorities="' + id + '.moksha.diagnostics"') && tag.includes('android:exported="false"'))) ||
       (tag.includes('android:exported="true"') && !(tag.includes('androidx.profileinstaller.ProfileInstallReceiver') &&
         tag.includes('android:permission="android.permission.DUMP"'))));
     const activities = manifest.match(/<activity(?:-alias)?\b[^>]*>/g) ?? [];
     const permissions = manifest.match(/<uses-permission[^>]*>/g) ?? [];
     const allowed = ['android.permission.INTERNET', id + '.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION'];
-    if (exposed || manifest.includes(manager.slice(0, -4)) || /sharedUserId|<queries\b/.test(manifest) ||
+    if (exposed || manifest.replace('android:name="computer.nirvana.moksha.runtime.DiagnosticProvider"', '').includes(manager.slice(0, -4)) || /sharedUserId|<queries\b/.test(manifest) ||
         activities.length !== 1 || !activities[0].includes('android:name="applet.MainActivity"') ||
         !activities[0].includes('android:exported="true"') ||
         permissions.some(tag => !allowed.some(name => tag.includes('android:name="' + name + '"'))))
