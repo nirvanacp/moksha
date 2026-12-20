@@ -44,7 +44,7 @@ const suites = new Map([
   ['schema', ['generatedModelsFromJava']],
   ['monorepo', ['localServiceRecovery']],
   ['origins', ['controlledResponses']],
-  ['example', ['bundledReader']],
+  ['example', ['bundledReader', 'readerKeyboardActivation']],
   ['manager', ['managerIntentsAndAppearance']],
   ['windows', ['windowSwitchAndRotation']],
   ['gecko', ['geckoReader']],

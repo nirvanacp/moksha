@@ -166,6 +166,31 @@ class BaselineTest {
         }
     }
 
+    @Test fun readerKeyboardActivation() {
+        shell("am force-stop $dev")
+        check(shell("pidof $dev").isBlank())
+        shell("am start -W -n $dev/computer.nirvana.moksha.MainActivity")
+        await("Example")
+        ui.waitForIdle(500, 5000)
+        click("Example")
+        await("Learn more")
+        ui.waitForIdle(500, 5000)
+        var button = await("Check links")
+        while (button.className?.toString() != "android.widget.Button") {
+            button = checkNotNull(button.parent) { "Expected a native accessibility button role" }
+        }
+        check(find("Links checked") == null)
+        check(button.isEnabled && button.isClickable)
+        check(button.performAction(AccessibilityNodeInfo.ACTION_FOCUS))
+        val deadline = SystemClock.elapsedRealtime() + 5000
+        while (button.refresh() && !button.isFocused && SystemClock.elapsedRealtime() < deadline) {
+            SystemClock.sleep(50)
+        }
+        check(button.isFocused)
+        shell("input keyevent KEYCODE_ENTER")
+        await("Links checked")
+    }
+
     @Test fun windowSwitchAndRotation() {
         val manager = "$dev/computer.nirvana.moksha.MainActivity"
         bundledReader()
