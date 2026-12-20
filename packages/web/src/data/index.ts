@@ -5,3 +5,4 @@ export { createEntities, ENTITIES_KEPT_MAX } from "./entities.js";
 export type { Entities, EntitiesOptions } from "./entities.js";
 export { feedStore } from "./feed.js";
 export type { FeedSnapshot, FeedStatus, FeedStore, FeedStoreOptions } from "./feed.js";
+export { projectedStore, type ProjectedStore, type ProjectedRows } from "./projected.js";

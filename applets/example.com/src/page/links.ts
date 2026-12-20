@@ -29,6 +29,7 @@ function linkUrl(link: HTMLAnchorElement): string | null {
 export function readLinks(doc: Document): { key: string; value: Link }[] {
   const records: { key: string; value: Link }[] = [];
   const seen = new Set<string>();
+  const keys = new Set<string>();
   const links = doc.querySelectorAll<HTMLAnchorElement>("a[href]");
   for (let i = 0; i < links.length; i++) {
     const link = links[i];
@@ -36,7 +37,17 @@ export function readLinks(doc: Document): { key: string; value: Link }[] {
     if (url === null || seen.has(url)) continue;
     seen.add(url);
     const around = link.closest("li, p")?.textContent?.trim().slice(0, 200) ?? "";
-    records.push({ key: url, value: { text: link.textContent?.trim() ?? "", url, around } });
+    // Keep the full destination in the row, even when it exceeds the wire key limit.
+    let key = url;
+    if (key.length > 256) {
+      let hash = 0;
+      for (let j = 0; j < url.length; j++) hash = (Math.imul(hash, 31) + url.charCodeAt(j)) >>> 0;
+      key = "long-" + hash;
+      let suffix = 0;
+      while (keys.has(key)) key = "long-" + hash + "-" + ++suffix;
+    }
+    keys.add(key);
+    records.push({ key, value: { text: link.textContent?.trim() ?? "", url, around } });
   }
   return records;
 }

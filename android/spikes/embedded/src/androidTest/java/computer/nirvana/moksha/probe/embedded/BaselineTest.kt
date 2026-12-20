@@ -37,7 +37,7 @@ class BaselineTest {
         val until = SystemClock.elapsedRealtime() + 30000
         while (SystemClock.elapsedRealtime() < until) {
             find(label)?.let { return it }
-            if (label == "Runtime baseline" || label.startsWith("Notes ")) find("Skip")?.performAction(AccessibilityNodeInfo.ACTION_CLICK)
+            if (label == "Example" || label == "Runtime baseline" || label.startsWith("Notes ")) find("Skip")?.performAction(AccessibilityNodeInfo.ACTION_CLICK)
             SystemClock.sleep(50)
         }
         error("Dev did not display $label")
@@ -64,6 +64,13 @@ class BaselineTest {
             val end = fields.getOrNull(completed)?.toLongOrNull() ?: return@mapNotNull null
             if (begin >= start && end > begin && end <= System.nanoTime()) end - begin else null
         }.toList()
+    }
+
+    @Test fun bundledReader() {
+        shell("am start -W -n $dev/computer.nirvana.moksha.MainActivity")
+        click("Example")
+        await("Links")
+        await("Learn more")
     }
 
     @Test fun localServiceRecovery() {
