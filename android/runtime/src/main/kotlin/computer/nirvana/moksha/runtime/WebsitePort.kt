@@ -22,6 +22,7 @@ private const val DRAIN_RETRY_MS = 2010L
 /** One delayed read per failed snapshot. Never replay an action or a rejected patch. */
 internal class SnapshotRetry(private val handler: android.os.Handler, private val delayMs: Long = DRAIN_RETRY_MS) {
     private var pending: Runnable? = null
+    private var nextDelay = delayMs
 
     fun schedule(read: () -> Unit) {
         if (pending != null) return
@@ -30,10 +31,12 @@ internal class SnapshotRetry(private val handler: android.os.Handler, private va
             read()
         }
         pending = task
-        handler.postDelayed(task, delayMs)
+        handler.postDelayed(task, nextDelay)
+        nextDelay = minOf(nextDelay * 2, 32000L)
     }
 
     fun cancel() {
+        nextDelay = delayMs
         pending?.let(handler::removeCallbacks)
         pending = null
     }
@@ -790,11 +793,16 @@ internal class WebsitePort(
             (watch.proof == null || owner?.accepts(watch.proof) == true)
 
         fun rejected(code: String) {
+            val first = !watch.syncing
             watch.revision = 0L
             watch.syncing = true
-            if (code in setOf("overload", "outOfSync", "deadline", "uncertainExecution")) {
-                watch.retry.schedule { if (current() && watch.syncing) refresh(id) }
-            } else watch.retry.cancel()
+            when {
+                first && code in setOf("outOfSync", "contextReplaced", "conflict", "invalidInput") ->
+                    refresh(id)
+                code in setOf("overload", "outOfSync", "deadline", "uncertainExecution") ->
+                    watch.retry.schedule { if (current() && watch.syncing) refresh(id) }
+                else -> watch.retry.cancel()
+            }
             failure(code)
         }
 

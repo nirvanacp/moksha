@@ -360,11 +360,11 @@ class EndpointTest {
                         .put("sequence", second.getString("sequence")).put("revision", second.getString("revision")))
                     // No further DOM change. A thrown channel error and two host
                     // rejections must each request another full snapshot.
-                    faults.addAll(listOf("channel", "overload", "outOfSync"))
+                    faults.addAll(listOf("outOfSync", "channel", "overload"))
                     val base = request("refresh", sub)
                     assertEquals(second.getString("revision"), base.getString("revision"))
                 }
-                for (expected in listOf("overload", "overload", "outOfSync")) {
+                for (expected in listOf("outOfSync", "overload", "overload")) {
                     val error = checkNotNull(events.poll(10, TimeUnit.SECONDS)) { "No retry for $expected" }
                     assertEquals(expected, error.getString("failure"))
                 }
