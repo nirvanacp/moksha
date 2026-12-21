@@ -60,6 +60,12 @@ jobs:
             echo "release=false" >> "$GITHUB_OUTPUT"
             echo "build=false" >> "$GITHUB_OUTPUT"
           else
+            # Keep the later check too in case a maintainer creates a draft during the build.
+            drafts="$(gh api --paginate "repos/$REPOSITORY/releases?per_page=100" --jq '.[] | select(.draft) | .tag_name')"
+            if grep -Fxq -- "$TAG" <<< "$drafts"; then
+              echo "::error::A draft exists for $TAG. Preserve it and choose a fresh version."
+              exit 1
+            fi
             echo "Releasing $TAG."
             echo "release=true" >> "$GITHUB_OUTPUT"
             echo "build=true" >> "$GITHUB_OUTPUT"

@@ -1,5 +1,7 @@
 # Repeat the old Android reference
 
+The baseline suite and the historical android/tools/bench.mjs driver require the frozen hosted APK. Neither can launch native applets.
+
 Use a disposable thread-owned emulator with an empty Dev slot. Keep a separate Git
 worktree of Moksha at `75fe925acf6a69afb4f452b152083a07720072bd` with its pinned
 framework `489326a7cac14058a8b299c60338b2aaeb319efa`. Use its setup instructions
