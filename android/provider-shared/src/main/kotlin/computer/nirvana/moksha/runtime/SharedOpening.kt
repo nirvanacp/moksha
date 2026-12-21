@@ -30,6 +30,8 @@ internal class SharedOpening(
     private var launcher: ActivityResultLauncher<Intent>? = null
     private var dialog: AlertDialog? = null
     private var requested = false
+    override var lastResumeUptime = android.os.SystemClock.uptimeMillis()
+        private set
     override var waitingForUser = false
         private set
 
@@ -49,6 +51,7 @@ internal class SharedOpening(
     private fun active() = !isDone && !activity.isDestroyed && !activity.isFinishing
 
     private fun connect() {
+        lastResumeUptime = android.os.SystemClock.uptimeMillis()
         waitingForUser = false
         if (!active()) return fail(FailureCode.contextReplaced)
         var window: EmbeddedRuntime.Window? = null
@@ -69,7 +72,7 @@ internal class SharedOpening(
                 } else if (cause != null) {
                     when ((cause as? ChannelFailure)?.reason) {
                         "permissionDenied" -> consent()
-                        "incompatible" -> recover("Update Moksha Runtime to use this app.", FailureCode.incompatible)
+                        "incompatible" -> recover("Check for updates to this app and Moksha Runtime.", FailureCode.incompatible)
                         "untrusted" -> recover("The installed runtime has an unexpected signature. Access is blocked.", FailureCode.permissionDenied)
                         "unavailable" -> recover("Install Moksha Runtime to use this Lite app.", FailureCode.unavailable)
                         else -> recover("Could not connect to Moksha Runtime.", FailureCode.serviceFailure)
@@ -80,6 +83,11 @@ internal class SharedOpening(
                 } else try {
                     val remote = object : RemoteRenderer {
                         override fun request(frame: String, timeout: Long) = channel.request(frame, timeout)
+                            .exceptionally { error ->
+                                val reason = (error as? ChannelFailure)?.reason
+                                val code = FailureCode.entries.firstOrNull { it.name == reason } ?: FailureCode.serviceFailure
+                                throw ProviderFailure(code, error)
+                            }
                         override fun browser(context: String, message: String) = channel.browser(context, message)
                         override fun abort(error: Throwable) = channel.abort(
                             (error as? ChannelFailure)?.reason ?: "disconnected")

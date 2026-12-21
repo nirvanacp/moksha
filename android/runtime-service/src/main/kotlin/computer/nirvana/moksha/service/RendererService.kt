@@ -17,7 +17,7 @@ class RendererService : Service() {
     private val queued = mutableMapOf<Int, Int>()
     private val clients = mutableMapOf<Key, Client>()
     private data class Key(val uid: Int, val callback: IBinder)
-    private class Client(val grant: Grant, val death: IBinder.DeathRecipient) {
+    private class Client(val grant: Grant, val death: IBinder.DeathRecipient, val limit: Int) {
         val generation = UUID.randomUUID().toString()
         var receiver = Wire.Receiver()
         var last = 0L
@@ -94,8 +94,8 @@ class RendererService : Service() {
         retire(key)
     }
 
-    private fun send(key: Key, frame: Wire.Frame): Boolean = try {
-        Wire.send(key.callback, Wire.RESULT, frame, endpoint)
+    private fun send(key: Key, frame: Wire.Frame, limit: Int = Wire.MAX_PACKET): Boolean = try {
+        Wire.send(key.callback, Wire.RESULT, frame, endpoint, limit)
         true
     } catch (_: Exception) {
         android.util.Log.w("MokshaRuntime", "Renderer callback unavailable")
@@ -117,12 +117,14 @@ class RendererService : Service() {
         }
         if (packet.deadline !in now..now + 15000) {
             val client = clients[key]
+            if (packet.part == 1) return
+            if (packet.part == 2 && client != null && packet.sequence <= client.last) return
             if (client != null && client.generation == packet.generation && packet.sequence > client.last) {
                 client.last = packet.sequence
                 client.fragment = 0
                 client.receiver = Wire.Receiver()
             }
-            if (packet.part != 1 && !fault(key, packet, "deadline")) retire(key)
+            if (!fault(key, packet, "deadline")) retire(key)
             return
         }
         val existing = clients[key]
@@ -135,7 +137,7 @@ class RendererService : Service() {
             if (!grants.allowed(grant)) return reject("permissionDenied")
             val death = IBinder.DeathRecipient { worker.post { retire(key) } }
             key.callback.linkToDeath(death, 0)
-            val client = Client(grant, death)
+            val client = Client(grant, death, selected.limit)
             clients[key] = client
             client.last = packet.sequence
             worker.postAtTime({
@@ -145,14 +147,27 @@ class RendererService : Service() {
                     body = selected.reply))) retire(key)
             return
         }
-        if (existing.generation != packet.generation || packet.sequence <= existing.last ||
-            (existing.fragment != 0L && packet.part != 2))
-            return reject("contextReplaced")
+        if (existing.generation != packet.generation) return reject("contextReplaced")
+        // Each transaction has its own queue admission. An orphan second half
+        // follows a refused or expired first half and must never run alone.
+        if (packet.part == 2 && existing.fragment != packet.sequence) return
+        if (packet.sequence <= existing.last) return reject("contextReplaced")
+        if (existing.fragment != 0L && packet.part != 2) {
+            if (packet.sequence <= existing.fragment) return reject("contextReplaced")
+            existing.fragment = 0
+            existing.receiver = Wire.Receiver()
+            worker.removeCallbacksAndMessages(existing)
+        }
         val frame = existing.receiver.accept(packet, now)
         if (frame == null) {
             existing.fragment = packet.sequence
             worker.postAtTime({
-                if (clients[key] === existing && existing.fragment == packet.sequence) timeout(key, existing)
+                if (clients[key] === existing && existing.fragment == packet.sequence) {
+                    existing.last = packet.sequence
+                    existing.fragment = 0
+                    existing.receiver = Wire.Receiver()
+                    if (!fault(key, packet, "deadline")) retire(key)
+                }
             }, existing, SystemClock.uptimeMillis() + (packet.deadline - now))
             return
         }
@@ -185,9 +200,11 @@ class RendererService : Service() {
         if (!grants.allowed(existing.grant)) return reject("permissionDenied")
         // Stale requests can fail while the owner is still valid. Only Rust knows
         // whether the endpoint survived the transition.
-        if (frame.action != Wire.Action.CLOSE && RendererBridge.attached(existing.handle) == 0) retire(key)
+        val detached = frame.action != Wire.Action.CLOSE && RendererBridge.attached(existing.handle) == 0
+        if (detached) retire(key)
         // Execution may have changed state. Give its reply a separate delivery budget.
-        if (!send(key, frame.copy(body = result, deadline = SystemClock.elapsedRealtime() + 5000))) retire(key)
+        if (!send(key, frame.copy(body = result, deadline = SystemClock.elapsedRealtime() + 5000), existing.limit)) retire(key)
+        else if (detached) fault(key, frame.copy(action = Wire.Action.CLOSE), "contextReplaced")
     }
 
     override fun onBind(intent: Intent): IBinder = endpoint

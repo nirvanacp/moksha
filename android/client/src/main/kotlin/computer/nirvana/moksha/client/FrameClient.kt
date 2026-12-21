@@ -182,7 +182,9 @@ class FrameClient(
                     val fault = when (failure) {
                         is ClientFailure -> failure
                         is TimeoutException -> ClientFailure(FailureCode.deadline)
-                        is ExecutionException -> ClientFailure(FailureCode.serviceFailure)
+                        is ExecutionException -> ClientFailure(
+                            (failure.cause as? computer.nirvana.moksha.runtime.ProviderFailure)?.code
+                                ?: FailureCode.serviceFailure)
                         else -> ClientFailure(FailureCode.invalidInput)
                     }
                     result.completeExceptionally(fault)

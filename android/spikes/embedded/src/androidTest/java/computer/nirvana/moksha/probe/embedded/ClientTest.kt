@@ -265,6 +265,37 @@ class ClientTest {
         }
     }
 
+    @Test fun consentRestartsOpeningBudget() {
+        val prompt = object : CompletableFuture<RuntimeWindow>(), computer.nirvana.moksha.runtime.InteractiveOpening {
+            override var waitingForUser = true
+            override var lastResumeUptime = android.os.SystemClock.uptimeMillis()
+        }
+        val assets = object : AppletAssets {
+            override val applet = "main"
+            override val capabilities = emptyList<String>()
+            override val initialContexts = emptyList<String>()
+            override fun attach(activity: android.app.Activity, slot: String, restore: Set<String>,
+                                services: Map<String, LocalService>) = prompt
+        }
+        ActivityScenario.launch(ProbeActivity::class.java).use { scenario ->
+            lateinit var ready: CompletableFuture<NativeSession>
+            scenario.onActivity {
+                ready = NativeSession.open(it, "prompt", assets, emptyMap(), emptySet()) { fail() }
+            }
+            android.os.SystemClock.sleep(12000)
+            scenario.onActivity {
+                prompt.lastResumeUptime = android.os.SystemClock.uptimeMillis()
+                prompt.waitingForUser = false
+            }
+            android.os.SystemClock.sleep(4000)
+            scenario.onActivity {
+                assertFalse(ready.isDone)
+                ready.cancel(false)
+                assertTrue(prompt.isCancelled)
+            }
+        }
+    }
+
     @Test fun lateProviderClosesOnce() {
         for (cause in listOf("cancel", "destroy", "deadline")) {
             // A non-cancellable provider makes the lost race observable in the client.

@@ -56,8 +56,18 @@ class NativeSession private constructor(
             val timeout = object : Runnable {
                 override fun run() {
                     if (ready.isDone) return
-                    if (pending is InteractiveOpening && pending.waitingForUser) main.postDelayed(this, 15000)
-                    else ready.completeExceptionally(ClientFailure(FailureCode.deadline))
+                    if (activity.isDestroyed || activity.isFinishing) {
+                        ready.completeExceptionally(ClientFailure(FailureCode.contextReplaced))
+                        return
+                    }
+                    if (pending is InteractiveOpening) {
+                        val remaining = pending.lastResumeUptime + 15000 - android.os.SystemClock.uptimeMillis()
+                        if (pending.waitingForUser || remaining > 0) {
+                            main.postDelayed(this, if (pending.waitingForUser) 15000 else remaining)
+                            return
+                        }
+                    }
+                    ready.completeExceptionally(ClientFailure(FailureCode.deadline))
                 }
             }
             val lifecycle = (activity as? LifecycleOwner)?.lifecycle

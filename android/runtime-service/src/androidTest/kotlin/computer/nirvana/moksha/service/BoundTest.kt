@@ -52,6 +52,15 @@ class BoundTest {
             assertTrue(Wire.compatible(helloReply.body))
             assertFalse(helloReply.body.contains("future"))
             assertTrue(Wire.compatible(helloReply.body.replace(Wire.MAX_PACKET.toString(), "65536")))
+            val small = checkNotNull(Wire.negotiate(hello.replace(Wire.MAX_PACKET.toString(), Wire.MIN_PACKET.toString())))
+            assertEquals(Wire.MIN_PACKET, small.limit)
+            assertTrue(Wire.compatible(small.reply))
+            assertNull(Wire.negotiate(hello.replace(Wire.MAX_PACKET.toString(), "1024")))
+            val mixed = "a".repeat(16385) + "界".repeat(16383)
+            val split = Wire.packets(Wire.Frame(Action.REQUEST, 1, 500, body = mixed), small.limit)
+            assertEquals(2, split.size)
+            assertTrue(split.all { it.body.toByteArray().size <= 33 * 1024 })
+            assertEquals(mixed, split.joinToString("") { it.body })
             assertEquals(5, Action.CLOSE.code)
             assertEquals(4, Wire.Status.deadline.code)
             generation = helloReply.generation
@@ -68,6 +77,17 @@ class BoundTest {
                 "session":"old","body":{}}"""
             assertEquals("contextReplaced", JSONObject(call(Action.REQUEST, stale).body).getString("transportError"))
             assertEquals(Wire.Status.ok, call(Action.BROWSER, """{"kind":"currentRoute"}""").status)
+            // Model either half being dropped by the Binder admission cap.
+            for (part in listOf(1, 2)) {
+                val packet = Wire.Frame(Action.REQUEST, ++seq,
+                    SystemClock.elapsedRealtime() + 5000, generation, body = "partial", part = part)
+                val parcel = Parcel.obtain()
+                try {
+                    Wire.encode(parcel, packet, callback)
+                    assertTrue(binder.transact(Wire.CALL, parcel, null, IBinder.FLAG_ONEWAY))
+                } finally { parcel.recycle() }
+                assertEquals(Wire.Status.ok, call(Action.BROWSER, """{"kind":"currentRoute"}""").status)
+            }
             val old = generation
             generation = "wrong"
             assertEquals(Wire.Status.contextReplaced, call(Action.REQUEST, request).status)

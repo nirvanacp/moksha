@@ -24,6 +24,7 @@ class RuntimeChannel private constructor(
     @Volatile private var uid = -1
     private var remote: IBinder? = null
     private var generation = ""
+    private var limit = Wire.MAX_PACKET
     private var next = 0L
     private val ready = CompletableFuture<RuntimeChannel>()
     private val receiver = Wire.Receiver()
@@ -94,6 +95,7 @@ class RuntimeChannel private constructor(
                     if (frame.action == Wire.Action.HELLO) {
                         require(frame.generation.isNotEmpty())
                         require(Wire.compatible(frame.body))
+                        limit = minOf(Wire.MAX_PACKET, frame.body.split('|')[1].toInt())
                         generation = frame.generation
                     } else {
                         require(frame.generation == generation)
@@ -116,7 +118,7 @@ class RuntimeChannel private constructor(
         if (SystemClock.elapsedRealtime() >= pending.frame.deadline) return expire(pending)
         busy = true
         try {
-            Wire.send(service, Wire.CALL, pending.frame.copy(generation = generation), callback)
+            Wire.send(service, Wire.CALL, pending.frame.copy(generation = generation), callback, limit)
         } catch (_: Exception) { stop("disconnected") }
     }
 

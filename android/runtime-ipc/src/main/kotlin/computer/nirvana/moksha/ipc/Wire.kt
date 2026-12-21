@@ -11,13 +11,17 @@ object Wire {
     const val RESULT = CALL + 1
     const val MAX_PACKET = 63 * 1024
     const val MAX_BODY = 60 * 1024
+    // A full 64 KiB message needs two 32 KiB halves, UTF-8 slack and the envelope.
+    const val MIN_PACKET = 36 * 1024
     // Binder is independently upgradeable from the applet SDK and page wire.
     const val MIN_VERSION = 1
     const val VERSION = 1
-    private const val FEATURES = "request,browser,close"
-    fun hello(nonce: String, hash: String) = "$MIN_VERSION|$VERSION|$MAX_PACKET|$FEATURES|$nonce|$hash"
+    private val required = setOf("request", "browser", "close")
+    private val optional = emptySet<String>()
+    private val offered = required + optional
+    fun hello(nonce: String, hash: String) = "$MIN_VERSION|$VERSION|$MAX_PACKET|${offered.joinToString(",")}|$nonce|$hash"
 
-    data class Selection(val nonce: String, val manifest: String, val reply: String)
+    data class Selection(val nonce: String, val manifest: String, val reply: String, val limit: Int)
 
     fun negotiate(hello: String): Selection? {
         if (hello.length > 512) return null
@@ -27,10 +31,11 @@ object Wire {
         val maximum = fields[1].toIntOrNull() ?: return null
         val limit = fields[2].toIntOrNull() ?: return null
         val selected = minOf(maximum, VERSION)
-        if (minimum < 1 || selected < maxOf(minimum, MIN_VERSION) || limit < MAX_PACKET) return null
-        val supported = FEATURES.split(',')
-        if (!fields[3].split(',').containsAll(supported)) return null
-        return Selection(fields[4], fields[5], "$selected|$MAX_PACKET|$FEATURES")
+        if (minimum < 1 || selected < maxOf(minimum, MIN_VERSION) || limit < MIN_PACKET) return null
+        val features = offered.intersect(fields[3].split(',').toSet())
+        if (!features.containsAll(required)) return null
+        val agreed = minOf(limit, MAX_PACKET)
+        return Selection(fields[4], fields[5], "$selected|$agreed|${features.joinToString(",")}", agreed)
     }
 
     fun compatible(reply: String): Boolean {
@@ -38,8 +43,8 @@ object Wire {
         val fields = reply.split('|', limit = 4)
         if (fields.size != 3) return false
         val selected = fields[0].toIntOrNull() ?: return false
-        return selected in MIN_VERSION..VERSION && (fields[1].toIntOrNull() ?: 0) >= MAX_PACKET &&
-            fields[2].split(',').containsAll(FEATURES.split(','))
+        return selected in MIN_VERSION..VERSION && (fields[1].toIntOrNull() ?: 0) >= MIN_PACKET &&
+            fields[2].split(',').containsAll(required)
     }
 
     enum class Status(val code: Int) { ok(0), invalidInput(1), overload(2), permissionDenied(3), deadline(4), contextReplaced(5), incompatible(6), conflict(7), serviceFailure(8) }
@@ -105,15 +110,16 @@ object Wire {
 
     // The contract caps messages at 64 KiB. Two ordered transactions cover the
     // entire range without leaving a pipe open or blocking a worker on a peer.
-    fun packets(frame: Frame): List<Frame> {
+    fun packets(frame: Frame, limit: Int = MAX_PACKET): List<Frame> {
+        require(limit in MIN_PACKET..MAX_PACKET)
         require(frame.part == 0 && frame.body.length <= Versions.MAX_BYTES)
-        val size = frame.body.encodeToByteArray(throwOnInvalidSequence = true).size
-        require(size <= Versions.MAX_BYTES)
-        if (size <= MAX_BODY) return listOf(frame)
-        var split = frame.body.length / 2
-        if (frame.body[split].isLowSurrogate()) split--
-        return listOf(frame.copy(body = frame.body.substring(0, split), part = 1),
-            frame.copy(body = frame.body.substring(split), part = 2))
+        val bytes = frame.body.encodeToByteArray(throwOnInvalidSequence = true)
+        require(bytes.size <= Versions.MAX_BYTES)
+        if (bytes.size <= limit - (MAX_PACKET - MAX_BODY)) return listOf(frame)
+        var split = bytes.size / 2
+        while (bytes[split].toInt() and 0xc0 == 0x80) split--
+        return listOf(frame.copy(body = bytes.decodeToString(0, split), part = 1),
+            frame.copy(body = bytes.decodeToString(split), part = 2))
     }
 
     /** One per caller and callback binder. A new sequence discards an abandoned half. */
@@ -136,14 +142,15 @@ object Wire {
         }
     }
 
-    fun send(target: IBinder, code: Int, message: Frame, owner: IBinder) {
-        for (frame in packets(message)) sendPacket(target, code, frame, owner)
+    fun send(target: IBinder, code: Int, message: Frame, owner: IBinder, limit: Int = MAX_PACKET) {
+        for (frame in packets(message, limit)) sendPacket(target, code, frame, owner, limit)
     }
 
-    private fun sendPacket(target: IBinder, code: Int, frame: Frame, owner: IBinder) {
+    private fun sendPacket(target: IBinder, code: Int, frame: Frame, owner: IBinder, limit: Int) {
         val parcel = Parcel.obtain()
         try {
             encode(parcel, frame, owner)
+            require(parcel.dataSize() <= limit)
             check(target.transact(code, parcel, null, IBinder.FLAG_ONEWAY))
         } finally {
             parcel.recycle()
