@@ -21,13 +21,23 @@ android {
         }
         getByName("release") { resValue("string", "runtime_name", "Moksha Runtime") }
     }
+    sourceSets.getByName("main").kotlin.srcDir("../native/renderer")
+    for (variant in listOf("developer", "release")) {
+        sourceSets.getByName(variant).jniLibs.srcDir("../runtime/build/generated/moksha/$variant/jniLibs")
+    }
     buildFeatures { resValues = true }
     testBuildType = "developer"
 }
 androidComponents.beforeVariants { it.enable = it.buildType != "debug" }
 dependencies {
-    implementation(project(":runtime-api"))
     implementation(project(":runtime-ipc"))
+    implementation(project(":runtime-api"))
     androidTestImplementation(libs.androidx.junit)
     androidTestImplementation(libs.androidx.test.runner)
+}
+
+for (variant in listOf("Developer", "Release")) {
+    tasks.matching { it.name == "merge${variant}JniLibFolders" }.configureEach {
+        dependsOn(":runtime:buildHost$variant")
+    }
 }

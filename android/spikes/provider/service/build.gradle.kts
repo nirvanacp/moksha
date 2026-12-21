@@ -3,7 +3,7 @@ plugins { alias(libs.plugins.android.application) }
 android {
     namespace = "computer.nirvana.moksha.probe.service"
     compileSdk = 37
-    sourceSets.getByName("main").kotlin.srcDir("../jni")
+    sourceSets.getByName("main").kotlin.srcDir("../../../native/renderer")
     defaultConfig {
         minSdk = 26
         targetSdk = 37

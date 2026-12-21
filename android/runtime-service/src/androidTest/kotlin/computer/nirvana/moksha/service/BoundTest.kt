@@ -1,0 +1,65 @@
+package computer.nirvana.moksha.service
+
+import android.content.*
+import android.os.*
+import androidx.test.platform.app.InstrumentationRegistry
+import computer.nirvana.moksha.ipc.Wire
+import computer.nirvana.moksha.ipc.Wire.Action
+import java.util.concurrent.*
+import org.json.JSONObject
+import org.junit.Assert.*
+import org.junit.Test
+
+class BoundTest {
+    private val context = InstrumentationRegistry.getInstrumentation().targetContext
+    private val connected = CompletableFuture<IBinder>()
+    private val connection = object : ServiceConnection {
+        override fun onServiceConnected(name: ComponentName, binder: IBinder) { connected.complete(binder) }
+        override fun onServiceDisconnected(name: ComponentName) = Unit
+    }
+    private val replies = LinkedBlockingQueue<Wire.Frame>()
+    private val callback = object : Binder() {
+        override fun onTransact(code: Int, data: Parcel, reply: Parcel?, flags: Int): Boolean {
+            require(code == Wire.RESULT)
+            val (owner, frame) = Wire.decode(data)
+            require(owner == connected.get())
+            return replies.offer(frame)
+        }
+    }
+
+    @Test fun registeredRenderer() {
+        val owner = Installation.resolve(context.packageManager, android.os.Process.myUid())
+        val hash = digest(context.assets.open("moksha.json").use { it.readBytes() })
+        val grant = Grant(owner, "a".repeat(32), hash)
+        val grants = Grants(context)
+        assertTrue(context.bindService(Intent(context, RendererService::class.java), connection, Context.BIND_AUTO_CREATE))
+        try {
+            val binder = connected.get(5, TimeUnit.SECONDS)
+            var seq = 0L
+            var generation = ""
+            fun call(action: Action, body: String): Wire.Frame {
+                val request = Wire.Frame(action, ++seq, SystemClock.elapsedRealtime() + 5000, generation, body = body)
+                Wire.send(binder, Wire.CALL, request, callback)
+                return checkNotNull(replies.poll(5, TimeUnit.SECONDS)).also { assertEquals(seq, it.sequence) }
+            }
+            val hello = "${Wire.VERSION}|${grant.nonce}|$hash"
+            assertEquals("incompatible", call(Action.HELLO, "0|x|x").body)
+            assertEquals("permissionDenied", call(Action.HELLO, hello).body)
+            assertTrue(grants.approve(grant))
+            generation = call(Action.HELLO, hello).generation
+            assertTrue(generation.isNotEmpty())
+            assertEquals("ready", call(Action.OPEN, "primary").body)
+            val request = """{"contract":1,"id":"1","kind":"request","operation":"open","timeoutMs":1000,
+                "body":{"appletId":"main","contracts":[1],"lifetime":"view","features":[]}}"""
+            assertTrue(JSONObject(call(Action.REQUEST, request).body).getJSONObject("body").getString("session").isNotEmpty())
+            assertTrue(grants.revoke(owner.name))
+            val revoked = checkNotNull(replies.poll(5, TimeUnit.SECONDS))
+            assertEquals(Action.CLOSE, revoked.action)
+            assertEquals("permissionDenied", revoked.body)
+            assertEquals("contextReplaced", call(Action.REQUEST, request).body)
+        } finally {
+            grants.revoke(owner.name)
+            context.unbindService(connection)
+        }
+    }
+}

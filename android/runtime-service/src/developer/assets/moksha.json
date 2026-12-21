@@ -1,0 +1,5 @@
+{"appletId":"main","revision":"1","target":"kotlin","entry":"Main",
+ "origins":["https://example.invalid"],"contexts":[
+ {"id":"main","startUrl":"https://example.invalid/","lazy":true}],
+ "routes":["home","edit"],"capabilities":[],"feeds":{"rows":{"context":"main"}},"commands":{},
+ "services":[],"classification":"memory"}
