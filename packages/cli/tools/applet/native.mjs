@@ -30,7 +30,7 @@ export async function isNative(directory) {
 
 export async function createNative(directory, options) {
   const { target, origin = 'https://example.com', name = 'Reading room', id = 'example.reader.' + target } = options;
-  if (!native.includes(target) || (options.language && options.language !== target)) throw Error('Use kotlin, java, flutter or react-native with --mode embedded');
+  if (!native.includes(target)) throw Error('Use kotlin, java, flutter or react-native with --mode embedded');
   if (!/^[a-z][a-z0-9_.-]{2,99}$/.test(id) || !name.trim() || name.length > 80 || /[<>&@?%\\'"\x00-\x1f]/.test(name))
     throw Error('Choose a lowercase applet ID and a plain display name');
   const url = new URL(origin);

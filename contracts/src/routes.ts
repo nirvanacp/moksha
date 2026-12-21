@@ -6,7 +6,7 @@ export interface CompiledPattern {
   rest: boolean;
 }
 
-/** A route of the router table. The applet declares its routes in code, with the router helper of `@moksha/web/router`. */
+/** A route of the router table. Declare destination screens and URL patterns in the applet. */
 export interface Route {
   id: string;
   /** Literal segments, `:name` segments and an optional trailing `*`. */

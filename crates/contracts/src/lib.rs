@@ -1,6 +1,6 @@
 //! Types shared by the Android shell, the Rust host and applet documents.
 //!
-//! JSON names are camelCase so they match the browser packages (`@moksha/contracts` and `@moksha/web`).
+//! JSON names are camelCase so they match the browser packages (`@moksha/contracts` and `@moksha/page`).
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 

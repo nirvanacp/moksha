@@ -37,7 +37,7 @@ async function main(args) {
   };
   switch (command) {
     case 'create': {
-      const { positional, options } = parse(args.slice(1), ['json', 'origin', 'id', 'name', 'target', 'mode', 'language']);
+      const { positional, options } = parse(args.slice(1), ['json', 'origin', 'id', 'name', 'target', 'mode']);
       if (options.mode !== 'embedded') throw new UsageError('Hosted UI is retired. Use --mode embedded with kotlin, java, flutter or react-native.');
       return ['create', await createNative(one(positional, 'target directory'), options)];
     }

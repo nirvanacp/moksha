@@ -12,7 +12,7 @@
     "./renderer": "./dist/renderer.js",
     "./bridge": "./dist/bridge.js",
     "./debug": "./dist/debug.js",
-    "./data/*": "./dist/data/*",
+    "./data/*": "./dist/data/*.js",
     "./package.json": "./package.json"
   },
   "dependencies": {
