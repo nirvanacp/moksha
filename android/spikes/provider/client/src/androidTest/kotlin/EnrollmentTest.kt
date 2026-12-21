@@ -5,6 +5,9 @@ import android.os.*
 import android.view.accessibility.AccessibilityNodeInfo
 import androidx.test.core.app.ActivityScenario
 import androidx.test.platform.app.InstrumentationRegistry
+import computer.nirvana.moksha.ipc.RuntimeTarget
+import computer.nirvana.moksha.ipc.RuntimeChannel
+import computer.nirvana.moksha.ipc.ChannelFailure
 import computer.nirvana.moksha.ipc.Wire
 import java.security.MessageDigest
 import java.util.concurrent.*
@@ -49,12 +52,24 @@ class EnrollmentTest {
     }
 
     @Test fun consentAndRevocation() {
-        val nonce = "b".repeat(32)
+        val nonce = RuntimeTarget.nonce(context)
+        @Suppress("DEPRECATION")
+        val signature = context.packageManager.getPackageInfo(runtime,
+            android.content.pm.PackageManager.GET_SIGNATURES).signatures!!.single()
+        val pin = MessageDigest.getInstance("SHA-256").digest(signature.toByteArray()).joinToString("") { "%02x".format(it) }
+        val target = RuntimeTarget(true, pin)
         val manifest = context.assets.open("moksha.json").use { it.readBytes() }
         val hash = MessageDigest.getInstance("SHA-256").digest(manifest).joinToString("") { "%02x".format(it) }
         val hello = "${Wire.VERSION}|$nonce|$hash"
         check(context.packageManager.checkSignatures(context.packageName, runtime) ==
             android.content.pm.PackageManager.SIGNATURE_NO_MATCH)
+        fun rejected(destination: RuntimeTarget, reason: String) {
+            val open = RuntimeChannel.open(context, destination, hash, "denied") {}
+            val failure = runCatching { open.get(8, TimeUnit.SECONDS) }.exceptionOrNull()
+            check((failure?.cause as? ChannelFailure)?.reason == reason)
+        }
+        rejected(RuntimeTarget(true, "0".repeat(64)), "untrusted")
+        rejected(target, "permissionDenied")
         ActivityScenario.launch(SurfaceActivity::class.java).use { scenario ->
             check(context.bindService(screen("RendererService"), connection, Context.BIND_AUTO_CREATE))
             try {
@@ -68,8 +83,7 @@ class EnrollmentTest {
                 }
                 fun enroll(label: String) {
                     scenario.onActivity {
-                        it.startActivityForResult(screen("ConsentActivity").putExtra("nonce", nonce)
-                            .putExtra("manifest", hash), 23)
+                        it.startActivityForResult(target.consent(context, hash), 23)
                     }
                     click(label)
                     val result = SurfaceActivity.results.poll(8, TimeUnit.SECONDS)
@@ -84,8 +98,20 @@ class EnrollmentTest {
                 check(call(Wire.Action.OPEN, "primary").body == "ready")
                 val response = call(Wire.Action.REQUEST, CoreTest.OPEN)
                 check(JSONObject(response.body).getJSONObject("body").getString("session").isNotEmpty())
-                scenario.onActivity { it.startActivity(screen("AccessActivity")) }
-                click("Revoke access for " + context.packageName)
+                val retired = CompletableFuture<String>()
+                val channel = RuntimeChannel.open(context, target, hash, "second") { retired.complete(it) }
+                    .get(8, TimeUnit.SECONDS)
+                try {
+                    val other = JSONObject(channel.request(CoreTest.OPEN).get(8, TimeUnit.SECONDS))
+                    check(other.getJSONObject("body").getString("session") !=
+                        JSONObject(response.body).getJSONObject("body").getString("session"))
+                    check(!JSONObject(channel.browser("main", """{"kind":"binding"}""")
+                        .get(8, TimeUnit.SECONDS)).has("transportError"))
+                    scenario.onActivity { it.startActivity(screen("AccessActivity")) }
+                    click("Revoke access for " + context.packageName)
+                    check(retired.get(8, TimeUnit.SECONDS) == "permissionDenied")
+                    check(channel.request(CoreTest.OPEN).isCompletedExceptionally)
+                } finally { channel.close() }
                 val revoked = checkNotNull(replies.poll(8, TimeUnit.SECONDS))
                 check(revoked.action == Wire.Action.CLOSE && revoked.body == "permissionDenied")
                 check(call(Wire.Action.REQUEST, CoreTest.OPEN).body == "contextReplaced")
