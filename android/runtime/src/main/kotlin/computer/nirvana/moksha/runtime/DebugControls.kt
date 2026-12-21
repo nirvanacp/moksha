@@ -6,6 +6,8 @@ import android.app.AlertDialog
 import android.content.ClipData
 import android.content.Context
 import android.content.Intent
+import android.graphics.Canvas
+import android.graphics.Paint
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
@@ -62,18 +64,62 @@ object DebugControls {
         }
     }
 
+    /** A fixed hit area keeps recording status from expanding over applet navigation. */
+    private class Launcher(context: Context) : Button(context) {
+        private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+        var recording = false
+            set(value) {
+                field = value
+                invalidate()
+            }
+        init {
+            background = null
+            foreground = context.obtainStyledAttributes(intArrayOf(android.R.attr.selectableItemBackgroundBorderless))
+                .let { attributes -> try { attributes.getDrawable(0) } finally { attributes.recycle() } }
+            tooltipText = "Debug"
+        }
+        override fun onDraw(canvas: Canvas) {
+            canvas.save()
+            canvas.translate(width / 2f, height / 2f)
+            canvas.scale(width / 48f, height / 48f)
+            paint.style = Paint.Style.FILL
+            paint.color = 0xff5e1a14.toInt()
+            canvas.drawCircle(0f, 0f, 22f, paint)
+            paint.color = android.graphics.Color.WHITE
+            if (recording) {
+                canvas.drawCircle(0f, -9f, 5f, paint)
+                paint.textSize = 11f
+                paint.textAlign = Paint.Align.CENTER
+                canvas.drawText(contentDescription.toString().substringAfterLast(' '), 0f, 10f, paint)
+            } else {
+                paint.style = Paint.Style.STROKE
+                paint.strokeWidth = 2.3f
+                canvas.drawCircle(0f, 0f, 9.5f, paint)
+                repeat(8) {
+                    canvas.drawLine(0f, 0f, 0f, 9f, paint)
+                    canvas.drawCircle(0f, 12.75f, 1f, paint)
+                    canvas.rotate(45f)
+                }
+                paint.style = Paint.Style.FILL
+                canvas.drawCircle(0f, 0f, 3.25f, paint)
+            }
+            canvas.restore()
+        }
+    }
+
     /** The shell passes a themed context. Each APK owns its own activity and consent. */
     fun attach(activity: Activity, themed: Context, owner: String, launcher: Boolean, click: () -> Unit) {
         val lifecycle = (activity as LifecycleOwner).lifecycle
         val decor = activity.window.decorView as FrameLayout
-        val button = Button(themed).apply {
+        val button = (if (launcher) Launcher(themed) else Button(themed)).apply {
             tag = BrowserControls.diagnosticTag
             isAllCaps = false
             setOnClickListener { click() }
             visibility = View.GONE
         }
-        val layout = FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT,
-            ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP or Gravity.END)
+        val size = if (launcher) (48 * activity.resources.displayMetrics.density).toInt()
+            else ViewGroup.LayoutParams.WRAP_CONTENT
+        val layout = FrameLayout.LayoutParams(size, size, Gravity.TOP or Gravity.END)
         val margin = (8 * activity.resources.displayMetrics.density).toInt()
         layout.marginEnd = margin
         decor.addView(button, layout)
@@ -105,10 +151,14 @@ object DebugControls {
                     button.layoutParams = layout
                 }
                 button.visibility = if (launcher || run != null) View.VISIBLE else View.GONE
-                button.text = if (run == null) "Debug" else {
+                val status = if (run == null) "Debug" else {
                     val seconds = run.elapsed / 1000
                     String.format(Locale.ROOT, "Recording %02d:%02d", seconds / 60, seconds % 60)
                 }
+                if (button is Launcher) {
+                    button.contentDescription = status
+                    button.recording = run != null
+                } else button.text = status
                 button.removeCallbacks(this)
                 if (run != null) button.postDelayed(this, 1000)
             }
