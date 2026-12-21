@@ -577,6 +577,14 @@ class ClientTest {
                         assertFalse(session.loadPath("unknown", "/"))
                         assertTrue(session.loadPath("main", "/client-fixture"))
                         live.states.first { it is FeedState.Rows }
+                        val detail = Query("main", "detail", mapOf("feedKey" to "b"), "memory", listOf("value"), "memory")
+                        session.observe(detail, Bounds(0, 1)) { raw ->
+                            JSONObject(raw).getJSONObject("value").getString("label")
+                        }.use { keyed ->
+                            val rows = keyed.states.first { it is FeedState.Rows } as FeedState.Rows
+                            assertTrue(rows.complete)
+                            assertEquals("second", rows.items.single().value)
+                        }
                         assertTrue(session.verifyAccount("main"))
                         assertTrue(session.showWebsite("main", true))
                         assertFalse(session.verifyAccount("main"))

@@ -93,6 +93,12 @@ internal class WebsitePort(
             .put("lifetime", subscription.getString("lifetime"))
         val spec = JSONObject(driver(ticket, "reader"))
         require(spec.has("reader"))
+        val arguments = spec.optJSONObject("args")
+        if (arguments != null && arguments.has("feedKey")) {
+            val key = arguments.remove("feedKey")
+            require(key is String && key.isNotEmpty())
+            spec.put("key", key)
+        }
         val id = ticket.getString("subscriptionId")
         check(id !in watches)
         val epoch = spec.optLong("ownerEpoch", 0)
@@ -642,7 +648,12 @@ internal class WebsitePort(
             .put("order", data.optJSONArray("order"))
         when (kind) {
             "snapshot" -> {
-                change.put("upserts", data.getJSONObject("records"))
+                if (data.has("value") && !data.has("records")) {
+                    // A value feed has one stable row, including when its published value is null.
+                    change.put("order", JSONArray().put("value"))
+                    change.put("upserts", JSONObject().put("value", JSONObject().put("value", data.get("value"))))
+                    data.put("complete", true)
+                } else change.put("upserts", data.getJSONObject("records"))
                 watch.complete = false
             }
             "patch" -> change.put("baseRevision", watch.revision)
