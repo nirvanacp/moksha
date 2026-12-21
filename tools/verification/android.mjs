@@ -15,6 +15,11 @@ if (application !== 'computer.nirvana.moksha.dev') throw new Error('Only Moksha 
 if (['hosted', 'monorepo', 'candidate', 'picker', 'example', 'baseline', 'manager', 'gecko', 'windows'].includes(suite) && !process.env.ANDROID_HOME) {
   throw Error('Set ANDROID_HOME to the Android SDK directory before running ' + suite);
 }
+if (suite === 'installed-size') {
+  execFileSync(process.execPath, [resolve(root, 'tools/verification/installed-size.mjs'), device, application],
+    { cwd: root, stdio: 'inherit' });
+  process.exit(0);
+}
 if (suite === 'provider-service') {
   if (!process.env.ANDROID_HOME) throw Error('Set ANDROID_HOME for service verification');
   const packages = execFileSync(resolve(process.env.ANDROID_HOME, 'platform-tools/adb'),
@@ -85,6 +90,7 @@ const suites = new Map([
   ['profiles', ['isolatedSignOut']],
   ['media', ['grantsExpireAndStayInWindow', 'stalledProvidersReleaseDecoders', 'sharedDecodeAndRevocation', 'trimCancelsHiddenWork', 'saturatedQueueMakesProgress']],
   ['isolation', ['independentSessions']],
+  ['installed-code', ['measurePairs']],
   ['lite-restore', ['restoreLiteKotlin', 'restoreLiteJava']],
   ['consumers', ['restoreJava', 'restoreKotlin']],
   ['toolkits', ['flutterReader', 'reactNativeReader']],
@@ -291,7 +297,7 @@ try {
       throw Error('Shell instrumentation needs empty Dev and Dev test slots');
     }
   }
-  const testClass = ({ debug: 'DebugTest', toolkits: 'ConsumerTest', isolation: 'ConsumerTest', consumers: 'ConsumerTest', 'lite-restore': 'ConsumerTest', 'java-sdk': 'JavaTest', client: 'ClientTest', profiles: 'ProfileTest', media: 'MediaTest', adapter: 'EndpointTest', receipts: 'ReceiptTest', cache: 'CacheTest', endpoints: 'EndpointTest', schema: 'ContractTest', hosted: 'BaselineTest', monorepo: 'BaselineTest', baseline: 'BaselineTest', candidate: 'BaselineTest', picker: 'BaselineTest', example: 'BaselineTest', manager: 'BaselineTest', windows: 'BaselineTest', gecko: 'BaselineTest', origins: 'OriginTest' })[suite] ?? 'HostingTest';
+  const testClass = ({ 'installed-code': 'InstalledCodeTest', debug: 'DebugTest', toolkits: 'ConsumerTest', isolation: 'ConsumerTest', consumers: 'ConsumerTest', 'lite-restore': 'ConsumerTest', 'java-sdk': 'JavaTest', client: 'ClientTest', profiles: 'ProfileTest', media: 'MediaTest', adapter: 'EndpointTest', receipts: 'ReceiptTest', cache: 'CacheTest', endpoints: 'EndpointTest', schema: 'ContractTest', hosted: 'BaselineTest', monorepo: 'BaselineTest', baseline: 'BaselineTest', candidate: 'BaselineTest', picker: 'BaselineTest', example: 'BaselineTest', manager: 'BaselineTest', windows: 'BaselineTest', gecko: 'BaselineTest', origins: 'OriginTest' })[suite] ?? 'HostingTest';
   if (suite === 'hosted' || suite === 'monorepo' || suite === 'candidate' || suite === 'picker' || suite === 'example' || suite === 'manager' || suite === 'windows' || suite === 'gecko') {
     // Own the entire disposable install. Refuse a pre-existing Dev even if it is disabled.
     const sdk = process.env.ANDROID_HOME;
@@ -338,6 +344,17 @@ try {
 
   const cases = checkedCases();
   let timing;
+  if (suite === 'installed-code') {
+    const logs = readdirSync(results, { recursive: true })
+      .filter(name => name.endsWith('.InstalledCodeTest-measurePairs.txt'))
+      .map(name => resolve(results, name)).filter(path => statSync(path).mtimeMs >= started);
+    timing = logs.flatMap(file => [...readFileSync(file, 'utf8').matchAll(
+      /MokshaInstalled: clients=(\d+) standalone=(\d+) lite=(\d+) service=(\d+)/g)]
+      .map(([, clients, standalone, lite, service]) => ({
+        clients: Number(clients), standalone: Number(standalone), lite: Number(lite), service: Number(service),
+      })));
+    if (timing.map(row => row.clients).join(',') !== '1,2,5,10') throw Error('Missing installed sizes');
+  }
   if (suite === 'debug') {
     const output = resolve(project, 'build/outputs/connected_android_test_additional_output/debugAndroidTest/connected');
     const reports = readdirSync(output, { recursive: true }).filter(name => name.endsWith('/synthetic-run.zip'))

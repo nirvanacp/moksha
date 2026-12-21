@@ -1,5 +1,28 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <uses-permission android:name="android.permission.INTERNET"/>
+    <queries>
+        <package android:name="computer.nirvana.moksha.runtime.dev" />
+        <package android:name="app.moksha.measure.sample1.dev" />
+        <package android:name="app.moksha.measure.sample1.lite.dev" />
+        <package android:name="app.moksha.measure.sample2.dev" />
+        <package android:name="app.moksha.measure.sample2.lite.dev" />
+        <package android:name="app.moksha.measure.sample3.dev" />
+        <package android:name="app.moksha.measure.sample3.lite.dev" />
+        <package android:name="app.moksha.measure.sample4.dev" />
+        <package android:name="app.moksha.measure.sample4.lite.dev" />
+        <package android:name="app.moksha.measure.sample5.dev" />
+        <package android:name="app.moksha.measure.sample5.lite.dev" />
+        <package android:name="app.moksha.measure.sample6.dev" />
+        <package android:name="app.moksha.measure.sample6.lite.dev" />
+        <package android:name="app.moksha.measure.sample7.dev" />
+        <package android:name="app.moksha.measure.sample7.lite.dev" />
+        <package android:name="app.moksha.measure.sample8.dev" />
+        <package android:name="app.moksha.measure.sample8.lite.dev" />
+        <package android:name="app.moksha.measure.sample9.dev" />
+        <package android:name="app.moksha.measure.sample9.lite.dev" />
+        <package android:name="app.moksha.measure.sample10.dev" />
+        <package android:name="app.moksha.measure.sample10.lite.dev" />
+    </queries>
     <application android:networkSecurityConfig="@xml/loopback" android:allowBackup="false">
         <provider android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.fixture" android:exported="false"
