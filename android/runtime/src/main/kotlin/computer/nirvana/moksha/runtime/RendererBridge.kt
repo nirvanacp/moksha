@@ -3,18 +3,38 @@ package computer.nirvana.moksha.runtime
 import android.os.Looper
 import computer.nirvana.moksha.contracts.Versions
 import java.io.Closeable
+import java.util.concurrent.CompletableFuture
+import kotlinx.coroutines.*
+import kotlinx.coroutines.future.await
 import org.json.JSONObject
 
-/** One transport per embedded renderer. Only the trusted APK loader supplies configuration. */
+/** A provider supplies exactly one endpoint per Activity window. */
+interface RemoteRenderer : Closeable {
+    fun request(frame: String, timeout: Long): CompletableFuture<String>
+    fun browser(context: String, message: String): CompletableFuture<String>
+}
+
+internal object ClientLibrary {
+    private var loaded: String? = null
+
+    @Synchronized fun load(name: String = loaded ?: "moksha_host") {
+        if (loaded == null) {
+            System.loadLibrary(name)
+            loaded = name
+        }
+        check(loaded == name)
+    }
+}
+
 class RendererBridge private constructor(
     private var handle: String,
     private val recoveryKeys: Map<String, String>,
+    internal val remote: RemoteRenderer? = null,
 ) : Closeable {
     companion object {
-        init { System.loadLibrary("moksha_host") }
 
         @JvmStatic private external fun clock(): Long
-        fun startRequest(): Long = clock()
+        fun startRequest(): Long { ClientLibrary.load(); return clock() }
         @JvmStatic private external fun exchange(handle: String, message: String, started: Long): String
 
         @JvmStatic private external fun observe(handle: String, context: String, message: String): String
@@ -27,11 +47,12 @@ class RendererBridge private constructor(
             attach(configuration, emptySet(), null)
 
         /** The APK owner opts in to individual screens. Configuration changes invalidate old keys. */
-        internal fun attach(configuration: String, safeScreens: Set<String>, saved: String?): RendererBridge {
+        internal fun attach(configuration: String, safeScreens: Set<String>, saved: String?, remote: RemoteRenderer? = null): RendererBridge {
             checkThread()
             require(configuration.length in 1..Versions.MAX_BYTES)
-            val id = exchange("", configuration, clock())
-            require(id.matches(Regex("[0-9a-f]{32}"))) { "Embedded renderer registration failed" }
+            ClientLibrary.load(if (remote == null) "moksha_host" else "moksha_local")
+            val id = if (remote == null) exchange("", configuration, clock()) else "remote"
+            require(remote != null || id.matches(Regex("[0-9a-f]{32}"))) { "Embedded renderer registration failed" }
             val keys = mutableMapOf<String, String>()
             try {
                 if (safeScreens.isNotEmpty()) {
@@ -46,21 +67,27 @@ class RendererBridge private constructor(
                             digest.digest(name.toByteArray()), android.util.Base64.NO_WRAP)
                     }
                 }
-                val bridge = RendererBridge(id, keys)
+                val bridge = RendererBridge(id, keys, remote)
                 val screen = keys.entries.firstOrNull { it.value == saved }?.key
                 if (screen != null) {
                     val request = JSONObject().put("kind", "restore").put("screen", screen)
-                    check(!JSONObject(bridge.reportBrowser("", request.toString())).has("transportError"))
+                    if (remote == null) check(!JSONObject(bridge.reportBrowser("", request.toString())).has("transportError"))
+                    else bridge.restore = remote.browser("", request.toString())
                 }
                 return bridge
             } catch (failure: Exception) {
-                exchange(id, "", clock())
+                if (remote == null) exchange(id, "", clock()) else remote.close()
                 throw failure
             }
         }
     }
 
+    private var restore: CompletableFuture<String>? = null
+    private var lastCheckpoint: String? = null
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+
     internal fun checkpoint(): String? {
+        if (remote != null) return lastCheckpoint
         if (recoveryKeys.isEmpty()) return null
         val state = JSONObject(reportBrowser("", """{"kind":"checkpoint"}"""))
         return recoveryKeys[state.optString("screen")]
@@ -119,7 +146,34 @@ class RendererBridge private constructor(
         checkThread()
         check(handle.isNotEmpty()) { "Renderer retired" }
         require(frame.length in 1..Versions.MAX_BYTES)
-        val raw = exchange(handle, frame, started)
+        check(remote == null)
+        return accept(frame, exchange(handle, frame, started))
+    }
+
+    internal fun submit(frame: String, started: Long, done: (String) -> Unit, fail: (Throwable) -> Unit) {
+        if (remote == null) return done(request(frame, started))
+        scope.launch {
+            try {
+                restore?.let {
+                    check(!JSONObject(it.await()).has("transportError"))
+                    restore = null
+                }
+                val timeout = JSONObject(frame).getLong("timeoutMs") - (clock() - started)
+                if (timeout <= 0) return@launch done("""{"transportError":"deadline"}""")
+                val raw = remote.request(frame, timeout).await()
+                val response = accept(frame, raw)
+                val op = JSONObject(raw).optString("operation")
+                if (op in setOf("open", "navigate", "back") && recoveryKeys.isNotEmpty()) {
+                    lastCheckpoint = null
+                    val state = JSONObject(report("", """{"kind":"checkpoint"}"""))
+                    lastCheckpoint = recoveryKeys[state.optString("screen")]
+                }
+                done(response)
+            } catch (fault: Exception) { fail(fault) }
+        }
+    }
+
+    private fun accept(frame: String, raw: String): String {
         val response = JSONObject(raw)
         // A stale caller can receive contextReplaced while the real owner is still live.
         if (response.optString("transportError") == "serviceFailure") {
@@ -154,9 +208,11 @@ class RendererBridge private constructor(
             "navigate" -> routeChanged?.invoke(response.getJSONObject("body"))
             "back" -> if (response.getJSONObject("body").getBoolean("handled")) {
                 routeChanged?.let { notify ->
-                    val route = JSONObject(reportBrowser("", """{"kind":"currentRoute"}"""))
-                    if (!route.has("transportError") && route.opt("name") is String &&
-                        route.optJSONObject("parameters") != null) notify(route)
+                    scope.launch {
+                        val route = runCatching { JSONObject(report("", """{"kind":"currentRoute"}""")) }.getOrNull()
+                        if (route != null && !route.has("transportError") && route.opt("name") is String &&
+                            route.optJSONObject("parameters") != null && routeChanged === notify) notify(route)
+                    }
                 }
             }
             "close" -> retirePorts()
@@ -164,10 +220,21 @@ class RendererBridge private constructor(
         return raw
     }
 
+    internal suspend fun report(context: String, message: String): String =
+        remote?.browser(context, message)?.await() ?: reportBrowser(context, message)
+
+    internal fun signal(context: String, message: String) {
+        if (remote == null) reportBrowser(context, message)
+        else remote.browser(context, message).whenComplete { _, error ->
+            if (error != null) remote.close()
+        }
+    }
+
     internal fun reportBrowser(context: String, message: String): String {
         checkThread()
         check(handle.isNotEmpty())
         require(message.length in 1..Versions.MAX_BYTES)
+        check(remote == null)
         return observe(handle, context, message)
     }
 
@@ -175,7 +242,8 @@ class RendererBridge private constructor(
         checkThread()
         if (handle.isEmpty()) return
         retirePorts()
-        exchange(handle, "", clock())
+        scope.cancel()
+        if (remote == null) exchange(handle, "", clock()) else remote.close()
         handle = ""
     }
 }

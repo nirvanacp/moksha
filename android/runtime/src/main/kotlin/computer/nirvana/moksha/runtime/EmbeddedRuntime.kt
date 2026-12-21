@@ -25,7 +25,7 @@ class EmbeddedRuntime @JvmOverloads constructor(
     private val recoverable = safeScreens.toSet()
 
     /** Each distinct window slot has independent navigation and renderer authority. */
-    fun attach(activity: Activity, slot: String): Window {
+    @JvmOverloads fun attach(activity: Activity, slot: String, remote: RemoteRenderer? = null): Window {
         check(Looper.myLooper() == Looper.getMainLooper())
         require(activity is SavedStateRegistryOwner)
         require(activity.lifecycle.currentState != Lifecycle.State.DESTROYED)
@@ -36,7 +36,7 @@ class EmbeddedRuntime @JvmOverloads constructor(
         val run = DebugRuns.current(activity.packageName)
         run?.event(DebugLayer.RUNTIME, DebugStage.OPEN)
         val bridge = try {
-            RendererBridge.attach(configuration, recoverable, saved)
+            RendererBridge.attach(configuration, recoverable, saved, remote)
         } catch (fault: Throwable) {
             run?.event(DebugLayer.RUNTIME, DebugStage.FAILED)
             throw fault
@@ -213,12 +213,17 @@ class EmbeddedRuntime @JvmOverloads constructor(
             check(!closed && eventSink != null)
             requestRun = run
             requestOp = op
-            val response = try { bridge.request(frame, started) } finally {
+            try {
+                bridge.submit(frame, started, { response ->
+                    if (closed || result.isCancelled) result.cancel(false)
+                    else if (response.length < 64 && org.json.JSONObject(response).has("dispatch"))
+                        documents.dispatch(frame, started, result)
+                    else result.complete(response)
+                }, { result.completeExceptionally(it) })
+            } finally {
                 requestRun = null
                 requestOp = 0
             }
-            if (response.length < 64 && org.json.JSONObject(response).has("dispatch")) documents.dispatch(frame, started, result)
-            else result.complete(response)
         }
 
         internal fun mount(

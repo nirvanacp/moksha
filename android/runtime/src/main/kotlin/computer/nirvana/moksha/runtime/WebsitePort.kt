@@ -9,6 +9,9 @@ import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
 import computer.nirvana.moksha.contracts.Versions
 import java.io.Closeable
+import kotlinx.coroutines.*
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import org.json.JSONObject
 import org.json.JSONArray
 
@@ -29,9 +32,34 @@ internal class WebsitePort(
     private val hidden: () -> Boolean = { false },
     private val dispatchInput: ((JSONArray) -> Unit)? = null
 ) : Closeable {
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private val serialEvents = Mutex()
+    private var outstanding = 0
+
+    private fun enqueue(task: suspend () -> Unit) {
+        if (closed) return
+        if (outstanding >= 16) {
+            failure("overload")
+            return
+        }
+        val incarnation = generation
+        outstanding++
+        scope.launch {
+            try {
+                serialEvents.withLock {
+                    if (!closed && incarnation == generation) task()
+                }
+            } catch (_: CancellationException) {
+                // Closing a window cancels its outstanding browser work.
+            } catch (_: Exception) {
+                if (!closed && incarnation == generation) failure("invalidInput")
+            } finally { outstanding-- }
+        }
+    }
+
     private fun bindDocument() = JSONObject(bridge.reportBrowser(context, """{"kind":"binding"}"""))
-    private var binding = bindDocument()
-    private var document = binding.getString("documentId")
+    private var binding = if (bridge.remote == null) bindDocument() else JSONObject()
+    private var document = binding.optString("documentId")
     private val name = "__hackletBridge"
     private val main = android.os.Handler(android.os.Looper.getMainLooper())
     internal val acceptsInput get() = !closed && hidden()
@@ -55,8 +83,7 @@ internal class WebsitePort(
 
     init {
         require(generation > 0 && origin.startsWith("https://") && '*' !in origin)
-        val origins = binding.getJSONObject("manifest").getJSONArray("origins")
-        require((0 until origins.length()).any { origins.getString(it) == origin })
+        if (bridge.remote == null) validateOrigin()
         check(WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER))
         check(WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT))
         injection = WebViewCompat.addDocumentStartJavaScript(page, script, setOf(origin))
@@ -68,7 +95,7 @@ internal class WebsitePort(
                         failure("overload")
                     } else {
                         try {
-                            receive(JSONObject(raw), channel)
+                            enqueue { receive(JSONObject(raw), channel) }
                         } catch (_: org.json.JSONException) {
                             failure("invalidInput")
                         }
@@ -87,11 +114,34 @@ internal class WebsitePort(
         }
     }
 
+    private fun validateOrigin() {
+        val origins = binding.getJSONObject("manifest").getJSONArray("origins")
+        require((0 until origins.length()).any { origins.getString(it) == origin })
+    }
+
+    private val pendingReaders = mutableSetOf<String>()
+
     fun watch(subscription: JSONObject) {
         check(!closed)
         val ticket = JSONObject().put("subscriptionId", subscription.getString("subscriptionId"))
             .put("lifetime", subscription.getString("lifetime"))
-        val spec = JSONObject(driver(ticket, "reader"))
+        if (bridge.remote == null) {
+            installWatch(ticket, JSONObject(bridge.reportBrowser(context, driver(ticket, "reader"))))
+        } else {
+            val id = ticket.getString("subscriptionId")
+            pendingReaders.add(id)
+            scope.launch {
+                try {
+                    val spec = JSONObject(bridge.report(context, driver(ticket, "reader")))
+                    if (!closed && pendingReaders.remove(id)) installWatch(ticket, spec)
+                } catch (_: Exception) {
+                    if (!closed && pendingReaders.remove(id)) failure("readerFailed")
+                }
+            }
+        }
+    }
+
+    private fun installWatch(ticket: JSONObject, spec: JSONObject) {
         require(spec.has("reader"))
         val arguments = spec.optJSONObject("args")
         if (arguments != null && arguments.has("feedKey")) {
@@ -115,6 +165,7 @@ internal class WebsitePort(
     }
 
     fun unwatch(id: String) {
+        pendingReaders.remove(id)
         val watch = watches.remove(id) ?: return
         watch.pending?.let(main::removeCallbacks)
         call("watch.close", JSONObject().put("id", id))
@@ -134,7 +185,11 @@ internal class WebsitePort(
         if (watch.revision == 0L && delay == 0L) return
         val task = Runnable {
             watch.pending = null
-            if (watches[id] === watch) dispatch(driver(watch.ticket, "drain"))
+            if (watches[id] === watch) enqueue {
+                val current = generation
+                val raw = bridge.report(context, driver(watch.ticket, "drain"))
+                if (current == generation && watches[id] === watch) dispatch(raw)
+            }
         }
         watch.pending = task
         main.postDelayed(task, delay)
@@ -142,8 +197,8 @@ internal class WebsitePort(
 
     private fun driver(ticket: JSONObject, kind: String, change: JSONObject? = null): String {
         val frame = JSONObject(ticket.toString()).put("kind", kind).put("change", change).toString()
-        if (frame.length > Versions.MAX_BYTES) return """{"transportError":"overload"}"""
-        return bridge.reportBrowser(context, frame)
+        require(frame.length <= Versions.MAX_BYTES)
+        return frame
     }
 
     private fun dispatch(result: String): Boolean {
@@ -412,7 +467,18 @@ internal class WebsitePort(
         if (reset) lockAccount()
         val url = page.url
         if (reply == null || url == null) return done(null)
-        if (!observe(url, turn)) return done(null)
+        val incarnation = generation
+        val expectedTurn = turn
+        scope.launch {
+            try {
+                if (!observe(url, expectedTurn) || generation != incarnation || turn != expectedTurn ||
+                    !acceptsInput || account != null || reply == null || page.url != url) return@launch done(null)
+                beginProof(gate, url, done)
+            } catch (_: Exception) { done(null) }
+        }
+    }
+
+    private fun beginProof(gate: OwnerGate, url: String, done: (OwnerGate.Proof?) -> Unit) {
         gate.document(profile, context, url, generation, turn)
         val challenge = gate.begin() ?: return done(null)
         val callId = (++serial).toString()
@@ -492,7 +558,7 @@ internal class WebsitePort(
         }
     }
 
-    private fun finishAccount(params: JSONObject): Boolean {
+    private suspend fun finishAccount(params: JSONObject): Boolean {
         val pending = account ?: return false
         if (params.optString("callId") != pending.call) return false
         val gate = checkNotNull(owner)
@@ -505,10 +571,10 @@ internal class WebsitePort(
         account = null
         val proof = gate.observed(pending.challenge, gate.approvedReader, params.opt("value") as? String)
         if (proof != null && proof !== verified) {
-            val result = JSONObject(bridge.reportBrowser(context,
+            val result = JSONObject(bridge.report(context,
                 JSONObject().put("kind", "owner").put("epoch", proof.epoch)
                     .put("generation", generation).put("turn", turn).toString()))
-            if (result.has("transportError")) {
+            if (result.has("transportError") || !gate.accepts(proof) || !acceptsInput || page.url != pending.url) {
                 gate.invalidate()
                 completeProof(pending, null)
                 return true
@@ -518,7 +584,7 @@ internal class WebsitePort(
                 verified = null
                 revocation?.close()
                 revocation = null
-                bridge.reportBrowser(context, """{"kind":"owner","epoch":0}""")
+                bridge.signal(context, """{"kind":"owner","epoch":0}""")
                 // Retire every ticket before notifying potentially reentrant UI callbacks.
                 val retired = watches.filterValues { it.proof === proof }.keys.mapNotNull { id ->
                     unwatch(id)
@@ -545,12 +611,14 @@ internal class WebsitePort(
             .put("documentId", document).put("data", data).toString())
     }
 
-    private fun observe(url: String, next: Long): Boolean {
+    private suspend fun observe(url: String, next: Long): Boolean {
         val uri = Uri.parse(url)
         if ("${uri.scheme}://${uri.encodedAuthority}" != origin || page.url != url || next < turn) return false
         val event = JSONObject().put("kind", "observed").put("generation", generation)
             .put("turn", next).put("url", url)
-        if (JSONObject(bridge.reportBrowser(context, event.toString())).has("transportError")) return false
+        val incarnation = generation
+        if (JSONObject(bridge.report(context, event.toString())).has("transportError") ||
+            closed || incarnation != generation || page.url != url || next < turn) return false
         if (turn != next) lockAccount()
         if (turn != next) watches.values.forEach {
             it.pending?.let(main::removeCallbacks)
@@ -567,13 +635,13 @@ internal class WebsitePort(
         require(nextGeneration > generation)
         lockAccount()
         launches.toList().forEach { it.close() }
-        bridge.reportBrowser(context, """{"kind":"lost","generation":$generation}""")
+        bridge.signal(context, """{"kind":"lost","generation":$generation}""")
         reply = null
         active = null
         turn = 0L
         generation = nextGeneration
-        binding = bindDocument()
-        document = binding.getString("documentId")
+        binding = if (bridge.remote == null) bindDocument() else JSONObject()
+        document = binding.optString("documentId")
         for (watch in watches.values) {
             watch.pending?.let(main::removeCallbacks)
             watch.pending = null
@@ -584,8 +652,16 @@ internal class WebsitePort(
         }
     }
 
-    private fun receive(message: JSONObject, channel: JavaScriptReplyProxy) {
+    private suspend fun receive(message: JSONObject, channel: JavaScriptReplyProxy) {
         if (message.getString("type") == "hello") {
+            if (bridge.remote != null && reply == null) {
+                val incarnation = generation
+                val fresh = JSONObject(bridge.report(context, """{"kind":"binding"}"""))
+                if (closed || generation != incarnation) return
+                binding = fresh
+                validateOrigin()
+                document = fresh.getString("documentId")
+            }
             if (reply != null || message.getInt("protocol") != Versions.PROTOCOL ||
                 !observe(message.getString("url"), 0)) return
             reply = channel
@@ -608,6 +684,7 @@ internal class WebsitePort(
             }
             else -> false
         }
+        if (closed || reply !== channel) return
         val response = JSONObject().put("type", "response").put("documentId", document)
             .put("requestId", message.getLong("requestId"))
         if (!applied && method != "page.emit") {
@@ -618,7 +695,7 @@ internal class WebsitePort(
         channel.postMessage(response.toString())
     }
 
-    private fun emit(params: JSONObject): Boolean {
+    private suspend fun emit(params: JSONObject): Boolean {
         val id = params.getString("stream")
         val watch = watches[id] ?: return false
         val view = params.getJSONObject("view")
@@ -663,7 +740,10 @@ internal class WebsitePort(
         watch.complete = data.optBoolean("complete", watch.complete)
         change.put("complete", watch.complete)
         watch.revision = seq
-        val applied = dispatch(driver(watch.ticket, "publish", change))
+        val incarnation = generation
+        val raw = bridge.report(context, driver(watch.ticket, "publish", change))
+        if (closed || generation != incarnation || watches[id] !== watch) return false
+        val applied = dispatch(raw)
         if (applied) {
             watch.syncing = false
         } else {
@@ -677,9 +757,11 @@ internal class WebsitePort(
     override fun close() {
         if (closed) return
         closed = true
+        scope.cancel()
+        pendingReaders.clear()
         lockAccount()
         launches.toList().forEach { it.close() }
-        if (reply != null) bridge.reportBrowser(context, """{"kind":"lost","generation":$generation}""")
+        if (reply != null) bridge.signal(context, """{"kind":"lost","generation":$generation}""")
         reply = null
         bridge.detach(context, this)
         main.removeCallbacksAndMessages(null)

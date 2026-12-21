@@ -23,6 +23,7 @@ dependencies {
     api(project(":runtime-api"))
     api(project(":diagnostics"))
     implementation(project(":browser"))
+    implementation(libs.coroutines.android)
     implementation(libs.androidx.webkit)
     implementation(libs.androidx.activity)
     implementation(libs.androidx.savedstate)

@@ -13,7 +13,7 @@ import java.util.UUID
 /** Disk executor only. No selectors, action arguments, text or files enter the journal. */
 internal class ReceiptStore(context: Context, private val applet: String, private val gate: OwnerGate) {
     companion object {
-        init { System.loadLibrary("moksha_host") }
+        init { ClientLibrary.load() }
         @JvmStatic private external fun record(path: String, command: String): String
         private fun id(vararg values: String): String {
             val bytes = JSONArray(values.toList()).toString().toByteArray()
