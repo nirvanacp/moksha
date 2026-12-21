@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, rmSync, readFileSync, appendFileSync, writeFileSync } from 'node:fs';
+import { renameSync, symlinkSync, existsSync, mkdtempSync, rmSync, readFileSync, appendFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import assert from 'node:assert/strict';
@@ -15,6 +15,21 @@ const moksha = (cwd, ...args) => JSON.parse(run(cwd, process.execPath, [cli, ...
 
 try {
   console.log(run(root, process.execPath, ['--test', 'packages/cli/test/tools/factory.test.mjs']));
+  const redirect = join(dir, 'redirect');
+  symlinkSync(dir, redirect);
+  for (const [noun, name, ...args] of [
+    ['applet', 'hosted', '--target', 'web', '--mode', 'hosted'],
+    ['applet', 'native', '--target', 'kotlin', '--mode', 'embedded'],
+    ['servelet', 'local'],
+  ]) {
+    const attempt = [cli, noun, 'create', join(redirect, name), ...args, '--json'];
+    assert.throws(() => execFileSync(process.execPath, attempt, {
+      cwd: dir, env: { ...process.env, MOKSHA_HOME: root }, stdio: 'pipe',
+    }), error => (error.stdout + error.stderr).includes('ordinary Factory directory'));
+    assert(!existsSync(join(dir, name)), 'Redirect left a partial project');
+  }
+  const shared = join(dir, 'factory');
+  moksha(dir, 'applet', 'kit', 'export', '--target', 'kotlin', '--out', shared);
   for (const target of ['web', 'react-web']) {
     const base = join(dir, target);
     moksha(dir, 'applet', 'create', target, '--target', target, '--mode', 'hosted', '--language', 'javascript',
@@ -32,6 +47,14 @@ try {
     const example = 'factory/examples/' + target + (target === 'web' ? '.js' : '.jsx');
     await build({ absWorkingDir: base, entryPoints: [example], bundle: true, write: false });
     for (const action of ['check', 'build']) run(base, packed, ['applet', action, '.']);
+    renameSync(join(base, 'factory'), join(base, 'saved-kit'));
+    for (const action of ['check', 'build']) run(base, packed, ['applet', action, '.']);
+    renameSync(shared, join(dir, 'shared-kit'));
+    writeFileSync(shared, 'unrelated');
+    run(base, packed, ['applet', 'check', '.']);
+    rmSync(shared);
+    renameSync(join(dir, 'shared-kit'), shared);
+    renameSync(join(base, 'saved-kit'), join(base, 'factory'));
     appendFileSync(join(base, 'src/theme.css'), '\nbutton { min-height: 48px; }\n');
     run(base, packed, ['applet', 'build', '.']);
     const page = join(base, 'src/page.js');

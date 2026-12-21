@@ -598,7 +598,7 @@ async function guidanceWarning(base, installedSdk) {
   const target = dependencies['@moksha/react'] ? 'react-web' : 'web';
   let dir = base;
   for (let depth = 0; depth <= MAX_APPLET_DEPTH; depth++) {
-    const warnings = await projectKit(path.join(dir, 'factory'), target, installedSdk);
+    const warnings = await projectKit(path.join(dir, 'factory'), target, installedSdk, { inherited: dir !== base });
     if (warnings !== null) return warnings;
     const parent = path.dirname(dir);
     if (existsSync(path.join(dir, '.git')) || parent === dir) return;

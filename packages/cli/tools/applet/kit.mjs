@@ -158,17 +158,20 @@ export async function verifyKit(directory, target) {
 }
 
 // No index means this directory is unrelated to the builder kit.
-export async function projectKit(root, target, sdk = TOOLS_VERSION) {
+export async function projectKit(root, target, sdk = TOOLS_VERSION, { inherited = false } = {}) {
   const refresh = 'Run moksha applet kit export --target ' + target + ' --out <new-directory> and replace the generated kit.';
   let index;
   try { index = await readIndex(root); }
   catch (error) {
-    if (error.code === 'ENOENT') return null;
+    if (error.code === 'ENOENT' || inherited) return null;
     throw creatorError('KIT_MISMATCH', error.message + '. ' + refresh);
   }
+  // Ancestors can belong to a different applet or another tool entirely.
+  if (inherited && (index.target !== target || !index.contractHash || !index.files || !index.compat)) return null;
   if (index.target !== target || index.sdk !== sdk || index.format !== VERSIONS.format ||
       index.contractHash !== digest(JSON.stringify(wire())) ||
       Object.keys(COMPAT).some(key => index.compat?.[key] !== COMPAT[key])) {
+    if (inherited) return ['Shared Factory version differs. Export a matching kit into this applet directory.'];
     throw creatorError('KIT_MISMATCH', 'Factory target, SDK or contract mismatch. ' + refresh);
   }
   try {
