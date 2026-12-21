@@ -14,7 +14,7 @@ object Wire {
     // Binder is independently upgradeable from the applet SDK and page wire.
     const val MIN_VERSION = 1
     const val VERSION = 1
-    private const val FEATURES = "request,browser,cancel,close"
+    private const val FEATURES = "request,browser,close"
     fun hello(nonce: String, hash: String) = "$MIN_VERSION|$VERSION|$MAX_PACKET|$FEATURES|$nonce|$hash"
 
     data class Selection(val nonce: String, val manifest: String, val reply: String)
@@ -29,7 +29,7 @@ object Wire {
         val selected = minOf(maximum, VERSION)
         if (minimum < 1 || selected < maxOf(minimum, MIN_VERSION) || limit < MAX_PACKET) return null
         val supported = FEATURES.split(',')
-        if (fields[3].split(',').any { it !in supported }) return null
+        if (!fields[3].split(',').containsAll(supported)) return null
         return Selection(fields[4], fields[5], "$selected|$MAX_PACKET|$FEATURES")
     }
 
@@ -38,12 +38,12 @@ object Wire {
         val fields = reply.split('|', limit = 4)
         if (fields.size != 3) return false
         val selected = fields[0].toIntOrNull() ?: return false
-        return selected in MIN_VERSION..VERSION && fields[1].toIntOrNull() == MAX_PACKET &&
+        return selected in MIN_VERSION..VERSION && (fields[1].toIntOrNull() ?: 0) >= MAX_PACKET &&
             fields[2].split(',').containsAll(FEATURES.split(','))
     }
 
-    enum class Status { ok, invalidInput, overload, permissionDenied, deadline, contextReplaced, incompatible, conflict, serviceFailure }
-    enum class Action { HELLO, OPEN, REQUEST, BROWSER, CANCEL, CLOSE }
+    enum class Status(val code: Int) { ok(0), invalidInput(1), overload(2), permissionDenied(3), deadline(4), contextReplaced(5), incompatible(6), conflict(7), serviceFailure(8) }
+    enum class Action(val code: Int) { HELLO(0), OPEN(1), REQUEST(2), BROWSER(3), CLOSE(5) }
     data class Frame(
         val action: Action,
         val sequence: Long,
@@ -76,11 +76,11 @@ object Wire {
     fun encode(parcel: Parcel, frame: Frame, owner: IBinder) = with(parcel) {
         writeInterfaceToken(DESCRIPTOR)
         writeStrongBinder(owner)
-        writeInt(frame.action.ordinal)
+        writeInt(frame.action.code)
         writeLong(frame.sequence)
         writeLong(frame.deadline)
         writeInt(frame.part)
-        writeInt(frame.status.ordinal)
+        writeInt(frame.status.code)
         put(frame.generation, 64)
         put(frame.context, 256)
         put(frame.body, MAX_BODY)
@@ -92,12 +92,12 @@ object Wire {
         enforceInterface(DESCRIPTOR)
         val owner = requireNotNull(readStrongBinder())
         require(dataAvail() >= 40)
-        val action = Action.entries[readInt()]
+        val action = readInt().let { code -> Action.entries.first { it.code == code } }
         val sequence = readLong()
         val deadline = readLong()
         val flag = readInt()
         require(flag in 0..2)
-        val status = Status.entries[readInt()]
+        val status = readInt().let { code -> Status.entries.first { it.code == code } }
         val frame = Frame(action, sequence, deadline, take(64), take(256), take(MAX_BODY), flag, status)
         require(dataAvail() == 0 && frame.sequence > 0)
         owner to frame

@@ -39,6 +39,17 @@ pub extern "system" fn Java_computer_nirvana_moksha_runtime_RendererBridge_excha
 }
 
 #[unsafe(no_mangle)]
+pub extern "system" fn Java_computer_nirvana_moksha_runtime_RendererBridge_attached<'local>(
+    mut unowned: EnvUnowned<'local>,
+    _class: JClass<'local>,
+    handle: JString<'local>,
+) -> i32 {
+    unowned.with_env(|_| -> jni::errors::Result<_> {
+        Ok(i32::from(moksha_host::renderer_attached(&handle.to_string())))
+    }).resolve::<jni::errors::ThrowRuntimeExAndDefault>()
+}
+
+#[unsafe(no_mangle)]
 pub extern "system" fn Java_computer_nirvana_moksha_runtime_RendererBridge_observe<'local>(
     mut unowned: EnvUnowned<'local>,
     _class: JClass<'local>,

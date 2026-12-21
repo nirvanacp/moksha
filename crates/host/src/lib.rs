@@ -86,6 +86,11 @@ pub fn embedded(handle: &str, message: &str, started: u64) -> String {
     })
 }
 
+/// Only the owning worker may inspect its thread-local registry.
+pub fn renderer_attached(handle: &str) -> bool {
+    EMBEDDED.with(|cell| cell.borrow().connected(&endpoints::Endpoint::Embedded(handle.into())))
+}
+
 /// Reports originate in the browser driver, never the renderer RPC.
 pub fn observe_browser(handle: &str, context: &str, observation: &str) -> String {
     with_renderer(handle, |registry| {

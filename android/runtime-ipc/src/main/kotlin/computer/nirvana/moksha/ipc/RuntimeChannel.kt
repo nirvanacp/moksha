@@ -30,6 +30,24 @@ class RuntimeChannel private constructor(
     private data class Pending(val frame: Wire.Frame, val result: CompletableFuture<String>)
     private val queue = ArrayDeque<Pending>()
     private var busy = false
+    private var finished = 0L
+
+    private fun remove(pending: Pending) {
+        worker.removeCallbacksAndMessages(pending)
+        if (queue.firstOrNull() === pending) {
+            busy = false
+            finished = pending.frame.sequence
+        }
+        check(queue.remove(pending))
+        count.decrementAndGet()
+    }
+
+    private fun expire(pending: Pending) {
+        val sent = busy && queue.firstOrNull() === pending
+        remove(pending)
+        pending.result.completeExceptionally(ChannelFailure(if (sent) "uncertainExecution" else "deadline"))
+        pump()
+    }
 
     private val connection = object : ServiceConnection {
         override fun onServiceConnected(name: ComponentName, service: IBinder) {
@@ -58,6 +76,7 @@ class RuntimeChannel private constructor(
             return worker.post {
                 if (stopped.get() || remote != owner) return@post
                 try {
+                    if (packet.action != Wire.Action.CLOSE && packet.sequence <= finished) return@post
                     val frame = receiver.accept(packet, SystemClock.elapsedRealtime()) ?: return@post
                     if (frame.action == Wire.Action.CLOSE && frame.generation == generation)
                         return@post stop(frame.status.name)
@@ -67,9 +86,7 @@ class RuntimeChannel private constructor(
                         val reason = frame.status.name
                         if (frame.action == Wire.Action.HELLO || frame.action == Wire.Action.OPEN ||
                             frame.status !in setOf(Wire.Status.deadline, Wire.Status.overload)) return@post stop(reason)
-                        worker.removeCallbacksAndMessages(pending)
-                        queue.removeFirst()
-                        busy = false
+                        remove(pending)
                         pending.result.completeExceptionally(ChannelFailure(reason))
                         pump()
                         return@post
@@ -82,9 +99,7 @@ class RuntimeChannel private constructor(
                         require(frame.generation == generation)
                         if (frame.action == Wire.Action.OPEN) require(frame.body == "ready")
                     }
-                    worker.removeCallbacksAndMessages(pending)
-                    queue.removeFirst()
-                    busy = false
+                    remove(pending)
                     pending.result.complete(frame.body)
                     pump()
                 } catch (_: Exception) { stop("incompatible") }
@@ -96,9 +111,9 @@ class RuntimeChannel private constructor(
         val service = remote ?: return
         if (busy || stopped.get()) return
         while (queue.firstOrNull()?.result?.isCancelled == true)
-            worker.removeCallbacksAndMessages(queue.removeFirst())
+            remove(queue.first())
         val pending = queue.firstOrNull() ?: return
-        if (SystemClock.elapsedRealtime() >= pending.frame.deadline) return stop("deadline")
+        if (SystemClock.elapsedRealtime() >= pending.frame.deadline) return expire(pending)
         busy = true
         try {
             Wire.send(service, Wire.CALL, pending.frame.copy(generation = generation), callback)
@@ -108,12 +123,15 @@ class RuntimeChannel private constructor(
     private fun submit(action: Wire.Action, context: String, body: String, timeout: Long): CompletableFuture<String> {
         val result = CompletableFuture<String>()
         val deadline = SystemClock.elapsedRealtime() + timeout
-        if (count.incrementAndGet() > 8) {
+        if (stopped.get()) {
+            result.completeExceptionally(ChannelFailure("disconnected"))
+            return result
+        }
+        if (count.incrementAndGet() > 32) {
             count.decrementAndGet()
             result.completeExceptionally(ChannelFailure("overload"))
             return result
         }
-        result.whenComplete { _, _ -> count.decrementAndGet() }
         if (stopped.get() || !worker.post {
                 if (stopped.get()) {
                     result.completeExceptionally(ChannelFailure("disconnected"))
@@ -121,7 +139,7 @@ class RuntimeChannel private constructor(
                 }
                 val pending = Pending(Wire.Frame(action, ++next, deadline, context = context, body = body), result)
                 queue.addLast(pending)
-                worker.postAtTime({ stop("deadline") }, pending,
+                worker.postAtTime({ expire(pending) }, pending,
                     SystemClock.uptimeMillis() + 1000 + (deadline - SystemClock.elapsedRealtime()).coerceAtLeast(0))
                 pump()
             }) result.completeExceptionally(ChannelFailure("disconnected"))
@@ -150,6 +168,8 @@ class RuntimeChannel private constructor(
             if (code != "cancelled") retired(code)
         }
     }
+
+    fun abort(reason: String) = stop(reason)
 
     override fun close() = stop("cancelled")
 

@@ -48,8 +48,12 @@ class BoundTest {
                 assertEquals(Wire.Status.incompatible, call(Action.HELLO, bad).status)
             assertEquals("permissionDenied", call(Action.HELLO, hello).status.name)
             assertTrue(grants.approve(grant))
-            val helloReply = call(Action.HELLO, hello.replaceFirst("1|1|", "1|3|"))
+            val helloReply = call(Action.HELLO, hello.replaceFirst("1|1|", "1|3|").replace("close", "close,future"))
             assertTrue(Wire.compatible(helloReply.body))
+            assertFalse(helloReply.body.contains("future"))
+            assertTrue(Wire.compatible(helloReply.body.replace(Wire.MAX_PACKET.toString(), "65536")))
+            assertEquals(5, Action.CLOSE.code)
+            assertEquals(4, Wire.Status.deadline.code)
             generation = helloReply.generation
             assertTrue(generation.isNotEmpty())
             assertEquals("ready", call(Action.OPEN, "primary").body)
@@ -57,8 +61,12 @@ class BoundTest {
                 "body":{"appletId":"main","contracts":[1],"lifetime":"view","features":[]}}"""
             assertTrue(JSONObject(call(Action.REQUEST, request).body).getJSONObject("body").getString("session").isNotEmpty())
             Wire.send(binder, Wire.CALL, Wire.Frame(Action.REQUEST, ++seq, SystemClock.elapsedRealtime() - 1,
-                generation, body = request), callback)
+                generation, body = request.padEnd(63000)), callback)
             assertEquals(Wire.Status.deadline, replies.poll(5, TimeUnit.SECONDS)?.status)
+            assertEquals(Wire.Status.ok, call(Action.BROWSER, """{"kind":"currentRoute"}""").status)
+            val stale = """{"contract":1,"id":"2","kind":"request","operation":"back","timeoutMs":1000,
+                "session":"old","body":{}}"""
+            assertEquals("contextReplaced", JSONObject(call(Action.REQUEST, stale).body).getString("transportError"))
             assertEquals(Wire.Status.ok, call(Action.BROWSER, """{"kind":"currentRoute"}""").status)
             val old = generation
             generation = "wrong"

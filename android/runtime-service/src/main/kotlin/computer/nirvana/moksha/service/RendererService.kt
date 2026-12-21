@@ -122,7 +122,7 @@ class RendererService : Service() {
                 client.fragment = 0
                 client.receiver = Wire.Receiver()
             }
-            if (!fault(key, packet, "deadline")) retire(key)
+            if (packet.part != 1 && !fault(key, packet, "deadline")) retire(key)
             return
         }
         val existing = clients[key]
@@ -174,7 +174,7 @@ class RendererService : Service() {
                 existing.slot = frame.body
                 "ready"
             }
-            Wire.Action.REQUEST, Wire.Action.CANCEL -> {
+            Wire.Action.REQUEST -> {
                 require(frame.body.isNotEmpty() && frame.context.isEmpty())
                 RendererBridge.exchange(existing.handle, frame.body, RendererBridge.clock())
             }
@@ -183,17 +183,11 @@ class RendererService : Service() {
             Wire.Action.HELLO -> return reject("conflict")
         }
         if (!grants.allowed(existing.grant)) return reject("permissionDenied")
-        if (result.startsWith("{")) {
-            val json = org.json.JSONObject(result)
-            val fatal = json.optString("transportError")
-            if (fatal == "serviceFailure" || fatal == "contextReplaced" ||
-                (json.optString("operation") == "close" && json.optString("kind") == "reply")) retire(key)
-        }
-        if (SystemClock.elapsedRealtime() > frame.deadline) {
-            if (!fault(key, frame, "deadline") || frame.action == Wire.Action.OPEN) retire(key)
-            return
-        }
-        if (!send(key, frame.copy(body = result))) retire(key)
+        // Stale requests can fail while the owner is still valid. Only Rust knows
+        // whether the endpoint survived the transition.
+        if (frame.action != Wire.Action.CLOSE && RendererBridge.attached(existing.handle) == 0) retire(key)
+        // Execution may have changed state. Give its reply a separate delivery budget.
+        if (!send(key, frame.copy(body = result, deadline = SystemClock.elapsedRealtime() + 5000))) retire(key)
     }
 
     override fun onBind(intent: Intent): IBinder = endpoint
