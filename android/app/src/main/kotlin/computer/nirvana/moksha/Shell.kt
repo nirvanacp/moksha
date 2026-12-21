@@ -272,6 +272,7 @@ internal class Shell(
     // Commands
     fun showLauncher(applets: JSONArray, updatesCheckedAt: Long) {
         destroyAll()
+        deleteProfiles()
         ui.applets = applets
         ui.updatesCheckedAt = updatesCheckedAt
         appletId = null

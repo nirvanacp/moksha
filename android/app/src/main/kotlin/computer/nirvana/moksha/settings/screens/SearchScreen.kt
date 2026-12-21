@@ -24,24 +24,6 @@ import java.util.function.Consumer
 object SearchScreen {
     private fun settings() = arrayOf(
         Entry(
-            "Updates",
-            "Applets",
-            "update upgrade new version release",
-            R.drawable.ns_arrow_up,
-            Brand.TILE_UPDATES,
-            Nav.Tab.APPLETS,
-            Route.Name.Updates
-        ),
-        Entry(
-            "Add applet",
-            "Applets",
-            "add install new repository github file",
-            R.drawable.ns_plus,
-            Brand.TILE_APPLETS,
-            Nav.Tab.APPLETS,
-            Route.Name.AddApplet
-        ),
-        Entry(
             "Storage",
             "Data",
             "storage space size disk memory clear cache",

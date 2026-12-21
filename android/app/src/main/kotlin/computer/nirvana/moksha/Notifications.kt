@@ -147,7 +147,10 @@ internal class Notifications(context: Context) {
         for (key in settings.getAll().keys) {
             if (!key.startsWith(PREFIX) || key.indexOf('/', PREFIX.length) >= 0) continue
             val appletId: String = key.substring(PREFIX.length)
-            if (!listed.contains(appletId)) getInstance(app).cancelUniqueWork(work(appletId))
+            if (!listed.contains(appletId)) {
+                getInstance(app).cancelUniqueWork(work(appletId))
+                cancelAll(appletId)
+            }
         }
     }
 

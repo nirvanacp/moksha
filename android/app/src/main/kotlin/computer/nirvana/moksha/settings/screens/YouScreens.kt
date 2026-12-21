@@ -1476,12 +1476,6 @@ object YouScreens {
         page.add(Kit.section(ctx.context, "Updates"))
         val updates: Card = page.card()
         updates.add(
-            Kit.Row(ctx.context).icon(R.drawable.ns_refresh, Brand.ACCENT)
-                .title("Check applets for updates").titleColor(Brand.ACCENT)
-                .subtitle(Copy.lastChecked(ctx.data.updatesCheckedAt()))
-                .click(Runnable { ctx.actions.checkUpdates(null, true) }).build()
-        )
-        updates.add(
             Kit.Row(ctx.context).icon(R.drawable.ns_external, Brand.ACCENT).title("Moksha releases")
                 .titleColor(Brand.ACCENT)
                 .subtitle("nirvanacp/moksha on GitHub")
@@ -1491,7 +1485,7 @@ object YouScreens {
         page.add(
             Kit.footer(
                 ctx.context,
-                "Moksha checks each applet's repository. To update Moksha itself, go back to where you installed it."
+                "Update each native applet and Moksha from the source where you installed them."
             )
         )
 

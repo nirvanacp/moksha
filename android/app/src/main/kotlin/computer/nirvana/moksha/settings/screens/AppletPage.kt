@@ -731,14 +731,6 @@ object AppletPage {
                 } else {
                     row.subtitle("Not signed in")
                 }
-                if (!applet.incompatible && !applet.erasing) {
-                    row.accessory(
-                        Controls.small(
-                            ctx.context,
-                            "Sign in",
-                            Runnable { ctx.actions.openSite(applet.id, origin) })
-                    )
-                }
                 card.add(row.build())
             }
         }
@@ -1066,45 +1058,6 @@ object AppletPage {
                 )
             }
         }
-
-        page.add(Kit.section(ctx.context, "Updates"))
-        val updates: Card = page.card()
-        val offered = AppletsScreens.offered(applet)
-        if (offered != null) {
-            updates.add(
-                Kit.Row(ctx.context).tile(R.drawable.ns_arrow_up, Brand.TILE_UPDATES)
-                    .title("Update to " + offered)
-                    .pill(
-                        if (update?.prerelease == true) "Pre-release" else "Ready",
-                        Status.Tone.BLUE
-                    )
-                    .click(Runnable { ctx.actions.checkUpdates(applet.id, true) }).build()
-            )
-        }
-        updates.add(
-            Kit.Row(ctx.context).tile(R.drawable.ns_refresh, Brand.TILE_UPDATES)
-                .title("Check for updates")
-                .subtitle(Copy.lastChecked(ctx.data.updatesCheckedAt()))
-                .click(Runnable { ctx.actions.checkUpdates(applet.id, true) }).build()
-        )
-        if (applet.fromRepository()) {
-            updates.add(
-                Kit.nav(
-                    ctx.context,
-                    R.drawable.ns_branch,
-                    Brand.TILE_FACTORY,
-                    "Install another version",
-                    null,
-                    Runnable {
-                        AddScreens.changeVersion(
-                            ctx,
-                            Ui.repositoryInput(applet.sourceKind, applet.repository),
-                            applet.id
-                        )
-                    })
-            )
-        }
-        updateProblem(ctx, page, applet, 16)
 
         if (ctx.previews.on() && applet.fromGithub()) {
             page.add(Kit.sectionPreview(ctx.context, "Channel"))

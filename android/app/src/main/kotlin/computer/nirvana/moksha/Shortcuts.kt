@@ -106,7 +106,7 @@ internal class Shortcuts(private val app: Context) {
             if (!removed.isEmpty()) ShortcutManagerCompat.disableShortcuts(
                 app,
                 removed,
-                "This applet was removed"
+                "Open the native applet from your app drawer instead."
             )
             // A dynamic shortcut of an applet that is gone or cannot run leaves the launcher's list.
             val stale: MutableList<String?> = ArrayList<String?>()
