@@ -6,6 +6,12 @@ import { execFileSync } from 'node:child_process';
 const root = resolve(import.meta.dirname, '../..');
 const { version } = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'));
 const group = 'computer.nirvana.moksha';
+const wire = readFileSync(join(root, 'android/runtime-ipc/src/main/kotlin/computer/nirvana/moksha/ipc/Wire.kt'), 'utf8');
+const cli = readFileSync(join(root, 'packages/cli/tools/applet/native.mjs'), 'utf8');
+const required = wire.match(/val required = setOf\(([^)]+)\)/)?.[1];
+const advertised = cli.match(/requiredFeatures: lite \? \[([^\]]+)\]/)?.[1];
+if (!required || !advertised || required !== advertised.replaceAll("'", '"'))
+  throw Error('Lite build metadata must match the required Binder features');
 const modules = new Set(['sdk-kotlin', 'sdk-java', 'client', 'runtime-api']);
 for (const name of modules) {
   const artifact = join(root, 'target/local/android/computer/nirvana/moksha', name, version, name + '-' + version);

@@ -191,10 +191,13 @@ function bindings(app, config, module) {
 export async function buildNative(directory, { runtime, release = false } = {}) {
   const modes = runtimeMatrix({ supported: ['embedded', 'shared'], purpose: release ? 'release' : 'development', runtime });
   const dir = resolve(directory);
+  const releaseSigner = release ? process.env.MOKSHA_RUNTIME_RELEASE_SHA256 : undefined;
+  if (release && modes.includes('shared') && !/^[0-9a-f]{64}$/.test(releaseSigner ?? ''))
+    throw Error('Set MOKSHA_RUNTIME_RELEASE_SHA256 to 64 lowercase hexadecimal digits without separators');
   const result = await prepareNative(dir, true);
   const gradlePath = result.target === 'react-native' ? 'android/app/build.gradle' : 'build.gradle.kts';
   const script = await readFile(join(dir, gradlePath), 'utf8');
-  if (!script.includes('standalone') || !script.includes('lite')) {
+  if (!/\bstandaloneRuntimeOnly\b/.test(script) || !/\bliteRuntimeOnly\b/.test(script)) {
     throw Error('Migrate ' + gradlePath + ' to the standalone and lite runtime flavors. Compare with a fresh ' +
       result.target + ' scaffold and keep your application ID and version.');
   }
@@ -215,9 +218,7 @@ export async function buildNative(directory, { runtime, release = false } = {}) 
   if (modes.includes('shared')) {
     let signer;
     if (release) {
-      signer = process.env.MOKSHA_RUNTIME_RELEASE_SHA256;
-      if (!/^[0-9a-f]{64}$/.test(signer ?? ''))
-        throw Error('Set MOKSHA_RUNTIME_RELEASE_SHA256 to the public runtime signing certificate digest');
+      signer = releaseSigner;
     } else {
       if (!process.env.ANDROID_HOME) throw Error('Set ANDROID_HOME for Lite development builds');
       const tools = join(process.env.ANDROID_HOME, 'build-tools');
@@ -294,7 +295,7 @@ export async function buildNative(directory, { runtime, release = false } = {}) 
       versionCode: metadata.elements[0].versionCode, versionName: metadata.elements[0].versionName,
       requiredFeatures: lite ? ['request', 'browser', 'close'] : [],
       runtimeCertificateSha256: lite ? policy.split('\n')[1] : null,
-      buildType, abis: ['arm64-v8a', 'x86_64'], service: lite ? (release ? 'computer.nirvana.moksha.runtime' :
+      buildType, abis: Object.keys(runtimeLibraryBytes), service: lite ? (release ? 'computer.nirvana.moksha.runtime' :
         'computer.nirvana.moksha.runtime.dev') : null });
   }
   return { ...(outputs.length === 1 ? outputs[0] : result), artifacts: outputs };

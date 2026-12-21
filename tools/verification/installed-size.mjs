@@ -9,6 +9,7 @@ const [, , device, application] = process.argv;
 if (!/^emulator-\d+$/.test(device) || device !== process.env.ANDROID_SERIAL ||
     application !== 'computer.nirvana.moksha.dev') throw Error('Use the assigned emulator and Dev application');
 const sdk = process.env.ANDROID_HOME;
+if (!sdk) throw Error('Set ANDROID_HOME to measure installed applets');
 const adb = (...args) => execFileSync(join(sdk, 'platform-tools/adb'), ['-s', device, ...args],
   { encoding: 'utf8', timeout: 120000 }).trim();
 const installed = [];
