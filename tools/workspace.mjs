@@ -69,18 +69,24 @@ export function recordsDirectory() {
 
 /**
  * Every applet in the applets folder, as a map from applet id to its real directory. An applet is
- * a folder with `applet.json`; the finder does not look inside it. Repositories may nest folders
+ * a folder with hosted applet.json or standalone moksha.json. Discovery stops at its root. Repositories may nest folders
  * up to ${DEPTH} levels deep. Two folders with one id is an error that names both.
  */
-export function findApplets(appletsDirectory = readWorkspace().appletsDirectory) {
+export function findApplets(appletsDirectory = readWorkspace().appletsDirectory, { hostedOnly = false } = {}) {
   const applets = new Map();
   if (!existsSync(appletsDirectory)) return applets;
   const visit = (directory, depth) => {
-    if (existsSync(path.join(directory, 'applet.json'))) {
+    const hosted = path.join(directory, 'applet.json');
+    const native = path.join(directory, 'moksha.json');
+    const file = existsSync(hosted) ? hosted : native;
+    if (existsSync(file)) {
+      if (file === native && hostedOnly) return;
       let id;
-      try { id = JSON.parse(readFileSync(path.join(directory, 'applet.json'), 'utf8')).id; }
-      catch (error) { throw new Error(`Cannot read ${path.join(directory, 'applet.json')}: ${error.message}`); }
-      requireValue(typeof id === 'string' && id, `${path.join(directory, 'applet.json')} names no applet id`);
+      try {
+        const manifest = JSON.parse(readFileSync(file, 'utf8'));
+        id = file === hosted ? manifest.id : manifest.appletId;
+      } catch (error) { throw new Error(`Cannot read ${file}: ${error.message}`); }
+      requireValue(typeof id === 'string' && id, `${file} names no applet id`);
       const real = realpathSync(directory);
       requireValue(!applets.has(id) || applets.get(id) === real, `Two applets have the id ${id}: ${applets.get(id)} and ${real}. Keep one of them in ${appletsDirectory}.`);
       applets.set(id, real);

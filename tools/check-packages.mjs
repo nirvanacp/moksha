@@ -84,7 +84,7 @@ async function readSelection(packagesIndex) {
   requireValue(selection.schemaVersion === packagesIndex && Array.isArray(selection.applets), 'Invalid bundle selection');
   const entries = selection.applets.map(selectionEntry);
   requireValue(new Set(entries.map(e => e.id)).size === entries.length, 'Invalid bundle selection');
-  const applets = findApplets();
+  const applets = findApplets(undefined, { hostedOnly: true });
   return entries.map(entry => ({ ...entry, base: applets.get(entry.id) ?? null }));
 }
 
