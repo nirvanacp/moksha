@@ -151,17 +151,26 @@ jobs:
           } >> "$GITHUB_ENV"
       # OAuth client IDs for "Sign in with a code". They are public, so they are repository
       # variables, not secrets; when unset, the app signs in with a pasted token only.
-      - run: android/gradlew -p android :app:assembleRelease :app:bundleRelease :app:assembleDeveloper
+      - run: android/gradlew -p android :app:assembleRelease :app:bundleRelease :app:assembleDeveloper :runtime-service:assembleRelease
         env:
           MOKSHA_GITHUB_CLIENT_ID: ${{ vars.MOKSHA_GITHUB_CLIENT_ID }}
           MOKSHA_GITLAB_CLIENT_ID: ${{ vars.MOKSHA_GITLAB_CLIENT_ID }}
-      # Both APKs must verify, and every LOAD segment of the native library must be aligned to
+      # Keep the provider a separate install. Use the same signing identity as the
+      # manager for direct distribution. Local release builds remain unsigned.
+      - name: Sign the Runtime APK
+        run: |
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" sign \
+            --ks "$MOKSHA_KEYSTORE_FILE" --ks-key-alias "$MOKSHA_KEY_ALIAS" \
+            --ks-pass env:MOKSHA_KEYSTORE_PASSWORD --key-pass env:MOKSHA_KEY_PASSWORD \
+            --out "$RUNNER_TEMP/runtime.apk" \
+            android/runtime-service/build/outputs/apk/release/runtime-service-release-unsigned.apk
+      # All APKs must verify, and every LOAD segment of the native library must be aligned to
       # 16 KB, which Google Play requires.
       - name: Check the outputs
         run: |
           apksigner="$ANDROID_HOME/build-tools/36.0.0/apksigner"
           readelf="$ANDROID_HOME/ndk/$NDK_VERSION/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-readelf"
-          for apk in android/app/build/outputs/apk/release/app-release.apk android/app/build/outputs/apk/developer/app-developer.apk; do
+          for apk in android/app/build/outputs/apk/release/app-release.apk android/app/build/outputs/apk/developer/app-developer.apk "$RUNNER_TEMP/runtime.apk"; do
             "$apksigner" verify --print-certs "$apk"
             libs="$RUNNER_TEMP/libs/$(basename "$apk" .apk)"
             mkdir -p "$libs"
@@ -174,6 +183,7 @@ jobs:
               fi
             done
           done
+          node tools/verification/release-runtime.mjs "$RUNNER_TEMP/runtime.apk" android/app/build/outputs/apk/release/app-release.apk
       - name: Collect the release files
         env:
           VERSION: ${{ steps.version.outputs.version }}
@@ -182,6 +192,7 @@ jobs:
           cp android/app/build/outputs/apk/release/app-release.apk "out/moksha-$VERSION.apk"
           cp android/app/build/outputs/bundle/release/app-release.aab "out/moksha-$VERSION.aab"
           cp android/app/build/outputs/apk/developer/app-developer.apk "out/moksha-$VERSION-developer.apk"
+          cp "$RUNNER_TEMP/runtime.apk" "out/moksha-runtime-$VERSION.apk"
           # The unstripped libraries cargo ndk built; release and developer share this build.
           cp target/moksha/release/cargo/aarch64-linux-android/release/libmoksha_host.so symbols/arm64-v8a/
           cp target/moksha/release/cargo/x86_64-linux-android/release/libmoksha_host.so symbols/x86_64/
@@ -225,11 +236,12 @@ jobs:
             out/moksha-${{ needs.build.outputs.version }}.apk
             out/moksha-${{ needs.build.outputs.version }}.aab
             out/moksha-${{ needs.build.outputs.version }}-developer.apk
+            out/moksha-runtime-${{ needs.build.outputs.version }}.apk
       - name: Add the attestation bundle
         env:
           BUNDLE: ${{ steps.attest.outputs.bundle-path }}
         run: cp "$BUNDLE" "out/moksha-$VERSION.sigstore.json"
-      # A draft left by a failed run is replaced; a published release is kept as it is. The draft
+      # Never delete or reuse a previous draft or tag. The draft
       # targets the built commit, so publishing it creates the tag there and not on develop.
       - name: Create a draft release
         env:
@@ -242,12 +254,13 @@ jobs:
             exit 0
           fi
           if [ "$draft" = true ]; then
-            gh release delete "$TAG" --repo "$REPOSITORY" --yes --cleanup-tag
+            echo "::error::A draft exists for $TAG. Preserve it for the maintainer and choose a fresh version."
+            exit 1
           fi
           prerelease=()
           case "$VERSION" in *-*) prerelease=(--prerelease) ;; esac
           gh release create "$TAG" --repo "$REPOSITORY" --draft --target "$GITHUB_SHA" --title "Moksha $VERSION" \
-            --notes "Moksha $VERSION. moksha-$VERSION.apk is the app; moksha-$VERSION-developer.apk is the debuggable build for applet builders (computer.nirvana.moksha.dev). Check a file with: gh attestation verify <file> --owner nirvanacp --bundle moksha-$VERSION.sigstore.json" \
+            --notes "Moksha $VERSION. moksha-$VERSION.apk is the manager. Lite applets require moksha-runtime-$VERSION.apk. Standalone applets run independently. moksha-$VERSION-developer.apk is the debuggable build for applet builders (computer.nirvana.moksha.dev). Check a file with: gh attestation verify <file> --owner nirvanacp --bundle moksha-$VERSION.sigstore.json" \
             "${prerelease[@]}"
           gh release upload "$TAG" --repo "$REPOSITORY" out/*
       # Published last, so immutable releases lock the assets only once they are all attached.
