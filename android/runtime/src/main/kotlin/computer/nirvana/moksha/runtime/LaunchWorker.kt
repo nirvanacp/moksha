@@ -84,6 +84,8 @@ internal class LaunchWorker(context: Context, applet: String, private val gate: 
             }
         }
 
+        fun cancelRestore() { live = true; epoch++ }
+
         // The caller hands off an immutable snapshot. The live screen never waits for disk.
         fun publish(proof: OwnerGate.Proof?, revision: String, rows: JSONArray, anchor: String?): Boolean {
             if (disposed || (query.privateRows && !gate.accepts(proof))) return false
@@ -111,10 +113,9 @@ internal class LaunchWorker(context: Context, applet: String, private val gate: 
         private var saved = 0L
         private var expires = 0L
 
-        internal fun recheck() {
+        internal fun recheck(now: Long = System.currentTimeMillis()) {
             if (!visible || live || disposed) return
             main.removeCallbacks(expire)
-            val now = System.currentTimeMillis()
             if (now < saved || now >= expires) expire.run()
             else main.postDelayed(expire, expires - now)
         }
@@ -154,6 +155,15 @@ internal class LaunchWorker(context: Context, applet: String, private val gate: 
             val rows = JSONArray()
             for (index in 0 until ids.length()) rows.put(upserts.getJSONObject(ids.getString(index)))
             return publish(body.getString("revision"), rows, anchor)
+        }
+
+        fun supersede() {
+            check(Looper.myLooper() == main.looper)
+            if (disposed || closed) return
+            live = true
+            visible = true
+            main.removeCallbacks(expire)
+            slot.cancelRestore()
         }
 
         /** Call just before committing a complete live projection. Disk refusal is nonfatal. */

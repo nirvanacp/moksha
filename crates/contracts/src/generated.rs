@@ -352,6 +352,8 @@ pub struct Feed {
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "present")]
     pub base_revision: Option<String>,
     pub age_ms: String,
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "present")]
+    pub cached: Option<bool>,
     pub complete: bool,
     pub truncated: bool,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "present")]

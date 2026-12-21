@@ -148,7 +148,8 @@ class EmbeddedAssets private constructor(
             val feeds = specs("feeds").filterValues { it.has("launchFields") }
             if (feeds.isNotEmpty()) {
                 window.launches[context] = LaunchFeeds(page.context, applet, schema, feeds,
-                    gate ?: OwnerGate(profile, context, origin, "public") {})
+                    if (feeds.values.any { it.optString("cache") == "private" }) checkNotNull(gate)
+                    else OwnerGate(profile, context, origin, "public") {})
             }
             if (gate != null) {
                 val store = ReceiptStore(page.context.applicationContext, applet, gate)

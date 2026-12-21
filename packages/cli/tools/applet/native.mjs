@@ -119,6 +119,8 @@ function validate(app) {
       if (!validName.test(name) || !ids.has(spec?.context)) throw Error('Invalid ' + kind + ' declaration');
       if (kind === 'commands' && (!['once', 'toggle'].includes(spec.actionClass) ||
           (spec.evidenceReader !== undefined && !validName.test(spec.evidenceReader)))) throw Error('Invalid command');
+      if (spec.launchWhen !== undefined && (!spec.launchFields || typeof spec.launchWhen !== 'string' ||
+          !validName.test(spec.launchWhen))) throw Error('Invalid launch condition');
       if (spec.launchFields !== undefined && (kind !== 'feeds' ||
           !['public', 'private'].includes(spec.cache) || !Array.isArray(spec.launchFields) ||
           !spec.launchFields.length || spec.launchFields.length > 128 ||

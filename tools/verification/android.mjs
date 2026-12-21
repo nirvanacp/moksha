@@ -60,10 +60,10 @@ const suites = new Map([
   ['toolkits', ['flutterReader', 'reactNativeReader']],
   ['java-sdk', ['publicJavaSession']],
   ['debug', ['debugPrivacyAndExpiry', 'debugStopAndDelete', 'debugConsent', 'debugRecovery', 'debugPressure', 'debugReplay', 'debugEmptyAndFailed', 'debugEvictionOrder']],
-  ['client', ['toolkitSession', 'roundTripAndLifecycle', 'boundedDeliveryAndStaleReplies', 'closingInterruptsUnansweredExchange', 'feedDeliveryAndRefresh', 'embeddedDomLifecycle', 'startupProjection', 'storageAndServices', 'publicKotlinSession']],
+  ['client', ['toolkitSession', 'roundTripAndLifecycle', 'boundedDeliveryAndStaleReplies', 'closingInterruptsUnansweredExchange', 'feedDeliveryAndRefresh', 'embeddedDomLifecycle', 'startupProjection', 'privateProjection', 'storageAndServices', 'publicKotlinSession']],
   ['adapter', ['adapterPublishesDomChanges', 'liveAccountControlsReplay', 'grantDrivesPageCommand']],
   ['receipts', ['navigationAfterInput', 'serializedEffectsAndSupersededToggles', 'cancellationAroundDispatch', 'interruptedInputNeverReplays', 'expiredGrantDoesNotClick', 'oneBrowserEffectAfterLostConfirmation']],
-  ['cache', ['bindingOwnershipAndDisposal', 'privateProofAndExpiry', 'publicExpiryClockAndKeyLoss', 'lateReadsLoseToLiveAndRevocation', 'damagedCacheAndByteLimit', 'evictionAndProfileIsolation']],
+  ['cache', ['bindingOwnershipAndDisposal', 'visibleExpiry', 'privateProofAndExpiry', 'publicExpiryClockAndKeyLoss', 'lateReadsLoseToLiveAndRevocation', 'damagedCacheAndByteLimit', 'evictionAndProfileIsolation']],
   ['endpoints', ['windowRestoresSafeRoute', 'expiredQueuedRequest', 'newerNavigationWins', 'safeScreenRecovery', 'isolatesAndRetires', 'replayBrowserHistory', 'replayScreenHistory', 'staleBrowserEvents', 'projectedDomRows']],
   ['schema', ['generatedModelsFromJava']],
   ['monorepo', ['localServiceRecovery']],
@@ -200,7 +200,7 @@ try {
               })), { complete: true });
               page.feed('detail', 'a').set({ label: 'first' });
               page.feed('detail', 'b').set({ label: 'second' });
-              const publish = () => ['rows', 'secured', 'launchRows'].forEach(name => page.feed(name).publish([
+              const publish = () => ['rows', 'secured', 'launchRows'].filter(name => name !== 'secured' || !main.hasAttribute('data-hold')).forEach(name => page.feed(name).publish([
                 {key: 'first', value: {label: main.textContent, other: 'omitted'}}
               ], {complete: true}));
               publish();
@@ -228,7 +228,7 @@ try {
     writeFileSync(resolve(project, 'build/probe-adapter/moksha.json'), JSON.stringify({
       appletId: 'main', revision: '1', target: 'kotlin', entry: 'Main', pageModule: 'reader.js',
       origins: ['https://example.invalid'], contexts: [{ id: 'main', startUrl: 'https://example.invalid/', lazy: true }],
-      routes: ['home', 'edit'], capabilities: ['storage', 'files', 'media', 'diagnostics'], feeds: { launchRows: { context: 'main', cache: 'public', launchFields: ['label'] }, rows: { context: 'main' }, longList: { context: 'main' }, detail: { context: 'main' } },
+      routes: ['home', 'edit'], capabilities: ['storage', 'files', 'media', 'diagnostics'], feeds: { secured: { context: 'main', cache: 'private', launchFields: ['label'], accountReader: 'account' }, launchRows: { context: 'main', cache: 'public', launchFields: ['label'] }, rows: { context: 'main' }, longList: { context: 'main' }, detail: { context: 'main' } },
       commands: { activate: { context: 'main', actionClass: 'once', accountReader: 'account', evidenceReader: 'receipt' } },
       services: [], classification: 'memory',
     }));

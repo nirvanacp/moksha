@@ -4,6 +4,8 @@ import type { Store } from "./store.js";
 
 export interface ProjectedRows<T> {
   readonly status: "loading" | "ready" | "error";
+  readonly cached: boolean;
+  readonly ageMs: string;
   readonly keys: readonly string[];
   readonly items: readonly T[];
   readonly start: number;
@@ -26,7 +28,7 @@ export function projectedStore<T>(renderer: Promise<Pick<Renderer, "observe">>, 
   const observers = new Map<string, Set<() => void>>();
   let scope: string | undefined;
   let closing: Promise<void> | undefined;
-  let snapshot: ProjectedRows<T> = { status: "loading", items: [], keys: [], start: 0, total: 0 };
+  let snapshot: ProjectedRows<T> = { status: "loading", cached: false, ageMs: "0", items: [], keys: [], start: 0, total: 0 };
   let previous = new Map<string, T>();
   let assembly: { id: string; start: number; total: number; rows: Map<string, T> } | undefined;
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -56,19 +58,19 @@ export function projectedStore<T>(renderer: Promise<Pick<Renderer, "observe">>, 
     if (closed) return;
     const error = reason instanceof Error ? reason : new Error("Read failed");
     const code = (reason as { fault?: runtime.Fault } | null)?.fault?.code;
-    if (input.query?.cache === "public" && (code === "deadline" || code === "unavailable")) {
+    if (!snapshot.cached && input.query?.cache === "public" && (code === "deadline" || code === "unavailable")) {
       publish({ ...snapshot, status: "error", error }, previous);
       return;
     }
     scope = undefined;
-    publish({ keys: [], items: [], start: 0, total: 0, status: "error", error });
+    publish({ cached: false, ageMs: "0", keys: [], items: [], start: 0, total: 0, status: "error", error });
   }
   function accept(batch: runtime.Feed) {
     if (closed) return;
     const incoming = [batch.ownerEpoch, batch.generation, batch.turn].join("/");
     if (scope !== undefined && scope !== incoming) {
       reset();
-      publish({ status: "loading", items: [], keys: [], start: 0, total: 0 });
+      publish({ status: "loading", cached: false, ageMs: "0", items: [], keys: [], start: 0, total: 0 });
       if (closed) return;
     }
     scope = incoming;
@@ -97,10 +99,13 @@ export function projectedStore<T>(renderer: Promise<Pick<Renderer, "observe">>, 
     reset();
     const keys = [...rows.keys()];
     const items = [...rows.values()];
-    if (snapshot.status === "ready" && snapshot.start === beginning && snapshot.total === total &&
+    const cached = batch.cached === true;
+    const ageMs = batch.ageMs ?? "0";
+    if (snapshot.status === "ready" && snapshot.cached === cached && (!cached || ageMs === snapshot.ageMs) &&
+        snapshot.start === beginning && snapshot.total === total &&
         snapshot.keys.length === keys.length && keys.every((key, i) =>
           snapshot.keys[i] === key && Object.is(snapshot.items[i], items[i]))) return;
-    publish({ status: "ready", total, start: beginning, keys, items }, rows);
+    publish({ status: "ready", cached, ageMs, total, start: beginning, keys, items }, rows);
   }
   const watch: Promise<RendererWatch | undefined> = renderer.then(async connection => {
     if (closed) return;
@@ -142,7 +147,7 @@ export function projectedStore<T>(renderer: Promise<Pick<Renderer, "observe">>, 
       previous.clear();
       listeners.clear();
       observers.clear();
-      snapshot = { status: "loading", items: [], keys: [], start: 0, total: 0 };
+      snapshot = { status: "loading", cached: false, ageMs: "0", items: [], keys: [], start: 0, total: 0 };
       closing = watch.then(subscription => subscription?.close());
       return closing;
     },

@@ -180,6 +180,7 @@ data class Feed(
     val revision: String,
     val baseRevision: Present<String>? = null,
     val ageMs: String,
+    val cached: Present<Boolean>? = null,
     val complete: Boolean,
     val truncated: Boolean,
     val start: Present<Int>? = null,

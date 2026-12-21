@@ -105,3 +105,23 @@ test("only public feeds keep rows during a transient error", async () => {
     await rows.close();
   }
 });
+
+test("a public preview reports its age and disappears on expiry", async () => {
+  let send, fail;
+  const renderer = Promise.resolve({ async observe(_, apply, error) {
+    send = apply;
+    fail = error;
+    return { close: async () => {} };
+  } });
+  const rows = projectedStore(renderer, { query: { cache: "public" } }, value => value);
+  await renderer;
+  send({ kind: "snapshot", revision: "8", generation: "0", turn: "0", ownerEpoch: "0",
+    cached: true, ageMs: "4000", start: 0, total: 1, offset: 0, orderedIds: ["a"],
+    upserts: { a: "saved" }, truncated: false });
+  assert.equal(rows.getSnapshot().cached, true);
+  assert.equal(rows.getSnapshot().ageMs, "4000");
+  fail(Object.assign(Error("expired"), { fault: { code: "unavailable" } }));
+  assert.deepEqual(rows.getSnapshot().items, []);
+  assert.equal(rows.getRow("a"), undefined);
+  await rows.close();
+});

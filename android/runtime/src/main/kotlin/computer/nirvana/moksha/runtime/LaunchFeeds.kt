@@ -31,7 +31,7 @@ internal class LaunchFeeds(context: Context, applet: String, private val schema:
         // LaunchCache hashes the full request, including range, arguments and projection.
         val key = LaunchQuery(input, schema, privateRows, names + LaunchFeed.ID)
         val binding = worker.bind(key, proof, clear, draw) ?: return null
-        return LaunchFeed(binding, gate, proof)
+        return LaunchFeed(binding, gate, proof, spec.optString("launchWhen"))
     }
 
     override fun close() = worker.close()
@@ -44,11 +44,16 @@ class LaunchRequest internal constructor(private val site: LaunchFeeds, private 
 }
 
 class LaunchFeed internal constructor(private val binding: LaunchWorker.Binding,
-                                      private val gate: OwnerGate, private val proof: OwnerGate.Proof?) : Closeable {
+                                      private val gate: OwnerGate, private val proof: OwnerGate.Proof?,
+                                      private val condition: String) : Closeable {
     companion object { const val ID = "__mokshaRowId" }
     fun valid() = proof == null || gate.accepts(proof)
-    fun publish(epoch: Long, revision: String, rows: JSONArray) {
-        if (epoch == (proof?.epoch ?: 0L)) binding.publish(revision, rows, null)
+    fun publish(epoch: Long, revision: String, rows: JSONArray?) {
+        if (epoch != (proof?.epoch ?: 0L)) return
+        if (rows == null || condition.isNotEmpty() && (rows.length() == 0 ||
+            (0 until rows.length()).any { rows.getJSONObject(it).opt(condition) != true })) {
+            binding.supersede()
+        } else binding.publish(revision, rows, null)
     }
     override fun close() = binding.close()
 }

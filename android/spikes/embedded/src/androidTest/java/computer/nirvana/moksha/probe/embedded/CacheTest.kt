@@ -63,6 +63,33 @@ class CacheTest {
         }
     }
 
+    @Test fun visibleExpiry() {
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val owner = proof("a")
+        LaunchCache(context, app, gate).use { assertTrue(it.save(query, owner, "1", rows, null)) }
+        val drawn = java.util.concurrent.CompletableFuture<Long>()
+        lateinit var worker: LaunchWorker
+        lateinit var binding: LaunchWorker.Binding
+        var cleared = 0
+        instrumentation.runOnMainSync {
+            worker = LaunchWorker(context, app, gate)
+            binding = checkNotNull(worker.bind(query, owner, { cleared++ },
+                { drawn.complete(it.getLong("expires")) }))
+        }
+        try {
+            val deadline = drawn.get(10, java.util.concurrent.TimeUnit.SECONDS)
+            instrumentation.runOnMainSync {
+                binding.recheck(deadline - hour)
+                assertEquals(0, cleared)
+                binding.recheck(deadline)
+                assertEquals(1, cleared)
+                assertTrue(gate.accepts(owner))
+            }
+        } finally {
+            instrumentation.runOnMainSync { worker.close() }
+        }
+    }
+
     @Test fun lateReadsLoseToLiveAndRevocation() {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val public = LaunchQuery("public", "1", false, setOf("title"))

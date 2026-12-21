@@ -106,6 +106,8 @@ class FeedClient(private val transport: Transport, private val onTerminal: (Clie
         @Volatile private var launch: LaunchFeed? = null
         private val detached = AtomicBoolean()
         private var preview = false
+        private var initialRange: Bounds? = null
+        private val moved = AtomicBoolean()
 
         private fun deliver(task: () -> Unit) {
             try { frames.enqueue(task) }
@@ -116,6 +118,8 @@ class FeedClient(private val transport: Transport, private val onTerminal: (Clie
 
         internal fun restore(input: String, request: computer.nirvana.moksha.runtime.LaunchRequest) {
             val owner = request.owner
+            val range = JSONObject(input).getJSONObject("range")
+            initialRange = Bounds(range.getInt("start"), range.getInt("end"))
             timer.post {
                 if (closed.get() || detached.get()) return@post
                 launch = request.bind(input, clear = {
@@ -125,7 +129,7 @@ class FeedClient(private val transport: Transport, private val onTerminal: (Clie
                     }
                 }, draw = { data ->
                     deliver {
-                        if (closed.get() || detached.get() || sequence != 0uL) return@deliver
+                        if (closed.get() || detached.get() || moved.get() || sequence != 0uL) return@deliver
                         val batch = data.getJSONArray("rows")
                         if (batch.length() == 0) return@deliver
                         val items = (0 until batch.length()).map {
@@ -148,12 +152,15 @@ class FeedClient(private val transport: Transport, private val onTerminal: (Clie
 
         private fun persist(value: Snapshot) {
             preview = false
-            if (value.start != 0 || detached.get()) return
-            val batch = JSONArray()
-            try {
-                for (row in value.rows.take(32))
-                    batch.put(JSONObject(row.json).put(LaunchFeed.ID, row.id))
-            } catch (_: org.json.JSONException) { return }
+            val range = initialRange ?: return
+            if (detached.get()) return
+            val batch = if (value.start != 0 || value.rows.size < minOf(range.end, value.total, 32)) null
+                else try {
+                    JSONArray().apply {
+                        for (row in value.rows.take(minOf(32, range.end)))
+                            put(JSONObject(row.json).put(LaunchFeed.ID, row.id))
+                    }
+                } catch (_: org.json.JSONException) { null }
             timer.post {
                 launch?.publish(value.scope.last().toLong(), value.revision, batch)
             }
@@ -201,7 +208,7 @@ class FeedClient(private val transport: Transport, private val onTerminal: (Clie
             val snapshot = if (body.getBoolean("truncated")) null else Snapshot(
                 revision, start, total, body.getBoolean("complete"), Collections.unmodifiableList(ArrayList(rows)), scope, body.getString("ageMs"))
             if (snapshot != null) try {
-                if (launch != null) persist(snapshot)
+                persist(snapshot)
                 apply(snapshot)
             } catch (_: Exception) {
                 return finish(ClientFailure(FailureCode.invalidInput))
@@ -265,7 +272,7 @@ class FeedClient(private val transport: Transport, private val onTerminal: (Clie
             if (closed.get()) return failed(FailureCode.contextReplaced)
             val body = try { ticket().put("range", bounds(range)) }
                 catch (_: ClientFailure) { return failed(FailureCode.invalidInput) }
-            detach()
+            if (range != initialRange) moved.set(true)
             return frames.request(Operation.setVisibleRange, body.toString())
         }
 

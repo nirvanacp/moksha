@@ -494,6 +494,87 @@ class ClientTest {
         }
     }
 
+    @Test fun privateProjection() {
+        val assets = androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().context.assets
+        fun hash(name: String) = java.security.MessageDigest.getInstance("SHA-256")
+            .digest(assets.open(name).use { it.readBytes() }).joinToString("") { "%02x".format(it) }
+        val module = EmbeddedAssets.load(assets, hash("moksha.json"), hash("reader.js"), emptySet())
+        val query = Query("main", "secured", emptyMap(), "account", emptyList(), "private")
+        val token = java.util.UUID.randomUUID().toString()
+        repeat(3) { pass ->
+            ActivityScenario.launch(ProbeActivity::class.java).use { scenario ->
+                val events = java.util.concurrent.LinkedBlockingQueue<Snapshot>()
+                lateinit var window: EmbeddedRuntime.Window
+                lateinit var site: EmbeddedSite
+                lateinit var client: FeedClient
+                scenario.onActivity { activity ->
+                    window = EmbeddedRuntime(module.configuration, emptySet()).attach(activity, "browser")
+                    client = FeedClient(EmbeddedTransport(window)) {}
+                }
+                client.use {
+                    client.frames.request(Operation.open, open).waitFor()
+                    scenario.onActivity { activity ->
+                        val parent = android.widget.FrameLayout(activity)
+                        activity.layer.root.addView(parent, -1, -1)
+                        site = module.mount(window, "main", parent, android.widget.TextView(activity),
+                            android.graphics.Color.WHITE) { fail(it) }
+                    }
+                    val ready = CompletableFuture<Unit>()
+                    val observer = client.observe(Query("main", "rows", emptyMap(), "memory", emptyList(), "memory"),
+                        Bounds(0, 1), { ready.complete(Unit) }, ready::completeExceptionally).waitFor()
+                    val owner = if (pass == 2) "other" else "first"
+                    scenario.onActivity {
+                        val url = "https://example.invalid/"
+                        val hold = if (pass == 0) "" else "data-hold"
+                        val html = "<body data-owner=$owner><main $hold>$token</main></body>"
+                        site.layer.page.loadDataWithBaseURL(url, html, "text/html", "UTF-8", url)
+                    }
+                    ready.get(10, TimeUnit.SECONDS)
+                    observer.close()
+                    val proof = CompletableFuture<Boolean>()
+                    scenario.onActivity { window.verifyAccount("main", proof::complete) }
+                    assertTrue(proof.waitFor())
+                    val revoked = CompletableFuture<ClientFailure>()
+                    val watch = client.observe(query, Bounds(0, 3), { events.add(it) }, revoked::complete).waitFor()
+                    if (pass == 2) {
+                        assertNull(events.poll(600, TimeUnit.MILLISECONDS))
+                        assertFalse(revoked.isDone)
+                    } else {
+                        var batch: Snapshot
+                        do { batch = checkNotNull(events.poll(8, TimeUnit.SECONDS)) { "Missing pass $pass" } }
+                        while (pass == 0 && batch.cached)
+                        assertEquals(pass == 1, batch.cached)
+                        assertEquals(token, JSONObject(batch.rows.single().json).getString("label"))
+                        if (pass == 0) {
+                            // Read behind the queued write on its own lane. Closing the browser
+                            // earlier must revoke permission to finish a private transaction.
+                            val saved = CompletableFuture<String>()
+                            val input = JSONObject().put("query", JSONObject()
+                                .put("context", "main").put("feed", "secured").put("arguments", JSONObject())
+                                .put("ownerScope", "account").put("projection", org.json.JSONArray())
+                                .put("cache", "private")).put("range", JSONObject().put("start", 0).put("end", 3))
+                            scenario.onActivity {
+                                val request = checkNotNull(window.launchRequest("main", true))
+                                checkNotNull(request.bind(input.toString(), {}) { data ->
+                                    saved.complete(data.getJSONArray("rows").getJSONObject(0).getString("label"))
+                                })
+                            }
+                            assertEquals(token, saved.waitFor())
+                        }
+                        if (pass == 1) {
+                            watch.setVisibleRange(Bounds(1, 3)).waitFor()
+                            scenario.onActivity { site.port!!.lockAccount() }
+                            assertEquals(FailureCode.ownerChanged, revoked.waitFor().code)
+                            assertTrue(events.isEmpty())
+                        }
+                    }
+                    watch.close()
+                    scenario.onActivity { window.close() }
+                }
+            }
+        }
+    }
+
     @Test fun storageAndServices() {
         val config = JSONObject(endpointConfig("main"))
             .put("services", org.json.JSONArray().put("example"))

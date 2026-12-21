@@ -122,7 +122,7 @@ class Session private constructor(private val client: NativeSession, private val
         val pending = client.observe(source.query(), Bounds(start, endExclusive), { snapshot ->
             val rows = snapshot.rows.map { Item(it.id, source.decoder.decode(it.json)) }
             delivery.publish(Rows(snapshot.revision, snapshot.start, snapshot.total, snapshot.complete,
-                Collections.unmodifiableList(rows)))
+                Collections.unmodifiableList(rows), snapshot.cached, snapshot.ageMs.toLong()))
         }, delivery::fail)
         val result = CompletableFuture<Subscription>()
         result.whenComplete { _, failure ->
@@ -178,7 +178,7 @@ private fun <T, R> map(input: CompletableFuture<T>, transform: (T) -> R): Comple
 data class TypedValue<T>(val revision: String, val value: T)
 data class Item<T>(val id: String, val value: T)
 class Rows<T> internal constructor(val revision: String, val start: Int, val total: Int, val complete: Boolean,
-                                   val items: List<Item<T>>)
+                                   val items: List<Item<T>>, val cached: Boolean, val ageMs: Long)
 
 class Feed<T>(private val context: String, private val name: String, internal val decoder: Decoder<T>) {
     private val args = mutableMapOf<String, Any?>()
