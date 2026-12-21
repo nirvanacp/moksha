@@ -51,7 +51,7 @@ class CoreTest {
         }
     }
 
-    private fun request(op: Int, frame: String): String {
+    private fun request(op: Int, frame: String, peer: Messenger? = null): String {
         check(Looper.myLooper() != Looper.getMainLooper())
         if (control) return local(op, frame)
         val message = Message.obtain().apply {
@@ -60,7 +60,7 @@ class CoreTest {
             data = Bundle().apply { putString("frame", frame) }
             replyTo = this@CoreTest.callback
         }
-        remote.send(message)
+        (peer ?: remote).send(message)
         val result = checkNotNull(replies.poll(10, TimeUnit.SECONDS))
         if (op == 6) {
             check(result.first == -1)
@@ -68,6 +68,41 @@ class CoreTest {
         }
         check(result.first == next)
         return result.second
+    }
+
+    private fun verifyPeer(session: String) {
+        val connected = CompletableFuture<Messenger>()
+        val died = CompletableFuture<Unit>()
+        val connection = object : ServiceConnection {
+            override fun onServiceConnected(name: ComponentName, binder: IBinder) {
+                connected.complete(Messenger(binder))
+            }
+            override fun onServiceDisconnected(name: ComponentName) { died.complete(Unit) }
+        }
+        val intent = Intent().setClassName("computer.nirvana.moksha.probe.client.dev.second",
+            "computer.nirvana.moksha.probe.client.PeerProbe")
+        check(context.bindService(intent, connection, Context.BIND_AUTO_CREATE))
+        try {
+            val second = connected.get(10, TimeUnit.SECONDS)
+            check(request(1, CONFIG, second) == "ready")
+            val other = JSONObject(request(2, OPEN, second)).getJSONObject("body").getString("session")
+            check(other != session && request(8, "") == "2")
+            fun rejected(token: String, peer: Messenger?) {
+                val frame = JSONObject(OBSERVE).put("session", token).toString()
+                check(JSONObject(request(2, frame, peer)).getString("transportError") == "contextReplaced")
+            }
+            rejected(session, second)
+            rejected(other, null)
+            second.send(Message.obtain().apply { what = 9 })
+            died.get(10, TimeUnit.SECONDS)
+            val deadline = SystemClock.elapsedRealtime() + 5000
+            while (request(8, "") != "1") {
+                check(SystemClock.elapsedRealtime() < deadline)
+                SystemClock.sleep(30)
+            }
+        } finally {
+            context.unbindService(connection)
+        }
     }
 
     private fun inspect(screen: ActivityScenario<SurfaceActivity>, script: String): String {
@@ -79,6 +114,22 @@ class CoreTest {
     @Test fun browserCoreRoundTrip() {
         val intent = Intent().setClassName("computer.nirvana.moksha.probe.service.dev",
             "computer.nirvana.moksha.probe.service.CoreProbe")
+        if (context.packageName.endsWith(".untrusted")) {
+            check(context.checkSelfPermission("computer.nirvana.moksha.probe.BIND") ==
+                android.content.pm.PackageManager.PERMISSION_DENIED)
+            try {
+                if (context.bindService(intent, connection, Context.BIND_AUTO_CREATE)) {
+                    context.unbindService(connection)
+                    error("Untrusted client bound to the service")
+                }
+            } catch (_: SecurityException) {
+                // Android enforces the signature permission before onBind.
+            }
+            InstrumentationRegistry.getInstrumentation().sendStatus(0, Bundle().apply {
+                putString("stream", "\nPROBE denied\n")
+            })
+            return
+        }
         if (!control) check(context.bindService(intent, connection, Context.BIND_AUTO_CREATE))
         try {
             if (!control) remote = checkNotNull(connections.poll(10, TimeUnit.SECONDS))
@@ -97,6 +148,7 @@ class CoreTest {
                     check(SystemClock.elapsedRealtime() < deadline)
                     SystemClock.sleep(50)
                 }
+                if (context.packageName.endsWith(".first")) verifyPeer(opened.getString("session"))
                 val observed = JSONObject(request(3, """{"kind":"observed","generation":1,"turn":1,"url":"https://example.invalid/"}"""))
                 check(!observed.has("transportError"))
                 val watch = JSONObject(OBSERVE).put("session", opened.getString("session"))

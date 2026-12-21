@@ -13,6 +13,7 @@ android {
     flavorDimensions += "identity"
     productFlavors {
         create("control") { dimension = "identity"; applicationIdSuffix = ".control" }
+        create("untrusted") { dimension = "identity"; applicationIdSuffix = ".untrusted" }
         create("first") { dimension = "identity"; applicationIdSuffix = ".first" }
         create("second") { dimension = "identity"; applicationIdSuffix = ".second" }
     }
