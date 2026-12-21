@@ -31,7 +31,7 @@ function lint(files) {
     assert.doesNotMatch(body, /private (?:cached )?rows (?:may|can) appear immediately|automatically replay|shared sign-in by default/i);
   }
   const service = index.target === 'servelet';
-  for (const id of service ? ['SAFE-01', 'GO-03', 'SVC-01'] : ['SAFE-01', 'DOM-01', 'DATA-02', 'ACT-03', 'UI-03', 'PERF-02', 'GO-03', 'QA-01']) assert(owners.has(id));
+  for (const id of service ? ['SAFE-01', 'GO-03', 'SVC-01'] : ['SAFE-01', 'DOM-01', 'DATA-02', 'DATA-03', 'ACT-03', 'UI-03', 'PERF-02', 'GO-03', 'QA-01']) assert(owners.has(id));
   assert.equal(Object.keys(index.tasks).length, service ? 1 : 10);
   if (service) {
     assert.deepEqual(Object.keys(index.tasks), ['build-servelet']);

@@ -4,4 +4,6 @@
 
 **DATA-02** Public rows may appear immediately with age and refresh status. Use memory for uncertain classification. Private cached rows require encrypted storage, live account proof and an age below 72 hours. A cookie match alone proves nothing. If the selected API cannot enforce these conditions, keep rows in memory and hide them whenever proof is absent. On background, owner change, logout or proof loss, clear visible private state, pending work, images and derived counts. Never restore private rows from navigation parameters or UI saved state.
 
-Test a slow old response after changing accounts. While offline show an explanatory state and retry for private data. Check the age boundary including exactly 72 hours and clock rollback.
+**DATA-03** Invalidate pending proof as well as accepted proof on navigation. First hide the rows and start a new account generation. After the intended navigation settles, bind the live identity read to that generation and the current document. Reject the result if either changes while awaiting it. A later navigation may happen before any proof is stored. Check the generation, document and owner again before applying each delayed row update.
+
+Test a slow old response after changing accounts. Start a proof read, replace the document before it resolves, then return a matching owner from the old document. Assert that no private row can render until a new proof succeeds. While offline show an explanatory state and retry for private data. Check the age boundary including exactly 72 hours and clock rollback.
