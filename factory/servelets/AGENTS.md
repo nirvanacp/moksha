@@ -4,4 +4,4 @@
 
 Resolve each module by ID in the applet's servelets directory, then explicit --servelets paths, MOKSHA_SERVELETS_DIR and ancestor servelets directories. Verify the directory owner before editing it. Run the service check in that module and rebuild the consuming applet.
 
-A native LocalService handler is an Android callback. Do not assume a bundled Wasm module runs there. Keep the applet's service declaration and the service's request and response shapes aligned.
+Embedded Android apps can supply a LocalService callback or [package the module](service.md). The service ID selects the binding. Check that its methods and response shapes match the client.

@@ -464,9 +464,10 @@ class ClientTest {
         }
         ActivityScenario.launch(ProbeActivity::class.java).use { scenario ->
             lateinit var client: FrameClient
-            fun attach(features: String) {
+            fun attach(features: String, packaged: Boolean = false) {
                 scenario.onActivity {
-                    val window = EmbeddedRuntime(config.toString(), emptySet(), mapOf("example" to handler))
+                    val service = if (packaged) computer.nirvana.moksha.runtime.PackagedServelet(it, "main", "notes") else handler
+                    val window = EmbeddedRuntime(config.toString(), emptySet(), mapOf("example" to service))
                         .attach(it, "local")
                     client = FrameClient(EmbeddedTransport(window), { fail() }, { fail() })
                 }
@@ -506,6 +507,22 @@ class ClientTest {
             assertEquals(42, JSONObject(client.request(Operation.service,
                 service.put("operation", "echo").toString()).waitFor()).getInt("value"))
             failure(client.request(Operation.service, service.put("service", "other").toString()), FailureCode.permissionDenied)
+            client.close()
+            fun local(method: String, path: String, body: JSONObject? = null): Int {
+                val input = JSONObject().put("method", method).put("path", path).put("body", body)
+                val message = JSONObject().put("service", "example").put("operation", "request").put("arguments", input)
+                val answer = client.request(Operation.service, message.toString(), 30000).get(32, TimeUnit.SECONDS)
+                return JSONObject(answer).getJSONObject("value").getInt("status")
+            }
+            val id = java.util.UUID.randomUUID().toString()
+            attach(options, packaged = true)
+            assertEquals(200, local("GET", "/health"))
+            assertEquals(201, local("POST", "/v1/notes", JSONObject().put("id", id).put("title", "Example").put("body", "text")))
+            client.close()
+            attach(options, packaged = true)
+            assertEquals(200, local("GET", "/v1/notes/$id"))
+            assertEquals(204, local("DELETE", "/v1/notes/$id?revision=1"))
+            assertEquals(404, local("GET", "/v1/notes/$id"))
             client.close()
         }
     }

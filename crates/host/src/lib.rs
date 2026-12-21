@@ -19,6 +19,7 @@ mod outbound;
 mod presentation;
 mod projection;
 pub mod embedded_docs;
+pub mod embedded_service;
 pub mod receipts;
 mod remote;
 mod rowstore;

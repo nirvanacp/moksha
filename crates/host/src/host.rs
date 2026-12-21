@@ -1072,15 +1072,15 @@ impl Host {
             Some(document) if !waiting => document.generation,
             _ => self.documents.next_generation(&view),
         };
-        if debug_log::on(&view.applet_id) {
-            if let Some((_, manifest)) = self.active_manifest(&view.applet_id) {
-                use moksha_contracts::routes::{classify, Match};
-                let route = match classify(&manifest.origins, &manifest.website_routes, &reported.url) {
-                    Match::Route { screen, .. } => manifest.screens.as_ref().and_then(|screens| screens.iter().position(|s| s == screen)),
-                    _ => None,
-                };
-                debug_log::navigation(&view.applet_id, debug_log::context_index(manifest, id), route);
-            }
+        if debug_log::on(&view.applet_id)
+            && let Some((_, manifest)) = self.active_manifest(&view.applet_id)
+        {
+            use moksha_contracts::routes::{classify, Match};
+            let route = match classify(&manifest.origins, &manifest.website_routes, &reported.url) {
+                Match::Route { screen, .. } => manifest.screens.as_ref().and_then(|screens| screens.iter().position(|s| s == screen)),
+                _ => None,
+            };
+            debug_log::navigation(&view.applet_id, debug_log::context_index(manifest, id), route);
         }
         self.foreground_event(
             &view.applet_id,

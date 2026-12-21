@@ -154,6 +154,22 @@ try {
       outfile: resolve(project, 'build/probe-adapter/react.js'),
     });
   }
+  if (suite === 'client') {
+    const { createServelet } = await import('../../packages/cli/tools/servelet/create.mjs');
+    const { buildServelet } = await import('../../packages/cli/tools/servelet/build.mjs');
+    const { mkdtemp, rm } = await import('node:fs/promises');
+    const base = await mkdtemp(resolve(root, 'target/embedded-service-'));
+    try {
+      const notes = resolve(base, 'notes');
+      await createServelet(notes);
+      const module = await buildServelet(notes);
+      const assets = resolve(project, 'build/probe-adapter/moksha-services');
+      mkdirSync(assets, { recursive: true });
+      writeFileSync(resolve(assets, 'notes.wasm'), readFileSync(module.wasm));
+    } finally {
+      await rm(base, { recursive: true, force: true });
+    }
+  }
   if (['adapter', 'client', 'java-sdk'].includes(suite)) {
     const { build } = await import('esbuild');
     await build({

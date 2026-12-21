@@ -45,7 +45,7 @@ class NativeSession private constructor(
             check(Looper.myLooper() == main.looper)
             val ready = CompletableFuture<NativeSession>()
             try {
-                val window = EmbeddedRuntime(assets.configuration, restore, services).attach(activity, slot)
+                val window = EmbeddedRuntime(assets.configuration, restore, assets.bindServices(activity, services)).attach(activity, slot)
                 val observers = java.util.concurrent.CopyOnWriteArrayList<(SessionSignal) -> Unit>()
                 window.signal = signal ?: { name, data ->
                     if (observers.isNotEmpty()) {

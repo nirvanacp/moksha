@@ -29,6 +29,11 @@ internal class AppDocuments(
     private val closed = AtomicBoolean()
     private val worker = Executors.newSingleThreadExecutor { Thread(it, "Moksha-local") }
 
+    // A worker owns a single interpreter. Retire it after inactivity or window closure.
+    private val wasm = java.util.concurrent.ThreadPoolExecutor(0, 1, 30L,
+        java.util.concurrent.TimeUnit.SECONDS, java.util.concurrent.ArrayBlockingQueue(16),
+        java.util.concurrent.ThreadFactory { Thread(it, "Moksha-Wasm") })
+
     // Keep a stalled extension isolated from storage. Bound even cancelled work.
     private val servicesWorker = java.util.concurrent.ThreadPoolExecutor(2, 2, 0L,
         java.util.concurrent.TimeUnit.MILLISECONDS, java.util.concurrent.ArrayBlockingQueue(16),
@@ -50,8 +55,13 @@ internal class AppDocuments(
     }
 
     fun dispatch(frame: String, started: Long, result: CompletableFuture<String>) {
-        val local = JSONObject(frame).getString("operation") == "service"
-        val executor = if (local) servicesWorker else worker
+        val input = JSONObject(frame)
+        val local = input.getString("operation") == "service"
+        val executor = when {
+            !local -> worker
+            handlers[input.getJSONObject("body").getString("service")] is PackagedServelet -> wasm
+            else -> servicesWorker
+        }
         try {
             val task = executor.submit { deliver(frame, started, result, local) }
             result.whenComplete { _, _ ->
@@ -95,6 +105,7 @@ internal class AppDocuments(
 
     override fun close() {
         if (closed.compareAndSet(false, true)) {
+            wasm.shutdownNow()
             servicesWorker.shutdownNow()
             worker.shutdownNow()
         }

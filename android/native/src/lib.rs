@@ -97,6 +97,31 @@ pub extern "system" fn Java_computer_nirvana_moksha_runtime_AppDocuments_record<
     }).resolve::<jni::errors::ThrowRuntimeExAndDefault>()
 }
 
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_computer_nirvana_moksha_runtime_PackagedServelet_request<'local>(
+    mut unowned: EnvUnowned<'local>,
+    _class: JClass<'local>,
+    database: JString<'local>,
+    caller: JString<'local>,
+    raw: JString<'local>,
+    module: jni::objects::JByteArray<'local>,
+) -> JString<'local> {
+    unowned
+        .with_env(|env| -> jni::errors::Result<_> {
+            let bytes = env.convert_byte_array(&module)?;
+            let response = guarded_request(|| {
+                moksha_host::embedded_service::request(
+                    database.to_string(),
+                    caller.to_string(),
+                    raw.to_string(),
+                    &bytes,
+                )
+            });
+            JString::from_str(env, response)
+        })
+        .resolve::<jni::errors::ThrowRuntimeExAndDefault>()
+}
+
 /// Starts the worker threads once per process. Returns "ok" or an error message.
 #[unsafe(no_mangle)]
 pub extern "system" fn Java_computer_nirvana_moksha_NativeBridge_configureStorage<'local>(

@@ -14,8 +14,14 @@ import java.security.MessageDigest
 
 /** APK build inputs. Read and check assets off the UI thread before creating a browser. */
 class EmbeddedAssets private constructor(
-    val configuration: String, val applet: String, private val module: String
+    val configuration: String, val applet: String, private val module: String,
+    private val packaged: Set<String>
 ) {
+    fun bindServices(context: android.content.Context, supplied: Map<String, LocalService>): Map<String, LocalService> {
+        require(packaged.none { it in supplied })
+        return supplied + packaged.associateWith { PackagedServelet(context, applet, it) }
+    }
+
     companion object {
         private fun digest(bytes: ByteArray) = MessageDigest.getInstance("SHA-256").digest(bytes)
             .joinToString("") { "%02x".format(it) }
@@ -35,8 +41,14 @@ class EmbeddedAssets private constructor(
             val config = read(assets, "moksha.json", Versions.MAX_BYTES, configurationHash)
             val manifest = JSONObject(config)
             val declared = manifest.getJSONArray("services")
-            require(services.size == declared.length() &&
-                (0 until declared.length()).map(declared::getString).toSet() == services)
+            val names = (0 until declared.length()).map(declared::getString).toSet()
+            require(names.size == declared.length() && names.containsAll(services))
+            val packaged = names - services
+            for (name in packaged) {
+                assets.open(PackagedServelet.asset(name)).use {
+                    require(it.available() in 1..PackagedServelet.MAX_MODULE)
+                }
+            }
             val contexts = manifest.getJSONArray("contexts")
             val ids = (0 until contexts.length()).map { contexts.getJSONObject(it).getString("id") }.toSet()
             val owners = mutableMapOf<String, String>()
@@ -60,7 +72,7 @@ class EmbeddedAssets private constructor(
             require(name.endsWith(".js"))
             val script = read(assets, name, 4 * 1024 * 1024, moduleHash)
             require(script.isNotBlank())
-            return EmbeddedAssets(config, manifest.getString("appletId"), script)
+            return EmbeddedAssets(config, manifest.getString("appletId"), script, packaged)
         }
     }
 
