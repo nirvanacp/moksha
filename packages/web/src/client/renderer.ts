@@ -78,6 +78,10 @@ export async function openRenderer(session: Session, options: Partial<Pick<runti
     if (reply.kind === "error") {
       if (operation === "acknowledge" && reply.body.code === "outOfSync" &&
           "session" in reply && reply.session === token) throw new SupersededDelivery(reply.body);
+      // A revoked ticket has already been removed. Only a matching host
+      // response can confirm that cleanup is complete.
+      if (operation === "unsubscribe" && reply.body.code === "contextReplaced" &&
+          "session" in reply && reply.session === token) return {} as Results[K];
       throw new RendererError(reply.body);
     }
     return reply.body as Results[K];

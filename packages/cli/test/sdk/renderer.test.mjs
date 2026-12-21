@@ -123,6 +123,30 @@ test("hosted feeds acknowledge only committed revisions and detach on retirement
   await assert.rejects(watch.setVisibleRange({ start: 0, end: 1 }), /contextReplaced/);
 });
 
+test("closing a revoked watch accepts only its own host response", async () => {
+  for (const mismatch of [false, true]) {
+    let closes = 0;
+    const transport = session(reply => {
+      if (reply.operation === "observe")
+        return { ...reply, body: { subscriptionId: "5", lifetime: "watch" } };
+      assert.equal(reply.operation, "unsubscribe");
+      closes++;
+      return { ...reply, kind: "error", session: mismatch ? "other" : reply.session,
+        body: { code: "contextReplaced", recovery: "none" } };
+    });
+    transport.on = () => () => {};
+    const renderer = await openRenderer(transport);
+    const watch = await renderer.observe({
+      query: { context: "a", feed: "rows", arguments: {}, ownerScope: "memory", cache: "memory", projection: [] },
+      range: { start: 0, end: 10 },
+    }, () => {}, assert.fail);
+    if (mismatch) await assert.rejects(watch.close(), /outOfSync/);
+    else await watch.close();
+    await watch.close();
+    assert.equal(closes, 1);
+  }
+});
+
 test("feature calls and lifecycle events stay within the bound renderer", async () => {
   const callbacks = new Map();
   const transport = session(reply => reply.operation === "service" ?
