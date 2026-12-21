@@ -96,7 +96,7 @@ const suites = new Map([
   ['toolkits', ['flutterReader', 'reactNativeReader']],
   ['java-sdk', ['publicJavaSession']],
   ['debug', ['debugPrivacyAndExpiry', 'debugStopAndDelete', 'debugConsent', 'debugRecovery', 'debugPressure', 'debugReplay', 'debugEmptyAndFailed', 'debugEvictionOrder']],
-  ['client', ['consentRestartsOpeningBudget', 'lateProviderClosesOnce', 'openingCancelsPendingProvider', 'toolkitSession', 'roundTripAndLifecycle', 'boundedDeliveryAndStaleReplies', 'closingInterruptsUnansweredExchange', 'feedDeliveryAndRefresh', 'embeddedDomLifecycle', 'startupProjection', 'privateProjection', 'storageAndServices', 'publicKotlinSession']],
+  ['client', ['transientServiceFailuresPreserveSession', 'consentRestartsOpeningBudget', 'lateProviderClosesOnce', 'openingCancelsPendingProvider', 'toolkitSession', 'roundTripAndLifecycle', 'boundedDeliveryAndStaleReplies', 'closingInterruptsUnansweredExchange', 'feedDeliveryAndRefresh', 'embeddedDomLifecycle', 'startupProjection', 'privateProjection', 'storageAndServices', 'publicKotlinSession']],
   ['adapter', ['adapterPublishesDomChanges', 'liveAccountControlsReplay', 'grantDrivesPageCommand']],
   ['receipts', ['navigationAfterInput', 'serializedEffectsAndSupersededToggles', 'cancellationAroundDispatch', 'interruptedInputNeverReplays', 'expiredGrantDoesNotClick', 'oneBrowserEffectAfterLostConfirmation']],
   ['cache', ['bindingOwnershipAndDisposal', 'visibleExpiry', 'privateProofAndExpiry', 'publicExpiryClockAndKeyLoss', 'lateReadsLoseToLiveAndRevocation', 'damagedCacheAndByteLimit', 'evictionAndProfileIsolation']],

@@ -82,13 +82,14 @@ internal class SharedOpening(
                     fail(FailureCode.contextReplaced)
                 } else try {
                     val remote = object : RemoteRenderer {
-                        override fun request(frame: String, timeout: Long) = channel.request(frame, timeout)
-                            .exceptionally { error ->
-                                val reason = (error as? ChannelFailure)?.reason
-                                val code = FailureCode.entries.firstOrNull { it.name == reason } ?: FailureCode.serviceFailure
-                                throw ProviderFailure(code, error)
-                            }
-                        override fun browser(context: String, message: String) = channel.browser(context, message)
+                        private fun translate(result: CompletableFuture<String>) = result.exceptionally { error ->
+                            val reason = (error as? ChannelFailure)?.reason
+                            val code = FailureCode.entries.firstOrNull { it.name == reason } ?: FailureCode.serviceFailure
+                            throw ProviderFailure(code, error)
+                        }
+                        override fun request(frame: String, timeout: Long) = translate(channel.request(frame, timeout))
+                        override fun browser(context: String, message: String) = translate(channel.browser(context, message))
+                        override fun invalidate(context: String, message: String) = channel.invalidate(context, message)
                         override fun abort(error: Throwable) = channel.abort(
                             (error as? ChannelFailure)?.reason ?: "disconnected")
                         override fun close() = channel.close()
@@ -108,11 +109,11 @@ internal class SharedOpening(
         val owner = activity as? ActivityResultRegistryOwner ?: return fail(FailureCode.permissionDenied)
         if (requested) return fail(FailureCode.permissionDenied)
         requested = true
+        waitingForUser = true
         CompletableFuture.supplyAsync { target.consent(activity.applicationContext, hash) }.whenComplete { intent, error ->
             main.post {
                 if (!active() || error != null) return@post fail(FailureCode.permissionDenied)
                 try {
-                    waitingForUser = true
                     launcher = owner.activityResultRegistry.register("moksha-" + UUID.randomUUID(),
                         ActivityResultContracts.StartActivityForResult()) { reply ->
                         launcher?.unregister()

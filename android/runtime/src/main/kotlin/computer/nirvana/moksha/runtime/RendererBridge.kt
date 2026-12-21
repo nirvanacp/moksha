@@ -10,6 +10,7 @@ import org.json.JSONObject
 
 /** A provider supplies exactly one endpoint per Activity window. */
 interface RemoteRenderer : Closeable {
+    fun invalidate(context: String, message: String): CompletableFuture<String>
     fun abort(error: Throwable)
     fun request(frame: String, timeout: Long): CompletableFuture<String>
     fun browser(context: String, message: String): CompletableFuture<String>
@@ -170,8 +171,9 @@ class RendererBridge private constructor(
                     try {
                         check(!JSONObject(pending.await()).has("transportError"))
                     } catch (error: Exception) {
+                        // A checkpoint is optional. A dead channel will fail the fresh open.
+                        if (error is CancellationException) throw error
                         lastCheckpoint = null
-                        throw error
                     } finally {
                         if (restore === pending) restore = null
                     }
@@ -250,7 +252,9 @@ class RendererBridge private constructor(
 
     internal fun signal(context: String, message: String) {
         if (remote == null) reportBrowser(context, message)
-        else remote.browser(context, message).whenComplete { _, error ->
+        // Signals invalidate document or account authority. If delivery cannot be
+        // guaranteed, retire the window instead of using potentially stale proof.
+        else remote.invalidate(context, message).whenComplete { _, error ->
             if (error != null) remote.abort(error)
         }
     }

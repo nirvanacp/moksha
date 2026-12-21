@@ -53,7 +53,7 @@ internal class WebsitePort(
                 // Closing a window cancels its outstanding browser work.
             } catch (error: Exception) {
                 if (!closed && incarnation == generation)
-                    failure(if (error is IllegalStateException && bridge.remote != null) "serviceFailure" else "invalidInput")
+                    failure((error as? ProviderFailure)?.code?.name ?: "invalidInput")
             } finally { outstanding-- }
         }
     }

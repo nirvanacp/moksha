@@ -122,14 +122,15 @@ class RuntimeChannel private constructor(
         } catch (_: Exception) { stop("disconnected") }
     }
 
-    private fun submit(action: Wire.Action, context: String, body: String, timeout: Long): CompletableFuture<String> {
+    private fun submit(action: Wire.Action, context: String, body: String, timeout: Long, invalidation: Boolean = false): CompletableFuture<String> {
         val result = CompletableFuture<String>()
         val deadline = SystemClock.elapsedRealtime() + timeout
         if (stopped.get()) {
             result.completeExceptionally(ChannelFailure("disconnected"))
             return result
         }
-        if (count.incrementAndGet() > 32) {
+        // Reserve two slots for account and document invalidation. Preserve sequence order.
+        if (count.incrementAndGet() > (if (invalidation) 34 else 32)) {
             count.decrementAndGet()
             result.completeExceptionally(ChannelFailure("overload"))
             return result
@@ -151,6 +152,9 @@ class RuntimeChannel private constructor(
     fun request(body: String, timeout: Long = 10000) =
         submit(Wire.Action.REQUEST, "", body, timeout.coerceIn(1, 15000))
     fun browser(context: String, body: String) = submit(Wire.Action.BROWSER, context, body, 10000)
+
+    fun invalidate(context: String, body: String) =
+        submit(Wire.Action.BROWSER, context, body, 15000, invalidation = true)
 
     private fun stop(reason: String) {
         if (!stopped.compareAndSet(false, true)) return

@@ -439,6 +439,25 @@ class ClientTest {
         }
     }
 
+    @Test fun transientServiceFailuresPreserveSession() {
+        val stream = Stream()
+        var code = FailureCode.overload
+        val transport = object : Transport by stream {
+            override fun exchange(frame: String, started: Long): CompletableFuture<String> {
+                if (JSONObject(frame).getString("operation") != "service") return stream.exchange(frame, started)
+                return CompletableFuture<String>().apply { completeExceptionally(ProviderFailure(code)) }
+            }
+        }
+        FrameClient(transport, { fail() }, { fail(it.message) }).use { client ->
+            client.request(Operation.open, open).waitFor()
+            for (reason in listOf(FailureCode.overload, FailureCode.deadline, FailureCode.uncertainExecution)) {
+                code = reason
+                failure(client.request(Operation.service, "{}"), reason)
+                client.request(Operation.refresh, "{}").waitFor()
+            }
+        }
+    }
+
     @Test fun feedDeliveryAndRefresh() {
         val stream = Stream()
         val states = java.util.concurrent.LinkedBlockingQueue<Snapshot>()

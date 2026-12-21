@@ -92,6 +92,12 @@ class FrameClient(
         }
     }
 
+    private fun providerFailure(error: Throwable): ClientFailure {
+        val cause = if (error is java.util.concurrent.CompletionException) error.cause else error
+        return ClientFailure((cause as? computer.nirvana.moksha.runtime.ProviderFailure)?.code
+            ?: FailureCode.serviceFailure)
+    }
+
     @JvmOverloads
     fun request(operation: Operation, body: String, timeoutMs: Int = 15000): CompletableFuture<String> =
         exchange(operation, body, timeoutMs) {}
@@ -144,7 +150,7 @@ class FrameClient(
                                     if (!result.isDone && !closed.get()) try {
                                         if (SystemClock.elapsedRealtime() >= deadline)
                                             throw ClientFailure(FailureCode.deadline)
-                                        if (error != null) throw ClientFailure(FailureCode.serviceFailure)
+                                        if (error != null) throw providerFailure(error)
                                         val answer = decode(raw, id, operation)
                                         accepted(answer)
                                         result.complete(answer)
@@ -182,9 +188,7 @@ class FrameClient(
                     val fault = when (failure) {
                         is ClientFailure -> failure
                         is TimeoutException -> ClientFailure(FailureCode.deadline)
-                        is ExecutionException -> ClientFailure(
-                            (failure.cause as? computer.nirvana.moksha.runtime.ProviderFailure)?.code
-                                ?: FailureCode.serviceFailure)
+                        is ExecutionException -> providerFailure(failure.cause ?: failure)
                         else -> ClientFailure(FailureCode.invalidInput)
                     }
                     result.completeExceptionally(fault)
