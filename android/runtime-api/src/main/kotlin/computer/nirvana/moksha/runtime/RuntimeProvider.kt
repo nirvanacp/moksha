@@ -35,9 +35,14 @@ interface RuntimeProvider {
 }
 
 interface AppletAssets {
-    val configuration: String
     val applet: String
-    fun attach(activity: Activity, slot: String, restore: Set<String>, services: Map<String, LocalService>): RuntimeWindow
+    val capabilities: List<String>
+    val initialContexts: List<String>
+
+    /** Start on main. Never wait for a remote handshake here. The provider retires any
+     * resources if cancellation wins the race to complete this future. */
+    fun attach(activity: Activity, slot: String, restore: Set<String>,
+               services: Map<String, LocalService>): CompletableFuture<RuntimeWindow>
 }
 
 /** Activity-local operations. Closing the transport retires this window and its file grants. */

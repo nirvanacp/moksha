@@ -6,18 +6,29 @@ import android.view.View
 import android.widget.FrameLayout
 import computer.nirvana.moksha.client.EmbeddedTransport
 import org.json.JSONObject
+import java.util.concurrent.CompletableFuture
 
 class EmbeddedProvider : RuntimeProvider {
     override fun prepare(assets: AssetManager, configurationHash: String, moduleHash: String, services: Set<String>): AppletAssets =
         Prepared(EmbeddedAssets.load(assets, configurationHash, moduleHash, services))
 
     private class Prepared(private val assets: EmbeddedAssets) : AppletAssets {
-        override val configuration get() = assets.configuration
+        private val configuration get() = assets.configuration
         override val applet get() = assets.applet
 
-        override fun attach(activity: Activity, slot: String, restore: Set<String>, services: Map<String, LocalService>): RuntimeWindow {
+        private val manifest = JSONObject(configuration)
+        override val initialContexts = manifest.getJSONArray("contexts").let { sites ->
+            (0 until sites.length()).map { sites.getJSONObject(it) }
+                .filterNot { it.optBoolean("lazy") }.map { it.getString("id") }
+        }
+        override val capabilities = manifest.getJSONArray("capabilities").let { values ->
+            List(values.length()) { values.getString(it) }
+        }
+
+        override fun attach(activity: Activity, slot: String, restore: Set<String>,
+                            services: Map<String, LocalService>): CompletableFuture<RuntimeWindow> {
             val runtime = EmbeddedRuntime(configuration, restore, assets.bindServices(activity, services))
-            return Attached(assets, runtime.attach(activity, slot))
+            return CompletableFuture.completedFuture(Attached(assets, runtime.attach(activity, slot)))
         }
     }
 

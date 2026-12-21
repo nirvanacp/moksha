@@ -137,12 +137,7 @@ class ToolkitBridge(private val activity: Activity, private val host: ToolkitHos
                     session = client
                     try {
                         client.presentation(::present)
-                        val manifest = JSONObject(loaded.configuration)
-                        val contexts = manifest.getJSONArray("contexts")
-                        for (i in 0 until contexts.length()) {
-                            val site = contexts.getJSONObject(i)
-                            if (!site.optBoolean("lazy")) mount(client, site.getString("id"))
-                        }
+                        for (context in loaded.initialContexts) mount(client, context)
                         result.complete(JSONObject(client.ready))
                     } catch (_: Exception) {
                         result.completeExceptionally(ClientFailure(FailureCode.unavailable))

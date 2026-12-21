@@ -6,6 +6,10 @@ import computer.nirvana.moksha.sdk.Session
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.first
 import computer.nirvana.moksha.runtime.Submission
+import computer.nirvana.moksha.runtime.AppletAssets
+import computer.nirvana.moksha.runtime.LocalService
+import computer.nirvana.moksha.runtime.ProviderFailure
+import computer.nirvana.moksha.runtime.RuntimeWindow
 import computer.nirvana.moksha.client.Snapshot
 import computer.nirvana.moksha.contracts.Query
 import computer.nirvana.moksha.contracts.Bounds
@@ -231,6 +235,33 @@ class ClientTest {
             val restored = JSONObject(client.request(Operation.open, open).waitFor())
             assertEquals("edit", restored.getJSONObject("route").getString("name"))
             client.close()
+        }
+    }
+
+    @Test fun openingCancelsPendingProvider() {
+        class Pending : AppletAssets {
+            override val applet = "main"
+            override val capabilities = emptyList<String>()
+            override val initialContexts = emptyList<String>()
+            val future = CompletableFuture<RuntimeWindow>()
+            override fun attach(activity: android.app.Activity, slot: String, restore: Set<String>,
+                                services: Map<String, LocalService>) = future
+        }
+        ActivityScenario.launch(ProbeActivity::class.java).use { scenario ->
+            val cancelled = Pending()
+            val denied = Pending()
+            lateinit var result: CompletableFuture<NativeSession>
+            scenario.onActivity { activity ->
+                fun open(assets: AppletAssets) = NativeSession.open(activity, "probe", assets, emptyMap(), emptySet()) { fail() }
+                val first = open(cancelled)
+                assertFalse(first.isDone)
+                first.cancel(false)
+                assertTrue(cancelled.future.isCancelled)
+                result = open(denied)
+            }
+            denied.future.completeExceptionally(ProviderFailure(FailureCode.permissionDenied))
+            val failure = assertThrows(ExecutionException::class.java) { result.waitFor() }
+            assertEquals(FailureCode.permissionDenied, (failure.cause as ClientFailure).code)
         }
     }
 
