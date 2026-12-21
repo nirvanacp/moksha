@@ -1,7 +1,7 @@
-import type { Connection } from "@moksha/web/internal/bridge.js";
-import { debug, flush, startDebug } from "@moksha/web/internal/debug.js";
+import type { Connection } from "@moksha/core/bridge";
+import { debug, flush, startDebug } from "@moksha/core/debug";
 
-export { debug } from "@moksha/web/internal/debug.js";
+export { debug } from "@moksha/core/debug";
 
 /** `page.timing` goes this long after the agent starts, once per document. */
 const TIMING_MS = 20_000;

@@ -12,8 +12,8 @@
   ],
   "dependencies": {
     "@moksha/react": "0.8.0",
-    "@moksha/web": "0.8.0",
-    "@moksha/contracts": "0.8.0"
+    "@moksha/contracts": "0.8.0",
+    "@moksha/core": "0.8.0"
   },
   "peerDependencies": {
     "react": ">=19.0.0 <20",

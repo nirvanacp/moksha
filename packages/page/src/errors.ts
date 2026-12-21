@@ -1,5 +1,5 @@
 import type { CallDetails, ErrorBody, ErrorCode } from "@moksha/contracts";
-import { HackletError } from "@moksha/web/internal/bridge.js";
+import { HackletError } from "@moksha/core/bridge";
 
 /** An error a page operation answers with: a shared error code, and optionally how far it got. */
 export class PageError extends HackletError {

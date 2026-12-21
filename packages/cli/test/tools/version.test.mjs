@@ -15,7 +15,7 @@ test('version set aligns both lockfiles, SDKs and consumer dependencies', t => {
   const files = ['tools/version.mjs', 'android/app/build.gradle.kts', 'Cargo.lock', 'Cargo.toml',
     'package.json', 'package-lock.json', 'packages/web/src/version.ts', 'flutter/moksha/pubspec.yaml',
     ...JSON.parse(source('package-lock.json')).packages[''].workspaces
-      .flatMap(dir => dir === 'packages/*' ? ['packages/web', 'packages/page', 'packages/cli', 'packages/react', 'packages/react-native'] : dir)
+      .flatMap(dir => dir === 'packages/*' ? ['packages/core', 'packages/web', 'packages/page', 'packages/cli', 'packages/react', 'packages/react-native'] : dir)
       .map(dir => dir + '/package.json'),
     ...[...source('Cargo.toml').match(/members\s*=\s*\[([^\]]+)/)[1].matchAll(/"([^"]+)"/g)].map(m => m[1] + '/Cargo.toml')];
   for (const file of files) {

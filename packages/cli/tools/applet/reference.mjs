@@ -26,7 +26,7 @@ export function generateReference(root) {
     mode: 'embedded', file: 'moksha.json', schema: 'definitions.Applet',
     layout: 'Use the selected Android target only. The CLI also validates reader.js, nonempty routes, declared HTTPS origins and a single account reader per context for commands and private feeds.',
   };
-  const renderer = pick('packages/web/dist/client/renderer.d.ts', /^export interface Renderer(?:Watch)?\s*\{[^]*?^}/gm);
+  const renderer = pick('packages/core/dist/renderer.d.ts', /^export interface Renderer(?:Watch)?\s*\{[^]*?^}/gm);
   const web = {
     '@moksha/web': [...pick('packages/web/dist/client/session.d.ts',
       /^export (?:declare function connect\(.*|interface Hacklet\b[^]*?^})/gm),
@@ -34,9 +34,9 @@ export function generateReference(root) {
         /^export interface (?:ContextHandle|WatchOptions|CommandOptions|CommandResult)\b[^]*?^}/gm), ...renderer],
     '@moksha/web/router': pick('packages/web/dist/router/router.d.ts', /^export declare function createRouter.*$/gm),
     '@moksha/web/data': [
-      ...pick('packages/web/dist/data/projected.d.ts', /^export declare function projectedStore.*$/gm),
+      ...pick('packages/core/dist/data/projected.d.ts', /^export declare function projectedStore.*$/gm),
       ...pick('packages/web/dist/data/feed.d.ts', /^export (?:declare function feedStore.*|interface FeedStore(?:Options)?\b[^]*?^})/gm),
-      ...pick('packages/web/dist/data/store.d.ts', /^export (?:declare function (?:createScheduler|derived).*|interface Scheduler\b[^]*?^})/gm),
+      ...pick('packages/core/dist/data/store.d.ts', /^export (?:declare function (?:createScheduler|derived).*|interface Scheduler\b[^]*?^})/gm),
     ],
   };
   const react = [

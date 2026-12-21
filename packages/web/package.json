@@ -17,6 +17,7 @@
     "./gestures": "./dist/gestures/index.js"
   },
   "dependencies": {
-    "@moksha/contracts": "0.8.0"
+    "@moksha/contracts": "0.8.0",
+    "@moksha/core": "0.8.0"
   }
 }

@@ -1,4 +1,4 @@
-import { HackletError, type Connection } from "@moksha/web/internal/bridge.js";
+import { HackletError, type Connection } from "@moksha/core/bridge";
 
 /**
  * Gives the website `navigator.share` and `navigator.canShare` where the WebView has none, so a

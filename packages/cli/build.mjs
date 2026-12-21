@@ -13,7 +13,7 @@ export const SDK_OPTIONS = {
 
 export function buildPackage() {
   const compiler = path.join(path.dirname(require.resolve('typescript/package.json')), 'lib/tsc.js');
-  for (const project of ['contracts', 'packages/web', 'packages/page', 'packages/react']) {
+  for (const project of ['contracts', 'packages/core', 'packages/web', 'packages/page', 'packages/react']) {
     execFileSync(process.execPath, [compiler, '-p', project], { cwd: root, stdio: 'inherit' });
   }
 }

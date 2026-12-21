@@ -20,7 +20,7 @@ const { api, contents, targets } = await import('../packages/cli/tools/applet/ki
 const packages = [];
 const version = JSON.parse(readFileSync(path.join(root, 'package.json'))).version;
 const sha = data => createHash('sha256').update(data).digest('hex');
-for (const directory of ['contracts', 'packages/web', 'packages/page', 'packages/react', 'packages/react-native', 'packages/cli']) {
+for (const directory of ['contracts', 'packages/core', 'packages/web', 'packages/page', 'packages/react', 'packages/react-native', 'packages/cli']) {
   const source = path.join(root, directory);
   const cli = directory === 'packages/cli';
   const cwd = cli ? mkdtempSync(path.join(output, 'cli-')) : source;

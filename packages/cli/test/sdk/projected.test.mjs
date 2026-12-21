@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { projectedStore } from "@moksha/web/data";
+import { projectedStore } from "@moksha/core";
 
 test("projected rows commit atomically and discard superseded chunks", async () => {
   let send;

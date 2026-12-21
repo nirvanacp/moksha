@@ -1,4 +1,4 @@
-import type { BridgeObject } from "@moksha/web/internal/bridge.js";
+import type { BridgeObject } from "@moksha/core/bridge";
 
 /** The largest `blob:` download the agent hands to the shell. */
 export const BLOB_DOWNLOAD_LIMIT = 128 * 1024 * 1024;

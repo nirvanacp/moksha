@@ -11,7 +11,7 @@ import {
   type WatchSnapshot,
   type WatchStatus,
 } from "@moksha/contracts";
-import { HackletError } from "@moksha/web/internal/bridge.js";
+import { HackletError } from "@moksha/core/bridge";
 import { readBatch } from "./engine/readBatch.js";
 import { diffRegion, json, keepNear, mergeVirtualized, type PageRecord, type Region } from "./engine/diff.js";
 import { invalidate, touches, type Change, type Invalidation, type RegionIndex } from "./engine/invalidate.js";

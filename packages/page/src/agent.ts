@@ -11,7 +11,7 @@ import {
   type Step,
   type ReadSpec,
 } from "@moksha/contracts";
-import { connect, HackletError, type BridgeObject, type Connection } from "@moksha/web/internal/bridge.js";
+import { connect, HackletError, type BridgeObject, type Connection } from "@moksha/core/bridge";
 import { waitUntil } from "./actionable.js";
 import { errorBody, messageOf, PageError } from "./errors.js";
 import { createBlobSender } from "./downloads.js";

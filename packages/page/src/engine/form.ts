@@ -1,4 +1,4 @@
-import { HackletError } from "@moksha/web/internal/bridge.js";
+import { HackletError } from "@moksha/core/bridge";
 import { isInput, isTextField } from "../read.js";
 
 /**

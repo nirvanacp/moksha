@@ -2,8 +2,8 @@ import {
   createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore,
   type ReactNode,
 } from "react";
-import type { Renderer, ProjectedStore } from "@moksha/web";
-import type { Store } from "@moksha/web/data";
+import type { Renderer, ProjectedStore } from "@moksha/core";
+import type { Store } from "@moksha/core";
 
 const Context = createContext<Renderer | null>(null);
 

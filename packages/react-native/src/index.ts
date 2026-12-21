@@ -1,8 +1,8 @@
 import Native from './NativeMoksha';
-import { RendererError, type Renderer, type RendererWatch } from '@moksha/web';
+import { RendererError, type Renderer, type RendererWatch } from '@moksha/core';
 import { runtime } from '@moksha/contracts';
 export { MokshaProvider, useRenderer, useRow, useSelection } from '@moksha/react/core';
-export { projectedStore } from '@moksha/web/data';
+export { projectedStore } from '@moksha/core';
 
 type Submission = Pick<runtime.Perform, 'context' | 'command' | 'target' | 'attemptId' | 'submissionId' | 'beforeRevision'>;
 type Scope = Pick<Submission, 'context' | 'command' | 'target'>;

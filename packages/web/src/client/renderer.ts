@@ -1,46 +1,11 @@
 import { decodeFrame, runtime } from "@moksha/contracts";
 import type { Session } from "./session.js";
 
-export class RendererError extends Error {
-  constructor(readonly fault: runtime.Fault) {
-    super(fault.code);
-    this.name = "RendererError";
-  }
-}
+import { RendererError, type Renderer, type RendererWatch, type Operation, type Inputs, type Results, type Signals } from "@moksha/core/renderer";
+export { RendererError, type Renderer, type RendererWatch } from "@moksha/core/renderer";
 
 // Only a correlated rejection can retire an old delivery without failing the watch.
 class SupersededDelivery extends RendererError {}
-
-export interface RendererWatch {
-  refresh(): Promise<runtime.Revision>;
-  setVisibleRange(range: runtime.Bounds): Promise<void>;
-  close(): Promise<void>;
-}
-
-type Feature = Exclude<Operation, "open" | "observe" | "unsubscribe" | "acknowledge" | "setVisibleRange" | "refresh" | "close">;
-type EventFrame = Extract<runtime.Frame, { kind: "event" }>;
-type Signals = { [F in EventFrame as F["operation"]]: F["body"] };
-
-export interface Renderer {
-  /** Feature requests use generated payload types. Hosts reject unsupported capabilities explicitly. */
-  invoke<K extends Feature>(operation: K, body: Inputs[K]): Promise<Results[K]>;
-  on<K extends keyof Signals>(name: K, callback: (body: Signals[K]) => void): () => void;
-  /** Delivery credit returns only after the application commits this batch. */
-  observe(input: runtime.Observe, apply: (feed: runtime.Feed) => void | Promise<void>,
-    onError: (error: RendererError) => void): Promise<RendererWatch>;
-  readonly ready: runtime.Ready;
-  navigate(input: runtime.Navigate): Promise<runtime.Route>;
-  back(): Promise<boolean>;
-  /** Requires the diagnostics capability. A measurement never enables recording. */
-  diagnostic(category: "render" | "ready" | "input" | "retry" | "cache" | "resync", elapsedMs: number): Promise<void>;
-  close(): Promise<void>;
-}
-
-type Request = Extract<runtime.Frame, { kind: "request" }>;
-type Reply = Extract<runtime.Frame, { kind: "reply" }>;
-type Operation = Request["operation"];
-type Inputs = { [F in Request as F["operation"]]: F["body"] };
-type Results = { [F in Reply as F["operation"]]: F["body"] };
 
 function failure(code: runtime.Fault["code"]): RendererError {
   return new RendererError({ code, recovery: "none" });
