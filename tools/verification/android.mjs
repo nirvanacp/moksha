@@ -126,6 +126,7 @@ const suites = new Map([
   ['endpoints', ['windowRestoresSafeRoute', 'expiredQueuedRequest', 'newerNavigationWins', 'safeScreenRecovery', 'isolatesAndRetires', 'replayBrowserHistory', 'replayScreenHistory', 'staleBrowserEvents', 'projectedDomRows']],
   ['schema', ['generatedModelsFromJava']],
   ['origins', ['controlledResponses']],
+  ['native-timing', ['pairedLatency']],
   ['manager', ['managerIntentsAndAppearance']],
   ['baseline', ['referenceFeedRoundTrip']],
   ['fixture-selftest', ['exercisesLocalJourneyFixtures']],
@@ -313,7 +314,7 @@ try {
       throw Error('Shell instrumentation needs empty Dev and Dev test slots');
     }
   }
-  const testClass = ({ 'missing-runtime': 'ConsumerTest', 'removed-runtime': 'ConsumerTest', 'lost-runtime': 'ConsumerTest', 'installed-code': 'InstalledCodeTest', debug: 'DebugTest', toolkits: 'ConsumerTest', 'lite-toolkit': 'ConsumerTest', isolation: 'ConsumerTest', consumers: 'ConsumerTest', 'lite-restore': 'ConsumerTest', 'java-sdk': 'JavaTest', client: 'ClientTest', profiles: 'ProfileTest', media: 'MediaTest', adapter: 'EndpointTest', receipts: 'ReceiptTest', cache: 'CacheTest', endpoints: 'EndpointTest', schema: 'ContractTest', baseline: 'BaselineTest', manager: 'BaselineTest', origins: 'OriginTest' })[suite] ?? 'HostingTest';
+  const testClass = ({ 'native-timing': 'NativeTimingTest', 'missing-runtime': 'ConsumerTest', 'removed-runtime': 'ConsumerTest', 'lost-runtime': 'ConsumerTest', 'installed-code': 'InstalledCodeTest', debug: 'DebugTest', toolkits: 'ConsumerTest', 'lite-toolkit': 'ConsumerTest', isolation: 'ConsumerTest', consumers: 'ConsumerTest', 'lite-restore': 'ConsumerTest', 'java-sdk': 'JavaTest', client: 'ClientTest', profiles: 'ProfileTest', media: 'MediaTest', adapter: 'EndpointTest', receipts: 'ReceiptTest', cache: 'CacheTest', endpoints: 'EndpointTest', schema: 'ContractTest', baseline: 'BaselineTest', manager: 'BaselineTest', origins: 'OriginTest' })[suite] ?? 'HostingTest';
   if (suite === 'manager') {
     // Own the entire disposable install. Refuse a pre-existing Dev even if it is disabled.
     const sdk = process.env.ANDROID_HOME;
@@ -340,8 +341,10 @@ try {
       : ['-p', project, ':connectedDebugAndroidTest', 'lintDebug',
     ...(suite === 'isolation' && ['standalone', 'coexist', 'survivor'].includes(process.env.MOKSHA_ISOLATION)
       ? ['-Pandroid.testInstrumentationRunnerArguments.isolation=' + process.env.MOKSHA_ISOLATION] : []),
-    ...(['missing-runtime', 'lost-runtime', 'removed-runtime', 'consumers', 'toolkits', 'lite-toolkit', 'lite-restore'].includes(suite) && process.env.MOKSHA_DISPOSABLE_SAMPLES === '1'
+    ...(['native-timing', 'missing-runtime', 'lost-runtime', 'removed-runtime', 'consumers', 'toolkits', 'lite-toolkit', 'lite-restore'].includes(suite) && process.env.MOKSHA_DISPOSABLE_SAMPLES === '1'
       ? ['-Pandroid.testInstrumentationRunnerArguments.samples=disposable'] : []),
+    ...(suite === 'native-timing' && process.env.MOKSHA_TIMING_SMOKE === '1'
+      ? ['-Pandroid.testInstrumentationRunnerArguments.timingSmoke=1'] : []),
     ...(measured && suite === 'baseline' && process.env.MOKSHA_MEASURE_CACHE === '1'
       ? ['-Pandroid.testInstrumentationRunnerArguments.measureCache=1'] : []),
     ...(process.env.MOKSHA_ACCESSIBILITY === '1' ? ['-Pandroid.testInstrumentationRunnerArguments.accessibility=1'] : []),
@@ -354,6 +357,28 @@ try {
 
   const cases = checkedCases();
   let timing;
+  if (suite === 'native-timing') {
+    const logs = readdirSync(results, { recursive: true })
+      .filter(name => name.endsWith('.NativeTimingTest-pairedLatency.txt'))
+      .map(name => resolve(results, name)).filter(path => statSync(path).mtimeMs >= started);
+    const samples = logs.flatMap(file => [...readFileSync(file, 'utf8').matchAll(
+      /NativeTiming: (app\.moksha\.a60fa5234f656724ee233(?:\.lite)?\.dev) (\w+) (\d+)/g)]);
+    const smoke = process.env.MOKSHA_TIMING_SMOKE === '1';
+    timing = {};
+    for (const lite of [false, true]) {
+      const rows = samples.filter(([, id]) => id.includes('.lite.') === lite);
+      const stats = {};
+      for (const key of new Set(rows.map(row => row[2]))) {
+        const values = rows.filter(row => row[2] === key).map(row => Number(row[3])).sort((a, b) => a - b);
+        stats[key] = { n: values.length, p95: values[Math.ceil(values.length * 0.95) - 1], values };
+      }
+      for (const key of ['tap', 'tapFrame', 'rowsFrame', 'resumeFrame', 'coldRows', 'warmRows', 'idleCpuTicks', 'scrollCpuTicks', 'idlePssKiB', 'scrollPssKiB']) {
+        const expected = key.startsWith('tap') ? (smoke ? 3 : 100) : smoke ? 1 : key.endsWith('Rows') || key.endsWith('Frame') ? 30 : 3;
+        if (stats[key]?.n !== expected) throw Error('Missing timing samples for ' + key);
+      }
+      timing[lite ? 'lite' : 'standalone'] = stats;
+    }
+  }
   if (suite === 'installed-code') {
     const logs = readdirSync(results, { recursive: true })
       .filter(name => name.endsWith('.InstalledCodeTest-measurePairs.txt'))

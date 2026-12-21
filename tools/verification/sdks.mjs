@@ -9,9 +9,10 @@ const root = resolve(import.meta.dirname, '../..');
 const cli = join(root, 'packages/cli/bin/moksha.mjs');
 if (!process.env.ANDROID_HOME) throw Error('Set ANDROID_HOME to build Android consumers');
 const [, , device, application, subset] = process.argv;
+const timing = subset === 'timing';
 const faults = subset === 'faults';
 const toolkit = ['toolkits', 'lite-toolkit'].includes(subset);
-const lite = faults || subset === 'lite' || subset === 'lite-toolkit';
+const lite = timing || faults || subset === 'lite' || subset === 'lite-toolkit';
 if (!lite && !toolkit && subset !== undefined && subset !== 'optimized' && subset !== 'consumers' && subset !== 'preflight') throw Error('Unknown sample suite');
 const optimized = subset === 'optimized';
 const consumersOnly = lite || optimized || subset === 'consumers';
@@ -57,12 +58,56 @@ try {
     install(service, apk);
   }
   const ids = new Set();
-  const targets = toolkit ? ['flutter', 'react-native'] : consumersOnly ? ['kotlin', 'java'] : ['kotlin', 'java', 'flutter', 'react-native'];
+  const targets = timing ? ['kotlin'] : toolkit ? ['flutter', 'react-native'] : consumersOnly ? ['kotlin', 'java'] : ['kotlin', 'java', 'flutter', 'react-native'];
   for (const target of targets) {
     const base = join(dir, target);
     // Pin the fixture identity independently of template defaults. Only these
     // four disposable package names may be installed or removed by this suite.
-    applet('create', base, '--target', target, '--mode', 'embedded', '--id', 'example.reader.' + target);
+    applet('create', base, '--target', target, '--mode', 'embedded', '--id', 'example.reader.' + target,
+      ...(timing ? ['--origin', 'https://example.invalid'] : []));
+    if (timing) {
+      const source = join(base, 'src/main/java/applet');
+      copyFileSync(join(root, 'tools/verification/fixtures/Fixture.java'), join(source, 'Fixture.java'));
+      const file = join(source, 'MainActivity.kt');
+      const activity = readFileSync(file, 'utf8');
+      const probe = activity.replace('override fun onCreate(savedInstanceState: Bundle?) {', `
+        private var startedAt = 0L
+        private var pressedAt = 0L
+        private var firstRows = true
+        private fun frame(stage: String, start: Long) {
+            if (android.os.Build.VERSION.SDK_INT < 29) return
+            val view = window.decorView
+            fun register() {
+                view.viewTreeObserver.registerFrameCommitCallback {
+                    android.util.Log.i("MokshaFixtureFrame", stage + " " + (android.os.SystemClock.uptimeMillis() - start))
+                }
+                view.invalidate()
+            }
+            if (stage == "resume") view.postOnAnimation { register() } else register()
+        }
+        override fun dispatchTouchEvent(e: android.view.MotionEvent): Boolean {
+            if (e.actionMasked == android.view.MotionEvent.ACTION_UP) pressedAt = e.eventTime
+            return super.dispatchTouchEvent(e)
+        }
+        override fun onResume() {
+            super.onResume()
+            if (!firstRows) frame("resume", android.os.SystemClock.uptimeMillis())
+        }
+        override fun onCreate(savedInstanceState: Bundle?) {
+            startedAt = android.os.SystemClock.uptimeMillis()`)
+        .replace('for (line in lines)', `if (firstRows && "Fixture empty" in lines) SideEffect {
+                firstRows = false
+                frame("rows", startedAt)
+            }
+            for (line in lines)`)
+        .replace('session.get("notes"', 'Fixture.load(root)\n                session.get("notes"')
+        .replace('Button("View website")', 'var count by remember { mutableStateOf(0) }\n            LaunchedEffect(count) { if (count > 0) frame("tap" + count, pressedAt) }\n            BasicText("Tap " + count, Modifier.clickable { count++ }.padding(16.dp))\n            Button("View website")')
+        .replace('notes = navigate(Destination("notes")).name == "notes"\n            }',
+          'notes = navigate(Destination("notes")).name == "notes"\n            }\n            repeat(32) { BasicText("Sample row " + it, Modifier.padding(12.dp)) }');
+      if (!probe.includes('Fixture.load') || !probe.includes('Sample row') || !probe.includes('Tap '))
+        throw Error('Native timing template changed');
+      writeFileSync(file, probe);
+    }
     if (device && ['flutter', 'react-native'].includes(target)) addVectors(base, target);
     applet('kit', 'verify', join(base, 'factory'), '--target', target);
     const ext = { kotlin: 'kt', java: 'java', flutter: 'dart', 'react-native': 'js' }[target];
@@ -85,9 +130,9 @@ try {
       ].join('\n            ')));
     }
     const check = applet('check', base);
-    const result = applet('build', base, '--runtime', faults ? 'all' : lite ? 'shared' : 'embedded');
-    const build = faults ? result.artifacts.find(item => item.runtime === 'shared') : result;
-    if (faults) {
+    const result = applet('build', base, '--runtime', faults || timing ? 'all' : lite ? 'shared' : 'embedded');
+    const build = faults || timing ? result.artifacts.find(item => item.runtime === 'shared') : result;
+    if (faults || timing) {
       const other = result.artifacts.find(item => item.runtime === 'embedded');
       if (other.applicationId !== expected[target]) throw Error('Unexpected standalone sample');
       install(other.applicationId, other.apk);
@@ -120,7 +165,7 @@ try {
   }
   if (device) {
     if (faults) requireEmpty('computer.nirvana.moksha.runtime.dev');
-    const suites = faults ? ['missing-runtime', 'lost-runtime', 'removed-runtime'] : toolkit ? [subset] : lite ? ['lite-restore'] : consumersOnly ? ['consumers'] : ['consumers', 'toolkits', 'react-sdk', 'adapter'];
+    const suites = timing ? ['native-timing'] : faults ? ['missing-runtime', 'lost-runtime', 'removed-runtime'] : toolkit ? [subset] : lite ? ['lite-restore'] : consumersOnly ? ['consumers'] : ['consumers', 'toolkits', 'react-sdk', 'adapter'];
     for (const suite of suites) {
       if (faults && suite === 'lost-runtime') install('computer.nirvana.moksha.runtime.dev',
         join(root, 'android/runtime-service/build/outputs/apk/developer/runtime-service-developer.apk'));
