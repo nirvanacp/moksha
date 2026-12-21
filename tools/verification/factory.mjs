@@ -15,6 +15,17 @@ const moksha = (cwd, ...args) => JSON.parse(run(cwd, process.execPath, [cli, ...
 
 try {
   console.log(run(root, process.execPath, ['--test', 'packages/cli/test/tools/factory.test.mjs']));
+  for (const args of [
+    ['create', 'hosted', '--target', 'web', '--mode', 'hosted'],
+    ['create', 'hosted', '--target', 'react-web', '--mode', 'hosted'],
+    ['build', dir], ['check', dir], ['dev', 'install', dir],
+  ]) {
+    assert.throws(() => moksha(dir, 'applet', ...args), error => {
+      const reply = JSON.parse(error.stdout);
+      return reply.error.code === 'USAGE' && /Hosted/.test(reply.error.message);
+    });
+    assert(!existsSync(join(dir, 'hosted')));
+  }
   const redirect = join(dir, 'redirect');
   symlinkSync(dir, redirect);
   for (const [noun, name, ...args] of [

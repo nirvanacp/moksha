@@ -28,7 +28,7 @@ test('doctor and create reject stale source even when the tarball digest matches
     sha256: createHash('sha256').update('test').digest('hex'),
   }] }));
   write('contracts/src/data.ts', 'export const updated = true;');
-  for (const args of [['doctor'], ['applet', 'create', 'reader', '--target', 'web', '--mode', 'hosted']]) {
+  for (const args of [['doctor'], ['applet', 'create', 'reader', '--target', 'react-native', '--mode', 'embedded']]) {
     const run = spawnSync(process.execPath, [cli, ...args, '--json'], {
       cwd: home, env: { ...process.env, MOKSHA_HOME: home }, encoding: 'utf8',
     });

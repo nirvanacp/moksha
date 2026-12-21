@@ -35,8 +35,6 @@ const examples = {
   "java": "examples/java.java",
   "flutter": "examples/flutter.dart",
   "react-native": "examples/react-native.js",
-  "web": "examples/web.js",
-  "react-web": "examples/react-web.jsx"
 };
 export const targets = [...Object.keys(examples), 'servelet'];
 const topics = 'safety discovery adapter data actions navigation design performance media debug verification records distribution'.split(' ');
@@ -48,7 +46,6 @@ export function api(target) {
     : JSON.parse(readFileSync(new URL('./reference.json', import.meta.url), 'utf8'));
   if (!target) return { ...wire(), targets: references };
   const selected = references[target];
-  if (selected.manifest.mode === 'hosted') return selected;
   // Include just the embedded manifest and the declarations it references.
   const definitions = {};
   const pending = new Set(['Applet']);
@@ -102,7 +99,7 @@ export async function contents(target) {
   return files;
 }
 
-export async function exportKit(directory, target = 'web') {
+export async function exportKit(directory, target = 'kotlin') {
   const files = await contents(target);
   const root = await emptyDirectory(directory);
   for (const [name, data] of files) {

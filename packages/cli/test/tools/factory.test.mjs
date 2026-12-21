@@ -48,14 +48,14 @@ function lint(files) {
   const stacks = [...files.keys()].filter(name => name.startsWith('stacks/'));
   assert.deepEqual(stacks, index.target === 'servelet' ? [] : [index.stack]);
   if (stacks.length) {
-    const mode = index.target.includes('web') ? 'hosted' : 'embedded';
+    const mode = 'embedded';
     assert(files.get(index.stack).includes('--target ' + index.target + ' --mode ' + mode));
   }
 }
 
 test('Factory routes only the chosen stack and coherent contract', async t => {
   const root = await scratch(t);
-  assert.deepEqual([...targets].sort(), ['flutter', 'java', 'kotlin', 'react-native', 'react-web', 'servelet', 'web']);
+  assert.deepEqual([...targets].sort(), ['flutter', 'java', 'kotlin', 'react-native', 'servelet']);
   for (const op of Object.keys(api().operations)) assert(api().signatures['request.' + op]);
   for (const target of targets) {
     const dir = join(root, target);
@@ -63,7 +63,7 @@ test('Factory routes only the chosen stack and coherent contract', async t => {
     const files = await contents(target);
     lint(files);
     assert.equal((await verifyKit(dir)).target, target);
-    await assert.rejects(verifyKit(dir, target === 'web' ? 'java' : 'web'));
+    await assert.rejects(verifyKit(dir, target === 'java' ? 'kotlin' : 'java'));
     await assert.rejects(exportKit(dir, target));
     const index = JSON.parse(await readFile(join(dir, 'kit.json')));
     for (const key of ['sdk', 'format', 'contractHash', 'compat', 'tasks']) {
@@ -127,8 +127,6 @@ test('optional guidance warns on stale text but rejects incompatible kit identit
 
 test('per-target SDK and source manifest declarations stay discoverable', () => {
   for (const [target, names] of Object.entries({
-    web: ['connect', 'createRouter', 'projectedStore', 'forget(', 'retireSource', 'feedStore', 'createScheduler', 'derived<'],
-    'react-web': ['useStore', 'HackletProvider', 'ScreenStack'],
     'react-native': ['verifyAccount', 'openNative', 'projectedStore'],
     kotlin: ['Session.open', 'verifyAccount', 'observe', 'perform'],
     java: ['Session.Builder.open', 'verifyAccount', 'observe', 'perform'],
@@ -138,15 +136,11 @@ test('per-target SDK and source manifest declarations stay discoverable', () => 
     for (const name of [...names, 'definePageModule', 'startAgent']) {
       assert(JSON.stringify(sdk).includes(name), target + ' missing ' + name);
     }
-    if (target.includes('web')) {
-      assert.equal(definitions, undefined);
-      assert.equal(manifest.file, 'applet.json');
-      for (const key of ['schemaVersion', 'foreground', 'BuildConfig']) assert(JSON.stringify(manifest).includes(key));
-    } else {
-      assert.equal(manifest.file, 'moksha.json');
-      assert(definitions.Applet && definitions.Context);
-    }
+    assert.equal(manifest.file, 'moksha.json');
+    assert(definitions.Applet && definitions.Context);
   }
+  assert.throws(() => api('web'));
+  assert.throws(() => api('react-web'));
   assert.throws(() => api('../java'));
 });
 
