@@ -27,6 +27,7 @@ android {
 androidComponents.beforeVariants { it.enable = it.buildType != "debug" }
 dependencies {
     implementation(project(":runtime-api"))
+    implementation(project(":runtime-ipc"))
     androidTestImplementation(libs.androidx.junit)
     androidTestImplementation(libs.androidx.test.runner)
 }
