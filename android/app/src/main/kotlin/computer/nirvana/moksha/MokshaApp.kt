@@ -23,7 +23,6 @@ internal class MokshaApp : Application() {
             super.onCreate()
             // Gecko child processes must never open the main WebView data directory.
             if (Perf.earlyStart() && Build.VERSION.SDK_INT >= 28 && packageName == getProcessName()) {
-                WebFeatures.startUp(this)
                 Thread({
                     try {
                         NativeBridge.load()

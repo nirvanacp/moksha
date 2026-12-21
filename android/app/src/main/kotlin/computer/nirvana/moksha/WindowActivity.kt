@@ -78,7 +78,6 @@ internal abstract class WindowActivity : ComponentActivity(), Shell.Owner {
         if (registered) send(MokshaRuntime.windowEvent("back", window())) else moveTaskToBack(true)
     }
 
-    override fun launcherShown() { runtime?.launcherShown() }
     override fun pickAppletFile() = Unit
     override fun pickAppletFolder() = Unit
     override fun privacyChanged(appletId: String) {

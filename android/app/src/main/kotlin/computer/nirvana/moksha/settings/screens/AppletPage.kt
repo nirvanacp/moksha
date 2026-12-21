@@ -104,32 +104,11 @@ object AppletPage {
         if (!applet.erasing) updateProblem(ctx, page, applet, 8)
 
         if (!applet.erasing) {
-            val open: View = Controls.primary(
-                ctx.context,
-                "Open",
-                R.drawable.ns_play,
-                Runnable { ctx.actions.openApplet(applet.id) })
-            open.setEnabled(runs)
-            val second: View? = if (offered != null)
-                Controls.secondary(
-                    ctx.context,
-                    "Update to " + offered,
-                    R.drawable.ns_arrow_up,
-                    Runnable { ctx.actions.checkUpdates(applet.id, true) })
-            else
-                null
-            page.inset(if (second == null) open else Controls.pair(ctx.context, open, second), 16)
-
+            page.add(Kit.intro(ctx.context, "Archived applet. Install its native APK separately to use it."))
             val share = AppletSheets.shareUrl(applet)
             page.inset(
                 Kit.quickActions(
                     ctx.context,
-                    Kit.Action(
-                        R.drawable.ns_home_screen,
-                        "Home screen",
-                        Runnable { AppletSheets.homeDrawer(ctx, applet) },
-                        runs
-                    ),
                     Kit.Action(
                         R.drawable.ns_bug,
                         "Report",

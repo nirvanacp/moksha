@@ -91,7 +91,6 @@ internal class Shell(
     /** The activity services the shell needs. */
     internal interface Owner {
         fun send(event: JSONObject)
-        fun launcherShown()
         fun chooseFiles(request: Requests.FileRequest, valid: BooleanSupplier): Boolean
         fun cancelInvalidFiles()
 
@@ -273,14 +272,12 @@ internal class Shell(
     // Commands
     fun showLauncher(applets: JSONArray, updatesCheckedAt: Long) {
         destroyAll()
-        deleteProfiles()
         ui.applets = applets
         ui.updatesCheckedAt = updatesCheckedAt
         appletId = null
         applet.setVisibility(View.GONE)
         if (settingsApp != null) settingsApp.render()
         ui.pages.refresh()
-        owner.launcherShown()
     }
 
     /** New launcher entries while an applet is open: the menu and open pages read them. */
@@ -1933,15 +1930,7 @@ internal class Shell(
     // Ui.Actions
     /** Opens an applet, or the offline notice when it can't work without a connection (see `opensNow`). */
     override fun openApplet(id: String?) {
-        if (id == null) return
-        if (!opensNow(activity, id)) {
-            notices.offline(id)
-            return
-        }
-        try {
-            owner.send(Bridge.event("openApplet").put("appletId", id))
-        } catch (ignored: JSONException) { /* Unreachable for string values. */
-        }
+        showError(MainActivity.NATIVE_BUILD)
     }
 
     /**
@@ -1950,18 +1939,7 @@ internal class Shell(
      * leaves the applet returns to that app.
       */
     fun openUrl(url: String?, appletId: String?, external: Boolean) {
-        if (appletId != null && !opensNow(activity, appletId)) {
-            notices.offline(appletId)
-            return
-        }
-        try {
-            owner.send(
-                Bridge.event("openUrl").put("url", url)
-                    .put("appletId", if (appletId == null) JSONObject.NULL else appletId)
-                    .put("external", external)
-            )
-        } catch (ignored: JSONException) { /* Unreachable for these values. */
-        }
+        showError(MainActivity.NATIVE_BUILD)
     }
 
     /**
@@ -2079,13 +2057,7 @@ internal class Shell(
     }
 
     override fun addFromRepository(input: String?) {
-        try {
-            flowEvent(
-                Bridge.event("addFromRepository").put("input", input)
-                    .put("credentials", Fetcher.credentials())
-            )
-        } catch (ignored: JSONException) { /* Unreachable for string values. */
-        }
+        showError(MainActivity.NATIVE_BUILD)
     }
 
     override fun pickFile() {
@@ -2113,13 +2085,7 @@ internal class Shell(
     }
 
     override fun chooseCandidate(id: String?, version: String?) {
-        try {
-            flowEvent(
-                Bridge.event("chooseCandidate").put("appletId", id)
-                    .put("version", if (version == null) JSONObject.NULL else version)
-            )
-        } catch (ignored: JSONException) { /* Unreachable for string values. */
-        }
+        showError(MainActivity.NATIVE_BUILD)
     }
 
     override fun cancelFlow() {
@@ -2127,25 +2093,11 @@ internal class Shell(
     }
 
     override fun reviewDecision(reviewId: String?, accept: Boolean, replace: String?) {
-        try {
-            flowEvent(
-                Bridge.event("reviewDecision").put("reviewId", reviewId)
-                    .put("accept", accept)
-                    .put("replace", if (replace == null) JSONObject.NULL else replace)
-            )
-        } catch (ignored: JSONException) { /* Unreachable for these values. */
-        }
+        showError(MainActivity.NATIVE_BUILD)
     }
 
     override fun checkUpdates(id: String?, manual: Boolean) {
-        try {
-            val event = Bridge.event("checkUpdates")
-                .put("appletId", if (id == null) JSONObject.NULL else id).put("manual", manual)
-                .put("credentials", Fetcher.credentials())
-            if (manual) flowEvent(event)
-            else owner.send(requireNotNull(event))
-        } catch (ignored: JSONException) { /* Unreachable for these values. */
-        }
+        showError(MainActivity.NATIVE_BUILD)
     }
 
     override fun removeApplet(id: String?) {
@@ -2230,7 +2182,7 @@ internal class Shell(
     }
 
     override fun warmEngine(appletId: String?) {
-        warmEngine(activity, appletId, "touch")
+        // Opening an archived record requires no browser.
     }
 
     /**
@@ -2395,14 +2347,7 @@ internal class Shell(
     }
 
     override fun addToHomeScreen(appletId: String?) {
-        MokshaApp.runtime(activity).shortcuts.pin(
-            activity, ui.entry(appletId),
-            Runnable {
-                showInfo(
-                    "Add to home screen",
-                    "Your launcher can't add icons. Open the applet from " + appName() + "."
-                )
-            })
+        showError(MainActivity.NATIVE_BUILD)
     }
 
     // -----------------------------------------------------------------------------------------

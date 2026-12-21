@@ -12,7 +12,7 @@ if (!/^emulator-\d+$/.test(device) || device !== process.env.ANDROID_SERIAL) {
   throw new Error('Pass the assigned emulator in both --device and ANDROID_SERIAL');
 }
 if (application !== 'computer.nirvana.moksha.dev') throw new Error('Only Moksha Dev is supported');
-if (['hosted', 'monorepo', 'candidate', 'picker', 'example', 'baseline', 'manager', 'gecko', 'windows'].includes(suite) && !process.env.ANDROID_HOME) {
+if (['baseline', 'manager'].includes(suite) && !process.env.ANDROID_HOME) {
   throw Error('Set ANDROID_HOME to the Android SDK directory before running ' + suite);
 }
 if (suite === 'installed-size') {
@@ -125,15 +125,8 @@ const suites = new Map([
   ['cache', ['bindingOwnershipAndDisposal', 'visibleExpiry', 'privateProofAndExpiry', 'publicExpiryClockAndKeyLoss', 'lateReadsLoseToLiveAndRevocation', 'damagedCacheAndByteLimit', 'evictionAndProfileIsolation']],
   ['endpoints', ['windowRestoresSafeRoute', 'expiredQueuedRequest', 'newerNavigationWins', 'safeScreenRecovery', 'isolatesAndRetires', 'replayBrowserHistory', 'replayScreenHistory', 'staleBrowserEvents', 'projectedDomRows']],
   ['schema', ['generatedModelsFromJava']],
-  ['monorepo', ['localServiceRecovery']],
-  ['hosted', ['generatedHostedConsumers']],
   ['origins', ['controlledResponses']],
-  ['picker', ['keyboardAndServicePicker']],
-  ['example', ['bundledReader', 'readerKeyboardActivation', 'readerAccessibilityActivation']],
   ['manager', ['managerIntentsAndAppearance']],
-  ['windows', ['windowSwitchAndRotation']],
-  ['gecko', ['geckoReader']],
-  ['candidate', ['referenceFeedRoundTrip']],
   ['baseline', ['referenceFeedRoundTrip']],
   ['fixture-selftest', ['exercisesLocalJourneyFixtures']],
   ['embedded-probe', ['loadsAndUpdatesBehindOpaqueNativeScreen', 'revealResumeAndRecreate', 'replaceLostRenderer']],
@@ -147,7 +140,7 @@ if (['core', 'shell', 'embedded'].includes(suite)) {
   const groups = suite === 'embedded'
     ? ['schema', 'client', 'java-sdk', 'media', 'receipts', 'adapter', 'embedded-probe', 'endpoints', 'consumers']
     : suite === 'shell'
-    ? ['shell-direct', 'manager', 'windows', 'example', 'picker', 'gecko', 'profiles', 'monorepo', 'embedded-probe', 'endpoints', 'adapter']
+    ? ['shell-direct', 'manager', 'profiles', 'embedded-probe', 'endpoints', 'adapter']
     : ['schema', 'endpoints', 'client', 'java-sdk', 'cache', 'media', 'receipts', 'adapter', 'debug'];
   const start = Date.now();
   for (const group of groups) {
@@ -320,8 +313,8 @@ try {
       throw Error('Shell instrumentation needs empty Dev and Dev test slots');
     }
   }
-  const testClass = ({ 'missing-runtime': 'ConsumerTest', 'removed-runtime': 'ConsumerTest', 'lost-runtime': 'ConsumerTest', 'installed-code': 'InstalledCodeTest', debug: 'DebugTest', toolkits: 'ConsumerTest', 'lite-toolkit': 'ConsumerTest', isolation: 'ConsumerTest', consumers: 'ConsumerTest', 'lite-restore': 'ConsumerTest', 'java-sdk': 'JavaTest', client: 'ClientTest', profiles: 'ProfileTest', media: 'MediaTest', adapter: 'EndpointTest', receipts: 'ReceiptTest', cache: 'CacheTest', endpoints: 'EndpointTest', schema: 'ContractTest', hosted: 'BaselineTest', monorepo: 'BaselineTest', baseline: 'BaselineTest', candidate: 'BaselineTest', picker: 'BaselineTest', example: 'BaselineTest', manager: 'BaselineTest', windows: 'BaselineTest', gecko: 'BaselineTest', origins: 'OriginTest' })[suite] ?? 'HostingTest';
-  if (suite === 'hosted' || suite === 'monorepo' || suite === 'candidate' || suite === 'picker' || suite === 'example' || suite === 'manager' || suite === 'windows' || suite === 'gecko') {
+  const testClass = ({ 'missing-runtime': 'ConsumerTest', 'removed-runtime': 'ConsumerTest', 'lost-runtime': 'ConsumerTest', 'installed-code': 'InstalledCodeTest', debug: 'DebugTest', toolkits: 'ConsumerTest', 'lite-toolkit': 'ConsumerTest', isolation: 'ConsumerTest', consumers: 'ConsumerTest', 'lite-restore': 'ConsumerTest', 'java-sdk': 'JavaTest', client: 'ClientTest', profiles: 'ProfileTest', media: 'MediaTest', adapter: 'EndpointTest', receipts: 'ReceiptTest', cache: 'CacheTest', endpoints: 'EndpointTest', schema: 'ContractTest', baseline: 'BaselineTest', manager: 'BaselineTest', origins: 'OriginTest' })[suite] ?? 'HostingTest';
+  if (suite === 'manager') {
     // Own the entire disposable install. Refuse a pre-existing Dev even if it is disabled.
     const sdk = process.env.ANDROID_HOME;
     const adb = (...args) => execFileSync(resolve(sdk, 'platform-tools/adb'), ['-s', device, ...args],
@@ -339,13 +332,8 @@ try {
       if (!adb('uninstall', application).endsWith('Success')) throw Error('Dev fixture cleanup failed');
     };
   }
-  if (suite === 'hosted') await (await import('./hosted.mjs')).prepare({ device, application });
-  const fixture = suite === 'monorepo' ? await (await import('./monorepo.mjs')).prepare(root, { device, application }) : null;
-  if (suite === 'candidate' || suite === 'picker') {
-    await (await import('./candidate.mjs')).prepare(root, { device, application, picker: suite === 'picker' });
-  }
   started = Date.now();
-  const measured = process.env.MOKSHA_MEASURE_WORK === '1' && ['baseline', 'candidate'].includes(suite);
+  const measured = process.env.MOKSHA_MEASURE_WORK === '1' && suite === 'baseline';
   const run = spawnSync(resolve(root, 'android/gradlew'), [
     '--max-workers=2', ...(direct
       ? ['-p', resolve(root, 'android'), ':app:connectedDeveloperAndroidTest', ':app:lintDeveloper']
@@ -358,7 +346,6 @@ try {
       ? ['-Pandroid.testInstrumentationRunnerArguments.measureCache=1'] : []),
     ...(process.env.MOKSHA_ACCESSIBILITY === '1' ? ['-Pandroid.testInstrumentationRunnerArguments.accessibility=1'] : []),
     ...(measured ? ['-Pandroid.testInstrumentationRunnerArguments.measureWork=1'] : []),
-    ...(fixture ? ['-Pandroid.testInstrumentationRunnerArguments.fixtureName=' + fixture] : []),
     '-Pandroid.testInstrumentationRunnerArguments.class=' +
       required.map(name => 'computer.nirvana.moksha.probe.embedded.' + testClass + '#' + name).join(',')]),
   ], { cwd: root, stdio: 'inherit' });
@@ -417,16 +404,7 @@ try {
     if (timing.some(row => row.readyMs > 10000 || row.idleFrames > 40))
       throw Error('Isolation startup or idle regression ' + JSON.stringify(timing));
   }
-  if (fixture) {
-    const logs = readdirSync(results, { recursive: true })
-      .filter(name => name.endsWith('.BaselineTest-localServiceRecovery.txt'))
-      .map(name => resolve(results, name)).filter(path => statSync(path).mtimeMs >= started);
-    const coldMs = logs.flatMap(file => [...readFileSync(file, 'utf8').matchAll(/MokshaService: coldMs=(\d+)/g)]
-      .map(match => Number(match[1])));
-    if (coldMs.length !== 2) throw Error('Missing cold service measurements');
-    timing = { coldMs };
-  }
-  if (suite === 'baseline' || suite === 'candidate') {
+  if (suite === 'baseline') {
     const logs = readdirSync(results, { recursive: true })
       .filter(name => name.endsWith('.BaselineTest-referenceFeedRoundTrip.txt'))
       .map(name => resolve(results, name)).filter(path => statSync(path).mtimeMs >= started);
@@ -449,7 +427,7 @@ try {
       timing.work = { rows, extractionUs, deliveryMs, pages, valueBytes, buttons, renderUs };
     }
   }
-  console.log(JSON.stringify({ suite, device, timing, application: suite === 'hosted' || suite === 'baseline' || suite === 'candidate' || suite === 'picker' || suite === 'example' || suite === 'manager' || suite === 'windows' || suite === 'gecko' || fixture ? application : expected, cases, elapsedMs: Date.now() - started }));
+  console.log(JSON.stringify({ suite, device, timing, application: suite === 'manager' || suite === 'baseline' ? application : expected, cases, elapsedMs: Date.now() - started }));
 } finally {
   try {
     if (started && existsSync(results)) {

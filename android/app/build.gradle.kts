@@ -6,27 +6,6 @@ plugins {
 }
 
 val workspaceRoot = rootProject.layout.projectDirectory.dir("..").asFile
-// The framework checkout and the applets folder named in moksha.workspace.json, each relative to the
-// Moksha root or absolute; by default the untracked applets/. A linked
-// worktree whose own applets/ holds no repository uses the main checkout's, as tools/workspace.mjs does.
-val workspaceConfig = workspaceRoot.resolve("moksha.workspace.json").let { file ->
-    if (file.exists()) groovy.json.JsonSlurper().parse(file) as Map<*, *> else emptyMap<Any, Any>()
-}
-fun workspaceDirectory(name: String, default: String): File =
-    workspaceRoot.resolve(((workspaceConfig[name] as Map<*, *>?)?.get("directory") as String?) ?: default)
-val mainCheckout: File? = workspaceRoot.resolve(".git").takeIf { it.isFile }?.readText()?.let { text ->
-    Regex("""^gitdir: (.+)[\\/]\.git[\\/]worktrees[\\/][^\\/]+\s*$""", RegexOption.MULTILINE).find(text)
-        ?.groupValues?.get(1)?.let { workspaceRoot.resolve(it) }
-}
-val skippedDirectories = setOf("node_modules", "dist", "build", "published", "hacklet", "let", "factory", "legacy", "servelets", "target")
-fun holdsRepository(directory: File, depth: Int = 0): Boolean =
-    directory.resolve(".git").exists() || depth < 6 && (directory.listFiles() ?: emptyArray()).any {
-        it.isDirectory && !it.name.startsWith(".") && it.name !in skippedDirectories && holdsRepository(it, depth + 1)
-    }
-val appletsDirectory = workspaceDirectory("applets", "applets").let { directory ->
-    if (mainCheckout != null && directory == workspaceRoot.resolve("applets") && !holdsRepository(directory))
-        mainCheckout.resolve("applets") else directory
-}
 val localSettings = Properties().apply {
     val file = rootProject.file("local.properties")
     if (file.exists()) file.inputStream().use { load(it) }
@@ -124,7 +103,7 @@ android {
             isMinifyEnabled = false
             if (releaseSigned) signingConfig = signingConfigs.getByName("release")
         }
-        // The debuggable build for applet builders: the release's bundled applets and native
+        // The debuggable build for applet builders: the release's native
         // library under its own applicationId, so it installs beside the release app. It signs
         // with the release key when one is set, and with the debug key otherwise.
         create("developer") {
@@ -155,21 +134,13 @@ androidComponents {
             nodeExecutable.set(configuredNode)
             workspace.set(workspaceRoot)
             inputs.files(fileTree(workspaceRoot) {
-                include(".nvmrc", "tools/**", "android/tools/**", "moksha.workspace.json", "moksha.packages.json")
+                include(".nvmrc", "tools/**", "android/tools/**", "moksha.workspace.json")
                 exclude("**/node_modules/**", "**/target/**")
             })
             inputs.files(fileTree(workspaceRoot) {
                 include("contracts/**", "go/**", "packages/**", "package.json", "package-lock.json", "tsconfig.base.json")
                 exclude("**/node_modules/**", "**/dist/**")
             })
-            // Release builds bundle the published releases moksha.packages.json pins,
-            // so only debug builds read applet source, servelets included. A missing directory is an
-            // empty tree.
-            if (variant.buildType == "debug") {
-                inputs.files(fileTree(appletsDirectory) {
-                    exclude("**/node_modules/**", "**/target/**", "**/.git/**", "**/dist/**")
-                })
-            }
             assetsDirectory.set(layout.buildDirectory.dir("generated/moksha/${variant.name}/assets"))
             resDirectory.set(layout.buildDirectory.dir("generated/moksha/${variant.name}/res"))
         }

@@ -47,22 +47,13 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
             <!-- Applet bundles shared from other apps, or opened by their .bundle.json name. Moksha does not
-                 offer to open every JSON file. The host reviews every bundle before installing. -->
+                 offer to open every JSON file. Show the native build instructions without reading the file. -->
             <intent-filter>
                 <action android:name="android.intent.action.SEND" />
 
                 <category android:name="android.intent.category.DEFAULT" />
 
                 <data android:mimeType="application/json" />
-            </intent-filter>
-            <!-- Website links shared from other apps open in the applet that declares the site. Moksha
-                 does not register as a browser for VIEW http(s) links. -->
-            <intent-filter>
-                <action android:name="android.intent.action.SEND" />
-
-                <category android:name="android.intent.category.DEFAULT" />
-
-                <data android:mimeType="text/plain" />
             </intent-filter>
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
@@ -75,32 +66,7 @@
                 <data android:pathPattern=".*\\.bundle\\.json" />
                 <data android:pathPattern=".*\\..*\\.bundle\\.json" />
             </intent-filter>
-            <!-- Recent applets as direct-share targets for website links. -->
-            <meta-data
-                android:name="android.app.shortcuts"
-                android:resource="@xml/shortcuts" />
         </activity>
-        <!-- One window per applet, each in its own document task, so every applet has its own Recents
-             card. Its intent's data names the applet (hacklet-applet:<id>); intoExisting reuses that task. -->
-        <activity
-            android:name=".AppletActivity"
-            android:autoRemoveFromRecents="false"
-            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|uiMode|fontScale|keyboard|keyboardHidden|navigation|density|locale|layoutDirection"
-            android:documentLaunchMode="intoExisting"
-            android:exported="false"
-            android:launchMode="standard"
-            android:persistableMode="persistRootOnly"
-            android:theme="@style/Theme.Moksha.Applet"
-            android:windowSoftInputMode="adjustResize" />
-        <!-- Shortcuts and drawer entries start this invisible activity, which brings forward the
-             applet's window without the launcher's CLEAR_TASK ending it. -->
-        <activity
-            android:name=".AppletEntryActivity"
-            android:excludeFromRecents="true"
-            android:exported="false"
-            android:noHistory="true"
-            android:taskAffinity=""
-            android:theme="@android:style/Theme.NoDisplay" />
         <!-- Hands one exported debug log to the app the user shares it with. -->
         <provider
             android:name="androidx.core.content.FileProvider"

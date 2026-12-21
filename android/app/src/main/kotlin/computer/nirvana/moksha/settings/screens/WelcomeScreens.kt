@@ -46,8 +46,8 @@ object WelcomeScreens {
         val features = page.card()
         features.add(
             Kit.Row(ctx.context).tile(R.drawable.ns_globe, Brand.TILE_APPLETS)
-                .title("Your browser is an app store")
-                .subtitle("Turn a website into an applet and keep using your usual sign-in.")
+                .title("Choose a native applet")
+                .subtitle("Open Standalone applets directly. Lite applets use Moksha Runtime.")
                 .subtitleLines(3).build()
         )
         features.add(
@@ -59,7 +59,7 @@ object WelcomeScreens {
         features.add(
             Kit.Row(ctx.context).tile(R.drawable.ns_branch, Brand.TILE_SITES)
                 .title("Your code on GitHub or GitLab")
-                .subtitle("Track changes, go back to an earlier version or share your applet.")
+                .subtitle("Follow repository changes and review issues in Factory.")
                 .subtitleLines(3).build()
         )
 

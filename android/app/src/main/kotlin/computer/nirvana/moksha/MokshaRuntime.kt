@@ -6,11 +6,9 @@ import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
-import android.webkit.WebView
 import androidx.core.content.pm.PackageInfoCompat
 import androidx.webkit.WebViewCompat
 import java.io.File
-import java.io.IOException
 import java.util.function.LongConsumer
 import org.json.JSONObject
 
@@ -18,8 +16,6 @@ import org.json.JSONObject
 internal class MokshaRuntime(@JvmField val app: Application) : NativeBridge.StorageResults {
     companion object {
         private const val TICK_MS = 1000L
-        private const val BUNDLE_MAX_BYTES = 64L * 1024 * 1024
-        private const val COOKIE_MAX_BYTES = 4L * 1024 * 1024
 
         @JvmStatic fun windowEvent(type: String, appletId: String?): JSONObject =
             Bridge.event(type).put("appletId", appletId ?: JSONObject.NULL)
@@ -41,13 +37,11 @@ internal class MokshaRuntime(@JvmField val app: Application) : NativeBridge.Stor
     private var setupError: String? = null
     private var resumedWindows = 0
     private val tick = Runnable { tick() }
-    private val scan = Runnable { scanImports() }
 
     /** The first window attaches the process. A failed native load affects every window. */
     fun ensureStarted(): String? {
         if (started) return if (attached) takeError() else "Native setup failed: $setupError"
         started = true
-        WebView.setWebContentsDebuggingEnabled(debuggable)
         try {
             NativeBridge.attach(this)
             Perf.span("configureStorage").use {
@@ -58,11 +52,6 @@ internal class MokshaRuntime(@JvmField val app: Application) : NativeBridge.Stor
             return failed(error)
         } catch (error: RuntimeException) {
             return failed(error)
-        }
-        try {
-            Perf.span("stageBundledApplets").use { files.stageBundledApplets() }
-        } catch (error: IOException) {
-            setupError = "Bundled applets could not be prepared: ${error.message}"
         }
         fetcher.directory().listFiles()?.forEach { discard(it) }
         attached = true
@@ -114,7 +103,6 @@ internal class MokshaRuntime(@JvmField val app: Application) : NativeBridge.Stor
         resumedWindows++
         router.resumed(shell)
         Perf.span("resumed").use { send(windowEvent("resumed", shell.window())) }
-        main.post(scan)
         tick()
     }
 
@@ -139,80 +127,9 @@ internal class MokshaRuntime(@JvmField val app: Application) : NativeBridge.Stor
         main.postDelayed({ send(Bridge.event("tick")) }, delayMs.coerceAtLeast(0))
     }
 
-    fun launcherShown() {
-        main.post(scan)
-        main.post {
-            send(Bridge.event("checkUpdates").put("appletId", JSONObject.NULL)
-                .put("manual", false).put("credentials", Fetcher.credentials()))
-        }
-    }
-
-    private fun scanImports() {
-        if (!attached) return
-        files.serviceImports().forEach { services.importCredential(it) }
-        files.cookieImports().forEach(::importCookies)
-        files.bundledImports().forEach { importBundle(it, "bundled") }
-        files.bundleImports().forEach { importBundle(it, "bundle") }
-    }
 
     private fun discard(file: File) {
         if (file.exists() && !file.delete()) file.deleteOnExit()
-    }
-
-    private fun importCookies(file: File) {
-        try {
-            val receipt = try {
-                check(debuggable) { "Cookie imports need a debug build" }
-                val data = JSONObject(files.read(file, COOKIE_MAX_BYTES))
-                val id = if (data.isNull("appletId")) null else data.getString("appletId")
-                val site = Shell.sitesFor(app, id)
-                if (site is GeckoSites) {
-                    Shell.featureNeeded(app, id, EngineFeatures.Feature.SIGN_IN_IMPORT)
-                    router.askWaitingFeature()
-                }
-                JSONObject().put("ok", true).put("count", site.importCookies(data))
-            } catch (error: Exception) {
-                JSONObject().put("ok", false).put("error", error.message.toString())
-            }
-            files.receipt(file, receipt)
-        } finally {
-            discard(file)
-        }
-    }
-
-    /** Read once, off the UI thread. Remove the input before dispatch to prevent crash loops. */
-    private fun importBundle(file: File, kind: String) {
-        if (!importing.add(file.absolutePath)) return
-        val record = Files.releaseRecord(file)
-        fetcher.background {
-            var release: String? = null
-            var problem: String? = null
-            val payload = try {
-                val data = files.read(file, BUNDLE_MAX_BYTES)
-                if (kind == "bundled" && record.isFile) release = files.read(record, 1024L * 1024)
-                data
-            } catch (error: IOException) {
-                problem = error.message.toString()
-                null
-            } catch (error: OutOfMemoryError) {
-                problem = error.message.toString()
-                null
-            } finally {
-                discard(file)
-                if (kind == "bundled") discard(record)
-            }
-            fetcher.post {
-                importing.remove(file.absolutePath)
-                if (payload != null) {
-                    send(Bridge.event("importFound").put("kind", kind).put("path", file.absolutePath)
-                        .put("payload", payload).put("release", release))
-                } else if (kind == "bundle") {
-                    files.receipt(file, JSONObject().put("ok", false).put("error", problem))
-                } else {
-                    router.showError(null, "A bundled applet could not be read: $problem")
-                }
-            }
-        }
     }
 
     fun storageSize(result: LongConsumer) {

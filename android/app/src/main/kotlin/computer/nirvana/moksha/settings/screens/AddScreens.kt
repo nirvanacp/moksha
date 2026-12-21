@@ -91,13 +91,9 @@ object AddScreens {
 
     /** Opens the repository page, optionally filled in and aimed at one applet of it. */
     fun open(ctx: Screen, prefill: String?, appletId: String?) {
-        val flow: Flow = ctx.flow
-        flow.input = if (prefill == null) "" else prefill
-        flow.preferred = appletId
-        flow.error = null
-        flow.busy = false
-        step(ctx, add())
-        if (prefill != null) find(ctx)
+        Brand.dialog(ctx.context).setTitle("Install an Android applet")
+            .setMessage("Ask the developer for an APK. Standalone includes its runtime. Lite needs Moksha Runtime. Hosted bundles are no longer supported.")
+            .setPositiveButton(android.R.string.ok, null).show()
     }
 
     /** Asks the host for another version of an installed GitHub or GitLab applet; GitLab's comes as "gitlab:group/project". */
@@ -237,138 +233,12 @@ object AddScreens {
     // -----------------------------------------------------------------------------------------
     // AddApplet: the repository page
     fun addApplet(ctx: Screen, route: Route): View? {
-        if (PICK == route.filter) return if (ctx.flow.repository == null) null else pick(ctx)
-        if (VERSION == route.filter) return if (ctx.flow.chosen == null) null else AddScreens.version(
-            ctx
-        )
-        if (CHECKING == route.filter) return checking(ctx)
-        val flow: Flow = ctx.flow
-        val context: Context = ctx.context
-        ctx.title("Add applet")
-        val page: Kit.Page = Kit.Page(
-            context,
-            Kit.bar(context, ctx.backLabel(), Runnable { leaveAdd(ctx) }, "Add applet")
-        )
-
-        page.add(Kit.section(context, "From a repository"))
-        val submit: View = Controls.primary(
-            context,
-            if (flow.error == null) "Find applet" else "Try again",
-            Runnable { find(ctx) })
-        submit.setEnabled(!flow.busy && !flow.input.trim { it <= ' ' }.isEmpty())
-        val field: TextInputLayout = Controls.repositoryField(
-            context,
-            flow.input,
-            "Enter owner/repo, or paste a GitHub or GitLab link to a repository, folder or release.",
-            Consumer { value: String? ->
-                flow.input = value.orEmpty()
-                submit.setEnabled(!flow.busy && flow.input.isNotBlank())
-            })
-        val edit = requireNotNull(field.editText)
-        field.setPlaceholderText("owner/repository")
-        edit.setInputType(InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS)
-        edit.setImeOptions(EditorInfo.IME_ACTION_GO)
-        edit.setSelection(flow.input.length)
-        edit.setOnEditorActionListener(OnEditorActionListener { v: TextView?, action: Int, event: KeyEvent? ->
-            if (action != EditorInfo.IME_ACTION_GO) return@OnEditorActionListener false
-            find(ctx)
-            true
-        })
-        field.setEnabled(!flow.busy)
-        if (flow.error != null) field.setBoxStrokeColor(Brand.DANGER)
-        page.inset(field, 0)
-
-        if (flow.error != null) {
-            page.inset(
-                Status.note(
-                    context,
-                    Status.Note.ERROR,
-                    "Couldn't load this repository.",
-                    flow.error
-                ), 12
-            )
-        } else if (flow.busy) {
-            page.inset(Kit.spinnerLine(context, "Finding applets…"), 8)
-        }
-
-        if (flow.error != null) {
-            page.inset(
-                Controls.pair(
-                    context, submit,
-                    Controls.secondary(context, "Back", Runnable { leaveAdd(ctx) })
-                ), 16
-            )
-        } else if (!flow.busy) {
-            page.add(Controls.block(context, submit, 16))
-        }
-
-        if (!flow.busy) {
-            if (Accounts.any()) ownRepositories(ctx, page)
-
-            page.add(Kit.section(context, "Other ways"))
-            val other: Card = page.card()
-            other.add(
-                Kit.Row(context).tile(R.drawable.ns_file, Brand.TILE_APPLETS).title("Add from file")
-                    .subtitle("Choose a .bundle.json or .zip file from your phone.")
-                    .subtitleLines(3).chevron()
-                    .click(ctx.actions::pickFile).build()
-            )
-            other.add(
-                Kit.Row(context).tile(R.drawable.ns_folder, Brand.TILE_APPLETS)
-                    .title("Add from folder")
-                    .subtitle("Choose a folder with a built applet.").subtitleLines(3).chevron()
-                    .click(ctx.actions::pickFolder).build()
-            )
-            other.add(
-                Kit.Row(context).tile(R.drawable.ns_branch, Brand.TILE_FACTORY)
-                    .title("Browse repositories")
-                    .subtitle("Opens Factory").chevron()
-                    .click(Runnable { ctx.open(Nav.Tab.FACTORY, Route.of(Route.Name.Factory)) })
-                    .build()
-            )
-
-            // Keyed by what the flow takes ("owner/name" or "gitlab:group/project"); the row shows the plain name.
-            val before: MutableMap<String?, String?> = LinkedHashMap<String?, String?>()
-            val shown: MutableMap<String?, String?> = LinkedHashMap<String?, String?>()
-            for (entry in ctx.ui().entries()) {
-                val repo: String? = Ui.str(entry, "repository")
-                if (repo == null) continue
-                val input: String? = Ui.repositoryInput(Ui.str(entry, "sourceKind"), repo)
-                before.merge(
-                    input,
-                    entry.optString("name")
-                ) { a: String?, b: String? -> a + ", " + b }
-                shown.put(input, repo)
-            }
-            if (!before.isEmpty()) {
-                page.add(Kit.section(context, "Previous repositories"))
-                val card: Card = page.card()
-                for (item in before.entries) {
-                    card.add(
-                        Kit.Row(context).icon(R.drawable.ns_branch, Brand.MUTED)
-                            .title(shown.get(item.key)).subtitle(item.value)
-                            .chevron().click(Runnable {
-                                flow.input = item.key.orEmpty()
-                                flow.preferred = null
-                                find(ctx)
-                            }).build()
-                    )
-                }
-            }
-        }
-        page.add(
-            Kit.footer(
-                context,
-                "You can check what each applet can access before you install it."
-            )
-        )
+        ctx.title("Install an applet")
+        val page = Kit.Page(ctx.context, Kit.bar(ctx.context, ctx.backLabel(), ctx::back, "Install an applet"))
+        page.add(Kit.intro(ctx.context, "Install an APK from the developer using Android. Choose Standalone to run independently or Lite to use Moksha Runtime."))
         return page.root
     }
 
-    /**
-     * The signed-in accounts' own repositories, private ones included: a filter, the matches
-     * [.REPO_STEP] at a time, and a tap finds the applets in one.
-    */
     private fun ownRepositories(ctx: Screen, page: Kit.Page) {
         val context: Context = ctx.context
         val flow: Flow = ctx.flow

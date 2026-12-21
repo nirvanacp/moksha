@@ -50,7 +50,7 @@ class BaselineTest {
         val until = SystemClock.elapsedRealtime() + 30000
         while (SystemClock.elapsedRealtime() < until) {
             find(label)?.let { return it }
-            if (label.startsWith("Factory ") || label == "Example" || label == "Runtime baseline" || label.startsWith("Notes ")) find("Skip")?.performAction(AccessibilityNodeInfo.ACTION_CLICK)
+            if (label.startsWith("Factory ") || label == "The applet includes its runtime. You can use it independently." || label == "Runtime baseline" || label.startsWith("Notes ")) find("Skip")?.performAction(AccessibilityNodeInfo.ACTION_CLICK)
             SystemClock.sleep(50)
         }
         error("Dev did not display $label")
@@ -112,12 +112,12 @@ class BaselineTest {
     @Test fun managerIntentsAndAppearance() {
         val manager = "$dev/computer.nirvana.moksha.MainActivity"
         shell("am start -W -n $manager")
-        await("Example")
-        shell("am start -W -n $manager -a android.intent.action.SEND -t text/plain --es android.intent.extra.TEXT sample")
-        await("This doesn't contain a website link")
+        await("The applet includes its runtime. You can use it independently.")
+        shell("am start -W -n $manager -a android.intent.action.SEND -t application/json --es android.intent.extra.TEXT sample")
+        await("Hosted bundles are retired. Install a Standalone or Lite APK from the developer. Your earlier data stays on this device.")
         click("Close")
         ui.waitForIdle(500, 5000)
-        await("Example")
+        await("The applet includes its runtime. You can use it independently.")
         val settings = "Settings, tab, 5 of 5"
         val tabs = listOf("Data, tab, 2 of 5", "Factory, tab, 3 of 5", "Assistant, tab, 4 of 5")
         for (tab in tabs) {
@@ -141,7 +141,7 @@ class BaselineTest {
         check(selected.performAction(home.id))
         await("No account needed. Your settings stay on this phone.")
         click("Applets, tab, 1 of 5")
-        await("Example")
+        await("The applet includes its runtime. You can use it independently.")
         val themes = listOf("Light theme. Crisp white", "Dimmed theme. Soft dark slate",
             "Dark theme. True black for OLED", "Solarized theme. Warm cream, Cardinal red")
         for (theme in themes) {
@@ -157,7 +157,7 @@ class BaselineTest {
             shell("input keyevent KEYCODE_BACK")
             await("No account needed. Your settings stay on this phone.")
             click("Applets, tab, 1 of 5")
-            await("Example")
+            await("The applet includes its runtime. You can use it independently.")
             click("Search")
             await("Search by applet, setting, servelet or repository name.")
             ui.waitForIdle(300, 5000)
@@ -176,316 +176,7 @@ class BaselineTest {
             click("Clear search")
             await("Search by applet, setting, servelet or repository name.")
             click("Back to Applets")
-            await("Example")
-        }
-    }
-
-    @Test fun readerAccessibilityActivation() {
-        val button = freshReaderButton()
-        check(button.performAction(AccessibilityNodeInfo.ACTION_CLICK))
-        await("Links checked")
-    }
-
-    @Test fun readerKeyboardActivation() {
-        pressEnter(freshReaderButton())
-        await("Links checked")
-    }
-
-    private fun pressEnter(button: AccessibilityNodeInfo) {
-        check(button.performAction(AccessibilityNodeInfo.ACTION_FOCUS))
-        val deadline = SystemClock.elapsedRealtime() + 5000
-        while (button.refresh() && !button.isFocused && SystemClock.elapsedRealtime() < deadline) {
-            SystemClock.sleep(50)
-        }
-        check(button.isFocused)
-        if (button.isEditable) {
-            // Wait for the input connection and keyboard transition before sending the key.
-            ui.waitForIdle(500, 5000)
-            check(button.refresh() && button.isFocused && button.isEditable)
-        }
-        shell("input keyevent KEYCODE_ENTER")
-    }
-
-    private fun pressGo() {
-        val info = ui.serviceInfo
-        val old = info.flags
-        try {
-            info.flags = old or android.accessibilityservice.AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS
-            ui.serviceInfo = info
-            val deadline = SystemClock.elapsedRealtime() + 5000
-            var found = false
-            val previous = android.graphics.Rect()
-            var stableSince = 0L
-            while (SystemClock.elapsedRealtime() < deadline) {
-                val keyboard = ui.windows.firstOrNull { it.type == android.view.accessibility.AccessibilityWindowInfo.TYPE_INPUT_METHOD }
-                if (keyboard != null) {
-                    found = true
-                    fun go(node: AccessibilityNodeInfo): Boolean {
-                        if (node.isVisibleToUser && (node.text?.toString().equals("Go", true) ||
-                            node.contentDescription?.toString().equals("Go", true))) {
-                            val bounds = android.graphics.Rect()
-                            node.getBoundsInScreen(bounds)
-                            // The IME exposes keys during its slide-in animation.
-                            if (bounds.isEmpty) return false
-                            if (bounds != previous) {
-                                previous.set(bounds)
-                                stableSince = SystemClock.elapsedRealtime()
-                                return false
-                            }
-                            if (SystemClock.elapsedRealtime() - stableSince < 500) return false
-                            tap(bounds)
-                            return true
-                        }
-                        for (i in 0 until node.childCount) if (node.getChild(i)?.let { go(it) } == true) return true
-                        return false
-                    }
-                    if (keyboard.root?.let { go(it) } == true) return
-                }
-                SystemClock.sleep(100)
-            }
-            error("No Go key, keyboard shown=$found")
-        } finally {
-            info.flags = old
-            ui.serviceInfo = info
-        }
-    }
-
-    @Test fun keyboardAndServicePicker() {
-        shell("am force-stop $dev")
-        shell("am start -W -n $dev/computer.nirvana.moksha.MainActivity")
-        await("Runtime baseline")
-        ui.waitForIdle(350, 5000)
-        click("Runtime baseline")
-        await("Hidden key blocked")
-        var blocked = await("Blocked row")
-        while (!blocked.isClickable) blocked = checkNotNull(blocked.parent)
-        check(find("No activation") == null)
-        blocked.performAction(AccessibilityNodeInfo.ACTION_CLICK)
-        await("No activation")
-        val plain = await("Plain handler")
-        check(plain.performAction(AccessibilityNodeInfo.ACTION_CLICK)) { "Plain click rejected, clickable=${plain.isClickable}" }
-        await("Plain activated")
-        val select = await("Choose type")
-        check(select.performAction(AccessibilityNodeInfo.ACTION_CLICK)) { "Select rejected, role=${select.className}" }
-        click("New type")
-        await("Type changed")
-        val targets = listOf("Choose document", "Choose document", "Document link", "Document checkbox",
-            "Document tab", "Custom document", "Document menu item", "Redirect focus", "Covered row", "Wrapped link", "Scrolled row", "Submit with Enter", "Submit with Enter")
-        for ((index, label) in targets.withIndex()) {
-            ui.waitForIdle(350, 5000)
-            var button = await(label)
-            val role = button.className
-            while (!button.isClickable && !button.isEditable) {
-                button = checkNotNull(button.parent) { "No clickable ancestor at $index for $label ($role)" }
-            }
-            if (index == targets.lastIndex - 1) {
-                check(!button.isFocused) { "Editor was already focused" }
-                check(button.performAction(AccessibilityNodeInfo.ACTION_CLICK))
-                val focusDeadline = SystemClock.elapsedRealtime() + 5000
-                while (!button.refresh() || !button.isFocused) {
-                    check(SystemClock.elapsedRealtime() < focusDeadline) { "Editor did not receive focus" }
-                    SystemClock.sleep(50)
-                }
-                pressGo()
-            } else if (index == 0 || button.isEditable) pressEnter(button)
-            else check(button.performAction(AccessibilityNodeInfo.ACTION_CLICK)) { "Failed click on $label" }
-            val until = SystemClock.elapsedRealtime() + 10000
-            while (ui.rootInActiveWindow?.packageName?.toString()?.endsWith(".documentsui") != true) {
-                check(SystemClock.elapsedRealtime() < until) {
-                    val state = listOf("Choosing $label", "USER_ACTION_REQUIRED", "Wrong target", "Picker failed",
-                        "Unexpected result").firstOrNull { find(it) != null } ?: "no request"
-                    "Picker did not open at $index for $label ($state)"
-                }
-                SystemClock.sleep(100)
-            }
-            // The IME can consume Back after a keyboard submission. Only
-            // dismiss again if DocumentsUI still owns the foreground window.
-            fun pickerOpen() = ui.rootInActiveWindow?.packageName?.toString()?.endsWith(".documentsui") == true
-            ui.waitForIdle(350, 5000)
-            check(pickerOpen())
-            shell("input keyevent KEYCODE_BACK")
-            val closing = SystemClock.elapsedRealtime() + 2000
-            while (pickerOpen() && SystemClock.elapsedRealtime() < closing) SystemClock.sleep(100)
-            if (pickerOpen()) shell("input keyevent KEYCODE_BACK")
-            await("Reuse blocked ${index + 1} $label")
-        }
-        click("Show website")
-        await("Example Domain")
-        ui.waitForIdle(500, 5000)
-        click("Done")
-        await("Covered request blocked")
-    }
-
-    private fun freshReaderButton(): AccessibilityNodeInfo {
-        shell("am force-stop $dev")
-        check(shell("pidof $dev").isBlank())
-        shell("am start -W -n $dev/computer.nirvana.moksha.MainActivity")
-        await("Example")
-        ui.waitForIdle(500, 5000)
-        click("Example")
-        await("Learn more")
-        ui.waitForIdle(500, 5000)
-        var button = await("Check links")
-        while (button.className?.toString() != "android.widget.Button") {
-            button = checkNotNull(button.parent) { "Expected a native accessibility button role" }
-        }
-        check(find("Links checked") == null)
-        check(button.isEnabled && button.isClickable)
-        return button
-    }
-
-    @Test fun windowSwitchAndRotation() {
-        val manager = "$dev/computer.nirvana.moksha.MainActivity"
-        bundledReader()
-        val initial = ui.rootInActiveWindow.windowId
-        val rotation = shell("settings get system user_rotation").trim().toInt()
-        val locked = shell("settings get system accelerometer_rotation").trim() == "0"
-        val displays = InstrumentationRegistry.getInstrumentation().targetContext
-            .getSystemService(android.hardware.display.DisplayManager::class.java)
-        fun actual() = displays.getDisplay(android.view.Display.DEFAULT_DISPLAY).rotation
-        val start = actual()
-        fun rotate(to: Int) {
-            check(ui.setRotation(to))
-            val until = SystemClock.elapsedRealtime() + 10000
-            while (actual() != to) {
-                check(SystemClock.elapsedRealtime() < until) { "Display did not rotate to $to" }
-                SystemClock.sleep(50)
-            }
-            ui.waitForIdle(500, 5000)
-            if (android.os.Build.VERSION.SDK_INT >= 33) ui.clearCache()
-        }
-        fun landscape(): Boolean {
-            val bounds = android.graphics.Rect()
-            ui.rootInActiveWindow.getBoundsInScreen(bounds)
-            check(!bounds.isEmpty)
-            return bounds.width() > bounds.height()
-        }
-        // Rotation is reported by Display before the app window finishes relayout.
-        fun awaitLayout(expected: Boolean) {
-            val deadline = SystemClock.elapsedRealtime() + 10000
-            while (SystemClock.elapsedRealtime() < deadline) {
-                if (android.os.Build.VERSION.SDK_INT >= 33) ui.clearCache()
-                val root = ui.rootInActiveWindow
-                if (root?.windowId == initial && root.packageName.toString() == dev && landscape() == expected) return
-                SystemClock.sleep(100)
-            }
-            error("Original window did not resize, expected landscape=$expected")
-        }
-        val initialLandscape = landscape()
-        try {
-            rotate((start + 1) % 4)
-            await("Links checked")
-            awaitLayout(!initialLandscape)
-            check(ui.rootInActiveWindow.windowId == initial)
-            rotate(start)
-            awaitLayout(initialLandscape)
-            await("Links checked")
-            shell("am start -W -n $manager")
-            await("Example")
-            check(ui.rootInActiveWindow.windowId != initial)
-            click("Example")
-            await("Links checked")
-            check(ui.rootInActiveWindow.windowId == initial)
-            shell("input keyevent KEYCODE_BACK")
-            await("Example")
-            click("Settings, tab, 5 of 5")
-            click("Appearance")
-            await("Light theme. Crisp white")
-            shell("input keyevent KEYCODE_BACK")
-            await("No account needed. Your settings stay on this phone.")
-        } finally {
-            try { rotate(rotation) } finally {
-                if (!locked) check(ui.setRotation(android.app.UiAutomation.ROTATION_UNFREEZE))
-            }
-        }
-    }
-
-    @Test fun geckoReader() {
-        shell("am start -W -n $dev/computer.nirvana.moksha.MainActivity")
-        var tile = await("Example")
-        while (!tile.isLongClickable) tile = checkNotNull(tile.parent)
-        check(tile.performAction(AccessibilityNodeInfo.ACTION_LONG_CLICK))
-        click("Runtime")
-        click("GeckoView")
-        await("Switch Example to GeckoView?")
-        click("Switch")
-        ui.waitForIdle(500, 5000)
-        check(await("GeckoView").isSelected)
-        // Relaunch to exercise the saved choice and a fresh browser process.
-        shell("am force-stop $dev")
-        bundledReader()
-    }
-
-    @Test fun generatedHostedConsumers() {
-        for (name in listOf("Factory vanilla", "Factory react")) {
-            shell("am force-stop $dev")
-            shell("am start -W -n $dev/computer.nirvana.moksha.MainActivity")
-            await(name)
-            ui.waitForIdle(350, 5000)
-            if (android.os.Build.VERSION.SDK_INT >= 33) ui.clearCache()
-            val tile = android.graphics.Rect()
-            await(name).getBoundsInScreen(tile)
-            check(!tile.isEmpty)
-            tap(tile)
-            try {
-                await("Links")
-            } catch (timeout: IllegalStateException) {
-                val state = listOf(name, "Loading…", "Open detail", "No links on this page.", "Retry", "Skip")
-                    .firstOrNull { find(it) != null }
-                error("Hosted consumer $name did not show Links, last recognized state=$state")
-            }
-            val link = await("Open detail")
-            check(link.isVisibleToUser && link.isEnabled)
-            ui.waitForIdle(350, 5000)
-            click("Open detail")
-            await("Detail loaded")
-            ui.waitForIdle(350, 5000)
-            shell("input keyevent KEYCODE_BACK")
-            await("Open detail")
-        }
-    }
-
-    @Test fun bundledReader() {
-        shell("am force-stop $dev")
-        shell("am start -W -n $dev/computer.nirvana.moksha.MainActivity")
-        await("Example")
-        ui.waitForIdle(350, 5000)
-        click("Example")
-        await("Links")
-        await("Learn more")
-        ui.waitForIdle(350, 5000)
-        val bounds = android.graphics.Rect()
-        await("Check links").getBoundsInScreen(bounds)
-        check(!bounds.isEmpty)
-        tap(bounds)
-        await("Links checked")
-        await("Learn more")
-    }
-
-    @Test fun localServiceRecovery() {
-        val name = checkNotNull(InstrumentationRegistry.getArguments().getString("fixtureName"))
-        check(Regex("Notes [a-f0-9]{8}").matches(name))
-        for (expected in listOf("Created note", "Recovered note")) {
-            shell("am force-stop $dev")
-            check(shell("pidof $dev").isBlank())
-            shell("am start -W -n $dev/computer.nirvana.moksha.MainActivity")
-            await(name)
-            ui.waitForIdle(350, 5000)
-            val start = SystemClock.elapsedRealtime()
-            val tile = android.graphics.Rect()
-            await(name).getBoundsInScreen(tile)
-            check(!tile.isEmpty)
-            tap(tile)
-            try {
-                await(expected)
-            } catch (timeout: IllegalStateException) {
-                val state = listOf("Connecting", "Reading", "Writing", "Startup deadline", "Startup trap", "Check mismatch", "Read mismatch",
-                    "Service error", "Created note", "Recovered note", name).firstOrNull { find(it) != null }
-                val active = ui.rootInActiveWindow?.packageName?.toString() == dev
-                val running = shell("pidof $dev").isNotBlank()
-                error("Expected $expected, state=$state, active=$active, running=$running")
-            }
-            Log.i("MokshaService", "coldMs=" + (SystemClock.elapsedRealtime() - start))
+            await("The applet includes its runtime. You can use it independently.")
         }
     }
 

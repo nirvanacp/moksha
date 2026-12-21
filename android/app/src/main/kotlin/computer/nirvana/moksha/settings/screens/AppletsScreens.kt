@@ -57,23 +57,18 @@ object AppletsScreens {
 
         page.inset(runtimeChip(ctx), 4)
 
-        val ready: MutableList<Models.Applet> = ArrayList<Models.Applet>()
-        for (applet in applets) if (offered(applet) != null) ready.add(applet)
-        if (!ready.isEmpty()) page.inset(updateBanner(ctx, ready), 16)
-
         if (applets.isEmpty()) {
-            page.inset(
-                Kit.empty(
-                    ctx.context, R.drawable.ns_grid, "No applets yet",
-                    "Add an applet from GitHub or choose a file on your phone.",
-                    "Add applet", Runnable { AddScreens.open(ctx, null, null) }), 24
-            )
+            page.add(Kit.intro(ctx.context, "Install a Standalone or Lite APK and open it from your Android app drawer."))
+            page.add(Kit.section(ctx.context, "Standalone"))
+            page.add(Kit.intro(ctx.context, "The applet includes its runtime. You can use it independently."))
+            page.add(Kit.section(ctx.context, "Lite"))
+            page.add(Kit.intro(ctx.context, "Install Moksha Runtime alongside Lite applets. Open Runtime to manage access."))
             return page.root
         }
 
         page.add(
             Kit.section(
-                ctx.context, "Installed · " + applets.size, "See all",
+                ctx.context, "Archived · " + applets.size, "See all",
                 Runnable { ctx.push(of(Route.Name.AllApplets).filter(ALL)) })
         )
         val installed = page.card()
@@ -86,7 +81,7 @@ object AppletsScreens {
         )
         installed.add(grid)
 
-        page.add(Kit.footer(ctx.context, "Tap an applet to open it. Touch and hold for details."))
+        page.add(Kit.footer(ctx.context, "These earlier applets are archived. Tap to manage stored data. Install a native APK separately."))
         return page.root
     }
 
@@ -200,13 +195,7 @@ object AppletsScreens {
                     )
                 )
             }
-            val canOpen = !applet.erasing && !applet.incompatible
-            val click: Runnable? =
-                if (canOpen) Runnable { ctx.actions.openApplet(applet.id) } else details
-            tiles.add(
-                GridTile(
-                    tile, applet.name, color, icon, meaning, click,
-                    details, if (canOpen) Runnable { ctx.actions.warmEngine(applet.id) } else null))
+            tiles.add(GridTile(tile, applet.name, color, icon, meaning, details, null, null))
         }
         val legend: MutableList<Legend> = ArrayList<Legend>()
         if (anyUpdate) legend.add(Legend(Brand.DOT_BLUE, "Update"))

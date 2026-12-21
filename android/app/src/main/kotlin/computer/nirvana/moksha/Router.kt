@@ -129,9 +129,9 @@ internal class Router(private val runtime: MokshaRuntime) {
     private fun updateApplets(items: JSONArray, checkedAt: Long, showLauncher: Boolean) {
         entries = items
         updatesCheckedAt = checkedAt
-        runtime.shortcuts.update(items)
-        runtime.notifications.sync(items)
-        runtime.drawer.sync(items)
+        runtime.shortcuts.update(JSONArray())
+        runtime.notifications.sync(JSONArray())
+        runtime.drawer.sync(JSONArray())
         applets.values.toList().forEach { it.updateApplets(items, checkedAt) }
         if (showLauncher) manager?.showLauncher(items, checkedAt)
         else manager?.updateApplets(items, checkedAt)
@@ -231,7 +231,7 @@ internal class Router(private val runtime: MokshaRuntime) {
                 windows().forEach { it.forgetProfile(appletId) }
                 Shell.forgetApplet(runtime.app, appletId)
             }
-            "startAppletWindow" -> start(appletIntent(runtime.app, getString("appletId")))
+            "startAppletWindow" -> manager?.showError(MainActivity.NATIVE_BUILD)
             "trimCaches" -> trimCaches()
             "openManager" -> openManager()
             "postNotification" -> runtime.notifications.post(getString("appletId"), getString("id"), getString("title"), text("body"), text("url"))

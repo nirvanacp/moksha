@@ -4,7 +4,7 @@ import { pathToFileURL } from 'node:url';
 
 // Instrument copies only. Both builds use the same extractor, DOM, search
 // control and inspect operation. Keep the extra read after confirmation.
-export async function instrument(dir, current = false) {
+export async function instrument(dir) {
   const page = join(dir, 'src/page.ts');
   const main = join(dir, 'src/main.ts');
   const reference = name => readFile(new URL('./reference/src/' + name + '.ts', import.meta.url), 'utf8');
@@ -27,25 +27,8 @@ export async function instrument(dir, current = false) {
         metrics.textContent = ["Work", sample.value.count, sample.value.extracted, received - sample.value.published,
           pages.length, JSON.stringify(pages).length, list.childElementCount, drawn].join(" ");
         root.insertBefore(metrics, list);`);
-  if (current) {
-    ui = ui.replace('import { feedStore } from "hacklet/sdk/data";', '')
-      .replace('const feed = feedStore<number[]>(context, "rows");', '')
-      .replace('const { items: pages, status: state } = feed.getSnapshot();', 'const state = "ready";')
-      .replace('function render() {', 'let pages: number[][] = []; function render() {')
-      .replace('const unsubscribe = feed.subscribe(render);', '')
-      .replace('client.onRetired(() => { unsubscribe(); feed.close(); router.destroy(); });', `const renderer = await client.openRenderer();
-  await renderer.observe({
-    query: { context: "primary", feed: "rows", arguments: {}, ownerScope: "memory", cache: "memory", projection: [] },
-    range: { start: 0, end: 50 },
-  }, batch => {
-    pages = batch.orderedIds.map(key => batch.upserts[key] as number[]);
-    render();
-  }, () => { status.textContent = "Failed"; });
-  client.onRetired(() => { router.destroy(); });`);
-  }
-  if (!ui.includes('metrics.textContent') || !source.includes('commands: { metrics:') ||
-      current && (!ui.includes('renderer.observe') || ui.includes('feed.'))) throw Error('Reference source changed');
-  if (!current && process.env.MOKSHA_MEASURE_CACHE === '1') {
+  if (!ui.includes('metrics.textContent') || !source.includes('commands: { metrics:')) throw Error('Reference source changed');
+  if (process.env.MOKSHA_MEASURE_CACHE === '1') {
     const cached = source.replace('readers: { rows:', 'readers: { launch: feed({ max: 32, persist: true }), rows:')
       .replace('const start = performance.now();', `page.feed("launch").publish(Array.from({ length: 32 }, (_, i) => ({
           key: String(i), value: { title: "Item " + i },
@@ -68,8 +51,8 @@ export async function instrument(dir, current = false) {
     await writeFile(main, ui);
     return;
   }
-  await writeFile(page, current ? source.replace('hacklet/sdk/page', '@moksha/page') : source);
-  await writeFile(main, current ? ui.replaceAll('hacklet/sdk', '@moksha/web') : ui);
+  await writeFile(page, source);
+  await writeFile(main, ui);
 }
 
 if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) {

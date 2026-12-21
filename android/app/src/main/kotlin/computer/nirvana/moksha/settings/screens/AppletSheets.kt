@@ -39,24 +39,6 @@ object AppletSheets {
         val share = shareUrl(applet)
         val actions = Kit.quickActions(
             ctx.context,
-            Kit.Action(R.drawable.ns_play, "Open", Runnable {
-                dismiss.run()
-                ctx.actions.openApplet(applet.id)
-            }, runs),
-            if (offered != null)
-                Kit.Action(R.drawable.ns_arrow_up, "Update to " + offered, Runnable {
-                    dismiss.run()
-                    ctx.actions.checkUpdates(applet.id, true)
-                })
-            else
-                Kit.Action(R.drawable.ns_refresh, "Check for update", Runnable {
-                    dismiss.run()
-                    ctx.actions.checkUpdates(applet.id, true)
-                }),
-            Kit.Action(R.drawable.ns_home_screen, "Home screen", Runnable {
-                dismiss.run()
-                ctx.actions.addToHomeScreen(applet.id)
-            }, runs),
             Kit.Action(R.drawable.ns_share, "Share link", if (share == null) null else Runnable {
                 dismiss.run()
                 shareLink(ctx, applet, share)
