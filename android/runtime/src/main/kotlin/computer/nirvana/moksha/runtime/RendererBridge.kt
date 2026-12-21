@@ -187,10 +187,19 @@ class RendererBridge private constructor(
                 if (reply.optString("kind") == "reply" && recoveryKeys.isNotEmpty() &&
                     reply.optString("operation") in setOf("open", "navigate", "back")) {
                     val version = ++revision
-                    if (reply.optString("operation") != "open") lastCheckpoint = null
-                    scope.launch {
+                    // The Activity can save its state as soon as we deliver the reply.
+                    // Mirror the host's checkpoint rule using the committed route.
+                    val body = reply.getJSONObject("body")
+                    val route = when (reply.getString("operation")) {
+                        "open" -> body.getJSONObject("route")
+                        "navigate" -> body
+                        else -> null // Back returns only a handled flag.
+                    }
+                    lastCheckpoint = route?.takeIf { it.optJSONObject("parameters")?.length() == 0 }
+                        ?.let { recoveryKeys[it.optString("name")] }
+                    if (route == null) scope.launch checkpoint@{
                         val state = runCatching { JSONObject(report("", """{"kind":"checkpoint"}""")) }
-                            .getOrNull() ?: return@launch
+                            .getOrNull() ?: return@checkpoint
                         if (revision == version && !state.has("transportError"))
                             lastCheckpoint = recoveryKeys[state.optString("screen")]
                     }

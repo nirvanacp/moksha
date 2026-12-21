@@ -9,8 +9,9 @@ const root = resolve(import.meta.dirname, '../..');
 const cli = join(root, 'packages/cli/bin/moksha.mjs');
 if (!process.env.ANDROID_HOME) throw Error('Set ANDROID_HOME to build Android consumers');
 const [, , device, application, subset] = process.argv;
-const lite = subset === 'lite';
-if (!lite && subset !== undefined && subset !== 'optimized' && subset !== 'consumers' && subset !== 'preflight') throw Error('Unknown sample suite');
+const toolkit = ['toolkits', 'lite-toolkit'].includes(subset);
+const lite = subset === 'lite' || subset === 'lite-toolkit';
+if (!lite && !toolkit && subset !== undefined && subset !== 'optimized' && subset !== 'consumers' && subset !== 'preflight') throw Error('Unknown sample suite');
 const optimized = subset === 'optimized';
 const consumersOnly = lite || optimized || subset === 'consumers';
 if (process.argv.length > 2 && (!/^emulator-\d+$/.test(device) ||
@@ -55,7 +56,7 @@ try {
     install(service, apk);
   }
   const ids = new Set();
-  const targets = consumersOnly ? ['kotlin', 'java'] : ['kotlin', 'java', 'flutter', 'react-native'];
+  const targets = toolkit ? ['flutter', 'react-native'] : consumersOnly ? ['kotlin', 'java'] : ['kotlin', 'java', 'flutter', 'react-native'];
   for (const target of targets) {
     const base = join(dir, target);
     // Pin the fixture identity independently of template defaults. Only these
@@ -111,7 +112,7 @@ try {
     console.log(JSON.stringify({ target, id, bytes: statSync(build.apk).size }));
   }
   if (device) {
-    const suites = lite ? ['lite-restore'] : consumersOnly ? ['consumers'] : ['consumers', 'toolkits', 'react-sdk', 'hosted', 'example', 'monorepo', 'picker'];
+    const suites = toolkit ? [subset] : lite ? ['lite-restore'] : consumersOnly ? ['consumers'] : ['consumers', 'toolkits', 'react-sdk', 'hosted', 'example', 'monorepo', 'picker'];
     for (const suite of suites) {
       execFileSync(process.execPath, [join(root, 'tools/verification/android.mjs'),
         '--suite', suite, '--device', device, '--application', application], {

@@ -48,9 +48,16 @@ if (suite === 'provider-spike' || suite === 'provider') {
     { cwd: root, stdio: 'inherit' });
   process.exit(0);
 }
-if (['sdks', 'factory', 'optimized-providers', 'lite-consumers'].includes(suite)) {
+if (suite === 'distribution') {
+  for (const group of ['consumers', 'lite', 'toolkits', 'lite-toolkit']) {
+    execFileSync(process.execPath, [resolve(root, 'tools/verification/sdks.mjs'), device, application, group],
+      { cwd: root, stdio: 'inherit', env: { ...process.env, ANDROID_SERIAL: device } });
+  }
+  process.exit(0);
+}
+if (['sdks', 'factory', 'optimized-providers', 'lite-consumers', 'shared-toolkit-samples'].includes(suite)) {
   execFileSync(process.execPath, [resolve(root, 'tools/verification/sdks.mjs'), device, application,
-    ...(suite === 'optimized-providers' ? ['optimized'] : suite === 'lite-consumers' ? ['lite'] : [])],
+    ...(suite === 'optimized-providers' ? ['optimized'] : suite === 'lite-consumers' ? ['lite'] : suite === 'shared-toolkit-samples' ? ['lite-toolkit'] : [])],
     { cwd: root, stdio: 'inherit' });
   process.exit(0);
 }
@@ -93,6 +100,7 @@ const suites = new Map([
   ['installed-code', ['measurePairs']],
   ['lite-restore', ['restoreLiteKotlin', 'restoreLiteJava']],
   ['consumers', ['restoreJava', 'restoreKotlin']],
+  ['lite-toolkit', ['flutterLiteReader', 'reactNativeLiteReader']],
   ['toolkits', ['flutterReader', 'reactNativeReader']],
   ['java-sdk', ['publicJavaSession']],
   ['debug', ['debugPrivacyAndExpiry', 'debugStopAndDelete', 'debugConsent', 'debugRecovery', 'debugPressure', 'debugReplay', 'debugEmptyAndFailed', 'debugEvictionOrder']],
@@ -297,7 +305,7 @@ try {
       throw Error('Shell instrumentation needs empty Dev and Dev test slots');
     }
   }
-  const testClass = ({ 'installed-code': 'InstalledCodeTest', debug: 'DebugTest', toolkits: 'ConsumerTest', isolation: 'ConsumerTest', consumers: 'ConsumerTest', 'lite-restore': 'ConsumerTest', 'java-sdk': 'JavaTest', client: 'ClientTest', profiles: 'ProfileTest', media: 'MediaTest', adapter: 'EndpointTest', receipts: 'ReceiptTest', cache: 'CacheTest', endpoints: 'EndpointTest', schema: 'ContractTest', hosted: 'BaselineTest', monorepo: 'BaselineTest', baseline: 'BaselineTest', candidate: 'BaselineTest', picker: 'BaselineTest', example: 'BaselineTest', manager: 'BaselineTest', windows: 'BaselineTest', gecko: 'BaselineTest', origins: 'OriginTest' })[suite] ?? 'HostingTest';
+  const testClass = ({ 'installed-code': 'InstalledCodeTest', debug: 'DebugTest', toolkits: 'ConsumerTest', 'lite-toolkit': 'ConsumerTest', isolation: 'ConsumerTest', consumers: 'ConsumerTest', 'lite-restore': 'ConsumerTest', 'java-sdk': 'JavaTest', client: 'ClientTest', profiles: 'ProfileTest', media: 'MediaTest', adapter: 'EndpointTest', receipts: 'ReceiptTest', cache: 'CacheTest', endpoints: 'EndpointTest', schema: 'ContractTest', hosted: 'BaselineTest', monorepo: 'BaselineTest', baseline: 'BaselineTest', candidate: 'BaselineTest', picker: 'BaselineTest', example: 'BaselineTest', manager: 'BaselineTest', windows: 'BaselineTest', gecko: 'BaselineTest', origins: 'OriginTest' })[suite] ?? 'HostingTest';
   if (suite === 'hosted' || suite === 'monorepo' || suite === 'candidate' || suite === 'picker' || suite === 'example' || suite === 'manager' || suite === 'windows' || suite === 'gecko') {
     // Own the entire disposable install. Refuse a pre-existing Dev even if it is disabled.
     const sdk = process.env.ANDROID_HOME;
@@ -329,7 +337,7 @@ try {
       : ['-p', project, ':connectedDebugAndroidTest', 'lintDebug',
     ...(suite === 'isolation' && ['standalone', 'coexist', 'survivor'].includes(process.env.MOKSHA_ISOLATION)
       ? ['-Pandroid.testInstrumentationRunnerArguments.isolation=' + process.env.MOKSHA_ISOLATION] : []),
-    ...(['consumers', 'toolkits', 'lite-restore'].includes(suite) && process.env.MOKSHA_DISPOSABLE_SAMPLES === '1'
+    ...(['consumers', 'toolkits', 'lite-toolkit', 'lite-restore'].includes(suite) && process.env.MOKSHA_DISPOSABLE_SAMPLES === '1'
       ? ['-Pandroid.testInstrumentationRunnerArguments.samples=disposable'] : []),
     ...(measured && suite === 'baseline' && process.env.MOKSHA_MEASURE_CACHE === '1'
       ? ['-Pandroid.testInstrumentationRunnerArguments.measureCache=1'] : []),

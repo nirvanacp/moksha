@@ -24,6 +24,12 @@ class ConsumerTest {
 
     private fun screen(id: String, label: String, tap: Boolean = false) {
         fun find(node: AccessibilityNodeInfo): AccessibilityNodeInfo? {
+            // Only report validation stages from the synthetic conformance fixtures.
+            val stage = node.text?.toString()
+            if (label == "Ready" && node.isVisibleToUser && stage != null &&
+                stage.matches(Regex("Failed [a-zA-Z-]{1,40}( [a-zA-Z-]{0,40})?"))) {
+                error("Toolkit fixture: $stage")
+            }
             if (node.isVisibleToUser && listOf(node.text, node.contentDescription).any { text ->
                     text?.toString()?.lineSequence()?.any { it.equals(label, ignoreCase = true) || it.split(", ").contains(label) } == true
                 }) return node
@@ -46,6 +52,7 @@ class ConsumerTest {
         shell("am force-stop $id")
         shell("am start -W -a android.intent.action.MAIN -c android.intent.category.LAUNCHER " +
             "-f 0x10200000 -n $id/applet.MainActivity")
+        if (id.endsWith(".lite.dev")) screen("computer.nirvana.moksha.runtime.dev", "Allow", true)
         screen(id, "Ready")
         screen(id, "Not bookmarked")
         screen(id, "Toggle bookmark", true)
@@ -58,7 +65,9 @@ class ConsumerTest {
     }
 
     @Test fun flutterReader() = toolkit("app.moksha.a36196a1dbc1f366c17f5.dev")
+    @Test fun flutterLiteReader() = toolkit("app.moksha.a36196a1dbc1f366c17f5.lite.dev")
     @Test fun reactNativeReader() = toolkit("app.moksha.af9026f23082b010c4f93.dev")
+    @Test fun reactNativeLiteReader() = toolkit("app.moksha.af9026f23082b010c4f93.lite.dev")
 
     private fun restore(id: String) {
         check(InstrumentationRegistry.getArguments().getString("samples") == "disposable")
