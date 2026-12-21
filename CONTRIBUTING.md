@@ -51,6 +51,8 @@ ANDROID_SERIAL="$serial" npm run verify:android -- --suite sdks --device "$seria
 
 For targeted Kotlin and Java tests, use the instructions below. The [Java SDK notes](android/sdk-java/README.md) explain callback threading and cancellation.
 
+The full `--suite embedded` run expects empty Kotlin and Java sample slots. It builds, installs and removes its own copies. To run only the lower-level `consumers` check manually, follow these steps.
+
 Build the default Kotlin and Java samples in different empty directories. Verify the printed Dev IDs and install both developer APKs in empty slots on the assigned emulator. The embedded suite includes the following standalone check and needs the same disposable-sample flag. The tests background and kill each sample process while retaining the Android task. They check that the notebook reopens in a new process and that Back reaches the reader.
 
 ```sh

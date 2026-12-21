@@ -7,7 +7,9 @@ import { resolve, join } from 'node:path';
 const root = resolve(import.meta.dirname, '../..');
 const cli = join(root, 'packages/cli/bin/moksha.mjs');
 if (!process.env.ANDROID_HOME) throw Error('Set ANDROID_HOME to build Android consumers');
-const [, , device, application] = process.argv;
+const [, , device, application, subset] = process.argv;
+if (subset !== undefined && subset !== 'consumers') throw Error('Unknown sample suite');
+const consumersOnly = subset === 'consumers';
 if (process.argv.length > 2 && (!/^emulator-\d+$/.test(device) ||
     device !== process.env.ANDROID_SERIAL || application !== 'computer.nirvana.moksha.dev'))
   throw Error('Pass the assigned emulator and the Dev application ID');
@@ -34,7 +36,8 @@ function applet(...args) {
 }
 try {
   const ids = new Set();
-  for (const target of ['kotlin', 'java', 'flutter', 'react-native']) {
+  const targets = consumersOnly ? ['kotlin', 'java'] : ['kotlin', 'java', 'flutter', 'react-native'];
+  for (const target of targets) {
     const base = join(dir, target);
     // Pin the fixture identity independently of template defaults. Only these
     // four disposable package names may be installed or removed by this suite.
@@ -70,7 +73,8 @@ try {
     console.log(JSON.stringify({ target, id, bytes: statSync(build.apk).size }));
   }
   if (device) {
-    for (const suite of ['consumers', 'toolkits', 'react-sdk', 'hosted', 'example', 'monorepo', 'picker']) {
+    const suites = consumersOnly ? ['consumers'] : ['consumers', 'toolkits', 'react-sdk', 'hosted', 'example', 'monorepo', 'picker'];
+    for (const suite of suites) {
       execFileSync(process.execPath, [join(root, 'tools/verification/android.mjs'),
         '--suite', suite, '--device', device, '--application', application], {
         cwd: root, stdio: 'inherit', env: { ...process.env, MOKSHA_DISPOSABLE_SAMPLES: '1' },
