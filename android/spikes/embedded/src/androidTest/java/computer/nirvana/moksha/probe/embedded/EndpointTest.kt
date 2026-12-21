@@ -293,6 +293,7 @@ class EndpointTest {
             lateinit var bridge: RendererBridge
             lateinit var session: String
             lateinit var sub: JSONObject
+            val faults = java.util.concurrent.ConcurrentLinkedQueue<String>()
             var serial = 1
             fun request(op: String, body: JSONObject): JSONObject {
                 val frame = JSONObject().put("kind", "request").put("operation", op)
@@ -319,7 +320,15 @@ class EndpointTest {
                 }"""))
                 val page = activity.layer.page
                 port = WebsitePort(page, bridge, "main", 1, "https://example.invalid", script,
-                    { events.add(it) }, { events.add(JSONObject().put("failure", it)) })
+                    { events.add(it) }, { events.add(JSONObject().put("failure", it)) },
+                    publish = { context, frame ->
+                        when (val code = faults.poll()) {
+                            null -> bridge.report(context, frame)
+                            "channel" -> throw computer.nirvana.moksha.runtime.ProviderFailure(
+                                computer.nirvana.moksha.contracts.FailureCode.overload)
+                            else -> JSONObject().put("transportError", code).toString()
+                        }
+                    })
                 page.loadDataWithBaseURL("https://example.invalid/", "<main>One</main>", "text/html", "UTF-8", "https://example.invalid/")
             }
             try {
@@ -349,8 +358,15 @@ class EndpointTest {
                 scenario.onActivity {
                     request("acknowledge", JSONObject(sub.toString())
                         .put("sequence", second.getString("sequence")).put("revision", second.getString("revision")))
+                    // No further DOM change. A thrown channel error and two host
+                    // rejections must each request another full snapshot.
+                    faults.addAll(listOf("channel", "overload", "outOfSync"))
                     val base = request("refresh", sub)
                     assertEquals(second.getString("revision"), base.getString("revision"))
+                }
+                for (expected in listOf("overload", "overload", "outOfSync")) {
+                    val error = checkNotNull(events.poll(10, TimeUnit.SECONDS)) { "No retry for $expected" }
+                    assertEquals(expected, error.getString("failure"))
                 }
                 val checked = next("Two")
                 assertTrue(checked.getLong("revision") > second.getLong("revision"))

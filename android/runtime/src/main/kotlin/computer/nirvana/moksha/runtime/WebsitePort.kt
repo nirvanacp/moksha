@@ -54,6 +54,7 @@ internal class WebsitePort(
     private val profile: String = "",
     private val commands: Set<String> = emptySet(),
     private val hidden: () -> Boolean = { false },
+    private val publish: suspend (String, String) -> String = bridge::report,
     private val dispatchInput: ((JSONArray) -> Unit)? = null
 ) : Closeable {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
@@ -244,11 +245,11 @@ internal class WebsitePort(
         return frame
     }
 
-    private fun dispatch(result: String): Boolean {
+    private fun dispatch(result: String, rejected: (String) -> Unit = failure): Boolean {
         if (result == "null") return true
         val event = JSONObject(result)
         if (event.has("transportError")) {
-            failure(event.getString("transportError"))
+            rejected(event.getString("transportError"))
             return false
         }
         val watch = watches[event.getString("stream")] ?: return false
@@ -785,31 +786,31 @@ internal class WebsitePort(
         change.put("complete", watch.complete)
         watch.revision = seq
         val incarnation = generation
-        fun resync() {
+        fun current() = !closed && generation == incarnation && watches[id] === watch &&
+            (watch.proof == null || owner?.accepts(watch.proof) == true)
+
+        fun rejected(code: String) {
             watch.revision = 0L
-            if (!watch.syncing) refresh(id)
             watch.syncing = true
+            if (code in setOf("overload", "outOfSync", "deadline", "uncertainExecution")) {
+                watch.retry.schedule { if (current() && watch.syncing) refresh(id) }
+            } else watch.retry.cancel()
+            failure(code)
         }
+
         val raw = try {
-            bridge.report(context, driver(watch.ticket, "publish", change))
+            publish(context, driver(watch.ticket, "publish", change))
         } catch (error: ProviderFailure) {
-            if (closed || generation != incarnation || watches[id] !== watch) return false
-            watch.revision = 0L
-            watch.syncing = true
-            if (error.code !in setOf(FailureCode.overload, FailureCode.deadline, FailureCode.uncertainExecution))
-                throw error
-            watch.retry.schedule {
-                if (!closed && generation == incarnation && watches[id] === watch && watch.syncing &&
-                    (watch.proof == null || owner?.accepts(watch.proof) == true)) refresh(id)
-            }
             // Answer page.emit so the page does not also wait for its RPC timeout.
-            failure(error.code.name)
+            if (current()) rejected(error.code.name)
             return false
         }
-        if (closed || generation != incarnation || watches[id] !== watch) return false
-        val applied = dispatch(raw)
-        watch.retry.cancel()
-        if (applied) watch.syncing = false else resync()
+        if (!current()) return false
+        val applied = dispatch(raw, ::rejected)
+        if (applied) {
+            watch.retry.cancel()
+            watch.syncing = false
+        }
         return applied
     }
 
