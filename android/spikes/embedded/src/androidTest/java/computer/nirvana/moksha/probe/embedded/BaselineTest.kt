@@ -422,8 +422,18 @@ class BaselineTest {
             shell("am start -W -n $dev/computer.nirvana.moksha.MainActivity")
             await(name)
             ui.waitForIdle(350, 5000)
-            click(name)
-            await("Links")
+            if (android.os.Build.VERSION.SDK_INT >= 33) ui.clearCache()
+            val tile = android.graphics.Rect()
+            await(name).getBoundsInScreen(tile)
+            check(!tile.isEmpty)
+            tap(tile)
+            try {
+                await("Links")
+            } catch (timeout: IllegalStateException) {
+                val state = listOf(name, "Loading…", "Open detail", "No links on this page.", "Retry", "Skip")
+                    .firstOrNull { find(it) != null }
+                error("Hosted consumer $name did not show Links, last recognized state=$state")
+            }
             val link = await("Open detail")
             check(link.isVisibleToUser && link.isEnabled)
             ui.waitForIdle(350, 5000)
