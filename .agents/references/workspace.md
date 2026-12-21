@@ -7,7 +7,9 @@ Paths are relative to the [Moksha root](../../AGENTS.md).
 | Path | What it is | Layer |
 | --- | --- | --- |
 | `android/browser/` and `android/browser-gecko/` | Android browser layers, profile isolation, input and recovery | Platform |
-| `android/runtime/` and `android/client/` | Embedded website sessions, Android lifecycle, renderer transport and feed delivery | Platform |
+| `android/runtime-api/` and `android/client/` | Provider interface, session lifecycle, requests and feed delivery | Platform |
+| `android/diagnostics/` | Local debug controls, redacted events and report sharing | Platform |
+| `android/provider-embedded/` and `android/runtime/` | Standalone provider, browser sessions and native host | Platform |
 | `android/sdk-kotlin/` and `android/sdk-java/` | Coroutine and Java SDKs for standalone applets | Platform |
 | `packages/cli/templates/native/` | Compose and View starter projects | Platform |
 | `android/app/` | Kotlin shell with activity, launcher, context WebViews, website bar, native Moksha menu, service HTTPS client. Its own `android/app/AGENTS.md` holds the rules for shell UI, such as themes | Platform |

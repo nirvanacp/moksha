@@ -12,7 +12,7 @@ import java.util.concurrent.CompletableFuture
 import java.util.concurrent.atomic.AtomicBoolean
 
 /** Attach on the Activity thread. Every endpoint and browser operation stays on that thread. */
-class EmbeddedTransport(internal val window: EmbeddedRuntime.Window) : Transport {
+class EmbeddedTransport(private val window: EmbeddedRuntime.Window) : Transport {
     private val main = Handler(Looper.getMainLooper())
     private val closed = AtomicBoolean()
 

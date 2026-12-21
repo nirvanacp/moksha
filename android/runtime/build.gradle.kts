@@ -21,6 +21,7 @@ android {
 
 dependencies {
     api(project(":runtime-api"))
+    api(project(":diagnostics"))
     implementation(project(":browser"))
     implementation(libs.androidx.webkit)
     implementation(libs.androidx.activity)

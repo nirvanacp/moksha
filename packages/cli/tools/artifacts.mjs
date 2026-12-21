@@ -22,7 +22,10 @@ export async function contentHash(home, target) {
   if (target === 'cli') {
     for (const sub of ['contracts/src', 'packages/web/src', 'packages/page/src', 'packages/react/src',
       'packages/react-native/src', 'flutter/moksha/lib']) await tree(sub);
-    for (const module of ['runtime-api', 'runtime', 'provider-embedded', 'browser', 'client', 'sdk-java', 'sdk-kotlin']) {
+    for (const input of ['android/build.gradle.kts', 'android/settings.gradle.kts', 'android/gradle/libs.versions.toml',
+      'android/runtime-api/consumer-rules.pro', 'android/runtime/consumer-rules.pro', 'android/provider-embedded/consumer-rules.pro'])
+      await add(input);
+    for (const module of ['runtime-api', 'diagnostics', 'runtime', 'provider-embedded', 'browser', 'client', 'sdk-java', 'sdk-kotlin']) {
       await tree('android/' + module + '/src/main');
       await add('android/' + module + '/build.gradle.kts');
     }

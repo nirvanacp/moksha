@@ -11,6 +11,8 @@ import org.json.JSONObject
 import java.util.ServiceLoader
 import java.util.concurrent.CompletableFuture
 
+class ProviderFailure(val code: FailureCode, cause: Throwable? = null) : IllegalStateException(code.name, cause)
+
 /** Only providers packaged by the app build are eligible. Resolve on the asset worker. */
 interface RuntimeProvider {
     fun prepare(assets: AssetManager, configurationHash: String, moduleHash: String, services: Set<String>): AppletAssets
@@ -19,9 +21,13 @@ interface RuntimeProvider {
         fun load(assets: AssetManager, configurationHash: String, moduleHash: String, services: Set<String>): AppletAssets {
             val type = RuntimeProvider::class.java
             val provider = try {
-                ServiceLoader.load(type, type.classLoader).single()
+                val entries = ServiceLoader.load(type, type.classLoader).iterator()
+                if (!entries.hasNext()) throw ProviderFailure(FailureCode.unavailable)
+                val first = entries.next()
+                if (entries.hasNext()) throw ProviderFailure(FailureCode.incompatible)
+                first
             } catch (error: java.util.ServiceConfigurationError) {
-                throw IllegalStateException("Invalid packaged runtime provider", error)
+                throw ProviderFailure(FailureCode.incompatible, error)
             }
             return provider.prepare(assets, configurationHash, moduleHash, services)
         }

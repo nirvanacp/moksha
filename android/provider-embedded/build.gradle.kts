@@ -15,6 +15,6 @@ android {
 }
 
 dependencies {
-    api(project(":runtime"))
+    implementation(project(":runtime"))
     implementation(project(":client"))
 }

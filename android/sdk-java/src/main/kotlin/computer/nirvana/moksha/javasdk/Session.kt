@@ -8,6 +8,7 @@ import android.widget.FrameLayout
 import computer.nirvana.moksha.client.*
 import computer.nirvana.moksha.contracts.*
 import computer.nirvana.moksha.runtime.RuntimeProvider
+import computer.nirvana.moksha.runtime.ProviderFailure
 import computer.nirvana.moksha.runtime.LocalService
 import computer.nirvana.moksha.runtime.Submission
 import computer.nirvana.moksha.runtime.FileGrant
@@ -43,8 +44,8 @@ class Session private constructor(private val client: NativeSession, private val
                     if (result.isDone) return@execute
                     val assets = try {
                         RuntimeProvider.load(activity.assets, configHash, moduleHash, bindings.keys)
-                    } catch (_: Exception) {
-                        result.completeExceptionally(ClientFailure(FailureCode.invalidInput))
+                    } catch (error: Exception) {
+                        result.completeExceptionally(ClientFailure((error as? ProviderFailure)?.code ?: FailureCode.invalidInput))
                         return@execute
                     }
                     main.post {

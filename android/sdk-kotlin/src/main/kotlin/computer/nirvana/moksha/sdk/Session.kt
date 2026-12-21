@@ -6,6 +6,7 @@ import android.widget.FrameLayout
 import computer.nirvana.moksha.client.*
 import computer.nirvana.moksha.contracts.*
 import computer.nirvana.moksha.runtime.RuntimeProvider
+import computer.nirvana.moksha.runtime.ProviderFailure
 import computer.nirvana.moksha.runtime.LocalService
 import computer.nirvana.moksha.runtime.Submission
 import computer.nirvana.moksha.runtime.FileGrant
@@ -57,6 +58,7 @@ class Session private constructor(private val client: NativeSession, val failure
             val assets = withContext(Dispatchers.IO) {
                 try { RuntimeProvider.load(activity.assets, configurationHash, moduleHash, services.keys) }
                 catch (error: CancellationException) { throw error }
+                catch (error: ProviderFailure) { throw ClientFailure(error.code) }
                 catch (_: Exception) { throw ClientFailure(FailureCode.invalidInput) }
             }
             val failure = MutableStateFlow<ClientFailure?>(null)

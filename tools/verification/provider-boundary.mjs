@@ -27,4 +27,15 @@ for (const name of modules) {
       throw Error('Implementation reference in ' + name + '/' + path);
   }
 }
-console.log('Verified provider-neutral Android SDKs and client');
+for (const folder of ['packages/cli/templates/native', 'factory/examples', 'flutter/moksha/android/src/main',
+  'packages/react-native/android/src/main']) {
+  const base = join(root, folder);
+  for (const path of readdirSync(base, { recursive: true })) {
+    if (!/\.(kt|java|gradle|kts)$/.test(path)) continue;
+    const text = readFileSync(join(base, path), 'utf8');
+    if (/\b(Embedded[A-Z]\w*|RendererBridge|NativeBridge|System\.loadLibrary)\b/.test(text) ||
+        text.split('\n').some(line => line.includes('moksha:provider-') && !line.trim().startsWith('runtimeOnly(')))
+      throw Error('Implementation reference in ' + folder + '/' + path);
+  }
+}
+console.log('Verified provider-neutral SDKs, templates and toolkit bindings');

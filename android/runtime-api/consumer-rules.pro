@@ -1,0 +1,1 @@
+-keep interface computer.nirvana.moksha.runtime.RuntimeProvider

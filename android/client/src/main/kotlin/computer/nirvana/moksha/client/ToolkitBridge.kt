@@ -120,7 +120,9 @@ class ToolkitBridge(private val activity: Activity, private val host: ToolkitHos
             .whenComplete { loaded, error -> main.post {
                 if (closed || error != null) {
                     opening = false
-                    result.completeExceptionally(ClientFailure(if (closed) FailureCode.contextReplaced else FailureCode.invalidInput))
+                    val failure = (error?.cause ?: error) as? ProviderFailure
+                    result.completeExceptionally(ClientFailure(if (closed) FailureCode.contextReplaced
+                        else failure?.code ?: FailureCode.invalidInput))
                     return@post
                 }
                 NativeSession.open(activity, "toolkit", loaded, services, restore, { name, data -> emit(name, data) }) { fault ->

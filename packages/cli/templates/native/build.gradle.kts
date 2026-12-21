@@ -31,7 +31,8 @@ android {
 androidComponents.beforeVariants { it.enable = it.buildType in setOf("developer", "release") }
 
 dependencies {
-    implementation("computer.nirvana.moksha:provider-embedded:__VERSION__")
+    implementation("computer.nirvana.moksha:diagnostics:__VERSION__")
+    runtimeOnly("computer.nirvana.moksha:provider-embedded:__VERSION__")
     implementation("computer.nirvana.moksha:sdk-__TARGET__:__VERSION__")
     implementation(libs.androidx.activity)
     __FOUNDATION__

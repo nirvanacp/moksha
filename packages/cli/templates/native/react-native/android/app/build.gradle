@@ -37,7 +37,8 @@ android {
 }
 androidComponents.beforeVariants(androidComponents.selector().all()) { it.enable = it.buildType == 'developer' }
 dependencies {
-    implementation("computer.nirvana.moksha:provider-embedded:__VERSION__")
+    implementation("computer.nirvana.moksha:diagnostics:__VERSION__")
+    runtimeOnly("computer.nirvana.moksha:provider-embedded:__VERSION__")
     implementation 'com.facebook.react:react-android'
     implementation 'com.facebook.react:hermes-android'
 }

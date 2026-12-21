@@ -1,3 +1,4 @@
+import { checkProvider } from './provider.mjs';
 import { localArtifacts } from '../artifacts.mjs';
 import { TOOLS_VERSION } from './compat.mjs';
 import { build } from 'esbuild';
@@ -229,5 +230,7 @@ export async function buildNative(directory) {
   const output = join(dir, reactNative ? 'android/app' : '.', 'build/outputs/apk/developer');
   const metadata = JSON.parse(await readFile(join(output, 'output-metadata.json'), 'utf8'));
   if (!metadata.applicationId.endsWith('.dev') || metadata.elements.length !== 1) throw Error('Unexpected developer variant');
-  return { ...result, applicationId: metadata.applicationId, apk: join(output, metadata.elements[0].outputFile) };
+  const apk = join(output, metadata.elements[0].outputFile);
+  checkProvider(apk);
+  return { ...result, applicationId: metadata.applicationId, apk };
 }

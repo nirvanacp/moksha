@@ -45,8 +45,10 @@ class NativeSession private constructor(
                  terminal: (ClientFailure) -> Unit): CompletableFuture<NativeSession> {
             check(Looper.myLooper() == main.looper)
             val ready = CompletableFuture<NativeSession>()
+            var attaching: Transport? = null
             try {
                 val window = assets.attach(activity, slot, restore, services)
+                attaching = window.transport
                 val observers = java.util.concurrent.CopyOnWriteArrayList<(SessionSignal) -> Unit>()
                 window.presentation = { context, visible ->
                     val event = SessionSignal.Website(context, visible)
@@ -70,11 +72,12 @@ class NativeSession private constructor(
                         }
                     }
                 }
-                val feeds = FeedClient(window.transport) { fault ->
+                val feeds = FeedClient(attaching) { fault ->
                     observers.clear()
                     terminal(fault)
                 }
                 ready.whenComplete { _, error -> if (error != null) feeds.close() }
+                attaching = null
                 val open = JSONObject().put("contracts", JSONArray().put(Versions.SDK_CONTRACT))
                     .put("appletId", assets.applet).put("lifetime", UUID.randomUUID().toString())
                     .put("features", JSONObject(assets.configuration).getJSONArray("capabilities"))
@@ -87,8 +90,9 @@ class NativeSession private constructor(
                         ready.completeExceptionally(ClientFailure(FailureCode.outOfSync))
                     }
                 }
-            } catch (_: Exception) {
-                ready.completeExceptionally(ClientFailure(FailureCode.invalidInput))
+            } catch (error: Exception) {
+                attaching?.close()
+                ready.completeExceptionally(ClientFailure((error as? ProviderFailure)?.code ?: FailureCode.invalidInput))
             }
             return ready
         }
