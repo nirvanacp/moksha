@@ -577,6 +577,14 @@ class ClientTest {
                         assertFalse(session.loadPath("unknown", "/"))
                         assertTrue(session.loadPath("main", "/client-fixture"))
                         live.states.first { it is FeedState.Rows }
+                        val longList = Query("main", "longList", emptyMap(), "memory", emptyList(), "memory")
+                        session.observe(longList, Bounds(0, 200)) { raw -> JSONObject(raw).getString("label") }.use { list ->
+                            val all = list.states.first { state ->
+                                state is FeedState.Failed || state is FeedState.Rows && state.complete
+                            }
+                            assertTrue("Expected a complete multi-part list", all is FeedState.Rows)
+                            assertEquals((0 until 180).map(Int::toString), (all as FeedState.Rows).items.map { it.value })
+                        }
                         val detail = Query("main", "detail", mapOf("feedKey" to "b"), "memory", listOf("value"), "memory")
                         session.observe(detail, Bounds(0, 1)) { raw ->
                             JSONObject(raw).getJSONObject("value").getString("label")

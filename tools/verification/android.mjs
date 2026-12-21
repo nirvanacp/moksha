@@ -163,7 +163,7 @@ try {
           commands: {
             activate: () => ({ steps: [{ op: 'click', input: 'trusted', target: { css: 'button' } }] })
           },
-          readers: { detail: feed({ keyed: true, shape: 'value' }), rows: feed({ max: 100 }), secured: feed({ max: 100 }), account: value(doc => doc.body.dataset.owner ?? null),
+          readers: { longList: feed({ max: 200 }), detail: feed({ keyed: true, shape: 'value' }), rows: feed({ max: 100 }), secured: feed({ max: 100 }), account: value(doc => doc.body.dataset.owner ?? null),
             receipt: value(doc => {
               const count = Number(doc.querySelector('button').dataset.count);
               return count === 2 ? { target: 'control', submissionId: 'second', attemptId: 'second-try',
@@ -172,6 +172,9 @@ try {
           start(page) {
             page.onDocument(doc => {
               const main = doc.querySelector('main');
+              page.feed('longList').publish(Array.from({ length: 180 }, (_, index) => ({
+                key: 'item' + index, value: { label: String(index), text: 'a'.repeat(740) },
+              })), { complete: true });
               page.feed('detail', 'a').set({ label: 'first' });
               page.feed('detail', 'b').set({ label: 'second' });
               const publish = () => ['rows', 'secured'].forEach(name => page.feed(name).publish([
@@ -202,7 +205,7 @@ try {
     writeFileSync(resolve(project, 'build/probe-adapter/moksha.json'), JSON.stringify({
       appletId: 'main', revision: '1', target: 'kotlin', entry: 'Main', pageModule: 'reader.js',
       origins: ['https://example.invalid'], contexts: [{ id: 'main', startUrl: 'https://example.invalid/', lazy: true }],
-      routes: ['home', 'edit'], capabilities: ['storage', 'files', 'media', 'diagnostics'], feeds: { rows: { context: 'main' }, detail: { context: 'main' } },
+      routes: ['home', 'edit'], capabilities: ['storage', 'files', 'media', 'diagnostics'], feeds: { rows: { context: 'main' }, longList: { context: 'main' }, detail: { context: 'main' } },
       commands: { activate: { context: 'main', actionClass: 'once', accountReader: 'account', evidenceReader: 'receipt' } },
       services: [], classification: 'memory',
     }));

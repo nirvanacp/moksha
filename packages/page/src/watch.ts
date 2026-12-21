@@ -364,6 +364,15 @@ export function createWatches(host: WatchHost): Watches {
     const first: State = { ...state, records: head, complete: false };
     const patch = diffRegion(region(first), region(state));
     const patches = patch?.kind === "collection" ? split(patch.upsert ?? [], { remove: patch.remove, order: patch.order, complete: state.complete }) : [];
+    // Embedded consumers commit each part independently. Introduce every new key in
+    // the same frame as its row. Use the source order, including for numeric keys.
+    if (watch.incarnation !== undefined && patches.length > 1) {
+      let count = head.length;
+      for (const part of patches.slice(0, -1)) {
+        count += Object.keys(part.upsert ?? {}).length;
+        part.order = state.records.slice(0, count).map(record => record.key);
+      }
+    }
     if (patches.some(item => (fits(item, limits.patchMaxBytes) ?? Infinity) > limits.patchMaxBytes)) return false;
     watch.state = state;
     watch.sent = state;
@@ -421,6 +430,9 @@ export function createWatches(host: WatchHost): Watches {
     if (!patch) return;
     if (patch.kind !== "collection") return snapshot(watch);
     const patches = split(patch.upsert ?? [], { remove: patch.remove, order: patch.order, complete: patch.complete ?? (sent.complete !== state.complete ? state.complete : undefined) });
+    // An incremental reorder may insert rows before existing keys. Rebuild a
+    // bounded prefix instead of exposing a patch that references absent rows.
+    if (watch.incarnation !== undefined && patch.order && patches.length > 1) return snapshot(watch);
     if (patches.some(item => (fits(item, limits.patchMaxBytes) ?? Infinity) > limits.patchMaxBytes)) return snapshot(watch);
     watch.sent = state;
     if (watch.incarnation === undefined) {
