@@ -27,8 +27,8 @@ for (let i = 2; i < process.argv.length; i += 2) {
 }
 const stage = options.get("--stage") ?? "all";
 const variant = options.get("--variant") ?? "debug";
-if (!["check", "assets", "native", "all"].includes(stage) || !["debug", "release", "developer"].includes(variant)) {
-  throw new Error("Use --stage check|assets|native|all and --variant debug|release|developer");
+if (!["check", "assets", "native", "local", "all"].includes(stage) || !["debug", "release", "developer"].includes(variant)) {
+  throw new Error("Use --stage check|assets|native|local|all and --variant debug|release|developer");
 }
 // The developer variant is the release build that Android marks debuggable for applet builders:
 // it adds the local example to the release selection and uses the optimized native library.
@@ -235,22 +235,25 @@ async function native() {
   try { ndkVersion = run(cargo, ["ndk", "--version"], {}, true); }
   catch (error) { throw new Error(`${error.message}\nRun cargo install cargo-ndk --version 4.1.2 --locked and ensure Cargo's bin directory is available.`); }
   if (ndkVersion !== "cargo-ndk 4.1.2") throw new Error(`Expected cargo-ndk 4.1.2, got ${ndkVersion}. Run cargo install cargo-ndk --version 4.1.2 --locked.`);
-  const output = path.join(root, "android/runtime/build/generated/moksha", variant, "jniLibs");
+  const local = stage === "local";
+  const library = local ? "libmoksha_local.so" : "libmoksha_host.so";
+  const output = path.join(root, local ? "android/provider-shared" : "android/runtime",
+    "build/generated/moksha", variant, "jniLibs");
   // Start empty so libraries from earlier builds never reach the APK.
   await rm(output, { recursive: true, force: true });
   await mkdir(output, { recursive: true });
   run(cargo, ["ndk", "-t", "arm64-v8a", "-t", "x86_64", "--platform", "26", "-o", output,
-    "build", "--locked", "-p", "moksha-host-android", ...(published ? ["--release"] : [])],
+    "build", "--locked", "-p", local ? "moksha-local-android" : "moksha-host-android", ...(published ? ["--release"] : [])],
   { ...env, ANDROID_NDK_HOME: ndk, ANDROID_HOME: sdk });
   for (const abi of ["arm64-v8a", "x86_64"]) {
-    await requireFile(path.join(output, abi, "libmoksha_host.so"), `Native build did not produce ${abi}/libmoksha_host.so`);
+    await requireFile(path.join(output, abi, library), `Native build did not produce ${abi}/${library}`);
   }
 }
 
 try {
-  if (stage !== "native") await check();
+  if (stage !== "native" && stage !== "local") await check();
   if (stage === "assets" || stage === "all") await assets();
-  if (stage === "native" || stage === "all") await native();
+  if (stage === "native" || stage === "local" || stage === "all") await native();
   console.log(`Moksha ${variant} ${stage} build passed. Build output is ready for device qualification.`);
 } catch (error) {
   console.error(`Moksha build failed: ${error.message}`);

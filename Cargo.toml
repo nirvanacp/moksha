@@ -1,5 +1,5 @@
 [workspace]
-members = ["crates/contracts", "crates/host", "crates/servelet-runtime", "android/native"]
+members = ["crates/contracts", "crates/host", "crates/servelet-runtime", "android/native", "android/native-local"]
 resolver = "3"
 
 [workspace.package]

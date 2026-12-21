@@ -1,0 +1,15 @@
+[package]
+name = "moksha-local-android"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[lib]
+name = "moksha_local"
+crate-type = ["cdylib"]
+
+[dependencies]
+moksha-host = { path = "../../crates/host" }
+jni = "=0.22.4"

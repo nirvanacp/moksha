@@ -382,6 +382,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "moksha-local-android"
+version = "0.8.0"
+dependencies = [
+ "jni",
+ "moksha-host",
+]
+
+[[package]]
 name = "moksha-servelet-runtime"
 version = "0.8.0"
 dependencies = [
