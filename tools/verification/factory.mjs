@@ -21,6 +21,8 @@ try {
       '--origin', 'https://example.com');
     run(base, 'npm', ['install', '--no-audit', '--no-fund']);
     const packed = join(base, 'node_modules/.bin/moksha');
+    const args = ['applet', 'kit', 'api', '--target', target, '--json'];
+    assert.deepEqual(JSON.parse(run(base, packed, args)).result, moksha(base, ...args.slice(0, -1)));
     run(base, packed, ['applet', 'kit', 'verify', 'factory', '--target', target]);
     run(base, packed, ['applet', 'kit', 'export', '--out', 'fresh', '--target', target]);
     moksha(base, 'applet', 'kit', 'verify', 'fresh', '--target', target);

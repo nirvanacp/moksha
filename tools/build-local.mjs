@@ -16,7 +16,7 @@ for (const item of ['android/gradle/libs.versions.toml', 'flutter/moksha/pubspec
   'flutter/moksha/android/build.gradle', 'flutter/moksha/android/src/main']) {
   cpSync(path.join(root, item), path.join(native, item), { recursive: true });
 }
-const { contents, targets } = await import('../packages/cli/tools/applet/kit.mjs');
+const { api, contents, targets } = await import('../packages/cli/tools/applet/kit.mjs');
 const packages = [];
 const version = JSON.parse(readFileSync(path.join(root, 'package.json'))).version;
 const sha = data => createHash('sha256').update(data).digest('hex');
@@ -30,11 +30,13 @@ for (const directory of ['contracts', 'packages/web', 'packages/page', 'packages
       for (const file of ['package.json', 'LICENSE', 'bin', 'tools', 'templates']) {
         cpSync(path.join(source, file), path.join(cwd, file), { recursive: true });
       }
+      writeFileSync(path.join(cwd, 'tools/applet/reference.json'), JSON.stringify(api().targets));
       cpSync(path.join(root, 'go/servelet'), path.join(cwd, 'go/servelet'), { recursive: true });
       for (const target of targets) {
         for (const [name, data] of await contents(target)) {
           if (name === 'kit.json') continue;
-          const file = path.join(cwd, 'factory', name);
+          const outputName = target === 'servelet' && name === 'AGENTS.md' ? 'service-entry.md' : name;
+          const file = path.join(cwd, 'factory', outputName);
           mkdirSync(path.dirname(file), { recursive: true });
           writeFileSync(file, data);
         }

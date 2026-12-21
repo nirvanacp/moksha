@@ -30,8 +30,13 @@ function lint(files) {
     }
     assert.doesNotMatch(body, /private (?:cached )?rows (?:may|can) appear immediately|automatically replay|shared sign-in by default/i);
   }
-  for (const id of ['SAFE-01', 'DOM-01', 'DATA-02', 'ACT-03', 'UI-03', 'PERF-02', 'GO-03', 'QA-01']) assert(owners.has(id));
-  assert.equal(Object.keys(index.tasks).length, 10);
+  const service = index.target === 'servelet';
+  for (const id of service ? ['SAFE-01', 'GO-03', 'SVC-01'] : ['SAFE-01', 'DOM-01', 'DATA-02', 'ACT-03', 'UI-03', 'PERF-02', 'GO-03', 'QA-01']) assert(owners.has(id));
+  assert.equal(Object.keys(index.tasks).length, service ? 1 : 10);
+  if (service) {
+    assert.deepEqual(Object.keys(index.tasks), ['build-servelet']);
+    assert(!files.has('applets/AGENTS.md'));
+  }
   for (const [name, skill] of Object.entries(index.tasks)) {
     const route = files.get(skill);
     assert(route.startsWith('---\nname: ' + name + '\ndescription: '));
@@ -118,4 +123,29 @@ test('optional guidance warns on stale text but rejects incompatible kit identit
   original.files['AGENTS.md'] = createHash('sha256').update('older text').digest('hex');
   await writeFile(file, JSON.stringify(original));
   assert.match((await projectKit(kit, 'kotlin'))[0], /guidance differs.*kit export/);
+});
+
+test('per-target SDK and source manifest declarations stay discoverable', () => {
+  for (const [target, names] of Object.entries({
+    web: ['connect', 'createRouter', 'projectedStore', 'forget(', 'retireSource', 'feedStore', 'createScheduler', 'derived<'],
+    'react-web': ['useStore', 'HackletProvider', 'ScreenStack'],
+    'react-native': ['verifyAccount', 'openNative', 'projectedStore'],
+    kotlin: ['Session.open', 'verifyAccount', 'observe', 'perform'],
+    java: ['Session.Builder.open', 'verifyAccount', 'observe', 'perform'],
+    flutter: ['MokshaSession', 'verifyAccount', 'observe', 'perform'],
+  })) {
+    const { sdk, manifest, definitions } = api(target);
+    for (const name of [...names, 'definePageModule', 'startAgent']) {
+      assert(JSON.stringify(sdk).includes(name), target + ' missing ' + name);
+    }
+    if (target.includes('web')) {
+      assert.equal(definitions, undefined);
+      assert.equal(manifest.file, 'applet.json');
+      for (const key of ['schemaVersion', 'foreground', 'BuildConfig']) assert(JSON.stringify(manifest).includes(key));
+    } else {
+      assert.equal(manifest.file, 'moksha.json');
+      assert(definitions.Applet && definitions.Context);
+    }
+  }
+  assert.throws(() => api('../java'));
 });

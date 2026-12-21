@@ -11,6 +11,6 @@ Inputs include request schema, ownership and storage limits.
 2. Implement the handler and migration. Run health, valid CRUD, conflict, invalid body, rollback and restart cases against disposable storage.
 3. Run `moksha servelet check .`. Resolve failures before reporting success. A passing command covers only its own checks.
 
-Consult [service](../../servelets/service.md), [verification](../../common/verification.md) as needed.
+Consult [service](../../servelets/service.md), [verification](../../servelets/verify.md) as needed.
 
 Return operation contract, schema change and restart evidence.

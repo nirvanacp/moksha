@@ -1,6 +1,8 @@
 import { mkdir, readFile, readdir, writeFile, lstat } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
+import { readFileSync } from 'node:fs';
+import { generateReference } from './reference.mjs';
 import { createHash } from 'node:crypto';
 import { COMPAT, runtime } from '@moksha/contracts';
 import { toolError as creatorError } from './manifest.mjs';
@@ -40,7 +42,25 @@ export const targets = [...Object.keys(examples), 'servelet'];
 const topics = 'safety discovery adapter data actions navigation design performance media debug verification records distribution'.split(' ');
 const tasks = 'scope-and-inspect create-applet adapt-website design-screen implement-interaction build-servelet customize-applet profile-performance debug-run verify-applet'.split(' ');
 const digest = data => createHash('sha256').update(data).digest('hex');
-export function api() {
+export function api(target) {
+  if (target !== undefined && !Object.hasOwn(examples, target)) throw creatorError('USAGE', 'Choose an applet target');
+  const references = CHECKOUT ? generateReference(CHECKOUT)
+    : JSON.parse(readFileSync(new URL('./reference.json', import.meta.url), 'utf8'));
+  if (!target) return { ...wire(), targets: references };
+  const selected = references[target];
+  if (selected.manifest.mode === 'hosted') return selected;
+  // Include just the embedded manifest and the declarations it references.
+  const definitions = {};
+  const pending = new Set(['Applet']);
+  for (const name of pending) {
+    const schema = runtime.definitions[name];
+    definitions[name] = schema;
+    for (const [, ref] of JSON.stringify(schema).matchAll(/"\$ref":"#\/\$defs\/(\w+)"/g)) pending.add(ref);
+  }
+  return { ...selected, definitions };
+}
+
+function wire() {
   const { CONTRACT, definitions, operations, events, signatures } = runtime;
   return { CONTRACT, definitions, operations, events, signatures };
 }
@@ -64,14 +84,18 @@ async function readSource(name) {
 export async function contents(target) {
   if (!targets.includes(target)) throw creatorError('USAGE', 'Choose a Factory target from ' + targets.join(', '));
   const stack = target === 'servelet' ? 'servelets/service.md' : 'stacks/' + target + '.md';
-  const routes = Object.fromEntries(tasks.map(name => [name, 'skills/' + name + '/SKILL.md']));
-  const names = ['AGENTS.md', 'applets/AGENTS.md', 'servelets/AGENTS.md', 'servelets/service.md',
+  const service = target === 'servelet';
+  const routes = Object.fromEntries((service ? ['build-servelet'] : tasks).map(name => [name, 'skills/' + name + '/SKILL.md']));
+  const names = service ? ['servelets/AGENTS.md', 'servelets/service.md', 'servelets/verify.md',
+    'common/safety.md', 'common/records.md', ...Object.values(routes)] :
+    ['AGENTS.md', 'applets/AGENTS.md', 'servelets/AGENTS.md', 'servelets/service.md', 'servelets/verify.md',
     ...topics.map(name => 'common/' + name + '.md'), ...Object.values(routes)];
   if (target !== 'servelet') names.push(stack, examples[target]);
   const files = new Map();
   for (const name of names) files.set(name, await readSource(name));
+  if (service) files.set('AGENTS.md', await readSource('service-entry.md'));
   const index = {
-    ...VERSIONS, target, stack, tasks: routes, contractHash: digest(JSON.stringify(api())),
+    ...VERSIONS, target, stack, tasks: routes, contractHash: digest(JSON.stringify(wire())),
     files: Object.fromEntries([...files].map(([name, data]) => [name, digest(data)])),
   };
   files.set('kit.json', JSON.stringify(index, null, 2) + '\n');
@@ -143,7 +167,7 @@ export async function projectKit(root, target, sdk = TOOLS_VERSION) {
     throw creatorError('KIT_MISMATCH', error.message + '. ' + refresh);
   }
   if (index.target !== target || index.sdk !== sdk || index.format !== VERSIONS.format ||
-      index.contractHash !== digest(JSON.stringify(api())) ||
+      index.contractHash !== digest(JSON.stringify(wire())) ||
       Object.keys(COMPAT).some(key => index.compat?.[key] !== COMPAT[key])) {
     throw creatorError('KIT_MISMATCH', 'Factory target, SDK or contract mismatch. ' + refresh);
   }

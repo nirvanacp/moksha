@@ -31,7 +31,7 @@ function parse(args, permitted) {
 const help = [
   'moksha applet kit export --out <empty-directory> [--target <stack>|servelet] (default web)',
   'moksha applet kit verify <directory> [--target <stack>|servelet]',
-  'moksha applet kit api --json',
+  'moksha applet kit api [--target <stack>] --json',
   'moksha applet create <directory> --target web|react-web --mode hosted [--origin <https://host>] [--id <id>] [--name <name>] [--language javascript|typescript]',
   'moksha applet create <directory> --target kotlin|java|flutter|react-native --mode embedded [--origin <https://host>] [--id <id>] [--name <name>]',
   'moksha applet prepare <directory>     generate embedded Android assets and bindings',
@@ -99,7 +99,11 @@ async function main(args) {
       return [`service ${action}`, await manageService(action, one(positional, 'applet directory'), options)];
     }
     case 'kit': {
-      if (action === 'api' && args.slice(2).every(arg => arg === '--json')) return ['kit api', api()];
+      if (action === 'api') {
+        const { positional, options } = parse(args.slice(2), ['json', 'target']);
+        if (positional.length) throw new UsageError('Use kit api [--target <stack>]');
+        return ['kit api', api(options.target)];
+      }
       if (action === 'verify') {
         const { positional, options } = parse(args.slice(2), ['json', 'target']);
         return ['kit verify', await verifyKit(one(positional, 'kit directory'), options.target)];

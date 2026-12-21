@@ -4,4 +4,6 @@
 
 Use moksha.json, the page module and the generated bindings. Run `moksha applet prepare .` after changing the manifest. The [settings example](../examples/kotlin.kt) checks the scaffold's main context when invoked. Keep private UI hidden on failure or false. Invalidate the result when ownership changes. A positive answer alone cannot authorize a later write.
 
+For the example's selectOnce use the scaffold's Empty codec and a new Submission for a new gesture. Save its identity before dispatch. On an interrupted attempt use lookup and the [evidence rules](../common/actions.md). Never call selectOnce again as an automatic retry. Mark a receipt reviewed only after applying the result or explicit acknowledgement.
+
 Run [project checks](../common/verification.md) before installation.
