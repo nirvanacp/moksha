@@ -15,10 +15,16 @@ const adb = (...args) => execFileSync(resolve(sdk, 'platform-tools/adb'), ['-s',
   { encoding: 'utf8', timeout: 90000 }).trim();
 const gradle = (directory, ...tasks) => execFileSync(resolve(root, 'android/gradlew'),
   ['-p', directory, '--max-workers=2', ...tasks], { cwd: root, stdio: 'inherit', timeout: 600000 });
-gradle(resolve(root, 'android'), ':runtime:assembleDeveloper');
-gradle(project, ':service:assembleDebug', ':client:assembleDebug', ':client:assembleUntrustedDebugAndroidTest', ':client:assembleControlDebugAndroidTest', ':client:assembleFirstDebugAndroidTest', ':client:assembleSecondDebugAndroidTest',
-  ':service:lintDebug', ':client:lintUntrustedDebug', ':client:lintControlDebug', ':client:lintFirstDebug', ':client:lintSecondDebug');
-
+const enrollment = process.argv[4] === 'provider';
+if (!process.env.JAVA_HOME) throw Error('Set JAVA_HOME for the disposable client signer');
+if (enrollment) {
+  gradle(resolve(root, 'android'), ':runtime-service:assembleDeveloper', ':runtime-service:lintDeveloper');
+  gradle(project, ':client:assembleUntrustedDebug', ':client:assembleUntrustedDebugAndroidTest', ':client:lintUntrustedDebug');
+} else {
+  gradle(resolve(root, 'android'), ':runtime:assembleDeveloper');
+  gradle(project, ':service:assembleDebug', ':client:assembleDebug', ':client:assembleUntrustedDebugAndroidTest', ':client:assembleControlDebugAndroidTest', ':client:assembleFirstDebugAndroidTest', ':client:assembleSecondDebugAndroidTest',
+    ':service:lintDebug', ':client:lintUntrustedDebug', ':client:lintControlDebug', ':client:lintFirstDebug', ':client:lintSecondDebug');
+}
 const prefix = 'computer.nirvana.moksha.probe.';
 const packages = adb('shell', 'pm', 'list', 'packages', '-u').split(/\r?\n/);
 if (!packages.includes('package:android')) throw Error('Cannot verify installed packages');
@@ -32,8 +38,10 @@ function collect(folder, id, expectsHost = false) {
   if (expectsHost !== entries.includes('/libmoksha_host.so')) throw Error('Unexpected JNI placement');
   artifacts.push({ id, file, bytes: statSync(file).size });
 }
-collect(resolve(project, 'service/build/outputs/apk/debug'), prefix + 'service.dev', true);
-const flavors = ['untrusted', 'control', 'first', 'second'];
+if (enrollment) collect(resolve(root, 'android/runtime-service/build/outputs/apk/developer'),
+  'computer.nirvana.moksha.runtime.dev', true);
+else collect(resolve(project, 'service/build/outputs/apk/debug'), prefix + 'service.dev', true);
+const flavors = enrollment ? ['untrusted'] : ['untrusted', 'control', 'first', 'second'];
 for (const flavor of flavors) {
   const id = prefix + 'client.dev.' + flavor;
   const apk = resolve(project, 'client/build/outputs/apk');
@@ -54,6 +62,9 @@ try {
       'env:PROBE_PASSWORD', '--out', file, item.file], { env });
     item.file = file;
   }
+} catch (error) {
+  rmSync(scratch, { recursive: true, force: true });
+  throw error;
 } finally {
   rmSync(key, { force: true });
   delete env.PROBE_PASSWORD;
@@ -67,9 +78,14 @@ try {
   }
   for (const flavor of flavors) {
     const id = prefix + 'client.dev.' + flavor;
-    const result = adb('shell', 'am', 'instrument', '-w', id + '.test/androidx.test.runner.AndroidJUnitRunner');
-    if (!result.includes('OK (1 test)') || !result.includes('CoreTest'))
+    const test = enrollment ? 'EnrollmentTest' : 'CoreTest';
+    const result = adb('shell', 'am', 'instrument', '-w', '-e', 'class', prefix + 'client.' + test, id + '.test/androidx.test.runner.AndroidJUnitRunner');
+    if (!result.includes('OK (1 test)') || !result.includes(test))
       throw Error('Provider check failed: ' + result.slice(-1800));
+    if (enrollment) {
+      console.log(JSON.stringify({ suite: 'provider', cases: ['consentAndRevocation'] }));
+      continue;
+    }
     if (flavor === 'untrusted') {
       if (!result.includes('PROBE denied')) throw Error('Missing permission check');
       console.log(JSON.stringify({ suite: 'provider-spike', flavor, cases: ['differentSignerDenied'] }));

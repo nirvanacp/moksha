@@ -1,6 +1,7 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <uses-permission android:name="computer.nirvana.moksha.probe.BIND"/>
-    <queries><package android:name="computer.nirvana.moksha.probe.service.dev"/><package android:name="computer.nirvana.moksha.probe.client.dev.second"/></queries>
+    <uses-permission android:name="computer.nirvana.moksha.runtime.dev.permission.BIND_MOKSHA_RENDERER"/>
+    <queries><package android:name="computer.nirvana.moksha.runtime.dev"/><package android:name="computer.nirvana.moksha.probe.service.dev"/><package android:name="computer.nirvana.moksha.probe.client.dev.second"/></queries>
     <application android:allowBackup="false">
         <activity android:name=".SurfaceActivity" android:exported="false"/>
     </application>

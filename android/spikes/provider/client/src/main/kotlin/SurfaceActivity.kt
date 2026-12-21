@@ -5,6 +5,13 @@ import android.os.Bundle
 import android.webkit.WebView
 
 class SurfaceActivity : Activity() {
+    companion object { val results = java.util.concurrent.LinkedBlockingQueue<Int>() }
+
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: android.content.Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == 23) results.offer(resultCode)
+    }
+
     lateinit var site: WebView
 
     @android.annotation.SuppressLint("SetJavaScriptEnabled")

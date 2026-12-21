@@ -207,7 +207,7 @@ class CoreTest {
         }
     }
 
-    private companion object {
+    companion object {
         const val BINDING = """{"kind":"binding"}"""
         const val CONFIG = """{"appletId":"main","revision":"1","target":"kotlin","entry":"Main",
             "origins":["https://example.invalid"],"contexts":[

@@ -4,6 +4,8 @@ android {
     namespace = "computer.nirvana.moksha.probe.client"
     compileSdk = 37
     sourceSets.getByName("main").kotlin.srcDir("../../../native/renderer")
+    sourceSets.getByName("androidTest").kotlin.srcDirs(
+        "../../../runtime-ipc/src/main/kotlin", "../../../../contracts/generated/android")
     defaultConfig {
         minSdk = 26
         targetSdk = 37
@@ -17,6 +19,7 @@ android {
         create("first") { dimension = "identity"; applicationIdSuffix = ".first" }
         create("second") { dimension = "identity"; applicationIdSuffix = ".second" }
     }
+    sourceSets.getByName("untrusted").assets.srcDir("../../../runtime-service/src/developer/assets")
     sourceSets.getByName("control").jniLibs.srcDir("../../../runtime/build/generated/moksha/developer/jniLibs")
 }
 androidComponents.beforeVariants { it.enable = it.buildType == "debug" }
