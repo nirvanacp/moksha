@@ -91,7 +91,7 @@ export function generateReference(root) {
     return { [pkg]: { entry, language: 'Kotlin SDK declarations', declarations } };
   }
   const dart = pick('flutter/moksha/lib/moksha.dart',
-    /^  (?:static )?(?:Future<[^ \n]+>|FeedSubscription<T>|ActionHandle) (?:open|observe<T>|verifyAccount|perform|lookup|actionRevision|markReviewed|navigate|back|showWebsite|diagnostic|get|put|close)\([^]*?\)(?= (?:async|=>|\{))/gm);
+    /^  (?:static )?(?:Future<[^ \n]+>|FeedSubscription<T>|ActionHandle) (?:open|observe<T>|verifyAccount|perform|lookup|actionRevision|markReviewed|navigate|back|loadPath|showWebsite|diagnostic|get|put|close)\([^]*?\)(?= (?:async|=>|\{))/gm);
   const entry = (manifest, sdk) => ({ manifest, sdk: { '@moksha/page': page, ...sdk } });
   return {
     web: entry(host, web),

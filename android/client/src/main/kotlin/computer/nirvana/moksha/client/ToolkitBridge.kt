@@ -306,6 +306,10 @@ class ToolkitBridge(private val activity: Activity, private val host: ToolkitHos
                     JSONObject().put("name", it.name).put("parameters", JSONObject(it.parameters))
                 }
             }
+            "loadPath" -> {
+                val path = body.opt("path") as? String ?: return failed(FailureCode.invalidInput)
+                client.loadPath(site(), path).thenApply { JSONObject().put("handled", it) }
+            }
             "showWebsite" -> client.showWebsite(site(), body.optBoolean("visible", true)).thenApply { JSONObject().put("handled", it) }
             "verifyAccount" -> client.verifyAccount(site()).thenApply { JSONObject().put("verified", it) }
             "actionRevision" -> client.actionRevision(site(), body.getString("command"), body.getString("target"))

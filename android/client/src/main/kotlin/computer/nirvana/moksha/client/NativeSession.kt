@@ -23,6 +23,7 @@ enum class Mode { PUSH, REPLACE, OPEN, SELECT }
 
 sealed interface SessionSignal {
     data class Route(val destination: Destination) : SessionSignal
+    data class Website(val context: String, val visible: Boolean) : SessionSignal
     data class Account(val context: String, val epoch: String, val verified: Boolean) : SessionSignal
     data class ActionChanged(val receipt: Receipt) : SessionSignal
     data class Status(val code: FailureCode) : SessionSignal
@@ -47,6 +48,12 @@ class NativeSession private constructor(
             try {
                 val window = EmbeddedRuntime(assets.configuration, restore, assets.bindServices(activity, services)).attach(activity, slot)
                 val observers = java.util.concurrent.CopyOnWriteArrayList<(SessionSignal) -> Unit>()
+                window.presentation = { context, visible ->
+                    val event = SessionSignal.Website(context, visible)
+                    for (observer in observers) {
+                        try { observer(event) } catch (_: RuntimeException) { observers.remove(observer) }
+                    }
+                }
                 window.signal = signal ?: { name, data ->
                     if (observers.isNotEmpty()) {
                         val event = when (name) {

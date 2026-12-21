@@ -182,6 +182,7 @@ Future<void> vectors() async {
         accounts.last.ownerEpoch != accounts.first.ownerEpoch,
   );
   step = 'website';
+  check(!await client.loadPath('main', '//other.invalid/'));
   for (final visible in [true, false]) {
     await client.showWebsite('main', visible: visible);
   }

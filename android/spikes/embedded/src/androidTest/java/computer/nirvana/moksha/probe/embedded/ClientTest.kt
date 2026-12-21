@@ -121,8 +121,10 @@ class ClientTest {
                 panel = root.getChildAt(0)
                 assertEquals(android.view.View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS, panel.importantForAccessibility)
                 val site = checkNotNull(page(panel))
-                serveFixture(site, "<body data-owner=first><main>Toolkit</main></body>")
+                serveFixture(site, "<body data-owner=first><main>Toolkit</main></body>", start = false)
             }
+            assertFalse(value("loadPath", """{"context":"main","path":"//other.invalid/"}""").getBoolean("handled"))
+            assertTrue(value("loadPath", """{"context":"main","path":"/client-fixture"}""").getBoolean("handled"))
             fun rows(): JSONObject {
                 while (true) {
                     val next = checkNotNull(events.poll(10, TimeUnit.SECONDS))
@@ -611,9 +613,15 @@ class ClientTest {
                             assertEquals("second", rows.items.single().value)
                         }
                         assertTrue(session.verifyAccount("main"))
-                        assertTrue(session.showWebsite("main", true))
-                        assertFalse(session.verifyAccount("main"))
-                        assertTrue(session.showWebsite("main", false))
+                        val visibility = java.util.concurrent.CopyOnWriteArrayList<Boolean>()
+                        session.onSignal { signal ->
+                            if (signal is SessionSignal.Website && signal.context == "main") visibility.add(signal.visible)
+                        }.use {
+                            assertTrue(session.showWebsite("main", true))
+                            assertFalse(session.verifyAccount("main"))
+                            assertTrue(session.showWebsite("main", false))
+                            assertEquals(listOf(true, false), visibility)
+                        }
                         assertTrue(session.verifyAccount("main"))
                         scenario.moveToState(androidx.lifecycle.Lifecycle.State.STARTED)
                         assertEquals("2", session.actionRevision("main", "activate", "control"))

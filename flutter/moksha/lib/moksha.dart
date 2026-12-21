@@ -324,6 +324,8 @@ final class MokshaSession {
   }
 
   Future<bool> back() async => (await _call('back', {}))['handled'];
+  Future<bool> loadPath(String context, String path) async =>
+      (await _call('loadPath', {'context': context, 'path': path}))['handled'];
   Future<bool> showWebsite(String context, {bool visible = true}) async =>
       (await _call(
           'showWebsite', {'context': context, 'visible': visible}))['handled'];

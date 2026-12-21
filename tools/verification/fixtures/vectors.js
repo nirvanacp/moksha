@@ -92,6 +92,7 @@ async function vectors() {
   await until(() => accounts.length >= 3 && accounts.at(-1).verified);
   check(!accounts.at(-2).verified && accounts.at(-1).ownerEpoch !== accounts[0].ownerEpoch);
   step = 'website';
+  check(!await client.loadPath('main', '//other.invalid/'));
   for (const visible of [true, false]) await client.invoke('showWebsite', { context: 'main', visible });
   await until(() => websites.join() === 'true,false');
   step = 'close';

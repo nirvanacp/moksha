@@ -11,3 +11,5 @@ Run [project checks](../common/verification.md) before installation.
 Register session.onSignal and handle SessionSignal.Account on the main thread. Track its context, epoch and verified flag. Close the registration at disposal. On proof loss or epoch change, clear private UI and invalidate pending reads. Also track document replacement independently. Check both generations after verifyAccount returns, before applying the result. See [DATA-03](../common/data.md).
 
 Use Session.loadPath(context, path) for a safe GET such as /items?page=2 on the mounted context's start origin. Validate the route and parameters first. Never pass a site action link. Absolute URLs, fragments, backslashes and network paths are rejected. True means the request started. Wait for a matching page observation before showing results. Session.navigate changes the applet route independently.
+
+Handle SessionSignal.Website in the session listener. Clear private UI when visible is true. On return, verify the account again before resuming private reads, even if the session feed has not changed. Treat a changed route or account as a new generation.
