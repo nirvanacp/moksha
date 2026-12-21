@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { checkGraph, validateProvider, validateProviderScope } from '../tools/applet/provider.mjs';
+import { developerCertificate, checkGraph, validateProvider, validateProviderScope } from '../tools/applet/provider.mjs';
 
 const provider = 'computer.nirvana.moksha.runtime.EmbeddedProvider';
 test('standalone accepts one packaged provider and ignores comments', () => {
@@ -36,4 +36,12 @@ test('distribution verification checks the resolved provider for each classpath'
   assert.throws(() => checkGraph(shared, 'shared', 'compile'));
   assert.throws(() => checkGraph(embedded + '\n' + shared, 'shared', 'runtime'));
   assert.throws(() => checkGraph(embedded + ' FAILED', 'embedded', 'runtime'));
+});
+
+test('the Dev service must have one certificate across Android signing schemes', () => {
+  const line = ' certificate SHA-256 digest: ' + 'a'.repeat(64);
+  assert.equal(developerCertificate('Signer #1' + line), 'a'.repeat(64));
+  assert.equal(developerCertificate('V2 Signer:' + line + '\nV3 Signer:' + line), 'a'.repeat(64));
+  assert.throws(() => developerCertificate(''));
+  assert.throws(() => developerCertificate('Signer #1' + line + '\nSigner #2' + line.slice(0, -1) + 'b'));
 });

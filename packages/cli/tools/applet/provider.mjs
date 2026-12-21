@@ -64,3 +64,12 @@ export function checkGraph(graph, mode, scope) {
     throw Error('Unexpected provider in ' + mode + ' ' + scope + ' classpath');
   }
 }
+
+// Build-tools 36 numbers signers. Version 37 prefixes each signing scheme.
+export function developerCertificate(output) {
+  const digests = new Set([...output.matchAll(
+    /^(?:Signer #\d+|V\d+(?:\.\d+)? Signer:) certificate SHA-256 digest: ([0-9a-f]{64})\r?$/gm
+  )].map(match => match[1]));
+  if (digests.size !== 1) throw Error('Expected one verified Moksha Runtime Dev certificate');
+  return [...digests][0];
+}

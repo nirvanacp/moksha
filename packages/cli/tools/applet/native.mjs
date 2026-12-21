@@ -1,5 +1,5 @@
 import { runtimeMatrix } from './runtime-matrix.mjs';
-import { checkGraph, checkProvider, validateProviderScope } from './provider.mjs';
+import { developerCertificate, checkGraph, checkProvider, validateProviderScope } from './provider.mjs';
 import { localArtifacts } from '../artifacts.mjs';
 import { TOOLS_VERSION } from './compat.mjs';
 import { build } from 'esbuild';
@@ -225,9 +225,8 @@ export async function buildNative(directory, { runtime, release = false } = {}) 
         .sort((a, b) => b.localeCompare(a, 'en', { numeric: true }))
         .find(v => existsSync(join(tools, v, 'apksigner')));
       if (!version) throw Error('Install Android SDK build-tools with apksigner');
-      signer = run(join(tools, version, 'apksigner'), ['verify', '--print-certs', service], true)
-        .match(/^Signer #1 certificate SHA-256 digest: ([0-9a-f]{64})$/m)?.[1];
-      if (!signer) throw Error('Could not verify the Moksha Runtime Dev certificate');
+      signer = developerCertificate(run(join(tools, version, 'apksigner'),
+        ['verify', '--print-certs', service], true));
     }
     policy = (release ? 'release' : 'developer') + '\n' + signer + '\n';
     const assets = join(dir, 'build/generated/moksha', release ? 'liteReleaseAssets' : 'liteDeveloperAssets');
