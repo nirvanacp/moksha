@@ -1,0 +1,25 @@
+plugins { alias(libs.plugins.android.application) }
+
+android {
+    namespace = "computer.nirvana.moksha.probe.client"
+    compileSdk = 37
+    sourceSets.getByName("main").kotlin.srcDir("../jni")
+    defaultConfig {
+        minSdk = 26
+        targetSdk = 37
+        applicationId = "computer.nirvana.moksha.probe.client.dev"
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+    }
+    flavorDimensions += "identity"
+    productFlavors {
+        create("control") { dimension = "identity"; applicationIdSuffix = ".control" }
+        create("first") { dimension = "identity"; applicationIdSuffix = ".first" }
+        create("second") { dimension = "identity"; applicationIdSuffix = ".second" }
+    }
+    sourceSets.getByName("control").jniLibs.srcDir("../../../runtime/build/generated/moksha/developer/jniLibs")
+}
+androidComponents.beforeVariants { it.enable = it.buildType == "debug" }
+dependencies {
+    androidTestImplementation(libs.androidx.junit)
+    androidTestImplementation(libs.androidx.test.runner)
+}

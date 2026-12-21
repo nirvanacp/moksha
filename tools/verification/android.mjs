@@ -15,6 +15,11 @@ if (application !== 'computer.nirvana.moksha.dev') throw new Error('Only Moksha 
 if (['hosted', 'monorepo', 'candidate', 'picker', 'example', 'baseline', 'manager', 'gecko', 'windows'].includes(suite) && !process.env.ANDROID_HOME) {
   throw Error('Set ANDROID_HOME to the Android SDK directory before running ' + suite);
 }
+if (suite === 'provider-spike') {
+  execFileSync(process.execPath, [resolve(root, 'tools/verification/provider-spike.mjs'), device, application],
+    { cwd: root, stdio: 'inherit' });
+  process.exit(0);
+}
 if (suite === 'sdks' || suite === 'factory') {
   execFileSync(process.execPath, [resolve(root, 'tools/verification/sdks.mjs'), device, application],
     { cwd: root, stdio: 'inherit' });
