@@ -9,8 +9,9 @@ const root = resolve(import.meta.dirname, '../..');
 const cli = join(root, 'packages/cli/bin/moksha.mjs');
 if (!process.env.ANDROID_HOME) throw Error('Set ANDROID_HOME to build Android consumers');
 const [, , device, application, subset] = process.argv;
+const faults = subset === 'faults';
 const toolkit = ['toolkits', 'lite-toolkit'].includes(subset);
-const lite = subset === 'lite' || subset === 'lite-toolkit';
+const lite = faults || subset === 'lite' || subset === 'lite-toolkit';
 if (!lite && !toolkit && subset !== undefined && subset !== 'optimized' && subset !== 'consumers' && subset !== 'preflight') throw Error('Unknown sample suite');
 const optimized = subset === 'optimized';
 const consumersOnly = lite || optimized || subset === 'consumers';
@@ -47,7 +48,7 @@ function applet(...args) {
   return JSON.parse(json).result;
 }
 try {
-  if (lite) {
+  if (lite && !faults) {
     const service = 'computer.nirvana.moksha.runtime.dev';
     requireEmpty(service);
     execFileSync(join(root, 'android/gradlew'), ['-p', join(root, 'android'), '--max-workers=2',
@@ -84,7 +85,13 @@ try {
       ].join('\n            ')));
     }
     const check = applet('check', base);
-    const build = applet('build', base, '--runtime', lite ? 'shared' : 'embedded');
+    const result = applet('build', base, '--runtime', faults ? 'all' : lite ? 'shared' : 'embedded');
+    const build = faults ? result.artifacts.find(item => item.runtime === 'shared') : result;
+    if (faults) {
+      const other = result.artifacts.find(item => item.runtime === 'embedded');
+      if (other.applicationId !== expected[target]) throw Error('Unexpected standalone sample');
+      install(other.applicationId, other.apk);
+    }
     if (optimized) {
       execFileSync(join(root, 'android/gradlew'), ['-p', base, '--max-workers=2', 'assembleStandaloneRelease'],
         { cwd: base, stdio: 'inherit' });
@@ -112,8 +119,16 @@ try {
     console.log(JSON.stringify({ target, id, bytes: statSync(build.apk).size }));
   }
   if (device) {
-    const suites = toolkit ? [subset] : lite ? ['lite-restore'] : consumersOnly ? ['consumers'] : ['consumers', 'toolkits', 'react-sdk', 'hosted', 'example', 'monorepo', 'picker'];
+    if (faults) requireEmpty('computer.nirvana.moksha.runtime.dev');
+    const suites = faults ? ['missing-runtime', 'lost-runtime', 'removed-runtime'] : toolkit ? [subset] : lite ? ['lite-restore'] : consumersOnly ? ['consumers'] : ['consumers', 'toolkits', 'react-sdk', 'hosted', 'example', 'monorepo', 'picker'];
     for (const suite of suites) {
+      if (faults && suite === 'lost-runtime') install('computer.nirvana.moksha.runtime.dev',
+        join(root, 'android/runtime-service/build/outputs/apk/developer/runtime-service-developer.apk'));
+      if (faults && suite === 'removed-runtime') {
+        const service = 'computer.nirvana.moksha.runtime.dev';
+        if (installed.at(-1) !== service || !adb('uninstall', service).endsWith('Success')) throw Error('Runtime removal failed');
+        installed.pop();
+      }
       execFileSync(process.execPath, [join(root, 'tools/verification/android.mjs'),
         '--suite', suite, '--device', device, '--application', application], {
         cwd: root, stdio: 'inherit', env: { ...process.env, MOKSHA_DISPOSABLE_SAMPLES: '1' },

@@ -103,6 +103,53 @@ class ConsumerTest {
         shell("input keyevent KEYCODE_HOME")
     }
 
+    private val runtime = "computer.nirvana.moksha.runtime.dev"
+    private val samples = listOf("app.moksha.a60fa5234f656724ee233", "app.moksha.a1ac3f3111d4e6ee72ac5")
+
+    private fun launchSample(id: String) {
+        shell("am start -W -a android.intent.action.MAIN -c android.intent.category.LAUNCHER " +
+            "-f 0x10200000 -n $id/applet.MainActivity")
+    }
+
+    @Test fun missingRuntime() {
+        check(InstrumentationRegistry.getArguments().getString("samples") == "disposable")
+        check(shell("pm path $runtime").isEmpty())
+        for (base in samples) {
+            val lite = "$base.lite.dev"
+            shell("am force-stop $lite")
+            launchSample(lite)
+            screen(lite, "Install Moksha Runtime to use this Lite app.")
+            screen(lite, "Cancel", true)
+            screen(lite, "Reconnect")
+            val standalone = "$base.dev"
+            shell("am force-stop $standalone")
+            launchSample(standalone)
+            screen(standalone, "Ready")
+        }
+    }
+
+    @Test fun runtimeDeath() {
+        check(InstrumentationRegistry.getArguments().getString("samples") == "disposable")
+        for (base in samples) {
+            val id = "$base.lite.dev"
+            shell("am force-stop $id")
+            launchSample(id)
+            screen(runtime, "Allow", true)
+            screen(id, "Ready")
+        }
+        // Two independent application processes have live windows in one service.
+        val pid = shell("pidof $runtime")
+        check(pid.isNotEmpty())
+        shell("am force-stop $runtime")
+        for (base in samples.reversed()) {
+            val id = "$base.lite.dev"
+            launchSample(id)
+            screen(id, "Reconnect", true)
+            screen(id, "Ready")
+            check(shell("pidof $runtime").let { it.isNotEmpty() && it != pid })
+        }
+    }
+
     @Test fun independentSessions() {
         val first = "app.moksha.a06870666fafbf201b721.dev"
         val second = "app.moksha.a338ffc3a736f95b58f36.dev"

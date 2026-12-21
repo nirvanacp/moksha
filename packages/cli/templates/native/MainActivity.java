@@ -71,6 +71,22 @@ public final class MainActivity extends ComponentActivity {
         append(body, button);
     }
 
+    private void recover(FrameLayout root) {
+        if (isDestroyed() || isFinishing()) return;
+        root.removeAllViews();
+        LinearLayout panel = new LinearLayout(this);
+        panel.setPadding(dp(22), dp(22), dp(22), dp(22));
+        panel.setOrientation(LinearLayout.VERTICAL);
+        panel.setGravity(android.view.Gravity.CENTER_VERTICAL);
+        label(panel, "Reader disconnected", 24);
+        Button retry = new Button(this);
+        retry.setText("Reconnect");
+        retry.setAllCaps(false);
+        retry.setOnClickListener(view -> recreate());
+        append(panel, retry);
+        root.addView(panel);
+    }
+
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
         computer.nirvana.moksha.runtime.DebugControls.install(this);
@@ -91,12 +107,11 @@ public final class MainActivity extends ComponentActivity {
                 if (!"count".equals(operation)) throw new IllegalArgumentException();
                 return arguments.toString().length() + " characters saved";
             })
-            .open(this, worker, error -> status.setText("Reader closed"))
+            .open(this, worker, error -> main.execute(() -> recover(root)))
             .whenCompleteAsync((client, error) -> {
                 if (isDestroyed()) { if (client != null) client.close(); return; }
                 if (error != null) {
-                    root.addView(screen);
-                    status.setText("Reader unavailable");
+                    recover(root);
                     return;
                 }
                 session = client;

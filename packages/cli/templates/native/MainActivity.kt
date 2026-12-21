@@ -62,6 +62,25 @@ class MainActivity : ComponentActivity() {
         val root = FrameLayout(this)
         setContentView(root)
         val screen = ComposeView(this).apply { setContent { Reader() } }
+        fun recover() {
+            if (isDestroyed || isFinishing) return
+            client = null
+            lines = emptyList()
+            thumbnail = null
+            root.removeAllViews()
+            root.addView(ComposeView(this).apply {
+                setContent {
+                    Column(Modifier.fillMaxSize().background(paper).safeContentPadding().padding(24.dp),
+                        verticalArrangement = Arrangement.Center) {
+                        BasicText("Reader disconnected", style = TextStyle(ink, 24.sp, FontWeight.Bold))
+                        Spacer(Modifier.height(16.dp))
+                        BasicText("Reconnect", Modifier.fillMaxWidth().background(accent, RoundedCornerShape(12.dp))
+                            .clickable(role = Role.Button) { recreate() }.padding(16.dp),
+                            style = TextStyle(Color.White, 16.sp))
+                    }
+                }
+            })
+        }
         scope.launch {
             try {
                 val service = LocalService { operation, value ->
@@ -72,6 +91,9 @@ class MainActivity : ComponentActivity() {
                     services = mapOf("summary" to service), restore = setOf("notes"))
                 notes = session.initial.name == "notes"
                 client = session
+                scope.launch {
+                    session.failure.collectLatest { if (it != null && client === session) recover() }
+                }
                 session.mount("main", root, screen, 0xfff8f6ef.toInt()) {
                     status = "Unable to open the website"
                 }
@@ -91,8 +113,8 @@ class MainActivity : ComponentActivity() {
                 }
             } catch (failure: CancellationException) { throw failure }
             catch (_: Exception) {
-                status = "Could not start the reader"
-                if (screen.parent == null) root.addView(screen)
+                client?.close()
+                recover()
             }
         }
     }
