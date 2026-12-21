@@ -42,11 +42,15 @@ class BoundTest {
                 Wire.send(binder, Wire.CALL, request, callback)
                 return checkNotNull(replies.poll(5, TimeUnit.SECONDS)).also { assertEquals(seq, it.sequence) }
             }
-            val hello = "${Wire.VERSION}|${grant.nonce}|$hash"
-            assertEquals("incompatible", call(Action.HELLO, "0|x|x").status.name)
+            val hello = Wire.hello(grant.nonce, hash)
+            for (bad in listOf("0|x|x", hello.replaceFirst("1|1|", "2|3|"),
+                hello.replaceFirst("1|1|", "0|0|"), hello.replace("browser", "other")))
+                assertEquals(Wire.Status.incompatible, call(Action.HELLO, bad).status)
             assertEquals("permissionDenied", call(Action.HELLO, hello).status.name)
             assertTrue(grants.approve(grant))
-            generation = call(Action.HELLO, hello).generation
+            val helloReply = call(Action.HELLO, hello.replaceFirst("1|1|", "1|3|"))
+            assertTrue(Wire.compatible(helloReply.body))
+            generation = helloReply.generation
             assertTrue(generation.isNotEmpty())
             assertEquals("ready", call(Action.OPEN, "primary").body)
             val request = """{"contract":1,"id":"1","kind":"request","operation":"open","timeoutMs":1000,

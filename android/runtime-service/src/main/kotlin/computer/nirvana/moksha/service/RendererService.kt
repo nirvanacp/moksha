@@ -130,9 +130,8 @@ class RendererService : Service() {
             if (packet.action != Wire.Action.HELLO || packet.part != 0 || packet.generation.isNotEmpty())
                 return reject("contextReplaced")
             if (clients.size >= 16 || clients.keys.count { it.uid == key.uid } >= 4) return reject("overload")
-            val fields = packet.body.split('|', limit = 4)
-            if (fields.size != 3 || fields[0] != Wire.VERSION.toString()) return reject("incompatible")
-            val grant = Grant(Installation.resolve(packageManager, key.uid), fields[1], fields[2])
+            val selected = Wire.negotiate(packet.body) ?: return reject("incompatible")
+            val grant = Grant(Installation.resolve(packageManager, key.uid), selected.nonce, selected.manifest)
             if (!grants.allowed(grant)) return reject("permissionDenied")
             val death = IBinder.DeathRecipient { worker.post { retire(key) } }
             key.callback.linkToDeath(death, 0)
@@ -143,7 +142,7 @@ class RendererService : Service() {
                 if (clients[key] === client && client.handle.isEmpty()) timeout(key, client)
             }, client, SystemClock.uptimeMillis() + 15000)
             if (!send(key, packet.copy(generation = client.generation,
-                    body = "${Wire.VERSION}|${Wire.MAX_PACKET}|request,browser,cancel,close"))) retire(key)
+                    body = selected.reply))) retire(key)
             return
         }
         if (existing.generation != packet.generation || packet.sequence <= existing.last ||

@@ -15,6 +15,29 @@ if (application !== 'computer.nirvana.moksha.dev') throw new Error('Only Moksha 
 if (['hosted', 'monorepo', 'candidate', 'picker', 'example', 'baseline', 'manager', 'gecko', 'windows'].includes(suite) && !process.env.ANDROID_HOME) {
   throw Error('Set ANDROID_HOME to the Android SDK directory before running ' + suite);
 }
+if (suite === 'provider-service') {
+  if (!process.env.ANDROID_HOME) throw Error('Set ANDROID_HOME for service verification');
+  const packages = execFileSync(resolve(process.env.ANDROID_HOME, 'platform-tools/adb'),
+    ['-s', device, 'shell', 'pm', 'list', 'packages', '-u'], { encoding: 'utf8' }).split(/\r?\n/);
+  const id = 'computer.nirvana.moksha.runtime.dev';
+  if (!packages.includes('package:android') || [id, id + '.test'].some(name => packages.includes('package:' + name)))
+    throw Error('Runtime verification requires empty Dev slots');
+  const start = Date.now();
+  execFileSync(resolve(root, 'android/gradlew'), ['-p', resolve(root, 'android'), '--max-workers=2',
+    ':runtime-ipc:lintDeveloper', ':runtime-service:lintDeveloper', ':runtime-service:connectedDeveloperAndroidTest'],
+    { cwd: root, stdio: 'inherit' });
+  const dir = resolve(root, 'android/runtime-service/build/outputs/androidTest-results/connected/developer');
+  const reports = readdirSync(dir).filter(name => name.startsWith('TEST-') && name.endsWith('.xml'))
+    .map(name => resolve(dir, name)).filter(path => statSync(path).mtimeMs >= start);
+  const expectedCases = ['registeredRenderer', 'grantIsInstallationAndManifestSpecific', 'roundTrip', 'rejectsMalformedMessages'];
+  if (reports.length !== 1) throw Error('Missing unique fresh service report');
+  const report = readFileSync(reports[0], 'utf8');
+  const cases = [...report.matchAll(/<testcase\b[^>]*?\bname="([^"]+)"/g)].map(match => match[1]);
+  if (cases.length !== expectedCases.length || expectedCases.some(name => !cases.includes(name)) ||
+      /<(failure|error|skipped)\b/.test(report)) throw Error('Service checks incomplete');
+  console.log(JSON.stringify({ suite, cases, elapsedMs: Date.now() - start }));
+  process.exit(0);
+}
 if (suite === 'provider-spike' || suite === 'provider') {
   execFileSync(process.execPath, [resolve(root, 'tools/verification/provider-spike.mjs'), device, application, suite],
     { cwd: root, stdio: 'inherit' });

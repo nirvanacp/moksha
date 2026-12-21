@@ -11,7 +11,36 @@ object Wire {
     const val RESULT = CALL + 1
     const val MAX_PACKET = 63 * 1024
     const val MAX_BODY = 60 * 1024
-    const val VERSION = Versions.SDK_CONTRACT
+    // Binder is independently upgradeable from the applet SDK and page wire.
+    const val MIN_VERSION = 1
+    const val VERSION = 1
+    private const val FEATURES = "request,browser,cancel,close"
+    fun hello(nonce: String, hash: String) = "$MIN_VERSION|$VERSION|$MAX_PACKET|$FEATURES|$nonce|$hash"
+
+    data class Selection(val nonce: String, val manifest: String, val reply: String)
+
+    fun negotiate(hello: String): Selection? {
+        if (hello.length > 512) return null
+        val fields = hello.split('|', limit = 7)
+        if (fields.size != 6) return null
+        val minimum = fields[0].toIntOrNull() ?: return null
+        val maximum = fields[1].toIntOrNull() ?: return null
+        val limit = fields[2].toIntOrNull() ?: return null
+        val selected = minOf(maximum, VERSION)
+        if (minimum < 1 || selected < maxOf(minimum, MIN_VERSION) || limit < MAX_PACKET) return null
+        val supported = FEATURES.split(',')
+        if (fields[3].split(',').any { it !in supported }) return null
+        return Selection(fields[4], fields[5], "$selected|$MAX_PACKET|$FEATURES")
+    }
+
+    fun compatible(reply: String): Boolean {
+        if (reply.length > 512) return false
+        val fields = reply.split('|', limit = 4)
+        if (fields.size != 3) return false
+        val selected = fields[0].toIntOrNull() ?: return false
+        return selected in MIN_VERSION..VERSION && fields[1].toIntOrNull() == MAX_PACKET &&
+            fields[2].split(',').containsAll(FEATURES.split(','))
+    }
 
     enum class Status { ok, invalidInput, overload, permissionDenied, deadline, contextReplaced, incompatible, conflict, serviceFailure }
     enum class Action { HELLO, OPEN, REQUEST, BROWSER, CANCEL, CLOSE }

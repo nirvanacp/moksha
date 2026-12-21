@@ -76,7 +76,7 @@ class RuntimeChannel private constructor(
                     }
                     if (frame.action == Wire.Action.HELLO) {
                         require(frame.generation.isNotEmpty())
-                        require(frame.body == "${Wire.VERSION}|${Wire.MAX_PACKET}|request,browser,cancel,close")
+                        require(Wire.compatible(frame.body))
                         generation = frame.generation
                     } else {
                         require(frame.generation == generation)
@@ -173,7 +173,7 @@ class RuntimeChannel private constructor(
                 val nonce = RuntimeTarget.nonce(context)
                 bound = context.bindService(target.service(), connection, Context.BIND_AUTO_CREATE)
                 if (!bound) return@post stop("unavailable")
-                submit(Wire.Action.HELLO, "", "${Wire.VERSION}|$nonce|$hash", 6000)
+                submit(Wire.Action.HELLO, "", Wire.hello(nonce, hash), 6000)
                     .thenCompose { submit(Wire.Action.OPEN, "", slot, 6000) }
                     .whenComplete { _, cause ->
                         if (cause != null) stop("disconnected")

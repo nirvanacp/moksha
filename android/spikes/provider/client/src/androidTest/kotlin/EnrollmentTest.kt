@@ -60,7 +60,7 @@ class EnrollmentTest {
         val target = RuntimeTarget(true, pin)
         val manifest = context.assets.open("moksha.json").use { it.readBytes() }
         val hash = MessageDigest.getInstance("SHA-256").digest(manifest).joinToString("") { "%02x".format(it) }
-        val hello = "${Wire.VERSION}|$nonce|$hash"
+        val hello = Wire.hello(nonce, hash)
         check(context.packageManager.checkSignatures(context.packageName, runtime) ==
             android.content.pm.PackageManager.SIGNATURE_NO_MATCH)
         fun rejected(destination: RuntimeTarget, reason: String) {
