@@ -265,6 +265,53 @@ class ClientTest {
         }
     }
 
+    @Test fun lateProviderClosesOnce() {
+        for (cause in listOf("cancel", "destroy", "deadline")) {
+            // A non-cancellable provider makes the lost race observable in the client.
+            val late = object : CompletableFuture<RuntimeWindow>() {
+                override fun cancel(mayInterruptIfRunning: Boolean) = false
+            }
+            val assets = object : AppletAssets {
+                override val applet = "main"
+                override val capabilities = emptyList<String>()
+                override val initialContexts = emptyList<String>()
+                override fun attach(activity: android.app.Activity, slot: String, restore: Set<String>,
+                                    services: Map<String, LocalService>) = late
+            }
+            val count = java.util.concurrent.atomic.AtomicInteger()
+            val closed = CompletableFuture<Boolean>()
+            val transport = object : Transport {
+                override fun connect(events: (String) -> Unit, retired: () -> Unit) = error("Late connection")
+                override fun start() = error("Late start")
+                override fun exchange(frame: String, started: Long) = error("Late request")
+                override fun close() {
+                    count.incrementAndGet()
+                    closed.complete(android.os.Looper.myLooper() == android.os.Looper.getMainLooper())
+                }
+            }
+            val type = RuntimeWindow::class.java
+            val window = java.lang.reflect.Proxy.newProxyInstance(type.classLoader, arrayOf(type)) { _, method, _ ->
+                check(method.name == "getTransport")
+                transport
+            } as RuntimeWindow
+            ActivityScenario.launch(ProbeActivity::class.java).use { scenario ->
+                lateinit var opened: CompletableFuture<NativeSession>
+                scenario.onActivity { opened = NativeSession.open(it, "delayed", assets, emptyMap(), emptySet()) { fail() } }
+                if (cause == "cancel") assertTrue(opened.cancel(false))
+                else {
+                    if (cause == "destroy") scenario.moveToState(androidx.lifecycle.Lifecycle.State.DESTROYED)
+                    val error = assertThrows(ExecutionException::class.java) { opened.get(20, TimeUnit.SECONDS) }
+                    assertEquals(if (cause == "destroy") FailureCode.contextReplaced else FailureCode.deadline,
+                        (error.cause as ClientFailure).code)
+                }
+                assertTrue(late.complete(window))
+                assertTrue(closed.waitFor())
+                androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().waitForIdleSync()
+                assertEquals(1, count.get())
+            }
+        }
+    }
+
     @Test fun closingInterruptsUnansweredExchange() {
         val entered = CompletableFuture<Unit>()
         val stalled = CompletableFuture<String>()

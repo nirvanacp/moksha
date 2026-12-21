@@ -38,6 +38,7 @@ class ToolkitBridge(private val activity: Activity, private val host: ToolkitHos
     private val content = checkNotNull(activity.findViewById<FrameLayout>(android.R.id.content))
     private var session: NativeSession? = null
     private var opening = false
+    private var startup: CompletableFuture<*>? = null
     private var closed = false
     private var shown: String? = null
     private val views = mutableMapOf<View, Int>()
@@ -116,18 +117,23 @@ class ToolkitBridge(private val activity: Activity, private val host: ToolkitHos
         val config = host.configurationHash
         val module = host.moduleHash
         val restore = host.restorableScreens.toSet()
-        CompletableFuture.supplyAsync { RuntimeProvider.load(assets, config, module, services.keys) }
-            .whenComplete { loaded, error -> main.post {
+        val loading = CompletableFuture.supplyAsync { RuntimeProvider.load(assets, config, module, services.keys) }
+        startup = loading
+        loading.whenComplete { loaded, error -> main.post {
+                startup = null
                 if (closed || error != null) {
                     opening = false
-                    val failure = (error?.cause ?: error) as? ProviderFailure
+                    val failure = generateSequence(error) { it.cause }.take(12).filterIsInstance<ProviderFailure>().firstOrNull()
                     result.completeExceptionally(ClientFailure(if (closed) FailureCode.contextReplaced
                         else failure?.code ?: FailureCode.invalidInput))
                     return@post
                 }
-                NativeSession.open(activity, "toolkit", loaded, services, restore, { name, data -> emit(name, data) }) { fault ->
+                val attaching = NativeSession.open(activity, "toolkit", loaded, services, restore, { name, data -> emit(name, data) }) { fault ->
                     main.post { if (!closed) { emit("retired", fault.code.name); close() } }
-                }.whenComplete { client, failure -> main.post settle@{
+                }
+                startup = attaching
+                attaching.whenComplete { client, failure -> main.post settle@{
+                    startup = null
                     opening = false
                     if (closed || failure != null) {
                         client?.close()
@@ -394,6 +400,8 @@ class ToolkitBridge(private val activity: Activity, private val host: ToolkitHos
         check(Looper.myLooper() == main.looper)
         if (closed) return
         closed = true
+        startup?.cancel(false)
+        startup = null
         content.viewTreeObserver.takeIf { it.isAlive }?.removeOnGlobalLayoutListener(layout)
         lifecycle.removeObserver(this)
         shown?.let { present(it, false) }

@@ -5,6 +5,8 @@ import android.os.Handler
 import android.os.Looper
 import android.view.View
 import android.widget.FrameLayout
+import androidx.lifecycle.DefaultLifecycleObserver
+import androidx.lifecycle.LifecycleOwner
 import computer.nirvana.moksha.contracts.*
 import computer.nirvana.moksha.runtime.*
 import org.json.JSONArray
@@ -52,9 +54,17 @@ class NativeSession private constructor(
                 return ready
             }
             val timeout = Runnable { ready.completeExceptionally(ClientFailure(FailureCode.deadline)) }
+            val lifecycle = (activity as? LifecycleOwner)?.lifecycle
+            val observer = object : DefaultLifecycleObserver {
+                override fun onDestroy(owner: LifecycleOwner) {
+                    ready.completeExceptionally(ClientFailure(FailureCode.contextReplaced))
+                }
+            }
+            lifecycle?.addObserver(observer)
             main.postDelayed(timeout, 15000)
             ready.whenComplete { _, error ->
                 main.removeCallbacks(timeout)
+                main.post { lifecycle?.removeObserver(observer) }
                 if (error != null) pending.cancel(false)
             }
             pending.whenComplete { window, error ->
