@@ -1,5 +1,6 @@
 package computer.nirvana.moksha.runtime
 
+import computer.nirvana.moksha.browser.BrowserControls
 import android.app.Activity
 import android.app.AlertDialog
 import android.content.ClipData
@@ -66,6 +67,7 @@ object DebugControls {
         val lifecycle = (activity as LifecycleOwner).lifecycle
         val decor = activity.window.decorView as FrameLayout
         val button = Button(themed).apply {
+            tag = BrowserControls.diagnosticTag
             isAllCaps = false
             setOnClickListener { click() }
             visibility = View.GONE
