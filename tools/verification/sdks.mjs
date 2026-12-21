@@ -8,7 +8,7 @@ const root = resolve(import.meta.dirname, '../..');
 const cli = join(root, 'packages/cli/bin/moksha.mjs');
 if (!process.env.ANDROID_HOME) throw Error('Set ANDROID_HOME to build Android consumers');
 const [, , device, application, subset] = process.argv;
-if (subset !== undefined && subset !== 'consumers') throw Error('Unknown sample suite');
+if (subset !== undefined && subset !== 'consumers' && subset !== 'preflight') throw Error('Unknown sample suite');
 const consumersOnly = subset === 'consumers';
 if (process.argv.length > 2 && (!/^emulator-\d+$/.test(device) ||
     device !== process.env.ANDROID_SERIAL || application !== 'computer.nirvana.moksha.dev'))
@@ -20,10 +20,18 @@ const expected = {
 const installed = [];
 const adb = (...args) => execFileSync(join(process.env.ANDROID_HOME, 'platform-tools/adb'),
   ['-s', device, ...args], { encoding: 'utf8', timeout: 120000 }).trim();
-function install(id, apk) {
+function requireEmpty(id) {
   const packages = adb('shell', 'pm', 'list', 'packages', '-u').split(/\r?\n/);
   if (!packages.includes('package:android') || packages.includes('package:' + id))
     throw Error('Expected an empty emulator slot for ' + id);
+}
+if (subset === 'preflight') {
+  requireEmpty(expected.kotlin);
+  requireEmpty(expected.java);
+  process.exit(0);
+}
+function install(id, apk) {
+  requireEmpty(id);
   if (!adb('install', '-R', apk).endsWith('Success')) throw Error('Could not install ' + id);
   installed.push(id);
 }

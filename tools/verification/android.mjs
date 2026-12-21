@@ -82,6 +82,9 @@ const suites = new Map([
 // Keep each fixture's install, lock, fresh result check and teardown in its own process.
 if (['core', 'shell', 'embedded'].includes(suite)) {
   if (!process.env.ANDROID_HOME) throw Error('Set ANDROID_HOME for Android suites');
+  const samples = resolve(root, 'tools/verification/sdks.mjs');
+  if (suite === 'embedded') execFileSync(process.execPath, [samples, device, application, 'preflight'],
+    { cwd: root, stdio: 'inherit' });
   const groups = suite === 'embedded'
     ? ['schema', 'client', 'java-sdk', 'media', 'receipts', 'adapter', 'embedded-probe', 'endpoints', 'consumers']
     : suite === 'shell'
@@ -89,14 +92,10 @@ if (['core', 'shell', 'embedded'].includes(suite)) {
     : ['schema', 'endpoints', 'client', 'java-sdk', 'cache', 'media', 'receipts', 'adapter', 'monorepo', 'example', 'candidate'];
   const start = Date.now();
   for (const group of groups) {
-    if (group === 'consumers') {
-      execFileSync(process.execPath, [resolve(root, 'tools/verification/sdks.mjs'), device, application, 'consumers'],
-        { cwd: root, stdio: 'inherit' });
-      continue;
-    }
-    const child = spawnSync(process.execPath, [process.argv[1],
-      '--suite', group, '--device', device, '--application', application,
-    ], { cwd: root, stdio: 'inherit' });
+    const args = group === 'consumers'
+      ? [samples, device, application, 'consumers']
+      : [process.argv[1], '--suite', group, '--device', device, '--application', application];
+    const child = spawnSync(process.execPath, args, { cwd: root, stdio: 'inherit' });
     if (child.error) throw child.error;
     if (child.status !== 0) throw Error(suite + ' verification failed at ' + group);
   }

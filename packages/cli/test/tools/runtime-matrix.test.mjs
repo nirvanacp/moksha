@@ -34,7 +34,7 @@ test('release and explicit rehearsal share preparation and serialize both provid
 test('invalid selection and narrowing a release fail before any work', () => {
   for (const options of [{ supported: [] }, { supported: ['shared', 'shared'] },
     { purpose: 'release', runtime: 'embedded' }, { purpose: 'release', runtime: 'shared' },
-    { purpose: 'typo' }, { runtime: 'typo' }, { supported: ['embedded'], runtime: 'shared' }])
+    { purpose: 'integration' }, { purpose: 'typo' }, { runtime: 'typo' }, { supported: ['embedded'], runtime: 'shared' }])
     assert.throws(() => runtimeMatrix({ ...dual, ...options }));
 });
 

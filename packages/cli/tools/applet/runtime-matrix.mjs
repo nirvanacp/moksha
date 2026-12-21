@@ -7,6 +7,10 @@ export function runtimeMatrix({ supported, purpose, runtime }) {
   if (!Array.isArray(supported) || !supported.length || supported.some(id => !providers.includes(id)) ||
       new Set(supported).size !== supported.length) throw Error('Invalid supported runtimes');
   const available = providers.filter(id => supported.includes(id));
+  if (runtime !== undefined && runtime !== 'all' && !available.includes(runtime))
+    throw Error('Unsupported runtime for this applet');
+  if (purpose === 'integration' && runtime === undefined)
+    throw Error('Explicitly select a runtime or all for integration');
   if (purpose === 'release') {
     if (runtime !== undefined && runtime !== 'all' && (available.length !== 1 || runtime !== available[0]))
       throw Error('Release verification must include all supported runtimes');
@@ -14,7 +18,6 @@ export function runtimeMatrix({ supported, purpose, runtime }) {
   }
   if (runtime === 'all') return available;
   if (runtime === undefined) return [available[0]];
-  if (!available.includes(runtime)) throw Error('Unsupported runtime for this applet');
   return [runtime];
 }
 
