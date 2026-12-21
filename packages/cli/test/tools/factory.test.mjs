@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdtemp, rm, symlink, writeFile, readFile, mkdir } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, posix } from 'node:path';
-import { targets, api, exportKit, verifyKit, contents, VERSIONS } from '../../tools/applet/kit.mjs';
+import { targets, api, projectKit, exportKit, verifyKit, contents, VERSIONS } from '../../tools/applet/kit.mjs';
 
 async function scratch(t) {
   const dir = await mkdtemp(join(tmpdir(), 'factory-check-'));
@@ -92,4 +92,30 @@ test('Factory rejects tampering, platform instructions and output redirects', as
     files.set('AGENTS.md', invalid);
     assert.throws(() => lint(files));
   }
+});
+
+test('optional guidance warns on stale text but rejects incompatible kit identity', async t => {
+  const root = await scratch(t);
+  const kit = join(root, 'factory');
+  await mkdir(kit);
+  assert.equal(await projectKit(kit, 'kotlin'), null);
+  await exportKit(kit, 'kotlin');
+  await writeFile(join(kit, '.DS_Store'), '');
+  assert.deepEqual(await projectKit(kit, 'kotlin'), []);
+  await assert.rejects(verifyKit(kit), { code: 'KIT_MISMATCH' });
+  const file = join(kit, 'kit.json');
+  const original = JSON.parse(await readFile(file));
+  const mismatch = { code: 'KIT_MISMATCH' };
+  for (const patch of [{ target: 'web' }, { sdk: 'old' }, { contractHash: 'old' }, { target: null }, { target: 'unknown' }]) {
+    await writeFile(file, JSON.stringify({ ...original, ...patch }));
+    await assert.rejects(projectKit(kit, 'kotlin'), mismatch);
+    await assert.rejects(verifyKit(kit), mismatch);
+  }
+  await writeFile(file, JSON.stringify(original));
+  await writeFile(join(kit, 'AGENTS.md'), 'older text');
+  assert.match((await projectKit(kit, 'kotlin'))[0], /differ from their index/);
+  const { createHash } = await import('node:crypto');
+  original.files['AGENTS.md'] = createHash('sha256').update('older text').digest('hex');
+  await writeFile(file, JSON.stringify(original));
+  assert.match((await projectKit(kit, 'kotlin'))[0], /guidance differs.*kit export/);
 });

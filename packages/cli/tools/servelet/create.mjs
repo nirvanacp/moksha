@@ -31,6 +31,8 @@ export async function createServelet(target, options = {}) {
   if (id !== path.basename(directory)) throw toolError('USAGE', `The directory name must equal the servelet id ${id}`);
   const name = options.name ?? id;
   if (name.trim() === '' || name.length > 80) throw toolError('USAGE', 'Names are 1 to 80 characters');
+  const { stageKit, validateDestination } = await import('../applet/kit.mjs');
+  await validateDestination(directory);
   if (!(await isEmpty(directory))) throw toolError('TARGET_EXISTS', `${directory} is not empty`);
 
   const files = new Map();
@@ -45,7 +47,6 @@ export async function createServelet(target, options = {}) {
     .replaceAll('__MODULE__', `servelets/${id}`).replaceAll('__FRAMEWORK__', framework);
   await mkdir(directory, { recursive: true });
   for (const [file, source] of files) await writeFile(path.join(directory, file), replace(await readFile(source, 'utf8')));
-  const { stageKit } = await import('../applet/kit.mjs');
   await stageKit(directory, 'servelet');
   return { serveletId: id, directory, language, framework, runtime, engine, files: [...files.keys()].sort() };
 }

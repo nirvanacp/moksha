@@ -53,6 +53,7 @@ jobs:
       - run: npm run workspace -- check
       - run: npm run check:contracts
       - run: npm test
+      - run: npm run factory:check
       - run: npm run check:packages
       - run: npm run check:example
       - run: cargo build --workspace --locked

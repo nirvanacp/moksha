@@ -7,7 +7,7 @@ import { spawnSync } from 'node:child_process';
 import { dirname, resolve, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { decodeApplet } from '@moksha/contracts';
-import { emptyDirectory, stageKit, verifyKit } from './kit.mjs';
+import { emptyDirectory, stageKit, projectKit } from './kit.mjs';
 import { existsSync } from 'node:fs';
 import { CHECKOUT } from '../checkout.mjs';
 
@@ -135,7 +135,7 @@ export async function prepareNative(directory, emit = false) {
   const app = decodeApplet(config);
   validate(app);
   const kit = join(dir, 'factory');
-  if (await lstat(kit).catch(error => { if (error.code !== 'ENOENT') throw error; })) await verifyKit(kit, app.target);
+  const warnings = await projectKit(kit, app.target) ?? [];
   const packed = await build({ entryPoints: [join(dir, 'page.ts')], nodePaths: [join(root(), 'node_modules')],
     bundle: true, platform: 'browser', format: 'iife', target: 'es2022', write: false, logLevel: 'silent' });
   const script = packed.outputFiles[0].contents;
@@ -149,7 +149,7 @@ export async function prepareNative(directory, emit = false) {
     await writeFile(join(base, 'assets/reader.js'), script);
     await writeFile(join(base, 'java/applet/Bindings.java'), binding);
   }
-  return { appletId: app.appletId, target: app.target, configHash, moduleHash };
+  return { appletId: app.appletId, target: app.target, configHash, moduleHash, warnings };
 }
 
 function bindings(app, config, module) {

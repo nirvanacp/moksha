@@ -567,7 +567,7 @@ export async function checkApplet(directory, { servelets, lastBuild = true } = {
 
   let module = null, warnings = contextWarnings(manifest);
   const kitWarning = await guidanceWarning(base, compat.applet.installedSdk);
-  if (kitWarning) throw toolError('KIT_MISMATCH', kitWarning);
+  if (kitWarning) warnings.push(...kitWarning);
   if (config.page !== undefined) {
     const { definition, files } = await importPageModule(base, config.page);
     if (definition?.kind !== 'page-module') {
@@ -591,36 +591,17 @@ export async function checkApplet(directory, { servelets, lastBuild = true } = {
 // its guidance version does not determine runtime compatibility.
 async function guidanceWarning(base, installedSdk) {
   if (!installedSdk) return;
-  const local = path.join(base, 'factory');
-  if (existsSync(local)) {
-    const { verifyKit } = await import('./kit.mjs');
-    const kit = await verifyKit(local);
-    if (!['web', 'react-web'].includes(kit.target) || kit.sdk !== installedSdk) return 'Expected a matching hosted Factory kit';
-    const manifest = path.join(base, 'package.json');
-    if (existsSync(manifest)) {
-      const pkg = JSON.parse(await readFile(manifest, 'utf8'));
-      const dependencies = { ...pkg.devDependencies, ...pkg.dependencies };
-      const expected = dependencies['@moksha/react'] ? 'react-web' : 'web';
-      if (kit.target !== expected) return 'Expected a ' + expected + ' Factory kit';
-    }
-    return;
-  }
-  let directory = base;
+  const { projectKit } = await import('./kit.mjs');
+  const manifest = path.join(base, 'package.json');
+  const pkg = existsSync(manifest) ? JSON.parse(await readFile(manifest, 'utf8')) : {};
+  const dependencies = { ...pkg.devDependencies, ...pkg.dependencies };
+  const target = dependencies['@moksha/react'] ? 'react-web' : 'web';
+  let dir = base;
   for (let depth = 0; depth <= MAX_APPLET_DEPTH; depth++) {
-    const file = path.join(directory, 'factory', 'kit.json');
-    try {
-      const kit = JSON.parse(await readFile(file, 'utf8'));
-      if (typeof kit?.sdk !== 'string' || !kit.sdk) return 'Invalid factory/kit.json: missing SDK version';
-      if (kit.sdk !== installedSdk) {
-        return 'Builder kit ' + kit.sdk + ' differs from installed SDK ' + installedSdk +
-          '. Use a kit matching the installed local SDK.';
-      }
-      return;
-    } catch (error) {
-      if (error.code !== 'ENOENT') return 'Cannot read factory/kit.json: ' + error.message;
-    }
-    const parent = path.dirname(directory);
-    if (existsSync(path.join(directory, '.git')) || parent === directory) return;
-    directory = parent;
+    const warnings = await projectKit(path.join(dir, 'factory'), target, installedSdk);
+    if (warnings !== null) return warnings;
+    const parent = path.dirname(dir);
+    if (existsSync(path.join(dir, '.git')) || parent === dir) return;
+    dir = parent;
   }
 }

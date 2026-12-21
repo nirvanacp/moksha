@@ -8,7 +8,18 @@ import { TOOLS_VERSION } from './compat.mjs';
 import { CHECKOUT } from '../checkout.mjs';
 
 export const VERSIONS = Object.freeze({ sdk: TOOLS_VERSION, format: 1, compat: COMPAT });
+export async function validateDestination(directory) {
+  // Refuse redirects inside the output path before creating anything.
+  const destination = path.resolve(directory);
+  for (let dir = destination; dir !== path.dirname(dir); dir = path.dirname(dir)) {
+    if (process.platform === 'darwin' && ['/var', '/tmp'].includes(dir)) break;
+    try { await directoryOnly(dir); }
+    catch (error) { if (error.code !== 'ENOENT') throw error; }
+  }
+}
+
 export async function emptyDirectory(directory) {
+  await validateDestination(directory);
   const target = path.resolve(directory);
   try {
     const info = await lstat(target);
@@ -69,13 +80,6 @@ export async function contents(target) {
 
 export async function exportKit(directory, target = 'web') {
   const files = await contents(target);
-  // Refuse redirects inside the output path before creating anything.
-  const destination = path.resolve(directory);
-  for (let dir = destination; dir !== path.dirname(dir); dir = path.dirname(dir)) {
-    if (process.platform === 'darwin' && ['/var', '/tmp'].includes(dir)) break;
-    try { await directoryOnly(dir); }
-    catch (error) { if (error.code !== 'ENOENT') throw error; }
-  }
   const root = await emptyDirectory(directory);
   for (const [name, data] of files) {
     const file = path.join(root, name);
@@ -85,27 +89,72 @@ export async function exportKit(directory, target = 'web') {
   return verifyKit(root, target);
 }
 
-export async function verifyKit(directory, target) {
-  const root = path.resolve(directory);
+async function readIndex(root) {
+  const file = path.join(root, 'kit.json');
   await directoryOnly(root);
-  const index = path.join(root, 'kit.json');
-  if (!(await lstat(index)).isFile()) throw creatorError('KIT_MISMATCH', 'Invalid kit index');
-  const selected = target ?? JSON.parse(await readFile(index, 'utf8')).target;
-  const files = await contents(selected);
+  if (!(await lstat(file)).isFile()) throw creatorError('KIT_MISMATCH', 'Invalid kit index');
+  const data = await readFile(file, 'utf8');
+  let index;
+  try { index = JSON.parse(data); } catch { /* report invalid metadata below */ }
+  if (!targets.includes(index?.target)) throw creatorError('KIT_MISMATCH', 'Invalid Factory index or target');
+  return index;
+}
+
+// Never resolve paths supplied by a project index. Walk ordinary entries and
+// compare their relative names against expected digests or the CLI allowlist.
+async function compare(root, files, strict) {
   async function visit(prefix) {
-    const children = await readdir(path.join(root, prefix), { withFileTypes: true });
-    for (const child of children) {
+    for (const child of await readdir(path.join(root, prefix), { withFileTypes: true })) {
       const name = prefix + child.name;
+      if (!strict && child.isFile() && (name === 'kit.json' || ['.DS_Store', 'Thumbs.db'].includes(child.name))) continue;
       if (child.isDirectory() && [...files.keys()].some(key => key.startsWith(name + '/'))) {
         await visit(name + '/');
-      } else if (child.isFile() && files.has(name) && await readFile(path.join(root, name), 'utf8') === files.get(name)) {
+      } else if (child.isFile() && files.has(name)) {
+        const data = await readFile(path.join(root, name), 'utf8');
+        if (files.get(name) !== (strict ? data : digest(data))) throw creatorError('KIT_MISMATCH', 'Changed Factory entry ' + name);
         files.delete(name);
-      } else throw creatorError('KIT_MISMATCH', 'Unexpected or stale Factory entry ' + name);
+      } else throw creatorError('KIT_MISMATCH', 'Unexpected Factory entry ' + name);
     }
   }
   await visit('');
   if (files.size) throw creatorError('KIT_MISMATCH', 'Missing Factory entry ' + files.keys().next().value);
-  return { directory: root, target: selected, ...VERSIONS };
+}
+
+export async function verifyKit(directory, target) {
+  const root = path.resolve(directory);
+  try {
+    const index = await readIndex(root);
+    if (target && target !== index.target) throw creatorError('KIT_MISMATCH', 'Unexpected Factory target');
+    await compare(root, await contents(index.target), true);
+    return { directory: root, target: index.target, ...VERSIONS };
+  } catch (error) {
+    if (error.code === 'ENOENT') throw creatorError('KIT_MISMATCH', 'Missing Factory directory or index');
+    throw error;
+  }
+}
+
+// No index means this directory is unrelated to the builder kit.
+export async function projectKit(root, target, sdk = TOOLS_VERSION) {
+  const refresh = 'Run moksha applet kit export --target ' + target + ' --out <new-directory> and replace the generated kit.';
+  let index;
+  try { index = await readIndex(root); }
+  catch (error) {
+    if (error.code === 'ENOENT') return null;
+    throw creatorError('KIT_MISMATCH', error.message + '. ' + refresh);
+  }
+  if (index.target !== target || index.sdk !== sdk || index.format !== VERSIONS.format ||
+      index.contractHash !== digest(JSON.stringify(api())) ||
+      Object.keys(COMPAT).some(key => index.compat?.[key] !== COMPAT[key])) {
+    throw creatorError('KIT_MISMATCH', 'Factory target, SDK or contract mismatch. ' + refresh);
+  }
+  try {
+    await compare(root, new Map(Object.entries(index.files)), false);
+    const current = JSON.parse((await contents(target)).get('kit.json'));
+    if (JSON.stringify(index) === JSON.stringify(current)) return [];
+  } catch {
+    return ['Factory contents differ from their index. ' + refresh];
+  }
+  return ['Factory guidance differs from this CLI. ' + refresh];
 }
 
 export async function stageKit(directory, target) {
