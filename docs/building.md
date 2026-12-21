@@ -7,7 +7,7 @@ How to build the APK from source, how the build types differ, how signing and re
 - Node 24.15.0 and npm 11.14.1 (`.nvmrc` names the Node version)
 - Rust 1.94.0 (`rust-toolchain.toml` installs the toolchain and Android targets) and `cargo-ndk` 4.1.2
 - The Android SDK with NDK 28.2.13676358, and `ANDROID_HOME` set
-- Go 1.24 or later, to build the servelets of bundled applets
+- Go 1.24 or later, for local servelet builds
 
 `android/tools/build.mjs` checks each version and prints the install command for a missing one.
 
@@ -26,11 +26,7 @@ For an unsigned release build run `android/gradlew -p android :app:assembleRelea
 
 ## Build types
 
-| Build type | Application id | Bundled applets | Development installs |
-| --- | --- | --- | --- |
-| `debug` | `computer.nirvana.moksha`, or the id in `-Pmoksha.applicationId` | Built from source, or the pinned release when the source is missing | Accepted |
-| `release` | `computer.nirvana.moksha` | Pinned published releases only | Refused |
-| `developer` | `computer.nirvana.moksha.dev`, version name ending in `-dev`, label "Moksha Dev" | Release selection plus the example | Accepted |
+The manager developer variant uses `computer.nirvana.moksha.dev`. Production uses `computer.nirvana.moksha`. The debug variant also uses the production ID unless you override it. Only use Dev for verification. Runtime has separate IDs `computer.nirvana.moksha.runtime.dev` and `computer.nirvana.moksha.runtime`. Applets are independent APKs.
 
 ## Signing
 
@@ -45,9 +41,9 @@ For an unsigned release build run `android/gradlew -p android :app:assembleRelea
 
 Without all four, `release` is unsigned and `developer` is signed with the debug key, so it still installs.
 
-## Bundled applets
+## Native distributions
 
-`moksha.packages.json` selects release bundles. It can be empty. Each selected release needs an applet ID, repository, tag and bundle digest. The build verifies downloaded files before reuse. Dev and debug also include the local example. Release builds refuse development imports.
+Build the service with `android/gradlew -p android :runtime-service:assembleDeveloper`. Lite verifies the Runtime package and its signing certificate before binding. Release applets must pin the production certificate installed on users’ phones. For Play distribution this can differ from the upload certificate. Standalone needs neither the manager nor Runtime. Install each variant separately. Changing distribution does not migrate data.
 
 ## Releases
 

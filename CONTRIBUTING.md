@@ -12,19 +12,9 @@ node packages/cli/bin/moksha.mjs doctor
 
 Setup installs locked dependencies, builds local packages and installs branch hooks. The [workspace map](.agents/references/workspace.md) describes each directory. Moksha owns the browser packages, CLI, Go library, Factory templates, Rust runtime and Android shell. The neutral example builds without external repositories. Applet and shared service repositories under `applets/` keep their own history.
 
-## Build a hosted applet
+## Build a native Android applet
 
-Set `MOKSHA_HOME` to the absolute checkout path. Choose a new directory outside the checkout. For a plain JavaScript applet replace `react-web` with `web`.
-
-```sh
-export MOKSHA_HOME="$PWD"
-node packages/cli/bin/moksha.mjs applet create ../reader --target react-web --mode hosted
-(cd ../reader && npm install && npm run check && npm run build)
-```
-
-The CLI checks the local archives in `target/local` against their SHA-256 digests and stages them under the applet's `.moksha` directory. Run `npm run build:local` in Moksha after SDK edits. Set `MOKSHA_SERVELETS_DIR` to a shared service directory if required.
-
-## Build a standalone Android applet
+Standalone is the default. Lite uses the same screen and page adapter. Its separate app ID and profile allow both builds to coexist. The CLI still uses `--mode embedded` to select native project generation. Select the renderer with `--runtime embedded` for Standalone or `--runtime shared` for Lite. For rollout and release checks use `--runtime all`. A Lite release requires the public SHA-256 fingerprint of the installed Runtime signing certificate in `MOKSHA_RUNTIME_RELEASE_SHA256`. Use lowercase hexadecimal without separators.
 
 Set `ANDROID_HOME` to your Android SDK directory. Start from the prepared checkout. Choose a new target directory. Use `kotlin` for Compose, `java` for Views, `react-native` for React Native or `flutter` for Dart. Install JDK 17 and Android SDK 37. React Native uses NDK 28.2.13676358 and CMake 3.22.1. Flutter needs the `flutter` command with Dart 3.6 or later. Run `npm run build:local` before generating projects.
 
@@ -80,7 +70,7 @@ npm test
 npm run check:packages
 npm run check:instructions
 npm run check:names
-npm run check:example
+node tools/verification/consumer.mjs
 npm run build
 android/gradlew -p android lint :app:assembleDeveloper
 ```
@@ -98,9 +88,9 @@ See the [verification procedure](.agents/skills/moksha-verify-platform/SKILL.md)
 
 ## Testing on a device
 
-Develop and test in Moksha Dev, and leave the production app alone. Pass `--application computer.nirvana.moksha.dev` to the applet tools, which reject other application IDs.
+Develop and test in Moksha Dev, and leave the production app alone. Pass `--application computer.nirvana.moksha.dev` to the platform verification driver. For rollout and release checks run the `native-matrix`, `provider`, `provider-service` and `shell` suites on a disposable emulator. Use one relevant provider for daily feature checks.
 
-Use an emulator. An Android 8.0 or later image works; the team tests on API 37 Google Play images. Pass the serial to every command (`adb -s <serial>`, `--device <serial>`, `ANDROID_SERIAL=<serial>` for Gradle), because Gradle installs on every connected device otherwise. Debug builds and Moksha Dev let desktop Chrome inspect every WebView from `chrome://inspect`, which is the fastest way to see what a page module sees.
+Use an emulator. An Android 8.0 or later image works; the team tests on API 37 Google Play images. Pass the serial to every command (`adb -s <serial>`, `--device <serial>`, `ANDROID_SERIAL=<serial>` for Gradle), because Gradle installs on every connected device otherwise. Keep remote inspection out of release builds.
 
 ### Optimized provider verification
 

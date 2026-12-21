@@ -12,21 +12,21 @@ Paths are relative to the [Moksha root](../../AGENTS.md).
 | `android/provider-embedded/` and `android/runtime/` | Standalone provider, browser sessions and native host | Platform |
 | `android/sdk-kotlin/` and `android/sdk-java/` | Coroutine and Java SDKs for standalone applets | Platform |
 | `packages/cli/templates/native/` | Compose and View starter projects | Platform |
-| `android/app/` | Kotlin shell with activity, launcher, context WebViews, website bar, native Moksha menu, service HTTPS client. Its own `android/app/AGENTS.md` holds the rules for shell UI, such as themes | Platform |
+| `android/app/` | Optional Kotlin manager, account access, settings and archived records | Platform |
 | `android/native/` | Rust crate `moksha-host-android`: the JNI binding that builds `libmoksha_host.so`, with the Android event sink and logger | Platform |
-| `android/tools/` | The APK asset and native build pipeline (`build.mjs`), the service helpers and the benchmark | Platform |
+| `android/tools/` | Android build stages and historical benchmark | Platform |
 | `crates/host/` | Rust host crate `moksha-host`, with no Android code: applets, contexts, documents, RPC, storage, services, compatibility, imports, and the `EventSink` and `Logger` traits a binding implements | Platform |
 | `crates/servelet-runtime/` | `moksha-servelet-runtime`: the servelet sandbox, a wasm interpreter with WASI shims and the SQLite bridge, used by the host and runnable on the computer | Platform |
 | `crates/contracts/` | `moksha-contracts`: shell events and commands, document messages, manifest and bundle types, limits, error codes | Platform |
 | `tools/` | The setup (`setup.mjs`), the workspace finder (`workspace.mjs`, which also finds the development records directory), the package index check, the name check (`check-names.mjs`), local package assembly (`build-local.mjs`), the version tool (`version.mjs`) and the git hooks | Platform |
 | `.agents/skills/` | The shared platform skills, tracked in Moksha (see **Skills**) | Platform |
 | `moksha.workspace.json` | Applet discovery directory. Local packages build in the root npm workspaces. | Platform |
-| `moksha.packages.json` | Applets bundled into the APK, by applet id, with their pinned releases | Platform |
+| `android/provider-shared/`, `android/runtime-ipc/`, `android/runtime-service/` | Lite client, Binder negotiation, consent and shared renderer | Platform |
 | `contracts/src/` | Browser protocol, manifest and bundle validation. Compare compatibility with Rust. | Platform |
-| `packages/web/`, `packages/page/`, `packages/react/` | Web client and router, website agent, React bindings | Platform |
+| `packages/core/`, `packages/page/`, `packages/react/`, `packages/react-native/` | Transport, website adapter and native React bindings | Platform |
 | `packages/cli/` | Local applet and servelet commands | Platform |
 | `factory/`, `go/servelet/` | Builder templates and Go library | Platform |
-| `applets/example.com/` | The reference applet, tracked in Moksha: what `moksha applet create` writes, checked and built by `npm run check:example`. It does not change with applet work | Platform |
+| `tools/verification/` | Generated native consumers, release matrix and adapter fixtures | Platform |
 | `applets/<owner>/<repository>/` | One independently owned repository per checkout | Applets |
 | `applets/<owner>/<repository>/<applet directory>/servelets/<id>/` | An applet's servelet, beside its `applet.json`; the applet directory is the repository root for a single-applet repository | Servelets |
 | `applets/servelets/` | A shared repository can hold multiple servelets | Servelets |

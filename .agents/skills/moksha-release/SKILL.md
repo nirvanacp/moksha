@@ -7,13 +7,13 @@ description: Verify a Moksha or applet release and respect developer-only signin
 
 Paths are relative to the Moksha root. The rules in **Releases** of the Moksha `AGENTS.md` always apply: an agent never tags, publishes, handles secrets or the keystore, or changes a version on its own.
 
-Moksha builds SDKs from local workspaces. Run `npm run build:local` and check the artifact manifest before applet packaging. Never publish an SDK from an agent session. Each applet repository owns its release procedure. Only selected release applets need verified entries in `moksha.packages.json`. An empty selection is supported. The app workflow uses the approved Android version and requires no framework tag.
+Build SDKs from local workspaces with `npm run build:local` and verify the artifact manifest. Never publish packages from an agent session. Each applet repository owns its release. The manager requires no framework tag.
 
 What an agent prepares, when asked:
 
 - The checks of the [moksha-verify-platform](../moksha-verify-platform/SKILL.md) skill on the commit to be tagged, including the release-type builds.
 - A draft of the release notes, in the response or as a document in the development records ([moksha-developer-records](../moksha-developer-records/SKILL.md)).
-- The `release` pin in `moksha.packages.json` for each applet release: the repository, the tag and the SHA-256 of the published `applet-<id>.bundle.json`, committed on a branch.
+- Verify each applet release against the expected provider, ID, version and signing policy. Lite binds only to the expected Runtime signer. Standalone needs no service.
 - A dry run of the app workflow on a pushed branch (`gh workflow run app-release.yml --ref <branch>`), when the user asked for the push.
 - The version numbers follow **Versions** in the Moksha `AGENTS.md`: the developer states each new version, and the agent changes none on its own. Applet versions follow the applet instructions.
 
@@ -34,7 +34,7 @@ Signing:
 After a release:
 
 - Download the published files, check them with `shasum -a 256 --check SHA256SUMS`, and check the attestations with `gh attestation verify <file> --repo <owner/name>`.
-- Install the developer APK on your thread's emulator (the `moksha-emulator` skill and **Devices** in the Moksha `AGENTS.md`), open each bundled applet and confirm `node packages/cli/bin/moksha.mjs applet dev status <dir> --device <serial> --application computer.nirvana.moksha.dev` answers.
+- Check the Dev manager and a separately installed native consumer on the assigned emulator under the root device rules. Use only approved packages and keep production untouched.
 - The release APK is the production app. Install and open it only when the developer explicitly names the production app in the current request. A request to verify a release is not enough. Otherwise report that the release APK was not checked on a device.
 - Verify an isolated consumer using the matching local packages and the developer APK.
 - Write a change record that names the tags, the versions and the checks.

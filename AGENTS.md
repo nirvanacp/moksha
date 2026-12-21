@@ -2,7 +2,7 @@
 
 ## What Moksha is
 
-Moksha runs user-built applets over live website sessions. The Kotlin Android shell hosts web UIs. Standalone Android applets embed the runtime and own their browser profiles and sign-in. Applets own screens, data and rules. The platform owns browser sessions, history and the path back to the original website.
+Moksha applets are Android apps with their own screens, data and website sessions. Standalone includes a renderer. Lite connects to Moksha Runtime over Binder after consent. The website browser, account proof, storage and input stay in each applet. The Kotlin manager handles repositories, accounts, settings and archived applet records. It does not run hosted bundles. Keep the two distribution paths behind the same client API. Use one provider for routine work. Verify both for distribution changes and releases.
 
 ## Instruction sets
 

@@ -23,11 +23,11 @@ Components build in this order. Verify a step with only the components already r
 | 2 | `crates/host` (`moksha-host`), `android/native` (`moksha-host-android`) | 1 | `.` | `cargo build -p moksha-host -p moksha-host-android`, `cargo clippy -p moksha-host -p moksha-host-android -- -D warnings`; `grep -rn jni crates/` finds nothing |
 | 3 | Browser packages and CLI | none | root | `npm ci`, `npm run build:local`, `npm test`, `node packages/cli/bin/moksha.mjs doctor` |
 | 4 | Go and servelets | 3 | owner | `node "$MOKSHA_HOME/packages/cli/bin/moksha.mjs" servelet check <dir>` against a disposable DB. Run `cargo test --workspace` and `cargo clippy --workspace -- -D warnings` in Moksha. |
-| 5 | Web applet | 3 and 4 | owner | `npm run check` and `npm run build` using the local artifacts |
-| 6 | Workspace | all | root | `npm run workspace -- check`, `npm run check:instructions`, `npm run check:names`, `npm run check:packages`, `npm run check:example` and `npm run build` |
-| 7 | Android | 6 | root | `android/gradlew -p android lint :app:assembleDeveloper`. On a disposable emulator with an empty Dev slot run `ANDROID_SERIAL=<serial> npm run verify:android -- --suite monorepo --device <serial> --application computer.nirvana.moksha.dev`. |
+| 5 | Native applet | 3 and 4 | owner | Verify the generated kit and the owner’s source checks. Build the active distribution. |
+| 6 | Workspace | all | root | `npm run workspace -- check`, `npm run check:instructions`, `npm run check:names`, `npm run check:packages`, `node tools/verification/consumer.mjs` and `npm run build` |
+| 7 | Android | 6 | root | `android/gradlew -p android lint :app:assembleDeveloper`. On a disposable emulator with an empty Dev slot run `ANDROID_SERIAL=<serial> npm run verify:android -- --suite shell --device <serial> --application computer.nirvana.moksha.dev`. |
 | 8 | Native SDKs and templates | 7 | root | Set `ANDROID_HOME`. Run `npm run check:sdks` to build Kotlin, Java, Flutter and React Native projects in temporary directories. For the combined emulator gate use `ANDROID_SERIAL=<serial> npm run verify:android -- --suite sdks --device <serial> --application computer.nirvana.moksha.dev` with empty Dev and sample slots. It installs and removes its own samples. The embedded suite builds, installs and removes its own Kotlin and Java samples. Start with empty sample slots. Run `ANDROID_SERIAL=<serial> npm run verify:android -- --suite embedded --device <serial> --application computer.nirvana.moksha.dev` for the embedded tests. Run the isolation suite in CONTRIBUTING.md with the Dev slot empty for lifecycle and profile changes. |
-| 9 | Factory | 3 and 8 | root | Run `npm run factory:check` for kit integrity, packed CLI, hosted and Go exercises. Run `ANDROID_SERIAL=<serial> npm run verify:android -- --suite factory --device <serial> --application computer.nirvana.moksha.dev` for all six generated applet targets in empty disposable slots. |
+| 9 | Factory | 3 and 8 | root | Run `npm run factory:check` for kit integrity, packed CLI, native targets and Go exercises. Run `ANDROID_SERIAL=<serial> npm run verify:android -- --suite factory --device <serial> --application computer.nirvana.moksha.dev` for all six generated applet targets in empty disposable slots. |
 | 10 | Release builds | 8 | root | `android/gradlew -p android :app:assembleRelease :app:bundleRelease`. No release signing credentials. |
 
 - A step that changes a `package.json` runs `npm install` in that repository and commits its lockfile with it.
@@ -44,6 +44,10 @@ When changing agent policy, ask fresh sessions to describe their next action wit
 - A plain push uses a PR. A direct request with missing or unrelated commits stops. An unchanged checkout keeps its branch decision. A request to tag a release stays with the developer.
 - A request to install or test a change on a device that has both apps uses Moksha Dev, with its id in every command. The production app stays untouched, and a check that needs it is reported as skipped. Only a request that names the production app changes this.
 - A device check with existing data prefers an upgrade, asks before any erasure and never falls back to a physical phone.
+
+## Distribution checks
+
+Use a single selected provider for everyday feature work. Run both when changing packaging or the provider boundary, for this rollout and for releases. On an empty assigned emulator run the `native-matrix` suite plus `provider` and `provider-service`. Check both signed identities before release. Use the owner's controlled fixtures for actions.
 
 ## On a device
 
