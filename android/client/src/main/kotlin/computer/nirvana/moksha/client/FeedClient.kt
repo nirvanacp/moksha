@@ -216,6 +216,10 @@ class FeedClient(private val transport: Transport, private val onTerminal: (Clie
             if (closed.get() || stopped.get()) return
             val ack = ticket().put("sequence", seq.toString()).put("revision", revision)
             frames.request(Operation.acknowledge, ack.toString()).whenComplete { _, fault ->
+                // Navigation or a resend retired this delivery. The watch still owns
+                // the next batch, but this one cannot satisfy a pending refresh.
+                if (fault is ClientFailure && fault.streamRejected && fault.code == FailureCode.outOfSync)
+                    return@whenComplete
                 if (fault != null) finish(fault as? ClientFailure ?: ClientFailure(FailureCode.outOfSync))
                 else if (snapshot != null) commit(snapshot)
             }

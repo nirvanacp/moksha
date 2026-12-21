@@ -304,8 +304,16 @@ class ClientTest {
                 "refresh" -> """{"revision":"$watermark"}"""
                 else -> "{}"
             }
+            val code = when {
+                op == "acknowledge" && reply.getJSONObject("body").getString("sequence") == "3" -> "outOfSync"
+                op == "unsubscribe" -> "contextReplaced"
+                else -> null
+            }
             calls.add(op)
-            return CompletableFuture.completedFuture(reply.put("body", JSONObject(body)).toString())
+            if (code != null) {
+                reply.put("kind", "error").put("body", JSONObject().put("code", code).put("recovery", "none"))
+            } else reply.put("body", JSONObject(body))
+            return CompletableFuture.completedFuture(reply.toString())
         }
         fun next(name: String) = assertEquals(name, calls.poll(5, TimeUnit.SECONDS))
         fun batch(seq: Int, revision: Int, offset: Int = 0, more: Boolean = false, lifetime: String = "owner") {
@@ -345,14 +353,16 @@ class ClientTest {
             val refresh = watch.refresh()
             stream.next("refresh")
             failure(watch.refresh(), FailureCode.conflict)
-            stream.batch(3, 1)
+            stream.batch(3, 2)
             stream.next("acknowledge")
+            client.frames.request(Operation.back, "{}").waitFor()
+            stream.next("back")
             assertFalse(refresh.isDone)
             stream.batch(4, 2, lifetime = "old")
             stream.batch(5, 2)
             assertEquals("2", refresh.waitFor())
             stream.next("acknowledge")
-            assertEquals(listOf("1", "2"), states.map { it.revision })
+            assertEquals(listOf("2", "2"), states.map { it.revision })
             assertEquals("\"data1\"", original.rows.first().json)
             stream.watermark = 2
             val pending = watch.refresh()

@@ -8,6 +8,9 @@ export class RendererError extends Error {
   }
 }
 
+// Only a correlated rejection can retire an old delivery without failing the watch.
+class SupersededDelivery extends RendererError {}
+
 export interface RendererWatch {
   refresh(): Promise<runtime.Revision>;
   setVisibleRange(range: runtime.Bounds): Promise<void>;
@@ -72,7 +75,11 @@ export async function openRenderer(session: Session, options: Partial<Pick<runti
     }
     if ((reply.kind !== "reply" && reply.kind !== "error") || reply.id !== id || reply.operation !== operation ||
       ("session" in reply && reply.session !== token)) throw failure("outOfSync");
-    if (reply.kind === "error") throw new RendererError(reply.body);
+    if (reply.kind === "error") {
+      if (operation === "acknowledge" && reply.body.code === "outOfSync" &&
+          "session" in reply && reply.session === token) throw new SupersededDelivery(reply.body);
+      throw new RendererError(reply.body);
+    }
     return reply.body as Results[K];
   }
 
@@ -123,7 +130,12 @@ export async function openRenderer(session: Session, options: Partial<Pick<runti
           const { sequence, revision } = batch;
           await apply(batch);
           if (alive && latest === sequence) {
-            await call("acknowledge", { ...ticket, sequence, revision });
+            try {
+              await call("acknowledge", { ...ticket, sequence, revision });
+            } catch (error) {
+              if (error instanceof SupersededDelivery) continue;
+              throw error;
+            }
             if (alive && !batch.truncated) {
               committed = batch;
               checkRefresh();

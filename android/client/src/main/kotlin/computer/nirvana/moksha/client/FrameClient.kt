@@ -19,7 +19,20 @@ import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
 
 class ClientFailure(val code: FailureCode, val recovery: String = "none", val revision: String? = null) :
-    RuntimeException(code.name)
+    RuntimeException(code.name) {
+    // Set only for a validated host reply, never a local framing or transport error.
+    internal var streamRejected = false
+        private set
+
+    internal fun forOperation(operation: Operation) = apply {
+        streamRejected = when (code) {
+            FailureCode.outOfSync -> operation == Operation.acknowledge
+            FailureCode.contextReplaced -> operation in setOf(Operation.acknowledge, Operation.unsubscribe,
+                Operation.refresh, Operation.setVisibleRange)
+            else -> false
+        }
+    }
+}
 
 /**
  * Shared by the language bindings. The caller supplies only an operation body.
@@ -190,8 +203,8 @@ class FrameClient(
                         else -> ClientFailure(FailureCode.invalidInput)
                     }
                     result.completeExceptionally(fault)
-                    if (failure is TimeoutException || fault.code in setOf(FailureCode.contextReplaced,
-                            FailureCode.serviceFailure, FailureCode.outOfSync)) stop(fault)
+                    if (!fault.streamRejected && (failure is TimeoutException || fault.code in setOf(
+                            FailureCode.contextReplaced, FailureCode.serviceFailure, FailureCode.outOfSync))) stop(fault)
                 }
             }
         } catch (_: RejectedExecutionException) {
@@ -211,7 +224,7 @@ class FrameClient(
         val body = reply.getJSONObject("body")
         when (reply.getString("kind")) {
             "error" -> throw ClientFailure(FailureCode.valueOf(body.getString("code")),
-                body.getString("recovery"), body.opt("currentRevision") as? String)
+                body.getString("recovery"), body.opt("currentRevision") as? String).forOperation(operation)
             "reply" -> if (operation == Operation.open) session = body.getString("session")
             else -> throw ClientFailure(FailureCode.outOfSync)
         }

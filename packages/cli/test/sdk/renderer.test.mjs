@@ -76,6 +76,8 @@ test("hosted feeds acknowledge only committed revisions and detach on retirement
   const callbacks = new Map();
   const transport = session(reply => {
     calls.push(reply.operation);
+    if (reply.operation === "acknowledge" && reply.body.sequence === "2")
+      return { ...reply, kind: "error", body: { code: "outOfSync", recovery: "none" } };
     return { ...reply, body: reply.operation === "observe" ? ticket : reply.operation === "refresh" ? { revision: "1" } : {} };
   });
   transport.on = (name, fn) => {
@@ -106,8 +108,10 @@ test("hosted feeds acknowledge only committed revisions and detach on retirement
   assert.deepEqual(calls, ["observe", "acknowledge"]);
   const pending = watch.refresh();
   await assert.rejects(watch.refresh(), /conflict/);
-  send({ ...frame, body: { ...frame.body, sequence: "2" } });
+  send({ ...frame, body: { ...frame.body, sequence: "2", revision: "2" } });
   await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(errors, []);
+  assert.equal(await Promise.race([pending, Promise.resolve("waiting")]), "waiting");
   send({ ...frame, body: { ...frame.body, sequence: "3", revision: "2" } });
   assert.deepEqual(await pending, { revision: "2" });
   const interrupted = watch.refresh();
