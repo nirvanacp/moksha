@@ -60,7 +60,7 @@ class FeedClient(private val transport: Transport, private val onTerminal: (Clie
             JSONObject().put("query", source).put("range", bounds(range)).toString()
         } catch (_: Exception) { return failed(FailureCode.invalidInput) }
         val launch = if (range.start == 0 && range.end > 0 && query.cache in setOf("public", "private"))
-            (transport as? EmbeddedTransport)?.window?.launchRequest(query.context, query.cache == "private")
+            transport.launchRequest(query.context, query.cache == "private")
             else null
         // Register on the worker before the next event can run, even for an immediate reply.
         frames.exchange(Operation.observe, input, 15000) { body ->
@@ -227,11 +227,7 @@ class FeedClient(private val transport: Transport, private val onTerminal: (Clie
 
         @Synchronized private fun commit(value: Snapshot) {
             if (closed.get()) return
-            (transport as? EmbeddedTransport)?.diagnostics()?.let { run ->
-                run.event(computer.nirvana.moksha.runtime.DebugLayer.CLIENT,
-                    if (value.ageMs == "0") computer.nirvana.moksha.runtime.DebugStage.BATCH
-                    else computer.nirvana.moksha.runtime.DebugStage.CACHE, count = value.rows.size)
-            }
+            transport.batch(value.ageMs != "0", value.rows.size)
             val old = committed
             committed = value
             if (old != null && old.scope != value.scope)

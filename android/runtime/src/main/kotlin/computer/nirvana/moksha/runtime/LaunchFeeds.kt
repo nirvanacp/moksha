@@ -12,7 +12,7 @@ internal class LaunchFeeds(context: Context, applet: String, private val schema:
 
     fun request(privateRows: Boolean): LaunchRequest? {
         val proof = if (privateRows) gate.proof() ?: return null else null
-        return LaunchRequest(this, proof)
+        return LocalRequest(this, proof)
     }
 
     fun bind(input: String, proof: OwnerGate.Proof?, clear: () -> Unit, draw: (JSONObject) -> Unit): LaunchFeed? {
@@ -31,24 +31,23 @@ internal class LaunchFeeds(context: Context, applet: String, private val schema:
         // LaunchCache hashes the full request, including range, arguments and projection.
         val key = LaunchQuery(input, schema, privateRows, names + LaunchFeed.ID)
         val binding = worker.bind(key, proof, clear, draw) ?: return null
-        return LaunchFeed(binding, gate, proof, spec.optString("launchWhen"))
+        return LocalFeed(binding, gate, proof, spec.optString("launchWhen"))
     }
 
     override fun close() = worker.close()
 }
 
 /** Capture the precise proof before observe. Replacements cannot authorize an older request. */
-class LaunchRequest internal constructor(private val site: LaunchFeeds, private val proof: OwnerGate.Proof?) {
-    val owner: Long get() = proof?.epoch ?: 0
-    fun bind(input: String, clear: () -> Unit, draw: (JSONObject) -> Unit) = site.bind(input, proof, clear, draw)
+private class LocalRequest(private val site: LaunchFeeds, private val proof: OwnerGate.Proof?) : LaunchRequest {
+    override val owner: Long get() = proof?.epoch ?: 0
+    override fun bind(input: String, clear: () -> Unit, draw: (JSONObject) -> Unit) = site.bind(input, proof, clear, draw)
 }
 
-class LaunchFeed internal constructor(private val binding: LaunchWorker.Binding,
+private class LocalFeed(private val binding: LaunchWorker.Binding,
                                       private val gate: OwnerGate, private val proof: OwnerGate.Proof?,
-                                      private val condition: String) : Closeable {
-    companion object { const val ID = "__mokshaRowId" }
-    fun valid() = proof == null || gate.accepts(proof)
-    fun publish(epoch: Long, revision: String, rows: JSONArray?) {
+                                      private val condition: String) : LaunchFeed {
+    override fun valid() = proof == null || gate.accepts(proof)
+    override fun publish(epoch: Long, revision: String, rows: JSONArray?) {
         if (epoch != (proof?.epoch ?: 0L)) return
         if (rows == null || condition.isNotEmpty() && (rows.length() == 0 ||
             (0 until rows.length()).any { rows.getJSONObject(it).opt(condition) != true })) {
