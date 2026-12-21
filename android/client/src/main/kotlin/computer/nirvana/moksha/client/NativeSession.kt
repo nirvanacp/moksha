@@ -107,6 +107,9 @@ class NativeSession private constructor(
         assets.mount(window, context, container, foreground, color) { if (!closed) error(it) }.start()
     }
 
+    fun loadPath(context: String, path: String): CompletableFuture<Boolean> =
+        onWindow { it.complete(window.loadPath(context, path)) }
+
     fun showWebsite(context: String, visible: Boolean): CompletableFuture<Boolean> {
         val result = CompletableFuture<Boolean>()
         main.post {

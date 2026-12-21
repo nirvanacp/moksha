@@ -7,3 +7,5 @@ Use moksha.json, the page module and the generated bindings. Run `moksha applet 
 Run [project checks](../common/verification.md) before installation.
 
 Keep the Closeable returned by session.onSignal. For SessionSignal.Account inspect getContext(), getEpoch() and getVerified() on the main thread. Close it on teardown. On proof loss or epoch change, clear private UI and invalidate pending reads. Also track document replacement independently. Check both generations after verifyAccount returns, before applying the result. See [DATA-03](../common/data.md).
+
+Use Session.loadPath(context, path) for a safe GET such as /items?page=2 on the mounted context's start origin. Validate the route and parameters first. Never pass a site action link. Absolute URLs, fragments, backslashes and network paths are rejected. True means the request started. Wait for a matching page observation before showing results. Session.navigate changes the applet route independently.

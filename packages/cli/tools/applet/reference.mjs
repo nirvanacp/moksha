@@ -55,7 +55,7 @@ export function generateReference(root) {
     const java = target === 'java';
     const source = read(file);
     const groups = {
-      Session: 'mount observe verifyAccount perform lookup actionRevision markReviewed navigate back showWebsite diagnostic get put call onSignal close',
+      Session: 'mount observe verifyAccount perform lookup actionRevision markReviewed navigate back loadPath showWebsite diagnostic get put call onSignal close',
       Subscription: 'refresh setVisibleRange close',
       ActionHandle: java ? 'cancel' : 'await cancel',
     };

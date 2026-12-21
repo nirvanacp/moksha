@@ -37,7 +37,7 @@ class ClientTest {
 
     // Serve a real HTTPS navigation without depending on the timing of a DNS error
     // from the initial .invalid address or reusing its URL for a data document.
-    private fun serveFixture(page: android.webkit.WebView, html: String) {
+    private fun serveFixture(page: android.webkit.WebView, html: String, start: Boolean = true) {
         val navigation = page.webViewClient
         val url = "https://example.invalid/client-fixture"
         page.webViewClient = object : android.webkit.WebViewClient() {
@@ -49,7 +49,7 @@ class ClientTest {
             override fun onPageStarted(view: android.webkit.WebView, address: String, icon: android.graphics.Bitmap?) =
                 navigation.onPageStarted(view, address, icon)
         }
-        page.loadUrl(url)
+        if (start) page.loadUrl(url)
     }
 
     @Test fun toolkitSession() {
@@ -568,8 +568,14 @@ class ClientTest {
                             serveFixture(page, """<meta name=viewport content='width=device-width'>
                                 <body data-owner=first><main>Kotlin</main>
                                 <button data-count=1 style="position:fixed;inset:0;width:100%;height:100%"
-                                onclick="if(event.isTrusted)this.dataset.count=String(Number(this.dataset.count)+1)">Tap</button>""")
+                                onclick="if(event.isTrusted)this.dataset.count=String(Number(this.dataset.count)+1)">Tap</button>""", start = false)
                         }
+                        for (invalid in listOf("https://example.invalid/", "//other.invalid", "/\\\\other.invalid",
+                            "/a\n/b", "/a#b", "/%xx", "relative", "")) {
+                            assertFalse(session.loadPath("main", invalid))
+                        }
+                        assertFalse(session.loadPath("unknown", "/"))
+                        assertTrue(session.loadPath("main", "/client-fixture"))
                         live.states.first { it is FeedState.Rows }
                         assertTrue(session.verifyAccount("main"))
                         assertTrue(session.showWebsite("main", true))

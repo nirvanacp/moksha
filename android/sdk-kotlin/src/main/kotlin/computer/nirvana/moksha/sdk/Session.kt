@@ -104,6 +104,7 @@ class Session private constructor(private val client: NativeSession, val failure
     suspend fun navigate(target: Destination, mode: Mode = Mode.PUSH): Destination = client.navigate(target, mode).awaitResult()
     suspend fun diagnostic(category: String, elapsedMs: Int): Unit = client.diagnostic(category, elapsedMs).awaitResult()
     suspend fun back(): Boolean = client.back().awaitResult()
+    suspend fun loadPath(context: String, path: String): Boolean = client.loadPath(context, path).awaitResult()
     suspend fun showWebsite(context: String, visible: Boolean = true): Boolean = client.showWebsite(context, visible).awaitResult()
 
     suspend fun <T> get(collection: String, key: String, decoder: Decoder<T>): Document<T>? =

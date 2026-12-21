@@ -276,6 +276,28 @@ class EmbeddedRuntime @JvmOverloads constructor(
 
         var presentation: ((String, Boolean) -> Unit)? = null
 
+        private val startUrls by lazy {
+            val entries = org.json.JSONObject(configuration).getJSONArray("contexts")
+            indices.first.mapValues { (_, index) -> java.net.URI(entries.getJSONObject(index).getString("startUrl")) }
+        }
+
+        /** Only a root-relative GET on the origin packaged for this context. */
+        fun loadPath(context: String, path: String): Boolean {
+            check(Looper.myLooper() == Looper.getMainLooper())
+            if (path.length !in 1..8192 || !path.startsWith("/") || path.startsWith("//") ||
+                path.any { it == '\\' || it.isWhitespace() || it.isISOControl() }) return false
+            val relative = try { java.net.URI(path) } catch (_: java.net.URISyntaxException) { return false }
+            if (relative.isAbsolute || relative.rawAuthority != null || relative.rawFragment != null) return false
+            val surface = layers[context] ?: return false
+            if (!surface.layer.available) return false
+            val base = startUrls[context] ?: return false
+            if (base.scheme != "https" || base.host == null || base.rawUserInfo != null) return false
+            val url = "https://" + base.rawAuthority + path
+            bridge.lockAccounts(context)
+            surface.layer.page.loadUrl(url)
+            return true
+        }
+
         fun reveal(context: String, show: Boolean) {
             check(Looper.myLooper() == Looper.getMainLooper())
             val surface = checkNotNull(layers[context])
