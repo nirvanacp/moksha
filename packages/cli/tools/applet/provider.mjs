@@ -70,6 +70,6 @@ export function developerCertificate(output) {
   const digests = new Set([...output.matchAll(
     /^(?:Signer #\d+|V\d+(?:\.\d+)? Signer:) certificate SHA-256 digest: ([0-9a-f]{64})\r?$/gm
   )].map(match => match[1]));
-  if (digests.size !== 1) throw Error('Expected one verified Moksha Runtime Dev certificate');
+  if (digests.size !== 1) throw Error('Expected one verified APK signing certificate');
   return [...digests][0];
 }
