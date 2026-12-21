@@ -81,15 +81,17 @@ class EmbeddedAssets private constructor(
     fun mount(window: EmbeddedRuntime.Window, context: String, container: FrameLayout,
               foreground: View, background: Int, failure: (String) -> Unit): EmbeddedSite {
         check(window.configuration == configuration)
-        val contexts = JSONObject(configuration).getJSONArray("contexts")
+        val manifest = JSONObject(configuration)
+        val contexts = manifest.getJSONArray("contexts")
         val entry = (0 until contexts.length()).map(contexts::getJSONObject).single { it.getString("id") == context }
         val url = entry.getString("startUrl")
         val uri = Uri.parse(url)
         require(uri.scheme == "https" && uri.userInfo == null && uri.host != null)
         val origin = "https://" + uri.encodedAuthority
+        val origins = manifest.getJSONArray("origins")
+        require((0 until origins.length()).any { origins.getString(it) == origin })
         check(WebViewSites.profilesSupported()) { "Isolated WebView profiles unavailable" }
         val profile = "moksha-" + digest(applet.toByteArray()).take(32)
-        val manifest = JSONObject(configuration)
         fun specs(group: String): Map<String, JSONObject> {
             val entries = manifest.getJSONObject(group)
             return entries.keys().asSequence().associateWith(entries::getJSONObject)

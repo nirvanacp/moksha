@@ -10,6 +10,7 @@ import org.json.JSONObject
 
 /** A provider supplies exactly one endpoint per Activity window. */
 interface RemoteRenderer : Closeable {
+    fun abort(error: Throwable)
     fun request(frame: String, timeout: Long): CompletableFuture<String>
     fun browser(context: String, message: String): CompletableFuture<String>
 }
@@ -17,7 +18,14 @@ interface RemoteRenderer : Closeable {
 internal object ClientLibrary {
     private var loaded: String? = null
 
-    @Synchronized fun load(name: String = loaded ?: "moksha_host") {
+    private fun packaged(): String {
+        val loader = ClientLibrary::class.java.classLoader as dalvik.system.BaseDexClassLoader
+        return if (loader.findLibrary("moksha_local") != null) "moksha_local" else "moksha_host"
+    }
+
+    @Synchronized fun load(expected: String? = null) {
+        val name = loaded ?: packaged()
+        require(expected == null || name == expected)
         if (loaded == null) {
             System.loadLibrary(name)
             loaded = name
@@ -72,7 +80,10 @@ class RendererBridge private constructor(
                 if (screen != null) {
                     val request = JSONObject().put("kind", "restore").put("screen", screen)
                     if (remote == null) check(!JSONObject(bridge.reportBrowser("", request.toString())).has("transportError"))
-                    else bridge.restore = remote.browser("", request.toString())
+                    else {
+                        bridge.lastCheckpoint = saved
+                        bridge.restore = remote.browser("", request.toString())
+                    }
                 }
                 return bridge
             } catch (failure: Exception) {
@@ -83,6 +94,7 @@ class RendererBridge private constructor(
     }
 
     private var restore: CompletableFuture<String>? = null
+    private var revision = 0L
     private var lastCheckpoint: String? = null
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
@@ -154,27 +166,40 @@ class RendererBridge private constructor(
         if (remote == null) return done(request(frame, started))
         scope.launch {
             try {
-                restore?.let {
-                    check(!JSONObject(it.await()).has("transportError"))
-                    restore = null
+                restore?.let { pending ->
+                    try {
+                        check(!JSONObject(pending.await()).has("transportError"))
+                    } catch (error: Exception) {
+                        lastCheckpoint = null
+                        throw error
+                    } finally {
+                        if (restore === pending) restore = null
+                    }
                 }
-                val timeout = JSONObject(frame).getLong("timeoutMs") - (clock() - started)
+                val request = JSONObject(frame)
+                val timeout = request.getLong("timeoutMs") - (clock() - started)
                 if (timeout <= 0) return@launch done("""{"transportError":"deadline"}""")
                 val raw = remote.request(frame, timeout).await()
-                val response = accept(frame, raw)
-                val op = JSONObject(raw).optString("operation")
-                if (op in setOf("open", "navigate", "back") && recoveryKeys.isNotEmpty()) {
-                    lastCheckpoint = null
-                    val state = JSONObject(report("", """{"kind":"checkpoint"}"""))
-                    lastCheckpoint = recoveryKeys[state.optString("screen")]
+                val reply = JSONObject(raw)
+                val response = accept(frame, raw, reply, request)
+                if (reply.optString("kind") == "reply" && recoveryKeys.isNotEmpty() &&
+                    reply.optString("operation") in setOf("open", "navigate", "back")) {
+                    val version = ++revision
+                    if (reply.optString("operation") != "open") lastCheckpoint = null
+                    scope.launch {
+                        val state = runCatching { JSONObject(report("", """{"kind":"checkpoint"}""")) }
+                            .getOrNull() ?: return@launch
+                        if (revision == version && !state.has("transportError"))
+                            lastCheckpoint = recoveryKeys[state.optString("screen")]
+                    }
                 }
                 done(response)
             } catch (fault: Exception) { fail(fault) }
         }
     }
 
-    private fun accept(frame: String, raw: String): String {
-        val response = JSONObject(raw)
+    private fun accept(frame: String, raw: String, response: JSONObject = JSONObject(raw),
+                       request: JSONObject? = null): String {
         // A stale caller can receive contextReplaced while the real owner is still live.
         if (response.optString("transportError") == "serviceFailure") {
             close()
@@ -185,20 +210,20 @@ class RendererBridge private constructor(
             "observe" -> {
                 session = response.getString("session")
                 val ticket = response.getJSONObject("body")
-                val context = JSONObject(frame).getJSONObject("body").getJSONObject("query").getString("context")
+                val context = (request ?: JSONObject(frame)).getJSONObject("body").getJSONObject("query").getString("context")
                 subscriptions[ticket.getString("subscriptionId")] = context to ticket
                 ports[context]?.watch(ticket)
             }
             "refresh" -> {
-                val id = JSONObject(frame).getJSONObject("body").getString("subscriptionId")
+                val id = (request ?: JSONObject(frame)).getJSONObject("body").getString("subscriptionId")
                 subscriptions[id]?.let { ports[it.first]?.refresh(id) }
             }
             "unsubscribe" -> {
-                val id = JSONObject(frame).getJSONObject("body").getString("subscriptionId")
+                val id = (request ?: JSONObject(frame)).getJSONObject("body").getString("subscriptionId")
                 subscriptions.remove(id)?.let { ports[it.first]?.unwatch(id) }
             }
             "acknowledge", "setVisibleRange" -> {
-                val id = JSONObject(frame).getJSONObject("body").getString("subscriptionId")
+                val id = (request ?: JSONObject(frame)).getJSONObject("body").getString("subscriptionId")
                 subscriptions[id]?.let {
                     val port = ports[it.first]
                     if (response.getString("operation") == "acknowledge") port?.schedule(id)
@@ -226,7 +251,7 @@ class RendererBridge private constructor(
     internal fun signal(context: String, message: String) {
         if (remote == null) reportBrowser(context, message)
         else remote.browser(context, message).whenComplete { _, error ->
-            if (error != null) remote.close()
+            if (error != null) remote.abort(error)
         }
     }
 

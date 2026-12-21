@@ -51,8 +51,9 @@ internal class WebsitePort(
                 }
             } catch (_: CancellationException) {
                 // Closing a window cancels its outstanding browser work.
-            } catch (_: Exception) {
-                if (!closed && incarnation == generation) failure("invalidInput")
+            } catch (error: Exception) {
+                if (!closed && incarnation == generation)
+                    failure(if (error is IllegalStateException && bridge.remote != null) "serviceFailure" else "invalidInput")
             } finally { outstanding-- }
         }
     }
@@ -133,7 +134,10 @@ internal class WebsitePort(
             scope.launch {
                 try {
                     val spec = JSONObject(bridge.report(context, driver(ticket, "reader")))
-                    if (!closed && pendingReaders.remove(id)) installWatch(ticket, spec)
+                    if (!closed && id in pendingReaders) {
+                        installWatch(ticket, spec)
+                        pendingReaders.remove(id)
+                    }
                 } catch (_: Exception) {
                     if (!closed && pendingReaders.remove(id)) failure("readerFailed")
                 }

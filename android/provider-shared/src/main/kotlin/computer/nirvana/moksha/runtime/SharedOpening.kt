@@ -81,6 +81,8 @@ internal class SharedOpening(
                     val remote = object : RemoteRenderer {
                         override fun request(frame: String, timeout: Long) = channel.request(frame, timeout)
                         override fun browser(context: String, message: String) = channel.browser(context, message)
+                        override fun abort(error: Throwable) = channel.abort(
+                            (error as? ChannelFailure)?.reason ?: "disconnected")
                         override fun close() = channel.close()
                     }
                     val attached = create(remote)
