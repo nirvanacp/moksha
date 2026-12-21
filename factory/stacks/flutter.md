@@ -5,3 +5,5 @@
 Use moksha.json, the page module and the generated bindings. Run `moksha applet prepare .` after changing the manifest. The [settings example](../examples/flutter.dart) checks the scaffold's main context when invoked. Keep private UI hidden on failure or false. Invalidate the result when ownership changes. A positive answer alone cannot authorize a later write.
 
 Run [project checks](../common/verification.md) before installation.
+
+Listen to session.events and handle AccountChanged. Inspect context, owner.ownerEpoch and owner.verified. Cancel the subscription when the widget is disposed. On proof loss or epoch change, clear private UI and invalidate pending reads. Also track document replacement independently. Check both generations after verifyAccount returns, before applying the result. See [DATA-03](../common/data.md).

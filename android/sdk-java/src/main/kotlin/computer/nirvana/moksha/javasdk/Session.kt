@@ -28,9 +28,9 @@ class Session private constructor(private val client: NativeSession, private val
         private val services = mutableMapOf<String, LocalService>()
         private val restore = mutableSetOf<String>()
 
-        fun slot(name: String) = apply { slot = name }
-        fun restore(screen: String) = apply { restore.add(screen) }
-        fun service(name: String, handler: LocalService) = apply { services[name] = handler }
+        fun slot(name: String): Builder = apply { slot = name }
+        fun restore(screen: String): Builder = apply { restore.add(screen) }
+        fun service(name: String, handler: LocalService): Builder = apply { services[name] = handler }
 
         fun open(activity: Activity, background: Executor, terminal: Consumer<ClientFailure>): CompletableFuture<Session> {
             val result = CompletableFuture<Session>()
@@ -66,31 +66,31 @@ class Session private constructor(private val client: NativeSession, private val
         }
     }
 
-    val files = Files(client)
-    val initial get() = client.initial
-    val closed get() = client.closed
+    val files: Files = Files(client)
+    val initial: Destination get() = client.initial
+    val closed: Boolean get() = client.closed
 
-    fun mount(context: String, container: FrameLayout, foreground: View, color: Int, error: Consumer<String>) =
+    fun mount(context: String, container: FrameLayout, foreground: View, color: Int, error: Consumer<String>): Unit =
         client.mount(context, container, foreground, color, error::accept)
-    fun showWebsite(context: String, visible: Boolean) = client.showWebsite(context, visible)
-    fun navigate(destination: Destination, mode: Mode) = client.navigate(destination, mode)
-    fun diagnostic(category: String, elapsedMs: Int) = client.diagnostic(category, elapsedMs).thenAccept {}
-    fun back() = client.back()
-    fun actionRevision(context: String, command: String, target: String) =
+    fun showWebsite(context: String, visible: Boolean): CompletableFuture<Boolean> = client.showWebsite(context, visible)
+    fun navigate(destination: Destination, mode: Mode): CompletableFuture<Destination> = client.navigate(destination, mode)
+    fun diagnostic(category: String, elapsedMs: Int): CompletableFuture<Void> = client.diagnostic(category, elapsedMs).thenAccept {}
+    fun back(): CompletableFuture<Boolean> = client.back()
+    fun actionRevision(context: String, command: String, target: String): CompletableFuture<String> =
         client.actionRevision(context, command, target)
 
-    fun verifyAccount(context: String) = client.verifyAccount(context)
-    fun <T> perform(identity: Submission, arguments: T, codec: Codec<T>) =
+    fun verifyAccount(context: String): CompletableFuture<Boolean> = client.verifyAccount(context)
+    fun <T> perform(identity: Submission, arguments: T, codec: Codec<T>): ActionHandle =
         ActionHandle(client.perform(identity, arguments, codec))
-    fun lookup(identity: Submission) = map(client.lookup(identity)) { Optional.ofNullable(it) }
-    fun markReviewed(identity: Submission) = client.markReviewed(identity)
+    fun lookup(identity: Submission): CompletableFuture<Optional<Receipt>> = map(client.lookup(identity)) { Optional.ofNullable(it) }
+    fun markReviewed(identity: Submission): CompletableFuture<Receipt?> = client.markReviewed(identity)
     fun <T> get(collection: String, key: String, decoder: Decoder<T>): CompletableFuture<Optional<TypedValue<T>>> =
         map(client.get(collection, key, decoder)) { doc ->
             Optional.ofNullable(doc?.let { TypedValue(it.revision, it.value) })
         }
-    fun <T> put(collection: String, key: String, value: T, expected: String?, codec: Codec<T>) =
+    fun <T> put(collection: String, key: String, value: T, expected: String?, codec: Codec<T>): CompletableFuture<String> =
         encode { client.put(collection, key, value, expected, codec) }
-    @JvmOverloads fun <A, R> call(service: String, operation: String, arguments: A, codec: Codec<A>, decoder: Decoder<R>, timeoutMs: Int = 15000) =
+    @JvmOverloads fun <A, R> call(service: String, operation: String, arguments: A, codec: Codec<A>, decoder: Decoder<R>, timeoutMs: Int = 15000): CompletableFuture<R> =
         encode { client.service(service, operation, arguments, codec, decoder, timeoutMs) }
 
     private fun <T> encode(start: () -> CompletableFuture<T>): CompletableFuture<T> {
@@ -143,25 +143,25 @@ class Session private constructor(private val client: NativeSession, private val
     /** Main-thread session changes. Close the registration to unsubscribe. */
     fun onSignal(listener: Consumer<SessionSignal>): Closeable = client.onSignal(listener::accept)
 
-    override fun close() = client.close()
+    override fun close(): Unit = client.close()
 }
 
 class Files internal constructor(private val client: NativeSession) {
-    fun pick(types: List<String>, multiple: Boolean) = client.files.pick(types, multiple)
-    fun preview(file: FileGrant, width: Int, height: Int) = client.files.preview(file, width, height)
-    fun release(file: FileGrant) = client.files.release(file)
+    fun pick(types: List<String>, multiple: Boolean): CompletableFuture<List<FileGrant>> = client.files.pick(types, multiple)
+    fun preview(file: FileGrant, width: Int, height: Int): CompletableFuture<android.graphics.Bitmap> = client.files.preview(file, width, height)
+    fun release(file: FileGrant): CompletableFuture<Boolean> = client.files.release(file)
 }
 
 class ActionHandle internal constructor(private val action: Action) {
-    val identity get() = action.identity
-    val outcome = CompletableFuture<Receipt>()
+    val identity: Submission get() = action.identity
+    val outcome: CompletableFuture<Receipt> = CompletableFuture()
     init {
         action.outcome.whenComplete { receipt, failure ->
             if (receipt != null) outcome.complete(receipt)
             else outcome.completeExceptionally(failure as? ClientFailure ?: ClientFailure(FailureCode.uncertainExecution))
         }
     }
-    fun cancel() = action.cancel()
+    fun cancel(): CompletableFuture<Boolean> = action.cancel()
 }
 
 private fun <T, R> map(input: CompletableFuture<T>, transform: (T) -> R): CompletableFuture<R> {
@@ -183,10 +183,10 @@ class Feed<T>(private val context: String, private val name: String, internal va
     private val args = mutableMapOf<String, Any?>()
     private val fields = mutableSetOf<String>()
     private var cache = "memory"
-    fun argument(key: String, value: Any?) = apply { args[key] = value }
-    fun field(name: String) = apply { fields.add(name) }
-    fun publicCache() = apply { cache = "public" }
-    fun privateCache() = apply { cache = "private" }
+    fun argument(key: String, value: Any?): Feed<T> = apply { args[key] = value }
+    fun field(name: String): Feed<T> = apply { fields.add(name) }
+    fun publicCache(): Feed<T> = apply { cache = "public" }
+    fun privateCache(): Feed<T> = apply { cache = "private" }
     internal fun query() = Query(context, name, args.toMap(), if (cache == "private") "account" else cache,
         fields.toList(), cache)
 }
@@ -197,7 +197,7 @@ class Subscription private constructor() : Closeable {
     }
     private val stopped = AtomicBoolean()
     @Volatile private var watch: FeedClient.Watch? = null
-    val closed get() = stopped.get()
+    val closed: Boolean get() = stopped.get()
     @JvmSynthetic internal fun bind(handle: FeedClient.Watch) {
         watch = handle
         handle.onNormalClose { stopped.set(true) }
@@ -206,7 +206,7 @@ class Subscription private constructor() : Closeable {
     fun refresh(): CompletableFuture<String> = checkNotNull(watch).refresh()
     fun setVisibleRange(start: Int, endExclusive: Int): CompletableFuture<Boolean> =
         map(checkNotNull(watch).setVisibleRange(Bounds(start, endExclusive))) { true }
-    override fun close() {
+    override fun close(): Unit {
         if (stopped.compareAndSet(false, true)) watch?.close()
     }
 }

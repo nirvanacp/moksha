@@ -5,3 +5,5 @@
 Use moksha.json, the page module and the generated bindings. Run `moksha applet prepare .` after changing the manifest. The [settings example](../examples/java.java) checks the scaffold's main context when invoked. Keep private UI hidden on failure or false. Invalidate the result when ownership changes. A positive answer alone cannot authorize a later write.
 
 Run [project checks](../common/verification.md) before installation.
+
+Keep the Closeable returned by session.onSignal. For SessionSignal.Account inspect getContext(), getEpoch() and getVerified() on the main thread. Close it on teardown. On proof loss or epoch change, clear private UI and invalidate pending reads. Also track document replacement independently. Check both generations after verifyAccount returns, before applying the result. See [DATA-03](../common/data.md).

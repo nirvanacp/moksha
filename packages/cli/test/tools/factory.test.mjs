@@ -149,3 +149,23 @@ test('per-target SDK and source manifest declarations stay discoverable', () => 
   }
   assert.throws(() => api('../java'));
 });
+
+test('native declarations cover account epochs, asynchronous results and resource cleanup', () => {
+  for (const target of ['java', 'kotlin']) {
+    const { declarations: d } = Object.values(api(target).sdk)[1];
+    const session = d.Session.join('\n');
+    assert.match(session, target === 'java' ? /verifyAccount\(context: String\): CompletableFuture<Boolean>/ : /verifyAccount\(context: String\): Boolean/);
+    for (const method of ['perform', 'lookup', 'markReviewed', 'back', 'navigate', 'call', 'close', 'onSignal']) {
+      assert(session.includes(' ' + method + '('), method);
+    }
+    assert.match(d.SessionSignal.join(' '), /Account\(val context: String, val epoch: String, val verified: Boolean\)/);
+    assert(d.ActionHandle && d.Subscription);
+    if (target === 'java') {
+      assert(d.Builder.some(line => line.includes('service(')));
+      assert(d.Feed && d.Files);
+    } else {
+      assert.match(session, /pickFiles\(/);
+      assert.match(d.values.join(' '), /FeedState/);
+    }
+  }
+});

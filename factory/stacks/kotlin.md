@@ -7,3 +7,5 @@ Use moksha.json, the page module and the generated bindings. Run `moksha applet 
 For the example's selectOnce use the scaffold's Empty codec and a new Submission for a new gesture. Save its identity before dispatch. On an interrupted attempt use lookup and the [evidence rules](../common/actions.md). Never call selectOnce again as an automatic retry. Mark a receipt reviewed only after applying the result or explicit acknowledgement.
 
 Run [project checks](../common/verification.md) before installation.
+
+Register session.onSignal and handle SessionSignal.Account on the main thread. Track its context, epoch and verified flag. Close the registration at disposal. On proof loss or epoch change, clear private UI and invalidate pending reads. Also track document replacement independently. Check both generations after verifyAccount returns, before applying the result. See [DATA-03](../common/data.md).

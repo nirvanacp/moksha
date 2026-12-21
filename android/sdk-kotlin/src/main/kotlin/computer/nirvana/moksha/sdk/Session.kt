@@ -36,13 +36,13 @@ sealed interface FeedState<out T> {
 
 class Subscription<T> internal constructor(private val handle: FeedClient.Watch,
                                            private val current: MutableStateFlow<FeedState<T>>) : Closeable {
-    val states = current.asStateFlow()
+    val states: StateFlow<FeedState<T>> = current.asStateFlow()
     init { handle.onNormalClose { current.value = FeedState.Closed } }
-    suspend fun refresh() = handle.refresh().awaitResult()
-    suspend fun setVisibleRange(start: Int, endExclusive: Int) {
+    suspend fun refresh(): String = handle.refresh().awaitResult()
+    suspend fun setVisibleRange(start: Int, endExclusive: Int): Unit {
         handle.setVisibleRange(Bounds(start, endExclusive)).awaitResult()
     }
-    override fun close() {
+    override fun close(): Unit {
         handle.close()
         current.value = FeedState.Closed
     }
@@ -75,17 +75,17 @@ class Session private constructor(private val client: NativeSession, val failure
         }
     }
 
-    suspend fun pickFiles(types: List<String>, multiple: Boolean = false) =
+    suspend fun pickFiles(types: List<String>, multiple: Boolean = false): List<FileGrant> =
         client.files.pick(types, multiple).awaitResult { grants -> grants.forEach { client.files.release(it) } }
-    suspend fun preview(file: FileGrant, width: Int, height: Int) =
+    suspend fun preview(file: FileGrant, width: Int, height: Int): android.graphics.Bitmap =
         client.files.preview(file, width, height).awaitResult()
-    suspend fun release(file: FileGrant) = client.files.release(file).awaitResult()
+    suspend fun release(file: FileGrant): Boolean = client.files.release(file).awaitResult()
 
-    val initial get() = client.initial
-    val closed get() = client.closed
+    val initial: Destination get() = client.initial
+    val closed: Boolean get() = client.closed
 
     suspend fun mount(context: String, container: FrameLayout, foreground: View, color: Int,
-                      error: (String) -> Unit) = withContext(Dispatchers.Main.immediate) {
+                      error: (String) -> Unit): Unit = withContext(Dispatchers.Main.immediate) {
         client.mount(context, container, foreground, color, error)
     }
 
@@ -101,31 +101,31 @@ class Session private constructor(private val client: NativeSession, val failure
         return Subscription(handle, current)
     }
 
-    suspend fun navigate(target: Destination, mode: Mode = Mode.PUSH) = client.navigate(target, mode).awaitResult()
-    suspend fun diagnostic(category: String, elapsedMs: Int) = client.diagnostic(category, elapsedMs).awaitResult()
-    suspend fun back() = client.back().awaitResult()
-    suspend fun showWebsite(context: String, visible: Boolean = true) = client.showWebsite(context, visible).awaitResult()
+    suspend fun navigate(target: Destination, mode: Mode = Mode.PUSH): Destination = client.navigate(target, mode).awaitResult()
+    suspend fun diagnostic(category: String, elapsedMs: Int): Unit = client.diagnostic(category, elapsedMs).awaitResult()
+    suspend fun back(): Boolean = client.back().awaitResult()
+    suspend fun showWebsite(context: String, visible: Boolean = true): Boolean = client.showWebsite(context, visible).awaitResult()
 
-    suspend fun <T> get(collection: String, key: String, decoder: Decoder<T>) =
+    suspend fun <T> get(collection: String, key: String, decoder: Decoder<T>): Document<T>? =
         client.get(collection, key, decoder).awaitResult()
-    suspend fun <T> put(collection: String, key: String, value: T, expected: String?, codec: Codec<T>) =
+    suspend fun <T> put(collection: String, key: String, value: T, expected: String?, codec: Codec<T>): String =
         withContext(Dispatchers.Default) { client.put(collection, key, value, expected, codec).awaitResult() }
-    suspend fun <A, R> call(service: String, operation: String, arguments: A, codec: Codec<A>, decoder: Decoder<R>, timeoutMs: Int = 15000) =
+    suspend fun <A, R> call(service: String, operation: String, arguments: A, codec: Codec<A>, decoder: Decoder<R>, timeoutMs: Int = 15000): R =
         withContext(Dispatchers.Default) { client.service(service, operation, arguments, codec, decoder, timeoutMs).awaitResult() }
 
-    suspend fun actionRevision(context: String, command: String, target: String) =
+    suspend fun actionRevision(context: String, command: String, target: String): String =
         client.actionRevision(context, command, target).awaitResult()
 
-    suspend fun verifyAccount(context: String) = client.verifyAccount(context).awaitResult()
-    suspend fun lookup(identity: Submission) = client.lookup(identity).awaitResult()
-    suspend fun markReviewed(identity: Submission) = client.markReviewed(identity).awaitResult()
-    fun <T> perform(identity: Submission, arguments: T, codec: Codec<T>) =
+    suspend fun verifyAccount(context: String): Boolean = client.verifyAccount(context).awaitResult()
+    suspend fun lookup(identity: Submission): Receipt? = client.lookup(identity).awaitResult()
+    suspend fun markReviewed(identity: Submission): Receipt? = client.markReviewed(identity).awaitResult()
+    fun <T> perform(identity: Submission, arguments: T, codec: Codec<T>): ActionHandle =
         ActionHandle(client.perform(identity, arguments, codec))
 
     /** Main-thread session changes. Close the registration to unsubscribe. */
     fun onSignal(listener: (SessionSignal) -> Unit): Closeable = client.onSignal(listener)
 
-    override fun close() = client.close()
+    override fun close(): Unit = client.close()
 }
 
 sealed interface ActionState {
@@ -135,9 +135,9 @@ sealed interface ActionState {
 }
 
 class ActionHandle internal constructor(private val action: Action) {
-    val identity = action.identity
+    val identity: Submission = action.identity
     private val current = MutableStateFlow<ActionState>(ActionState.Pending)
-    val states = current.asStateFlow()
+    val states: StateFlow<ActionState> = current.asStateFlow()
     private val completed = CompletableFuture<Receipt>()
     init {
         action.outcome.whenComplete { result, fault ->
@@ -157,5 +157,5 @@ class ActionHandle internal constructor(private val action: Action) {
             else waiter.resumeWith(Result.success(receipt))
         }
     }
-    suspend fun cancel() = action.cancel().awaitResult()
+    suspend fun cancel(): Boolean = action.cancel().awaitResult()
 }
