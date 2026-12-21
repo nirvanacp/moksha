@@ -424,8 +424,14 @@ class BaselineTest {
             ui.waitForIdle(350, 5000)
             click(name)
             await("Links")
-            val link = await("Learn more")
+            val link = await("Open detail")
             check(link.isVisibleToUser && link.isEnabled)
+            ui.waitForIdle(350, 5000)
+            click("Open detail")
+            await("Detail loaded")
+            ui.waitForIdle(350, 5000)
+            shell("input keyevent KEYCODE_BACK")
+            await("Open detail")
         }
     }
 
