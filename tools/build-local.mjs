@@ -9,6 +9,8 @@ const root = fileURLToPath(new URL('../', import.meta.url));
 execFileSync(process.execPath, ['tools/codegen/generate.mjs', '--check'], { cwd: root, stdio: 'inherit' });
 const output = path.join(root, 'target/local');
 mkdirSync(output, { recursive: true });
+// Retire any SDK archive left by a pre-migration local build.
+rmSync(path.join(output, 'moksha-web-' + JSON.parse(readFileSync(path.join(root, 'package.json'))).version + '.tgz'), { force: true });
 // Keep the generated native SDK independent of the platform checkout.
 const native = path.join(output, 'native');
 rmSync(native, { recursive: true, force: true });
@@ -20,7 +22,7 @@ const { api, contents, targets } = await import('../packages/cli/tools/applet/ki
 const packages = [];
 const version = JSON.parse(readFileSync(path.join(root, 'package.json'))).version;
 const sha = data => createHash('sha256').update(data).digest('hex');
-for (const directory of ['contracts', 'packages/core', 'packages/web', 'packages/page', 'packages/react', 'packages/react-native', 'packages/cli']) {
+for (const directory of ['contracts', 'packages/core', 'packages/page', 'packages/react', 'packages/react-native', 'packages/cli']) {
   const source = path.join(root, directory);
   const cli = directory === 'packages/cli';
   const cwd = cli ? mkdtempSync(path.join(output, 'cli-')) : source;

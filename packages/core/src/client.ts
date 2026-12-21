@@ -1,8 +1,14 @@
 import { decodeFrame, runtime } from "@moksha/contracts";
-import type { Session } from "./session.js";
+/** Minimal transport supplied by a renderer binding. */
+export interface Session {
+  readonly retired: boolean;
+  readonly bound: { appletId: string; documentId: string; limits: { rpcDeadlineMs: number } };
+  request<T>(method: "runtime.request", frame: string, options: { timeoutMs: number }): Promise<T>;
+  on(name: "runtime.event" | "retired", handler: (data: unknown) => void): () => void;
+}
 
-import { RendererError, type Renderer, type RendererWatch, type Operation, type Inputs, type Results, type Signals } from "@moksha/core/renderer";
-export { RendererError, type Renderer, type RendererWatch } from "@moksha/core/renderer";
+import { RendererError, type Renderer, type RendererWatch, type Operation, type Inputs, type Results, type Signals } from "./renderer.js";
+export { RendererError, type Renderer, type RendererWatch } from "./renderer.js";
 
 // Only a correlated rejection can retire an old delivery without failing the watch.
 class SupersededDelivery extends RendererError {}

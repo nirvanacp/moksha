@@ -1,6 +1,6 @@
 // The Moksha version, kept in one place per build system: versionName and versionCode in
 // android/app/build.gradle.kts, the [workspace.package] version of the crates in Cargo.toml and
-// Cargo.lock, npm workspaces, their lock and web SDK metadata. app-release.yml releases versionName from main as
+// Cargo.lock, npm workspaces and their lock. app-release.yml releases versionName from main as
 // the tag v<versionName>; main is the source of truth, and only a merge to main releases.
 //
 //   npm run app:version                      shows every version and whether they agree
@@ -23,14 +23,13 @@ const GRADLE = 'android/app/build.gradle.kts';
 const CARGO = 'Cargo.toml';
 const LOCK = 'Cargo.lock';
 const PACKAGE = 'package.json';
-const WORKSPACES = ['', 'contracts', 'packages/core', 'packages/web', 'packages/page', 'packages/cli', 'packages/react', 'packages/react-native', 'applets/example.com'];
+const WORKSPACES = ['', 'contracts', 'packages/core', 'packages/page', 'packages/cli', 'packages/react', 'packages/react-native'];
 const FLUTTER = 'flutter/moksha/pubspec.yaml';
-const WEB_VERSION = 'packages/web/src/version.ts';
 const NPM_LOCK = 'package-lock.json';
 const manifest = dir => path.join(dir, PACKAGE);
 
 function align(pkg, dir, version) {
-  if (dir !== 'applets/example.com') pkg.version = version;
+  pkg.version = version;
   for (const field of ['dependencies', 'devDependencies', 'peerDependencies', 'optionalDependencies']) {
     for (const key of Object.keys(pkg[field] ?? {})) {
       if (key.startsWith('@moksha/')) pkg[field][key] = version;
@@ -113,7 +112,6 @@ function problems(current) {
     }
   }
   if (!read(FLUTTER).split(/\r?\n/).includes('version: ' + current.name)) found.push('Flutter SDK version differs from Android.');
-  if (!read(WEB_VERSION).includes('VERSION: string = "' + current.name + '"')) found.push('Web SDK version differs from Android.');
   if (!SEMVER.test(current.name)) found.push(`versionName ${current.name} is not x.y.z or x.y.z-suffix.`);
   if (current.crates !== current.name) found.push(`The crate version ${current.crates} in ${CARGO} differs from versionName ${current.name}.`);
   for (const crate of members()) {
@@ -169,7 +167,6 @@ function set(next) {
   }
   outputs.set(NPM_LOCK, JSON.stringify(npm, null, 2) + '\n');
   outputs.set(FLUTTER, read(FLUTTER).replace(/^version: .+$/m, 'version: ' + next));
-  outputs.set(WEB_VERSION, read(WEB_VERSION).replace(/VERSION: string = "[^"]+"/, 'VERSION: string = "' + next + '"'));
   const gradle = read(GRADLE);
   const code = Number(match(gradle, VERSION_CODE, GRADLE, 'versionCode')) + 1;
   write(GRADLE, gradle.replace(VERSION_NAME, `$1${next}$3`).replace(VERSION_CODE, `$1${code}`));

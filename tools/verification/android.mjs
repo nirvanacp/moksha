@@ -148,7 +148,7 @@ if (['core', 'shell', 'embedded'].includes(suite)) {
     ? ['schema', 'client', 'java-sdk', 'media', 'receipts', 'adapter', 'embedded-probe', 'endpoints', 'consumers']
     : suite === 'shell'
     ? ['shell-direct', 'manager', 'windows', 'example', 'picker', 'gecko', 'profiles', 'monorepo', 'embedded-probe', 'endpoints', 'adapter']
-    : ['schema', 'endpoints', 'client', 'java-sdk', 'cache', 'media', 'receipts', 'adapter', 'monorepo', 'example', 'candidate'];
+    : ['schema', 'endpoints', 'client', 'java-sdk', 'cache', 'media', 'receipts', 'adapter', 'debug'];
   const start = Date.now();
   for (const group of groups) {
     const args = group === 'consumers'

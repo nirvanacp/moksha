@@ -4,9 +4,7 @@ import path from "node:path";
 import { build } from "esbuild";
 import { SDK_OPTIONS } from "../build.mjs";
 
-// The SDK runs in the app's WebView and in website pages, never in Node. One package holds the SDK
-// and the Node tools, so this builds the SDK entries the way build.mjs does and checks that nothing
-// from the Node side reaches them.
+// Website adapters and renderer bindings must stay independent of the CLI.
 test("the SDK bundles only browser code", async () => {
   const { metafile } = await build({ ...SDK_OPTIONS, write: false, outdir: "out", metafile: true, logLevel: "silent" });
   const inputs = new Set(Object.keys(metafile.inputs));

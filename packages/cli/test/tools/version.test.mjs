@@ -13,9 +13,9 @@ test('version set aligns both lockfiles, SDKs and consumer dependencies', t => {
   const source = file => readFileSync(join(root, file), 'utf8');
   const version = JSON.parse(source('package.json')).version;
   const files = ['tools/version.mjs', 'android/app/build.gradle.kts', 'Cargo.lock', 'Cargo.toml',
-    'package.json', 'package-lock.json', 'packages/web/src/version.ts', 'flutter/moksha/pubspec.yaml',
+    'package.json', 'package-lock.json', 'flutter/moksha/pubspec.yaml',
     ...JSON.parse(source('package-lock.json')).packages[''].workspaces
-      .flatMap(dir => dir === 'packages/*' ? ['packages/core', 'packages/web', 'packages/page', 'packages/cli', 'packages/react', 'packages/react-native'] : dir)
+      .flatMap(dir => dir === 'packages/*' ? ['packages/core', 'packages/page', 'packages/cli', 'packages/react', 'packages/react-native'] : dir)
       .map(dir => dir + '/package.json'),
     ...[...source('Cargo.toml').match(/members\s*=\s*\[([^\]]+)/)[1].matchAll(/"([^"]+)"/g)].map(m => m[1] + '/Cargo.toml')];
   for (const file of files) {
@@ -29,7 +29,7 @@ test('version set aligns both lockfiles, SDKs and consumer dependencies', t => {
   run('set', version);
   run('check');
   assert.equal(code(), before + 1);
-  for (const file of ['contracts/package.json', 'applets/example.com/package.json', 'packages/web/src/version.ts', 'flutter/moksha/pubspec.yaml']) {
+  for (const file of ['contracts/package.json', 'flutter/moksha/pubspec.yaml']) {
     assert.equal(readFileSync(join(cwd, file), 'utf8'), source(file));
   }
 });

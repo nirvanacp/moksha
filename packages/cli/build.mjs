@@ -7,13 +7,13 @@ const root = fileURLToPath(new URL('../../', import.meta.url));
 const require = createRequire(import.meta.url);
 export const SDK_OPTIONS = {
   absWorkingDir: root, bundle: true, format: 'esm', platform: 'browser', target: 'es2022',
-  entryPoints: ['@moksha/web', '@moksha/page', '@moksha/react', '@moksha/web/router', '@moksha/web/data', '@moksha/web/gestures'],
-  external: ['react', 'react-dom/client', 'react/jsx-runtime'], outdir: 'target/browser-check',
+  entryPoints: ['@moksha/core', '@moksha/page', '@moksha/react'],
+  external: ['react', 'react/jsx-runtime'], outdir: 'target/browser-check',
 };
 
 export function buildPackage() {
   const compiler = path.join(path.dirname(require.resolve('typescript/package.json')), 'lib/tsc.js');
-  for (const project of ['contracts', 'packages/core', 'packages/web', 'packages/page', 'packages/react']) {
+  for (const project of ['contracts', 'packages/core', 'packages/page', 'packages/react']) {
     execFileSync(process.execPath, [compiler, '-p', project], { cwd: root, stdio: 'inherit' });
   }
 }

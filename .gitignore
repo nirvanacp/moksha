@@ -27,11 +27,10 @@
 /.developer/
 
 # applets/ holds applet and servelet repositories cloned as <owner>/<repository>; each is its own
-# repository. Only its README and the example.com reference applet are part of Moksha.
+# repository. Only its README is part of Moksha.
 !/applets/
 /applets/*
 !/applets/README.md
-!/applets/example.com/
 
 **/node_modules/
 .DS_Store

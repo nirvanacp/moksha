@@ -16,7 +16,6 @@
   },
   "dependencies": {
     "@moksha/contracts": "0.8.0",
-    "@moksha/web": "0.8.0",
     "esbuild": "0.28.2",
     "typescript": "7.0.2"
   }

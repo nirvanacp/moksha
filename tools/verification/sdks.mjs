@@ -120,7 +120,7 @@ try {
   }
   if (device) {
     if (faults) requireEmpty('computer.nirvana.moksha.runtime.dev');
-    const suites = faults ? ['missing-runtime', 'lost-runtime', 'removed-runtime'] : toolkit ? [subset] : lite ? ['lite-restore'] : consumersOnly ? ['consumers'] : ['consumers', 'toolkits', 'react-sdk', 'hosted', 'example', 'monorepo', 'picker'];
+    const suites = faults ? ['missing-runtime', 'lost-runtime', 'removed-runtime'] : toolkit ? [subset] : lite ? ['lite-restore'] : consumersOnly ? ['consumers'] : ['consumers', 'toolkits', 'react-sdk', 'adapter'];
     for (const suite of suites) {
       if (faults && suite === 'lost-runtime') install('computer.nirvana.moksha.runtime.dev',
         join(root, 'android/runtime-service/build/outputs/apk/developer/runtime-service-developer.apk'));

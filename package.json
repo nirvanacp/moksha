@@ -19,7 +19,6 @@
     "check:packages": "node tools/check-packages.mjs",
     "check:instructions": "node tools/check-instructions.mjs",
     "check:names": "node tools/check-names.mjs",
-    "check:example": "node packages/cli/bin/moksha.mjs applet check applets/example.com && node packages/cli/bin/moksha.mjs applet build applets/example.com",
     "workspace": "node tools/workspace.mjs",
     "build": "node android/tools/build.mjs --stage all --variant debug",
     "app:version": "node tools/version.mjs",
@@ -32,15 +31,13 @@
   },
   "workspaces": [
     "contracts",
-    "packages/*",
-    "applets/example.com"
+    "packages/*"
   ],
   "devDependencies": {
-    "esbuild": "0.28.2",
-    "typescript": "7.0.2",
     "@types/react": "19.3.0",
-    "@types/react-dom": "19.3.0",
+    "esbuild": "0.28.2",
     "react": "19.3.1",
-    "react-dom": "19.3.1"
+    "react-dom": "19.3.1",
+    "typescript": "7.0.2"
   }
 }

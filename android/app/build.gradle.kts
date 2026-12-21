@@ -159,7 +159,7 @@ androidComponents {
                 exclude("**/node_modules/**", "**/target/**")
             })
             inputs.files(fileTree(workspaceRoot) {
-                include("contracts/**", "go/**", "packages/**", "applets/example.com/**", "package.json", "package-lock.json", "tsconfig.base.json")
+                include("contracts/**", "go/**", "packages/**", "package.json", "package-lock.json", "tsconfig.base.json")
                 exclude("**/node_modules/**", "**/dist/**")
             })
             // Release builds bundle the published releases moksha.packages.json pins,

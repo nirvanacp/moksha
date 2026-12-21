@@ -20,7 +20,7 @@ export async function contentHash(home, target) {
   }
   for (const file of ['package-lock.json', 'tsconfig.base.json', 'tools/build-local.mjs', dir + '/package.json', dir + '/LICENSE']) await add(file);
   if (target === 'cli') {
-    for (const sub of ['contracts/src', 'packages/core/src', 'packages/web/src', 'packages/page/src', 'packages/react/src',
+    for (const sub of ['contracts/src', 'packages/core/src', 'packages/page/src', 'packages/react/src',
       'packages/react-native/src', 'flutter/moksha/lib']) await tree(sub);
     for (const input of ['android/build.gradle.kts', 'android/settings.gradle.kts', 'android/gradle/libs.versions.toml',
       'android/runtime-api/consumer-rules.pro', 'android/runtime/consumer-rules.pro', 'android/provider-embedded/consumer-rules.pro'])
@@ -53,7 +53,7 @@ export async function localArtifacts(version, react, native = false) {
   const dir = path.join(home, 'target/local');
   const index = JSON.parse(await readFile(path.join(dir, 'manifest.json'), 'utf8').catch(() => { throw new Error(hint); }));
   const files = new Map();
-  for (const target of ['contracts', 'core', 'web', 'page', 'cli', ...(react || native ? ['react'] : []), ...(native ? ['react-native'] : [])]) {
+  for (const target of ['contracts', 'core', 'page', 'cli', ...(react || native ? ['react'] : []), ...(native ? ['react-native'] : [])]) {
     const name = '@moksha/' + target;
     const item = index.packages.find(p => p.name === name);
     const file = 'moksha-' + target + '-' + version + '.tgz';

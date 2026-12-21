@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { openRenderer, RendererError } from "@moksha/web";
+import { openRenderer, RendererError } from "@moksha/core";
 import { decodeFrame, parseManifest, COMPAT } from "@moksha/contracts";
 
 function session(answer) {
@@ -70,7 +70,7 @@ test("screen allowlist rejects missing names, duplicates and overflows", () => {
   assert(parseManifest({ ...base, screens: ["home", "item"] }, () => true).manifest);
 });
 
-test("hosted feeds acknowledge only committed revisions and detach on retirement", async () => {
+test("renderer feeds acknowledge only committed revisions and detach on retirement", async () => {
   const ticket = { subscriptionId: "5", lifetime: "watch" };
   const calls = [];
   const callbacks = new Map();
