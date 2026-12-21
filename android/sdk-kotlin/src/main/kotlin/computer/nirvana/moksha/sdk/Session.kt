@@ -5,7 +5,7 @@ import android.view.View
 import android.widget.FrameLayout
 import computer.nirvana.moksha.client.*
 import computer.nirvana.moksha.contracts.*
-import computer.nirvana.moksha.runtime.EmbeddedAssets
+import computer.nirvana.moksha.runtime.RuntimeProvider
 import computer.nirvana.moksha.runtime.LocalService
 import computer.nirvana.moksha.runtime.Submission
 import computer.nirvana.moksha.runtime.FileGrant
@@ -55,7 +55,7 @@ class Session private constructor(private val client: NativeSession, val failure
                          slot: String = "main", services: Map<String, LocalService> = emptyMap(),
                          restore: Set<String> = emptySet()): Session {
             val assets = withContext(Dispatchers.IO) {
-                try { EmbeddedAssets.load(activity.assets, configurationHash, moduleHash, services.keys) }
+                try { RuntimeProvider.load(activity.assets, configurationHash, moduleHash, services.keys) }
                 catch (error: CancellationException) { throw error }
                 catch (_: Exception) { throw ClientFailure(FailureCode.invalidInput) }
             }

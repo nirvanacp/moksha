@@ -16,12 +16,10 @@ import java.util.UUID
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.ConcurrentHashMap
 
-class FileFailure internal constructor(val code: FailureCode) : RuntimeException(code.name)
-
 /** Temporary picker authority for one window. No persistent grants or provider paths in applet state. */
 class WindowFiles internal constructor(
     activity: Activity, private val capabilities: Set<String>, private val lifetimeMs: Long = 300000
-) : Closeable {
+) : Closeable, RuntimeFiles {
     private val packageName = activity.packageName
     private val main = Handler(Looper.getMainLooper())
     private val resolver = activity.applicationContext.contentResolver
@@ -66,7 +64,7 @@ class WindowFiles internal constructor(
     }
 
     /** Resolve only a live grant issued by this window. Preview still rechecks delivery. */
-    fun grantForHandle(handle: String): FileGrant? = current(handle)?.grant
+    override fun grantForHandle(handle: String): FileGrant? = current(handle)?.grant
 
     private fun current(handle: String) =
         entries[handle]?.takeIf { !closed && SystemClock.elapsedRealtime() < it.grant.expiresMs }
@@ -83,7 +81,7 @@ class WindowFiles internal constructor(
         return result
     }
 
-    fun pick(types: List<String>, multiple: Boolean): CompletableFuture<List<FileGrant>> {
+    override fun pick(types: List<String>, multiple: Boolean): CompletableFuture<List<FileGrant>> {
         val run = DebugRuns.current(packageName)
         val op = run?.operation() ?: 0
         run?.event(DebugLayer.RUNTIME, DebugStage.PICKER, op)
@@ -153,12 +151,12 @@ class WindowFiles internal constructor(
     }
 
     /** Check again on the UI thread before delivering an asynchronously encoded preview. */
-    fun canDeliver(grant: FileGrant): Boolean {
+    override fun canDeliver(grant: FileGrant): Boolean {
         check(Looper.myLooper() == main.looper)
         return holds.isEmpty() && "media" in capabilities && current(grant.handle)?.grant == grant
     }
 
-    fun preview(grant: FileGrant, width: Int, height: Int): CompletableFuture<Bitmap> = runOnMain { result ->
+    override fun preview(grant: FileGrant, width: Int, height: Int): CompletableFuture<Bitmap> = runOnMain { result ->
         if (!canDeliver(grant))
             throw FileFailure(FailureCode.permissionDenied)
         val key = MediaQueue.Image(grant.handle, width, height)
@@ -196,7 +194,7 @@ class WindowFiles internal constructor(
         loadPreview()
     }
 
-    fun release(grant: FileGrant): CompletableFuture<Boolean> = runOnMain { it.complete(revoke(grant.handle)) }
+    override fun release(grant: FileGrant): CompletableFuture<Boolean> = runOnMain { it.complete(revoke(grant.handle)) }
 
     private fun revoke(id: String): Boolean {
         val removed = entries.remove(id) ?: return false

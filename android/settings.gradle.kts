@@ -27,4 +27,4 @@ dependencyResolutionManagement {
 }
 
 rootProject.name = "Moksha"
-include(":app", ":client", ":sdk-kotlin", ":sdk-java", ":runtime-api", ":runtime", ":browser", ":browser-gecko")
+include(":app", ":client", ":sdk-kotlin", ":sdk-java", ":runtime-api", ":runtime", ":provider-embedded", ":browser", ":browser-gecko")

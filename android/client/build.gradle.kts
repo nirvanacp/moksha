@@ -12,5 +12,6 @@ android {
 }
 
 dependencies {
-    api(project(":runtime"))
+    api(project(":runtime-api"))
+    api(libs.androidx.lifecycle.common)
 }

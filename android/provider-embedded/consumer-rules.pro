@@ -1,0 +1,2 @@
+-keep interface computer.nirvana.moksha.runtime.RuntimeProvider
+-keep class computer.nirvana.moksha.runtime.EmbeddedProvider { public <init>(); }

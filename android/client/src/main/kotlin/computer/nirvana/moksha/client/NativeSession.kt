@@ -31,7 +31,7 @@ sealed interface SessionSignal {
 
 class NativeSession private constructor(
     private val observers: java.util.concurrent.CopyOnWriteArrayList<(SessionSignal) -> Unit>,
-    private val assets: EmbeddedAssets, private val window: EmbeddedRuntime.Window,
+    private val window: RuntimeWindow,
     private val feeds: FeedClient, val initial: Destination, internal val ready: String
 ) : Closeable {
     companion object {
@@ -40,13 +40,13 @@ class NativeSession private constructor(
         private fun destination(value: JSONObject) =
             Destination(value.getString("name"), value.getJSONObject("parameters").toString())
 
-        fun open(activity: Activity, slot: String, assets: EmbeddedAssets, services: Map<String, LocalService>,
+        fun open(activity: Activity, slot: String, assets: AppletAssets, services: Map<String, LocalService>,
                  restore: Set<String>, signal: ((String, JSONObject) -> Unit)? = null,
                  terminal: (ClientFailure) -> Unit): CompletableFuture<NativeSession> {
             check(Looper.myLooper() == main.looper)
             val ready = CompletableFuture<NativeSession>()
             try {
-                val window = EmbeddedRuntime(assets.configuration, restore, assets.bindServices(activity, services)).attach(activity, slot)
+                val window = assets.attach(activity, slot, restore, services)
                 val observers = java.util.concurrent.CopyOnWriteArrayList<(SessionSignal) -> Unit>()
                 window.presentation = { context, visible ->
                     val event = SessionSignal.Website(context, visible)
@@ -70,7 +70,7 @@ class NativeSession private constructor(
                         }
                     }
                 }
-                val feeds = FeedClient(EmbeddedTransport(window)) { fault ->
+                val feeds = FeedClient(window.transport) { fault ->
                     observers.clear()
                     terminal(fault)
                 }
@@ -82,7 +82,7 @@ class NativeSession private constructor(
                     if (fault != null) ready.completeExceptionally(fault)
                     else try {
                         val route = destination(JSONObject(body).getJSONObject("route"))
-                        ready.complete(NativeSession(observers, assets, window, feeds, route, body))
+                        ready.complete(NativeSession(observers, window, feeds, route, body))
                     } catch (_: Exception) {
                         ready.completeExceptionally(ClientFailure(FailureCode.outOfSync))
                     }
@@ -111,7 +111,7 @@ class NativeSession private constructor(
     fun mount(context: String, container: FrameLayout, foreground: View, color: Int, error: (String) -> Unit) {
         check(Looper.myLooper() == main.looper)
         if (closed) throw ClientFailure(FailureCode.contextReplaced)
-        assets.mount(window, context, container, foreground, color) { if (!closed) error(it) }.start()
+        window.mount(context, container, foreground, color) { if (!closed) error(it) }
     }
 
     fun loadPath(context: String, path: String): CompletableFuture<Boolean> =
@@ -157,11 +157,9 @@ class NativeSession private constructor(
     } catch (_: Exception) { failed(FailureCode.invalidInput) }
 
     fun diagnostic(category: String, elapsedMs: Int): CompletableFuture<Unit> {
-        val run = window.diagnostics()
+        val run = window.diagnostic()
         return call(Operation.diagnostic, JSONObject().put("category", category).put("elapsedMs", elapsedMs)) {
-            run?.event(computer.nirvana.moksha.runtime.DebugLayer.UI,
-                computer.nirvana.moksha.runtime.DebugStage.valueOf(category.uppercase()), duration = elapsedMs.toLong())
-            Unit
+            run?.invoke(DebugStage.valueOf(category.uppercase()), elapsedMs.toLong())
         }
     }
 

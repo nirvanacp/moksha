@@ -116,7 +116,7 @@ class ToolkitBridge(private val activity: Activity, private val host: ToolkitHos
         val config = host.configurationHash
         val module = host.moduleHash
         val restore = host.restorableScreens.toSet()
-        CompletableFuture.supplyAsync { EmbeddedAssets.load(assets, config, module, services.keys) }
+        CompletableFuture.supplyAsync { RuntimeProvider.load(assets, config, module, services.keys) }
             .whenComplete { loaded, error -> main.post {
                 if (closed || error != null) {
                     opening = false

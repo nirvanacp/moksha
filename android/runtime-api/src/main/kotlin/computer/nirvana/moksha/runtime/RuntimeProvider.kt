@@ -1,0 +1,62 @@
+package computer.nirvana.moksha.runtime
+
+import android.app.Activity
+import android.content.res.AssetManager
+import android.graphics.Bitmap
+import android.view.View
+import android.widget.FrameLayout
+import computer.nirvana.moksha.client.Transport
+import computer.nirvana.moksha.contracts.FailureCode
+import org.json.JSONObject
+import java.util.ServiceLoader
+import java.util.concurrent.CompletableFuture
+
+/** Only providers packaged by the app build are eligible. Resolve on the asset worker. */
+interface RuntimeProvider {
+    fun prepare(assets: AssetManager, configurationHash: String, moduleHash: String, services: Set<String>): AppletAssets
+
+    companion object {
+        fun load(assets: AssetManager, configurationHash: String, moduleHash: String, services: Set<String>): AppletAssets {
+            val type = RuntimeProvider::class.java
+            val provider = try {
+                ServiceLoader.load(type, type.classLoader).single()
+            } catch (error: java.util.ServiceConfigurationError) {
+                throw IllegalStateException("Invalid packaged runtime provider", error)
+            }
+            return provider.prepare(assets, configurationHash, moduleHash, services)
+        }
+    }
+}
+
+interface AppletAssets {
+    val configuration: String
+    val applet: String
+    fun attach(activity: Activity, slot: String, restore: Set<String>, services: Map<String, LocalService>): RuntimeWindow
+}
+
+/** Activity-local operations. Closing the transport retires this window and its file grants. */
+interface RuntimeWindow {
+    val transport: Transport
+    val files: RuntimeFiles
+    val closed: Boolean
+    var signal: ((String, JSONObject) -> Unit)?
+    var presentation: ((String, Boolean) -> Unit)?
+    fun mount(context: String, container: FrameLayout, foreground: View, color: Int, error: (String) -> Unit)
+    fun loadPath(context: String, path: String): Boolean
+    fun reveal(context: String, visible: Boolean)
+    fun verifyAccount(context: String, done: (Boolean) -> Unit)
+    fun revision(context: String, command: String, target: String, done: (String?) -> Unit)
+    fun action(identity: Submission, arguments: String?, consume: Boolean, done: (String?, String?) -> Unit)
+    fun cancel(identity: Submission): Boolean
+    fun diagnostic(): ((DebugStage, Long) -> Unit)?
+}
+
+class FileFailure(val code: FailureCode) : RuntimeException(code.name)
+
+interface RuntimeFiles {
+    fun grantForHandle(handle: String): FileGrant?
+    fun pick(types: List<String>, multiple: Boolean): CompletableFuture<List<FileGrant>>
+    fun canDeliver(grant: FileGrant): Boolean
+    fun preview(grant: FileGrant, width: Int, height: Int): CompletableFuture<Bitmap>
+    fun release(grant: FileGrant): CompletableFuture<Boolean>
+}
