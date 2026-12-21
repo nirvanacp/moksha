@@ -45,6 +45,7 @@ class EmbeddedAssets private constructor(
             require(names.size == declared.length() && names.containsAll(services))
             val packaged = names - services
             for (name in packaged) {
+                assets.open(PackagedServelet.digestAsset(name)).use { require(it.available() == 64) }
                 assets.open(PackagedServelet.asset(name)).use {
                     require(it.available() in 1..PackagedServelet.MAX_MODULE)
                 }

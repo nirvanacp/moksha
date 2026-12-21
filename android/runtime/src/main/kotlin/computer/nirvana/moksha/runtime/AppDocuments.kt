@@ -29,10 +29,15 @@ internal class AppDocuments(
     private val closed = AtomicBoolean()
     private val worker = Executors.newSingleThreadExecutor { Thread(it, "Moksha-local") }
 
-    // A worker owns a single interpreter. Retire it after inactivity or window closure.
-    private val wasm = java.util.concurrent.ThreadPoolExecutor(0, 1, 30L,
-        java.util.concurrent.TimeUnit.SECONDS, java.util.concurrent.ArrayBlockingQueue(16),
-        java.util.concurrent.ThreadFactory { Thread(it, "Moksha-Wasm") })
+    // Rust keeps one interpreter per thread. Pin services to stable serial workers.
+    // Bound the number of resident interpreters even for a large service catalog.
+    private val packaged = handlers.filterValues { it is PackagedServelet }.keys.sorted()
+    private val workers = List(minOf(packaged.size, 4)) { index ->
+        java.util.concurrent.ThreadPoolExecutor(0, 1, 30L,
+            java.util.concurrent.TimeUnit.SECONDS, java.util.concurrent.ArrayBlockingQueue(16),
+            java.util.concurrent.ThreadFactory { Thread(it, "Moksha-Wasm-$index") })
+    }
+    private val wasm = packaged.mapIndexed { index, name -> name to workers[index % workers.size] }.toMap()
 
     // Keep a stalled extension isolated from storage. Bound even cancelled work.
     private val servicesWorker = java.util.concurrent.ThreadPoolExecutor(2, 2, 0L,
@@ -59,8 +64,7 @@ internal class AppDocuments(
         val local = input.getString("operation") == "service"
         val executor = when {
             !local -> worker
-            handlers[input.getJSONObject("body").getString("service")] is PackagedServelet -> wasm
-            else -> servicesWorker
+            else -> wasm[input.getJSONObject("body").getString("service")] ?: servicesWorker
         }
         try {
             val task = executor.submit { deliver(frame, started, result, local) }
@@ -105,7 +109,7 @@ internal class AppDocuments(
 
     override fun close() {
         if (closed.compareAndSet(false, true)) {
-            wasm.shutdownNow()
+            workers.forEach { it.shutdownNow() }
             servicesWorker.shutdownNow()
             worker.shutdownNow()
         }

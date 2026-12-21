@@ -469,7 +469,14 @@ class ClientTest {
             fun attach(features: String, packaged: Boolean = false) {
                 scenario.onActivity {
                     val service = if (packaged) computer.nirvana.moksha.runtime.PackagedServelet(it, "main", "notes") else handler
-                    val window = EmbeddedRuntime(config.toString(), emptySet(), mapOf("example" to service))
+                    val bindings = mutableMapOf("example" to service)
+                    if (packaged) {
+                        config.put("services", org.json.JSONArray(listOf("example", "second", "altered")))
+                        for (name in listOf("second", "altered")) {
+                            bindings[name] = computer.nirvana.moksha.runtime.PackagedServelet(it, "main", name)
+                        }
+                    }
+                    val window = EmbeddedRuntime(config.toString(), emptySet(), bindings)
                         .attach(it, "local")
                     client = FrameClient(EmbeddedTransport(window), { fail() }, { fail() })
                 }
@@ -510,15 +517,26 @@ class ClientTest {
                 service.put("operation", "echo").toString()).waitFor()).getInt("value"))
             failure(client.request(Operation.service, service.put("service", "other").toString()), FailureCode.permissionDenied)
             client.close()
-            fun local(method: String, path: String, body: JSONObject? = null): Int {
+            fun local(method: String, path: String, body: JSONObject? = null, name: String = "example"): Int {
                 val input = JSONObject().put("method", method).put("path", path).put("body", body)
-                val message = JSONObject().put("service", "example").put("operation", "request").put("arguments", input)
+                val message = JSONObject().put("service", name).put("operation", "request").put("arguments", input)
                 val answer = client.request(Operation.service, message.toString(), 30000).get(32, TimeUnit.SECONDS)
                 return JSONObject(answer).getJSONObject("value").getInt("status")
             }
             val id = java.util.UUID.randomUUID().toString()
             attach(options, packaged = true)
             assertEquals(200, local("GET", "/health"))
+            assertEquals(200, local("GET", "/health", name = "second"))
+            val changed = assertThrows(ExecutionException::class.java) {
+                local("GET", "/health", name = "altered")
+            }.cause as ClientFailure
+            assertEquals(FailureCode.unavailable, changed.code)
+            val start = android.os.SystemClock.elapsedRealtime()
+            repeat(3) {
+                assertEquals(200, local("GET", "/health"))
+                assertEquals(200, local("GET", "/health", name = "second"))
+            }
+            android.util.Log.i("ServiceProbe", "six warm calls ms=" + (android.os.SystemClock.elapsedRealtime() - start))
             assertEquals(201, local("POST", "/v1/notes", JSONObject().put("id", id).put("title", "Example").put("body", "text")))
             client.close()
             attach(options, packaged = true)

@@ -165,7 +165,14 @@ try {
       const module = await buildServelet(notes);
       const assets = resolve(project, 'build/probe-adapter/moksha-services');
       mkdirSync(assets, { recursive: true });
-      writeFileSync(resolve(assets, 'notes.wasm'), readFileSync(module.wasm));
+      const { createHash } = await import('node:crypto');
+      const bytes = readFileSync(module.wasm);
+      const digest = createHash('sha256').update(bytes).digest('hex');
+      for (const name of ['notes', 'second', 'altered']) {
+        if (name === 'altered') bytes[bytes.length - 1] ^= 1;
+        writeFileSync(resolve(assets, name + '.wasm'), bytes);
+        writeFileSync(resolve(assets, name + '.wasm.sha256'), digest);
+      }
     } finally {
       await rm(base, { recursive: true, force: true });
     }

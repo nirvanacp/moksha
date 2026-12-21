@@ -23,15 +23,28 @@ internal class PackagedServelet(context: Context, private val applet: String, pr
                 require(source.available() in 1..MAX_MODULE)
                 source.readBytes().also { require(it.size in 1..MAX_MODULE) }
             }
+            val expected = app.assets.open(digestAsset(name)).use {
+                require(it.available() == 64)
+                it.readBytes().toString(Charsets.US_ASCII)
+            }
+            val actual = MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
+            require(actual == expected) { "Packaged service integrity check failed" }
+            DebugRuns.current(app.packageName)?.event(DebugLayer.SERVICE, DebugStage.LOAD, bytes = bytes.size)
             check(!Thread.currentThread().isInterrupted)
             JSONObject(request(database, applet, raw, bytes))
         } else cached
+        val errors = result.optInt("guestErrors")
+        result.remove("guestErrors")
+        if (errors > 0 || result.has("transportError")) {
+            DebugRuns.current(app.packageName)?.event(DebugLayer.SERVICE, DebugStage.ERROR, count = errors)
+        }
         require(result.has("status") && result.has("body"))
         return result
     }
 
     companion object {
         const val MAX_MODULE = 32 * 1024 * 1024
+        fun digestAsset(name: String) = asset(name) + ".sha256"
         fun asset(name: String): String {
             require(name.matches(Regex("[A-Za-z][A-Za-z0-9_-]{0,63}")))
             return "moksha-services/$name.wasm"
