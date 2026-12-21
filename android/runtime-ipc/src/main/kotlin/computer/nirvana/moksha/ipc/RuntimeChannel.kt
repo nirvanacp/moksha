@@ -129,8 +129,8 @@ class RuntimeChannel private constructor(
             result.completeExceptionally(ChannelFailure("disconnected"))
             return result
         }
-        // Reserve two slots for account and document invalidation. Preserve sequence order.
-        if (count.incrementAndGet() > (if (invalidation) 34 else 32)) {
+        // Reserve four slots for two contexts invalidating both account and document. Preserve sequence order.
+        if (count.incrementAndGet() > (if (invalidation) 36 else 32)) {
             count.decrementAndGet()
             result.completeExceptionally(ChannelFailure("overload"))
             return result

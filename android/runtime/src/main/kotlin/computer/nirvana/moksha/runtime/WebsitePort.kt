@@ -7,6 +7,7 @@ import androidx.webkit.JavaScriptReplyProxy
 import androidx.webkit.WebMessageCompat
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
+import computer.nirvana.moksha.contracts.FailureCode
 import computer.nirvana.moksha.contracts.Versions
 import java.io.Closeable
 import kotlinx.coroutines.*
@@ -14,6 +15,9 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import org.json.JSONObject
 import org.json.JSONArray
+
+private const val MAX_PENDING_EVENTS = 16
+private const val DRAIN_RETRY_MS = 2010L
 
 /** One main-frame document. Install before loading and retire before replacing the page. */
 @SuppressLint("RequiresFeature") // Both features are required before installing either hook.
@@ -38,7 +42,7 @@ internal class WebsitePort(
 
     private fun enqueue(task: suspend () -> Unit) {
         if (closed) return
-        if (outstanding >= 16) {
+        if (outstanding >= MAX_PENDING_EVENTS) {
             failure("overload")
             return
         }
@@ -189,10 +193,23 @@ internal class WebsitePort(
         if (watch.revision == 0L && delay == 0L) return
         val task = Runnable {
             watch.pending = null
-            if (watches[id] === watch) enqueue {
+            if (closed || watches[id] !== watch) return@Runnable
+            if (outstanding >= MAX_PENDING_EVENTS) {
+                schedule(id, DRAIN_RETRY_MS)
+                return@Runnable
+            }
+            enqueue {
+                if (watches[id] !== watch) return@enqueue
                 val current = generation
-                val raw = bridge.report(context, driver(watch.ticket, "drain"))
-                if (current == generation && watches[id] === watch) dispatch(raw)
+                try {
+                    val raw = bridge.report(context, driver(watch.ticket, "drain"))
+                    if (current == generation && watches[id] === watch) dispatch(raw)
+                } catch (error: ProviderFailure) {
+                    if (current == generation && watches[id] === watch && watch.pending == null &&
+                        error.code in setOf(FailureCode.overload, FailureCode.deadline, FailureCode.uncertainExecution))
+                        schedule(id, DRAIN_RETRY_MS)
+                    throw error
+                }
             }
         }
         watch.pending = task
@@ -216,7 +233,7 @@ internal class WebsitePort(
         val proof = watch.proof
         if (proof != null && (owner?.accepts(proof) != true ||
             event.getJSONObject("body").getLong("ownerEpoch") != proof.epoch)) return false
-        schedule(event.getString("stream"), 2010)
+        schedule(event.getString("stream"), DRAIN_RETRY_MS)
         deliver(event)
         return true
     }
@@ -745,16 +762,20 @@ internal class WebsitePort(
         change.put("complete", watch.complete)
         watch.revision = seq
         val incarnation = generation
-        val raw = bridge.report(context, driver(watch.ticket, "publish", change))
-        if (closed || generation != incarnation || watches[id] !== watch) return false
-        val applied = dispatch(raw)
-        if (applied) {
-            watch.syncing = false
-        } else {
+        fun resync() {
             watch.revision = 0L
             if (!watch.syncing) refresh(id)
             watch.syncing = true
         }
+        val raw = try {
+            bridge.report(context, driver(watch.ticket, "publish", change))
+        } catch (error: ProviderFailure) {
+            if (!closed && generation == incarnation && watches[id] === watch) resync()
+            throw error
+        }
+        if (closed || generation != incarnation || watches[id] !== watch) return false
+        val applied = dispatch(raw)
+        if (applied) watch.syncing = false else resync()
         return applied
     }
 
