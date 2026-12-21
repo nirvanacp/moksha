@@ -21,7 +21,11 @@ export async function contentHash(home, target) {
   for (const file of ['package-lock.json', 'tsconfig.base.json', 'tools/build-local.mjs', dir + '/package.json', dir + '/LICENSE']) await add(file);
   if (target === 'cli') {
     for (const sub of ['contracts/src', 'packages/web/src', 'packages/page/src', 'packages/react/src',
-      'packages/react-native/src', 'android/client/src/main', 'android/sdk-java/src/main', 'android/sdk-kotlin/src/main', 'flutter/moksha/lib']) await tree(sub);
+      'packages/react-native/src', 'flutter/moksha/lib']) await tree(sub);
+    for (const module of ['runtime-api', 'runtime', 'provider-embedded', 'browser', 'client', 'sdk-java', 'sdk-kotlin']) {
+      await tree('android/' + module + '/src/main');
+      await add('android/' + module + '/build.gradle.kts');
+    }
     for (const sub of ['packages/cli/bin', 'packages/cli/tools', 'packages/cli/templates', 'go/servelet', 'factory']) await tree(sub);
   } else if (target === 'react-native') {
     await tree(dir + '/src');

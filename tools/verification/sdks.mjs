@@ -63,6 +63,7 @@ try {
     }
     const check = applet('check', base);
     const build = applet('build', base);
+    if (target === targets[0]) execFileSync(process.execPath, [join(root, "tools/verification/provider-boundary.mjs")], { stdio: "inherit" });
     const id = execFileSync(join(process.env.ANDROID_HOME, 'cmdline-tools/latest/bin/apkanalyzer'),
       ['manifest', 'application-id', build.apk], { encoding: 'utf8' }).trim();
     if (!/^app\.moksha\.a[a-f0-9]{20}\.dev$/.test(id) || id !== build.applicationId || ids.has(id) ||

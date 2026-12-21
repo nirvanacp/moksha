@@ -42,6 +42,7 @@ android {
 tasks.named("preBuild") { dependsOn(flutterAssets, flutterLibraries) }
 androidComponents.beforeVariants { it.enable = it.buildType == "developer" }
 dependencies {
+    implementation("computer.nirvana.moksha:provider-embedded:__VERSION__")
     implementation(project(":moksha"))
     val engine = providers.gradleProperty("mokshaFlutterEngine").get()
     implementation("io.flutter:flutter_embedding_release:1.0.0-$engine")
