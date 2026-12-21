@@ -364,8 +364,10 @@ class EndpointTest {
                     val base = request("refresh", sub)
                     assertEquals(second.getString("revision"), base.getString("revision"))
                 }
-                for (expected in listOf("outOfSync", "overload", "overload")) {
-                    val error = checkNotNull(events.poll(10, TimeUnit.SECONDS)) { "No retry for $expected" }
+                for ((index, expected) in listOf("outOfSync", "overload", "overload").withIndex()) {
+                    // A fresh outOfSync requests its next snapshot before the 2010 ms timer.
+                    val budgetMs = if (index == 1) 1900L else 10000L
+                    val error = checkNotNull(events.poll(budgetMs, TimeUnit.MILLISECONDS)) { "No retry for $expected" }
                     assertEquals(expected, error.getString("failure"))
                 }
                 val checked = next("Two")

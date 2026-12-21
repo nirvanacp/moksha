@@ -441,6 +441,12 @@ class ClientTest {
 
     @Test fun snapshotRetryCoalescesAndCancels() {
         val main = android.os.Handler(android.os.Looper.getMainLooper())
+        val capped = computer.nirvana.moksha.runtime.SnapshotRetry(main, 18000)
+        assertEquals(18000L, capped.nextDelay)
+        capped.schedule { fail("Cancelled retry fired") }
+        assertEquals(32000L, capped.nextDelay)
+        capped.cancel()
+        assertEquals(18000L, capped.nextDelay)
         val retry = computer.nirvana.moksha.runtime.SnapshotRetry(main, 10)
         val reads = java.util.concurrent.atomic.AtomicInteger()
         val settled = java.util.concurrent.CountDownLatch(1)

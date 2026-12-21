@@ -22,7 +22,8 @@ private const val DRAIN_RETRY_MS = 2010L
 /** One delayed read per failed snapshot. Never replay an action or a rejected patch. */
 internal class SnapshotRetry(private val handler: android.os.Handler, private val delayMs: Long = DRAIN_RETRY_MS) {
     private var pending: Runnable? = null
-    private var nextDelay = delayMs
+    internal var nextDelay = delayMs
+        private set
 
     fun schedule(read: () -> Unit) {
         if (pending != null) return
@@ -797,8 +798,13 @@ internal class WebsitePort(
             watch.revision = 0L
             watch.syncing = true
             when {
-                first && code in setOf("outOfSync", "contextReplaced", "conflict", "invalidInput") ->
+                first && code == "outOfSync" -> {
+                    // The page can lose the resync request itself. Arm one fallback before
+                    // dispatch so even a synchronous successful reply can cancel it.
+                    watch.retry.schedule { if (current() && watch.syncing) refresh(id) }
                     refresh(id)
+                }
+                first && code in setOf("contextReplaced", "conflict", "invalidInput") -> refresh(id)
                 code in setOf("overload", "outOfSync", "deadline", "uncertainExecution") ->
                     watch.retry.schedule { if (current() && watch.syncing) refresh(id) }
                 else -> watch.retry.cancel()
