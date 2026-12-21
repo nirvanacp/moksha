@@ -19,6 +19,26 @@ import org.json.JSONArray
 private const val MAX_PENDING_EVENTS = 16
 private const val DRAIN_RETRY_MS = 2010L
 
+/** One delayed read per failed snapshot. Never replay an action or a rejected patch. */
+internal class SnapshotRetry(private val handler: android.os.Handler, private val delayMs: Long = DRAIN_RETRY_MS) {
+    private var pending: Runnable? = null
+
+    fun schedule(read: () -> Unit) {
+        if (pending != null) return
+        val task = Runnable {
+            pending = null
+            read()
+        }
+        pending = task
+        handler.postDelayed(task, delayMs)
+    }
+
+    fun cancel() {
+        pending?.let(handler::removeCallbacks)
+        pending = null
+    }
+}
+
 /** One main-frame document. Install before loading and retire before replacing the page. */
 @SuppressLint("RequiresFeature") // Both features are required before installing either hook.
 internal class WebsitePort(
@@ -78,7 +98,8 @@ internal class WebsitePort(
     private var turn = 0L
     private val injection: androidx.webkit.ScriptHandler
 
-    private class Watch(val ticket: JSONObject, val spec: JSONObject, val proof: OwnerGate.Proof?) {
+    private inner class Watch(val ticket: JSONObject, val spec: JSONObject, val proof: OwnerGate.Proof?) {
+        val retry = SnapshotRetry(main)
         var pending: Runnable? = null
         var sequence = 0L
         var revision = 0L
@@ -175,6 +196,7 @@ internal class WebsitePort(
     fun unwatch(id: String) {
         pendingReaders.remove(id)
         val watch = watches.remove(id) ?: return
+        watch.retry.cancel()
         watch.pending?.let(main::removeCallbacks)
         call("watch.close", JSONObject().put("id", id))
     }
@@ -666,6 +688,7 @@ internal class WebsitePort(
         for (watch in watches.values) {
             watch.pending?.let(main::removeCallbacks)
             watch.pending = null
+            watch.retry.cancel()
             watch.sequence = 0
             watch.revision = 0
             watch.complete = false
@@ -770,11 +793,22 @@ internal class WebsitePort(
         val raw = try {
             bridge.report(context, driver(watch.ticket, "publish", change))
         } catch (error: ProviderFailure) {
-            if (!closed && generation == incarnation && watches[id] === watch) resync()
-            throw error
+            if (closed || generation != incarnation || watches[id] !== watch) return false
+            watch.revision = 0L
+            watch.syncing = true
+            if (error.code !in setOf(FailureCode.overload, FailureCode.deadline, FailureCode.uncertainExecution))
+                throw error
+            watch.retry.schedule {
+                if (!closed && generation == incarnation && watches[id] === watch && watch.syncing &&
+                    (watch.proof == null || owner?.accepts(watch.proof) == true)) refresh(id)
+            }
+            // Answer page.emit so the page does not also wait for its RPC timeout.
+            failure(error.code.name)
+            return false
         }
         if (closed || generation != incarnation || watches[id] !== watch) return false
         val applied = dispatch(raw)
+        watch.retry.cancel()
         if (applied) watch.syncing = false else resync()
         return applied
     }

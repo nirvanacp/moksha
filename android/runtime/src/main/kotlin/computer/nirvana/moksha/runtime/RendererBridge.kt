@@ -1,6 +1,7 @@
 package computer.nirvana.moksha.runtime
 
 import android.os.Looper
+import computer.nirvana.moksha.contracts.FailureCode
 import computer.nirvana.moksha.contracts.Versions
 import java.io.Closeable
 import java.util.concurrent.CompletableFuture
@@ -181,32 +182,62 @@ class RendererBridge private constructor(
                 val request = JSONObject(frame)
                 val timeout = request.getLong("timeoutMs") - (clock() - started)
                 if (timeout <= 0) return@launch done("""{"transportError":"deadline"}""")
-                val raw = remote.request(frame, timeout).await()
-                val reply = JSONObject(raw)
-                val response = accept(frame, raw, reply, request)
-                if (reply.optString("kind") == "reply" && recoveryKeys.isNotEmpty() &&
-                    reply.optString("operation") in setOf("open", "navigate", "back")) {
-                    val version = ++revision
-                    // The Activity can save its state as soon as we deliver the reply.
-                    // Mirror the host's checkpoint rule using the committed route.
-                    val body = reply.getJSONObject("body")
-                    val route = when (reply.getString("operation")) {
-                        "open" -> body.getJSONObject("route")
-                        "navigate" -> body
-                        else -> null // Back returns only a handled flag.
+                val navigation = request.optString("operation") in setOf("navigate", "back")
+                val raw = try {
+                    remote.request(frame, timeout).await()
+                } catch (fault: ProviderFailure) {
+                    if (navigation && fault.code in setOf(FailureCode.deadline, FailureCode.uncertainExecution)) {
+                        revision++
+                        lastCheckpoint = null
                     }
-                    lastCheckpoint = route?.takeIf { it.optJSONObject("parameters")?.length() == 0 }
-                        ?.let { recoveryKeys[it.optString("name")] }
-                    if (route == null) scope.launch checkpoint@{
-                        val state = runCatching { JSONObject(report("", """{"kind":"checkpoint"}""")) }
-                            .getOrNull() ?: return@checkpoint
-                        if (revision == version && !state.has("transportError"))
-                            lastCheckpoint = recoveryKeys[state.optString("screen")]
+                    throw fault
+                }
+                val reply = JSONObject(raw)
+                if (navigation && reply.optString("transportError") in setOf("deadline", "uncertainExecution")) {
+                    revision++
+                    lastCheckpoint = null
+                }
+                val response = accept(frame, raw, reply, request)
+                if (reply.optString("kind") == "reply") {
+                    val body = reply.optJSONObject("body")
+                    when (reply.optString("operation")) {
+                        "open" -> saveRoute(body?.optJSONObject("route"))
+                        "navigate" -> saveRoute(body)
+                        "back" -> if (body?.optBoolean("handled") == true) {
+                            // Use one read for both restoration and route listeners. Bound it by
+                            // the original budget so a slow optional read cannot stall Back.
+                            val version = ++revision
+                            lastCheckpoint = null
+                            val notify = routeChanged
+                            if (notify != null || recoveryKeys.isNotEmpty()) {
+                                val lookup = scope.launch readRoute@{
+                                    val route = try { JSONObject(report("", """{"kind":"currentRoute"}""")) }
+                                    catch (error: Exception) {
+                                        if (error is CancellationException) throw error
+                                        return@readRoute
+                                    }
+                                    if (revision == version && route.opt("name") is String &&
+                                        route.optJSONObject("parameters") != null) {
+                                        saveRoute(route)
+                                        if (routeChanged === notify) notify?.invoke(route)
+                                    }
+                                }
+                                // A late reply can still update listeners, but never overwrite a newer navigation.
+                                val remaining = request.getLong("timeoutMs") - (clock() - started)
+                                withTimeoutOrNull(minOf(remaining / 2, 100L)) { lookup.join() }
+                            }
+                        }
                     }
                 }
                 done(response)
             } catch (fault: Exception) { fail(fault) }
         }
+    }
+
+    private fun saveRoute(route: JSONObject?) {
+        revision++
+        lastCheckpoint = route?.takeIf { it.optJSONObject("parameters")?.length() == 0 }
+            ?.let { recoveryKeys[it.optString("name")] }
     }
 
     private fun accept(frame: String, raw: String, response: JSONObject = JSONObject(raw),
@@ -242,7 +273,7 @@ class RendererBridge private constructor(
                 }
             }
             "navigate" -> routeChanged?.invoke(response.getJSONObject("body"))
-            "back" -> if (response.getJSONObject("body").getBoolean("handled")) {
+            "back" -> if (remote == null && response.getJSONObject("body").getBoolean("handled")) {
                 routeChanged?.let { notify ->
                     scope.launch {
                         val route = runCatching { JSONObject(report("", """{"kind":"currentRoute"}""")) }.getOrNull()

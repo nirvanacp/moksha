@@ -439,6 +439,27 @@ class ClientTest {
         }
     }
 
+    @Test fun snapshotRetryCoalescesAndCancels() {
+        val main = android.os.Handler(android.os.Looper.getMainLooper())
+        val retry = computer.nirvana.moksha.runtime.SnapshotRetry(main, 10)
+        val reads = java.util.concurrent.atomic.AtomicInteger()
+        val settled = java.util.concurrent.CountDownLatch(1)
+        main.post {
+            retry.schedule {
+                reads.incrementAndGet()
+                retry.schedule {
+                    reads.incrementAndGet()
+                    retry.schedule { reads.incrementAndGet() }
+                    retry.cancel()
+                    main.postDelayed({ settled.countDown() }, 30)
+                }
+            }
+            retry.schedule { reads.incrementAndGet() }
+        }
+        assertTrue(settled.await(5, java.util.concurrent.TimeUnit.SECONDS))
+        assertEquals(2, reads.get())
+    }
+
     @Test fun transientServiceFailuresPreserveSession() {
         val stream = Stream()
         var code = FailureCode.overload
@@ -864,7 +885,21 @@ class ClientTest {
             val module = hash("reader.js")
             val key = java.util.UUID.randomUUID().toString()
             runBlocking {
-                withTimeout(15000) {
+                val started = android.os.SystemClock.elapsedRealtime()
+                val timeline = mutableListOf<String>()
+                fun mark(stage: String) {
+                    timeline.add("$stage=${android.os.SystemClock.elapsedRealtime() - started}")
+                }
+                mark("open")
+                // ActivityScenario blocks the test thread while Android stops/resumes
+                // the Activity. Charge only those synchronous calls to the harness.
+                var lifecycleMs = 0L
+                fun moveTo(state: androidx.lifecycle.Lifecycle.State) {
+                    val before = android.os.SystemClock.elapsedRealtime()
+                    scenario.moveToState(state)
+                    lifecycleMs += android.os.SystemClock.elapsedRealtime() - before
+                }
+                val completed = withTimeoutOrNull(45000) {
                     suspend fun openSession() = Session.open(activity, config, module)
                     val broken = runCatching { Session.open(activity, "bad", module) }
                     assertEquals(FailureCode.invalidInput, (broken.exceptionOrNull() as ClientFailure).code)
@@ -873,6 +908,7 @@ class ClientTest {
                     val session = openSession()
                     session.use {
                         assertEquals("home", it.initial.name)
+                        mark("navigation")
                         val changes = java.util.concurrent.CopyOnWriteArrayList<String>()
                         val registration = it.onSignal { event ->
                             if (event is SessionSignal.Route) changes.add(event.destination.name)
@@ -882,6 +918,7 @@ class ClientTest {
                         registration.close()
                         assertEquals(listOf("edit", "home"), changes)
                         assertNull(it.get("notes", key, codec))
+                        mark("storage")
                         val revision = it.put("notes", key, "saved", null, codec)
                         assertEquals(Document(revision, "saved"), it.get("notes", key, codec))
                         val query = Query("main", "rows", emptyMap(), "memory", emptyList(), "memory")
@@ -890,6 +927,7 @@ class ClientTest {
                         sub.setVisibleRange(0, 4)
                         sub.close()
                         assertEquals(FeedState.Closed, sub.states.value)
+                        mark("website")
                         lateinit var website: android.webkit.WebView
                         val live = session.observe(query, Bounds(0, 3), Decoder { raw -> raw })
                         withContext(Dispatchers.Main) {
@@ -917,6 +955,7 @@ class ClientTest {
                         assertFalse(session.loadPath("unknown", "/"))
                         assertTrue(session.loadPath("main", "/client-fixture"))
                         live.states.first { it is FeedState.Rows }
+                        mark("long list")
                         val longList = Query("main", "longList", emptyMap(), "memory", emptyList(), "memory")
                         session.observe(longList, Bounds(0, 200)) { raw -> JSONObject(raw).getString("label") }.use { list ->
                             val all = list.states.first { state ->
@@ -925,6 +964,7 @@ class ClientTest {
                             assertTrue("Expected a complete multi-part list", all is FeedState.Rows)
                             assertEquals((0 until 180).map(Int::toString), (all as FeedState.Rows).items.map { it.value })
                         }
+                        mark("detail")
                         val detail = Query("main", "detail", mapOf("feedKey" to "b"), "memory", listOf("value"), "memory")
                         session.observe(detail, Bounds(0, 1)) { raw ->
                             JSONObject(raw).getJSONObject("value").getString("label")
@@ -944,17 +984,18 @@ class ClientTest {
                             assertEquals(listOf(true, false), visibility)
                         }
                         assertTrue(session.verifyAccount("main"))
-                        scenario.moveToState(androidx.lifecycle.Lifecycle.State.STARTED)
+                        moveTo(androidx.lifecycle.Lifecycle.State.STARTED)
                         assertEquals("2", session.actionRevision("main", "activate", "control"))
-                        scenario.moveToState(androidx.lifecycle.Lifecycle.State.CREATED)
+                        moveTo(androidx.lifecycle.Lifecycle.State.CREATED)
                         assertFalse(session.verifyAccount("main"))
-                        scenario.moveToState(androidx.lifecycle.Lifecycle.State.RESUMED)
+                        moveTo(androidx.lifecycle.Lifecycle.State.RESUMED)
                         assertTrue(runCatching { session.actionRevision("main", "activate", "control") }.isFailure)
                         val checks = withContext(Dispatchers.Main) {
                             List(33) { async(start = CoroutineStart.UNDISPATCHED) { session.verifyAccount("main") } }
                                 .awaitAll()
                         }
                         assertEquals(List(32) { true } + false, checks)
+                        mark("action revision")
                         val parallel = List(2) { async { session.actionRevision("main", "activate", "control") } }
                         val before = parallel.awaitAll().distinct().single()
                         assertEquals("2", before)
@@ -972,6 +1013,7 @@ class ClientTest {
                         assertEquals("cancelled", session.perform(stale, Unit, args).await().status)
                         assertEquals(before, session.actionRevision("main", "activate", "control"))
                         session.markReviewed(stale)
+                        mark("submission")
                         val fresh = Submission("main", "activate", "control", "second", "second-try", before)
                         val operation = session.perform(fresh, Unit, args)
                         assertEquals("confirmed", operation.await().status)
@@ -993,10 +1035,12 @@ class ClientTest {
                             activity.packageName + ".fixture", image)
                         suspend fun pick(change: Boolean, early: Boolean? = null) = kotlinx.coroutines.coroutineScope {
                             val request = kotlinx.coroutines.CompletableDeferred<Int>()
-                            scenario.onActivity { it.onPick = { code -> request.complete(code) } }
+                            mark("picker-start")
+                            withContext(Dispatchers.Main) { activity.onPick = { code -> request.complete(code) } }
                             val selection = async { runCatching { session.pickFiles(listOf("image/png")).single() } }
                             val code = request.await()
-                            scenario.moveToState(androidx.lifecycle.Lifecycle.State.CREATED)
+                            mark("picker-stop")
+                            moveTo(androidx.lifecycle.Lifecycle.State.CREATED)
                             withContext(Dispatchers.Main) {
                                 if (change) {
                                     val updated = kotlinx.coroutines.CompletableDeferred<Unit>()
@@ -1019,13 +1063,16 @@ class ClientTest {
                                 activity.starting = checkOwner.takeIf { early == true }
                                 activity.resuming = checkOwner.takeIf { early == false }
                             }
-                            scenario.moveToState(androidx.lifecycle.Lifecycle.State.RESUMED)
+                            mark("picker-resume")
+                            moveTo(androidx.lifecycle.Lifecycle.State.RESUMED)
+                            mark("picker-proof")
                             if (early != null) {
                                 assertTrue(verification.await())
                                 assertEquals("3", session.actionRevision("main", "activate", "control"))
                             }
-                            selection.await()
+                            selection.await().also { mark("picker-result") }
                         }
+                        mark("picker")
                         val grant = pick(false).getOrThrow()
                         assertTrue(session.preview(grant, 8, 8).width > 0)
                         for (early in listOf(true, false)) {
@@ -1033,16 +1080,24 @@ class ClientTest {
                             assertTrue(session.preview(next, 8, 8).width > 0)
                             assertTrue(session.preview(grant, 8, 8).width > 0)
                         }
+                        mark("changed owner")
                         assertTrue(pick(true).isFailure)
                         assertTrue(runCatching { session.preview(grant, 8, 8) }.isFailure)
                         image.delete()
+                        mark("closing")
                         live.close()
                         val abandoned = it.observe(query, Bounds(0, 1), Decoder { raw -> raw })
                         it.close()
                         assertEquals(FeedState.Closed, abandoned.states.value)
                     }
                     assertTrue(session.closed)
+                    mark("reopen")
                     openSession().use { assertEquals("saved", it.get("notes", key, codec)?.value) }
+                    true
+                }
+                val elapsed = android.os.SystemClock.elapsedRealtime() - started
+                check(completed == true && elapsed <= 45000 && elapsed - lifecycleMs <= 15000) {
+                    "Kotlin session took ${elapsed}ms including ${lifecycleMs}ms in ActivityScenario. Stages $timeline"
                 }
             }
         }
