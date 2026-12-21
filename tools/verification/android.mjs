@@ -15,6 +15,8 @@ if (application !== 'computer.nirvana.moksha.dev') throw new Error('Only Moksha 
 if (['baseline', 'manager'].includes(suite) && !process.env.ANDROID_HOME) {
   throw Error('Set ANDROID_HOME to the Android SDK directory before running ' + suite);
 }
+if (suite === 'native-timing' && !/^[a-f0-9]{64}(:[a-f0-9]{64}){2}$/.test(process.env.MOKSHA_TIMING_APKS ?? ''))
+  throw Error('Start native timing through the disposable SDK fixture driver');
 if (suite === 'installed-size') {
   execFileSync(process.execPath, [resolve(root, 'tools/verification/installed-size.mjs'), device, application],
     { cwd: root, stdio: 'inherit' });
@@ -343,6 +345,7 @@ try {
       ? ['-Pandroid.testInstrumentationRunnerArguments.isolation=' + process.env.MOKSHA_ISOLATION] : []),
     ...(['native-timing', 'missing-runtime', 'lost-runtime', 'removed-runtime', 'consumers', 'toolkits', 'lite-toolkit', 'lite-restore'].includes(suite) && process.env.MOKSHA_DISPOSABLE_SAMPLES === '1'
       ? ['-Pandroid.testInstrumentationRunnerArguments.samples=disposable'] : []),
+    ...(suite === 'native-timing' ? ['-Pandroid.testInstrumentationRunnerArguments.timingApks=' + process.env.MOKSHA_TIMING_APKS] : []),
     ...(suite === 'native-timing' && process.env.MOKSHA_TIMING_SMOKE === '1'
       ? ['-Pandroid.testInstrumentationRunnerArguments.timingSmoke=1'] : []),
     ...(measured && suite === 'baseline' && process.env.MOKSHA_MEASURE_CACHE === '1'
@@ -372,10 +375,13 @@ try {
         const values = rows.filter(row => row[2] === key).map(row => Number(row[3])).sort((a, b) => a - b);
         stats[key] = { n: values.length, p95: values[Math.ceil(values.length * 0.95) - 1], values };
       }
-      for (const key of ['tap', 'tapFrame', 'rowsFrame', 'resumeFrame', 'coldRows', 'warmRows', 'idleCpuTicks', 'scrollCpuTicks', 'idlePssKiB', 'scrollPssKiB']) {
+      for (const key of ['tap', 'tapFrame', 'rowsFrame', 'resumeFrame', 'coldRows', 'warmRows', 'idleCpuTicks', 'scrollCpuTicks', 'idlePssKiB', 'scrollPssKiB',
+        'scrollTotal', 'scrollJanky', 'idleTotal', 'idleJanky']) {
         const expected = key.startsWith('tap') ? (smoke ? 3 : 100) : smoke ? 1 : key.endsWith('Rows') || key.endsWith('Frame') ? 30 : 3;
         if (stats[key]?.n !== expected) throw Error('Missing timing samples for ' + key);
       }
+      if (stats.scrollTotal.values.some(count => count === 0)) throw Error('No scroll frames measured');
+      stats.withinLatencyTargets = smoke ? null : stats.tapFrame.p95 <= 100 && stats.resumeFrame.p95 <= 300;
       timing[lite ? 'lite' : 'standalone'] = stats;
     }
   }

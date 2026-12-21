@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { addVectors } from './fixtures/toolkits.mjs';
 import { execFileSync } from 'node:child_process';
 import { checkProvider } from '../../packages/cli/tools/applet/provider.mjs';
@@ -24,6 +25,7 @@ const expected = {
   flutter: 'app.moksha.a36196a1dbc1f366c17f5.dev', 'react-native': 'app.moksha.af9026f23082b010c4f93.dev',
 };
 const installed = [];
+const verified = new Map();
 const adb = (...args) => execFileSync(join(process.env.ANDROID_HOME, 'platform-tools/adb'),
   ['-s', device, ...args], { encoding: 'utf8', timeout: 120000 }).trim();
 function requireEmpty(id) {
@@ -40,6 +42,7 @@ function install(id, apk) {
   requireEmpty(id);
   if (!adb('install', '--no-incremental', '-R', apk).endsWith('Success')) throw Error('Could not install ' + id);
   installed.push(id);
+  if (timing) verified.set(id, createHash('sha256').update(readFileSync(apk)).digest('hex'));
 }
 const dir = mkdtempSync(join(tmpdir(), 'moksha-consumers-'));
 function applet(...args) {
@@ -176,7 +179,9 @@ try {
       }
       execFileSync(process.execPath, [join(root, 'tools/verification/android.mjs'),
         '--suite', suite, '--device', device, '--application', application], {
-        cwd: root, stdio: 'inherit', env: { ...process.env, MOKSHA_DISPOSABLE_SAMPLES: '1' },
+        cwd: root, stdio: 'inherit', env: { ...process.env, MOKSHA_DISPOSABLE_SAMPLES: '1',
+            MOKSHA_TIMING_APKS: timing ? [expected.kotlin, expected.kotlin.replace('.dev', '.lite.dev'),
+              'computer.nirvana.moksha.runtime.dev'].map(id => verified.get(id)).join(':') : '' },
       });
     }
   }

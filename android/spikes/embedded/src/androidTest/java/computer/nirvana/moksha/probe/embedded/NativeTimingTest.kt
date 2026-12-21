@@ -8,7 +8,7 @@ import android.view.accessibility.AccessibilityNodeInfo
 import androidx.test.platform.app.InstrumentationRegistry
 import org.junit.Test
 
-/** Release-only comparison on fresh, disposable Kotlin clients with a deterministic local page. */
+/** Opt-in Dev measurement on fresh, disposable Kotlin clients with a deterministic local page. */
 class NativeTimingTest {
     private val ui = InstrumentationRegistry.getInstrumentation().uiAutomation
     private val service = "computer.nirvana.moksha.runtime.dev"
@@ -104,13 +104,22 @@ class NativeTimingTest {
         val frames = shell("dumpsys gfxinfo $id")
         for (label in listOf("Total frames rendered", "Janky frames")) {
             val count = Regex("$label: +([0-9]+)").find(frames)?.groupValues?.get(1)?.toLong()
-            if (count != null) sample(id, key + label.substringBefore(" "), count)
+            sample(id, key + label.substringBefore(" "), checkNotNull(count) { "Missing gfxinfo counter" })
         }
     }
 
     @Test fun pairedLatency() {
         val args = InstrumentationRegistry.getArguments()
         check(args.getString("samples") == "disposable")
+        val expected = checkNotNull(args.getString("timingApks")).split(':')
+        check(expected.size == 3)
+        // Check all three before opening an app, granting consent or stopping a process.
+        for ((index, id) in (apps + service).withIndex()) {
+            val path = shell("pm path $id").removePrefix("package:")
+            check(path.matches(Regex("/data/app/[A-Za-z0-9_./=~-]+/base[.]apk")))
+            val digest = shell("sha256sum $path").substringBefore(' ')
+            check(digest.matches(Regex("[0-9a-f]{64}")) && digest == expected[index])
+        }
         val smoke = args.getString("timingSmoke") == "1"
         for (id in apps) {
             open(id)
