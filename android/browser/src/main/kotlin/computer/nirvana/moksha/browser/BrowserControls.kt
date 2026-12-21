@@ -45,7 +45,13 @@ class BrowserControls(context: Context) : LinearLayout(context) {
     }
 
     private var diagnostic: View? = null
-    private val changed = OnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> positionBar() }
+    private val updateBar = Runnable { positionBar() }
+    private val changed = OnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
+        if (bar.visibility == VISIBLE) {
+            removeCallbacks(updateBar)
+            post(updateBar)
+        }
+    }
 
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
@@ -58,6 +64,7 @@ class BrowserControls(context: Context) : LinearLayout(context) {
     override fun onDetachedFromWindow() {
         diagnostic?.removeOnLayoutChangeListener(changed)
         diagnostic = null
+        removeCallbacks(updateBar)
         removeOnLayoutChangeListener(changed)
         super.onDetachedFromWindow()
     }
@@ -75,10 +82,14 @@ class BrowserControls(context: Context) : LinearLayout(context) {
         val top = ((insets?.systemWindowInsetTop ?: 0) - location[1]).coerceAtLeast(0)
         val end = diagnostic?.takeIf { it.visibility == VISIBLE }
         val space = (12 * resources.displayMetrics.density).toInt()
-        bar.setPaddingRelative(space, top, space, 0)
+        if (bar.paddingTop != top) bar.setPaddingRelative(space, top, space, 0)
         // Keep the return and retry targets on their own row below the recording control.
-        message.minimumHeight = if (end == null) 0 else end.height + space
-        message.setPaddingRelative(0, 0, end?.width ?: 0, 0)
+        // TextView requests layout even for an unchanged minimum. A redundant
+        // assignment here can keep the website toolbar laying out every frame.
+        val height = if (end == null) 0 else end.height + space
+        val width = end?.width ?: 0
+        if (message.minimumHeight != height) message.minimumHeight = height
+        if (message.paddingEnd != width) message.setPaddingRelative(0, 0, width, 0)
     }
 
     fun show(label: Int, button: Int, clicked: () -> Unit) {
