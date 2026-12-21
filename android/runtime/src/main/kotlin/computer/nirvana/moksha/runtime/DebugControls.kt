@@ -82,6 +82,8 @@ object DebugControls {
             canvas.save()
             canvas.translate(width / 2f, height / 2f)
             canvas.scale(width / 48f, height / 48f)
+            // Match a 30 dp toolbar mark while keeping the recording timer legible.
+            if (!recording) canvas.scale(30f / 44f, 30f / 44f)
             paint.style = Paint.Style.FILL
             paint.color = 0xff5e1a14.toInt()
             canvas.drawCircle(0f, 0f, 22f, paint)
@@ -120,8 +122,10 @@ object DebugControls {
         val size = if (launcher) (48 * activity.resources.displayMetrics.density).toInt()
             else ViewGroup.LayoutParams.WRAP_CONTENT
         val layout = FrameLayout.LayoutParams(size, size, Gravity.TOP or Gravity.END)
-        val margin = (8 * activity.resources.displayMetrics.density).toInt()
-        layout.marginEnd = margin
+        val density = activity.resources.displayMetrics.density
+        // Center the 48 dp target in a 56 dp toolbar.
+        val margin = ((if (launcher) 4 else 8) * density).toInt()
+        layout.marginEnd = ((if (launcher) 12 else 8) * density).toInt()
         decor.addView(button, layout)
         lifecycle.addObserver(object : DefaultLifecycleObserver, Runnable {
             private var metrics: android.view.Window.OnFrameMetricsAvailableListener? = null
