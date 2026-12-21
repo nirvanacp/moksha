@@ -19,7 +19,7 @@ class RendererService : Service() {
     private data class Key(val uid: Int, val callback: IBinder)
     private class Client(val grant: Grant, val death: IBinder.DeathRecipient) {
         val generation = UUID.randomUUID().toString()
-        val receiver = Wire.Receiver()
+        var receiver = Wire.Receiver()
         var last = 0L
         var handle = ""
         var slot = ""
@@ -31,7 +31,7 @@ class RendererService : Service() {
             clients.toMap().forEach { (key, client) ->
                 if (!grants.allowed(client.grant)) {
                     send(key, Wire.Frame(Wire.Action.CLOSE, client.last, SystemClock.elapsedRealtime() + 5000,
-                        client.generation, body = "permissionDenied"))
+                        client.generation, status = Wire.Status.permissionDenied))
                     retire(key)
                 }
             }
@@ -51,6 +51,7 @@ class RendererService : Service() {
             if (code != Wire.CALL || flags and FLAG_ONEWAY == 0) return false
             val uid = getCallingUid()
             val (callback, packet) = try { Wire.decode(data) } catch (_: Exception) { return false }
+            if (packet.status != Wire.Status.ok) return false
             val key = Key(uid, callback)
             val admitted = synchronized(queued) {
                 val count = queued[uid] ?: 0
@@ -58,50 +59,77 @@ class RendererService : Service() {
                 else { queued[uid] = count + 1; true }
             }
             if (!admitted) {
-                send(key, packet.copy(body = "overload", part = 0))
+                fault(key, packet, "overload")
                 return true
             }
-            worker.post {
+            val posted = worker.post {
                 try {
                     receive(key, packet)
                 } catch (_: Exception) {
                     retire(key)
-                    send(key, packet.copy(body = "invalidInput", part = 0))
+                    fault(key, packet, "invalidInput")
                 } finally {
-                    synchronized(queued) {
-                        val left = queued.getValue(uid) - 1
-                        if (left == 0) queued.remove(uid) else queued[uid] = left
-                    }
+                    release(uid)
                 }
+            }
+            if (!posted) {
+                release(uid)
+                fault(key, packet, "serviceFailure")
             }
             return true
         }
     }
 
+    private fun release(uid: Int) = synchronized(queued) {
+        val left = queued.getValue(uid) - 1
+        if (left == 0) queued.remove(uid) else queued[uid] = left
+    }
+
+    private fun fault(key: Key, packet: Wire.Frame, reason: String) =
+        send(key, packet.copy(body = "", part = 0, deadline = SystemClock.elapsedRealtime() + 5000,
+            status = Wire.Status.entries.firstOrNull { it.name == reason } ?: Wire.Status.serviceFailure))
+
+    private fun timeout(key: Key, client: Client) {
+        fault(key, Wire.Frame(Wire.Action.CLOSE, client.last, 0, client.generation), "deadline")
+        retire(key)
+    }
+
     private fun send(key: Key, frame: Wire.Frame): Boolean = try {
         Wire.send(key.callback, Wire.RESULT, frame, endpoint)
         true
-    } catch (_: Exception) { false }
+    } catch (_: Exception) {
+        android.util.Log.w("MokshaRuntime", "Renderer callback unavailable")
+        false
+    }
 
     private fun retire(key: Key) {
         val client = clients.remove(key) ?: return
         worker.removeCallbacksAndMessages(client)
         runCatching { key.callback.unlinkToDeath(client.death, 0) }
-        if (client.handle.isNotEmpty()) RendererBridge.exchange(client.handle, "", RendererBridge.clock())
+        if (client.handle.isNotEmpty()) runCatching { RendererBridge.exchange(client.handle, "", RendererBridge.clock()) }
     }
 
     private fun receive(key: Key, packet: Wire.Frame) {
         val now = SystemClock.elapsedRealtime()
         fun reject(reason: String) {
             retire(key)
-            send(key, packet.copy(body = reason, part = 0))
+            fault(key, packet, reason)
         }
-        if (packet.deadline !in now..now + 15000) return reject("deadline")
+        if (packet.deadline !in now..now + 15000) {
+            val client = clients[key]
+            if (client != null && client.generation == packet.generation && packet.sequence > client.last) {
+                client.last = packet.sequence
+                client.fragment = 0
+                client.receiver = Wire.Receiver()
+            }
+            if (!fault(key, packet, "deadline")) retire(key)
+            return
+        }
         val existing = clients[key]
         if (existing == null) {
             if (packet.action != Wire.Action.HELLO || packet.part != 0 || packet.generation.isNotEmpty())
                 return reject("contextReplaced")
-            if (clients.size >= 32 || clients.keys.count { it.uid == key.uid } >= 4) return reject("overload")
+            if (clients.size >= 16 || clients.keys.count { it.uid == key.uid } >= 4) return reject("overload")
             val fields = packet.body.split('|', limit = 4)
             if (fields.size != 3 || fields[0] != Wire.VERSION.toString()) return reject("incompatible")
             val grant = Grant(Installation.resolve(packageManager, key.uid), fields[1], fields[2])
@@ -112,7 +140,7 @@ class RendererService : Service() {
             clients[key] = client
             client.last = packet.sequence
             worker.postAtTime({
-                if (clients[key] === client && client.handle.isEmpty()) retire(key)
+                if (clients[key] === client && client.handle.isEmpty()) timeout(key, client)
             }, client, SystemClock.uptimeMillis() + 15000)
             if (!send(key, packet.copy(generation = client.generation,
                     body = "${Wire.VERSION}|${Wire.MAX_PACKET}|request,browser,cancel,close"))) retire(key)
@@ -125,7 +153,7 @@ class RendererService : Service() {
         if (frame == null) {
             existing.fragment = packet.sequence
             worker.postAtTime({
-                if (clients[key] === existing && existing.fragment == packet.sequence) retire(key)
+                if (clients[key] === existing && existing.fragment == packet.sequence) timeout(key, existing)
             }, existing, SystemClock.uptimeMillis() + (packet.deadline - now))
             return
         }
@@ -142,7 +170,7 @@ class RendererService : Service() {
                     return reject("conflict")
                 val config = existing.grant.configuration(this).decodeToString(throwOnInvalidSequence = true)
                 val handle = RendererBridge.exchange("", config, RendererBridge.clock())
-                require(handle.matches(Regex("[0-9a-f]{32}")))
+                if (!handle.matches(Regex("[0-9a-f]{32}"))) return reject(org.json.JSONObject(handle).optString("transportError", "serviceFailure"))
                 existing.handle = handle
                 existing.slot = frame.body
                 "ready"
@@ -156,7 +184,16 @@ class RendererService : Service() {
             Wire.Action.HELLO -> return reject("conflict")
         }
         if (!grants.allowed(existing.grant)) return reject("permissionDenied")
-        if (SystemClock.elapsedRealtime() > frame.deadline) return reject("deadline")
+        if (result.startsWith("{")) {
+            val json = org.json.JSONObject(result)
+            val fatal = json.optString("transportError")
+            if (fatal == "serviceFailure" || fatal == "contextReplaced" ||
+                (json.optString("operation") == "close" && json.optString("kind") == "reply")) retire(key)
+        }
+        if (SystemClock.elapsedRealtime() > frame.deadline) {
+            if (!fault(key, frame, "deadline") || frame.action == Wire.Action.OPEN) retire(key)
+            return
+        }
         if (!send(key, frame.copy(body = result))) retire(key)
     }
 

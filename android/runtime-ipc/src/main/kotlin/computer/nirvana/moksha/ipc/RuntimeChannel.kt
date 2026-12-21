@@ -60,17 +60,27 @@ class RuntimeChannel private constructor(
                 try {
                     val frame = receiver.accept(packet, SystemClock.elapsedRealtime()) ?: return@post
                     if (frame.action == Wire.Action.CLOSE && frame.generation == generation)
-                        return@post stop("permissionDenied")
+                        return@post stop(frame.status.name)
                     val pending = queue.firstOrNull() ?: return@post stop("incompatible")
                     require(busy && frame.sequence == pending.frame.sequence && frame.action == pending.frame.action)
+                    if (frame.status != Wire.Status.ok) {
+                        val reason = frame.status.name
+                        if (frame.action == Wire.Action.HELLO || frame.action == Wire.Action.OPEN ||
+                            frame.status !in setOf(Wire.Status.deadline, Wire.Status.overload)) return@post stop(reason)
+                        worker.removeCallbacksAndMessages(pending)
+                        queue.removeFirst()
+                        busy = false
+                        pending.result.completeExceptionally(ChannelFailure(reason))
+                        pump()
+                        return@post
+                    }
                     if (frame.action == Wire.Action.HELLO) {
-                        if (frame.generation.isEmpty()) return@post stop(frame.body)
+                        require(frame.generation.isNotEmpty())
                         require(frame.body == "${Wire.VERSION}|${Wire.MAX_PACKET}|request,browser,cancel,close")
                         generation = frame.generation
                     } else {
                         require(frame.generation == generation)
-                        if (frame.action == Wire.Action.OPEN && frame.body != "ready") return@post stop(frame.body)
-                        if (frame.body in errors) return@post stop(frame.body)
+                        if (frame.action == Wire.Action.OPEN) require(frame.body == "ready")
                     }
                     worker.removeCallbacksAndMessages(pending)
                     queue.removeFirst()
@@ -112,7 +122,7 @@ class RuntimeChannel private constructor(
                 val pending = Pending(Wire.Frame(action, ++next, deadline, context = context, body = body), result)
                 queue.addLast(pending)
                 worker.postAtTime({ stop("deadline") }, pending,
-                    SystemClock.uptimeMillis() + (deadline - SystemClock.elapsedRealtime()).coerceAtLeast(0))
+                    SystemClock.uptimeMillis() + 1000 + (deadline - SystemClock.elapsedRealtime()).coerceAtLeast(0))
                 pump()
             }) result.completeExceptionally(ChannelFailure("disconnected"))
         return result

@@ -13,6 +13,7 @@ object Wire {
     const val MAX_BODY = 60 * 1024
     const val VERSION = Versions.SDK_CONTRACT
 
+    enum class Status { ok, invalidInput, overload, permissionDenied, deadline, contextReplaced, incompatible, conflict, serviceFailure }
     enum class Action { HELLO, OPEN, REQUEST, BROWSER, CANCEL, CLOSE }
     data class Frame(
         val action: Action,
@@ -22,6 +23,7 @@ object Wire {
         val context: String = "",
         val body: String = "",
         val part: Int = 0,
+        val status: Status = Status.ok,
     )
 
     private fun Parcel.put(value: String, limit: Int) {
@@ -49,6 +51,7 @@ object Wire {
         writeLong(frame.sequence)
         writeLong(frame.deadline)
         writeInt(frame.part)
+        writeInt(frame.status.ordinal)
         put(frame.generation, 64)
         put(frame.context, 256)
         put(frame.body, MAX_BODY)
@@ -59,13 +62,14 @@ object Wire {
         require(dataSize() in 1..MAX_PACKET && !hasFileDescriptors())
         enforceInterface(DESCRIPTOR)
         val owner = requireNotNull(readStrongBinder())
-        require(dataAvail() >= 36)
+        require(dataAvail() >= 40)
         val action = Action.entries[readInt()]
         val sequence = readLong()
         val deadline = readLong()
         val flag = readInt()
         require(flag in 0..2)
-        val frame = Frame(action, sequence, deadline, take(64), take(256), take(MAX_BODY), flag)
+        val status = Status.entries[readInt()]
+        val frame = Frame(action, sequence, deadline, take(64), take(256), take(MAX_BODY), flag, status)
         require(dataAvail() == 0 && frame.sequence > 0)
         owner to frame
     }

@@ -89,14 +89,14 @@ class EnrollmentTest {
                     val result = SurfaceActivity.results.poll(8, TimeUnit.SECONDS)
                     check(result == if (label == "Allow") android.app.Activity.RESULT_OK else android.app.Activity.RESULT_CANCELED)
                 }
-                check(call(Wire.Action.HELLO, hello).body == "permissionDenied")
+                check(call(Wire.Action.HELLO, hello).status == Wire.Status.permissionDenied)
                 enroll("Deny")
-                check(call(Wire.Action.HELLO, hello).body == "permissionDenied")
+                check(call(Wire.Action.HELLO, hello).status == Wire.Status.permissionDenied)
                 enroll("Allow")
                 generation = call(Wire.Action.HELLO, hello).generation
                 check(generation.isNotEmpty())
                 check(call(Wire.Action.OPEN, "primary").body == "ready")
-                val response = call(Wire.Action.REQUEST, CoreTest.OPEN)
+                val response = call(Wire.Action.REQUEST, CoreTest.OPEN.padEnd(64000))
                 check(JSONObject(response.body).getJSONObject("body").getString("session").isNotEmpty())
                 val retired = CompletableFuture<String>()
                 val channel = RuntimeChannel.open(context, target, hash, "second") { retired.complete(it) }
@@ -113,8 +113,10 @@ class EnrollmentTest {
                     check(channel.request(CoreTest.OPEN).isCompletedExceptionally)
                 } finally { channel.close() }
                 val revoked = checkNotNull(replies.poll(8, TimeUnit.SECONDS))
-                check(revoked.action == Wire.Action.CLOSE && revoked.body == "permissionDenied")
-                check(call(Wire.Action.REQUEST, CoreTest.OPEN).body == "contextReplaced")
+                check(revoked.action == Wire.Action.CLOSE && revoked.status == Wire.Status.permissionDenied)
+                check(call(Wire.Action.REQUEST, CoreTest.OPEN).status == Wire.Status.contextReplaced)
+                generation = ""
+                check(call(Wire.Action.HELLO, hello).status == Wire.Status.permissionDenied)
             } finally {
                 context.unbindService(connection)
             }

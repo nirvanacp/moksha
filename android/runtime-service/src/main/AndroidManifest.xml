@@ -1,10 +1,11 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
-    <permission android:name="${applicationId}.permission.BIND_MOKSHA_RENDERER" android:protectionLevel="normal"/>
     <uses-permission android:name="android.permission.HIDE_OVERLAY_WINDOWS"/>
     <application android:allowBackup="false" android:fullBackupContent="false" android:dataExtractionRules="@xml/extraction_rules"
         android:icon="@drawable/ic_runtime" android:label="@string/runtime_name"
         android:theme="@android:style/Theme.Material.Light">
-        <service android:name=".RendererService" android:permission="${applicationId}.permission.BIND_MOKSHA_RENDERER" android:exported="true"/>
+        <!-- Independently signed clients enroll per UID. RendererService checks every grant. -->
+        <service xmlns:tools="http://schemas.android.com/tools" tools:ignore="ExportedService"
+            android:name=".RendererService" android:exported="true"/>
         <receiver android:name=".RemovalReceiver" android:exported="false">
             <intent-filter>
                 <action android:name="android.intent.action.PACKAGE_FULLY_REMOVED"/>

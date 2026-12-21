@@ -12,6 +12,7 @@ import java.util.concurrent.Executors
 
 /** Only a result launch identifies the calling package. No caller-provided display names. */
 class ConsentActivity : Activity() {
+    private var prompt: AlertDialog? = null
     private val worker = Executors.newSingleThreadExecutor()
 
     override fun onCreate(state: Bundle?) {
@@ -19,8 +20,8 @@ class ConsentActivity : Activity() {
         window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
         if (android.os.Build.VERSION.SDK_INT >= 31) window.setHideOverlayWindows(true)
         val name = callingPackage ?: return finish()
-        val nonce = intent.getStringExtra("nonce") ?: return finish()
-        val manifest = intent.getStringExtra("manifest") ?: return finish()
+        val nonce = runCatching { intent.getStringExtra("nonce") }.getOrNull() ?: return finish()
+        val manifest = runCatching { intent.getStringExtra("manifest") }.getOrNull() ?: return finish()
         worker.execute {
             val grant = runCatching {
                 val owner = Installation.resolve(packageManager, packageManager.getPackageUid(name, 0))
@@ -47,12 +48,14 @@ class ConsentActivity : Activity() {
                             }
                         }
                     }.show()
+                prompt = dialog
                 dialog.getButton(AlertDialog.BUTTON_POSITIVE).filterTouchesWhenObscured = true
             }
         }
     }
 
     override fun onDestroy() {
+        prompt?.dismiss()
         worker.shutdown()
         super.onDestroy()
     }

@@ -43,8 +43,8 @@ class BoundTest {
                 return checkNotNull(replies.poll(5, TimeUnit.SECONDS)).also { assertEquals(seq, it.sequence) }
             }
             val hello = "${Wire.VERSION}|${grant.nonce}|$hash"
-            assertEquals("incompatible", call(Action.HELLO, "0|x|x").body)
-            assertEquals("permissionDenied", call(Action.HELLO, hello).body)
+            assertEquals("incompatible", call(Action.HELLO, "0|x|x").status.name)
+            assertEquals("permissionDenied", call(Action.HELLO, hello).status.name)
             assertTrue(grants.approve(grant))
             generation = call(Action.HELLO, hello).generation
             assertTrue(generation.isNotEmpty())
@@ -52,11 +52,22 @@ class BoundTest {
             val request = """{"contract":1,"id":"1","kind":"request","operation":"open","timeoutMs":1000,
                 "body":{"appletId":"main","contracts":[1],"lifetime":"view","features":[]}}"""
             assertTrue(JSONObject(call(Action.REQUEST, request).body).getJSONObject("body").getString("session").isNotEmpty())
+            Wire.send(binder, Wire.CALL, Wire.Frame(Action.REQUEST, ++seq, SystemClock.elapsedRealtime() - 1,
+                generation, body = request), callback)
+            assertEquals(Wire.Status.deadline, replies.poll(5, TimeUnit.SECONDS)?.status)
+            assertEquals(Wire.Status.ok, call(Action.BROWSER, """{"kind":"currentRoute"}""").status)
+            val old = generation
+            generation = "wrong"
+            assertEquals(Wire.Status.contextReplaced, call(Action.REQUEST, request).status)
+            generation = ""
+            generation = call(Action.HELLO, hello).generation
+            assertNotEquals(old, generation)
+            assertEquals("ready", call(Action.OPEN, "primary").body)
             assertTrue(grants.revoke(owner.name))
             val revoked = checkNotNull(replies.poll(5, TimeUnit.SECONDS))
             assertEquals(Action.CLOSE, revoked.action)
-            assertEquals("permissionDenied", revoked.body)
-            assertEquals("contextReplaced", call(Action.REQUEST, request).body)
+            assertEquals("permissionDenied", revoked.status.name)
+            assertEquals("contextReplaced", call(Action.REQUEST, request).status.name)
         } finally {
             grants.revoke(owner.name)
             context.unbindService(connection)
