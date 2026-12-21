@@ -15,3 +15,14 @@ export function checkProvider(apk) {
   if (result.status !== 0) throw Error('Cannot read the runtime provider from the APK. Check the runtimeOnly dependency.');
   validateProvider(result.stdout);
 }
+
+// Catch literal configuration errors in generated projects. Plugins and catalogs
+// can supply dependencies too, so the packaged descriptor remains authoritative.
+export function validateProviderScope(source) {
+  const code = source.replace(/\/\*[\s\S]*?\*\/|\/\/[^\n]*/g, ' ');
+  const dependencies = code.matchAll(/\b\w*(?:implementation|api|compileOnly)\s*\(?\s*['"]([^'"]+)['"]/gi);
+  for (const [, coordinate] of dependencies) {
+    if (coordinate.startsWith('computer.nirvana.moksha:provider-'))
+      throw Error('Declare the runtime provider with runtimeOnly to keep it off the compile classpath.');
+  }
+}

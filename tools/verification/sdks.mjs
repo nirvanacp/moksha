@@ -1,6 +1,7 @@
 import { addVectors } from './fixtures/toolkits.mjs';
 import { execFileSync } from 'node:child_process';
-import { copyFileSync, appendFileSync, mkdtempSync, rmSync, statSync } from 'node:fs';
+import { checkProvider } from '../../packages/cli/tools/applet/provider.mjs';
+import { readFileSync, writeFileSync, copyFileSync, appendFileSync, mkdtempSync, rmSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { resolve, join } from 'node:path';
 
@@ -8,8 +9,9 @@ const root = resolve(import.meta.dirname, '../..');
 const cli = join(root, 'packages/cli/bin/moksha.mjs');
 if (!process.env.ANDROID_HOME) throw Error('Set ANDROID_HOME to build Android consumers');
 const [, , device, application, subset] = process.argv;
-if (subset !== undefined && subset !== 'consumers' && subset !== 'preflight') throw Error('Unknown sample suite');
-const consumersOnly = subset === 'consumers';
+if (subset !== undefined && subset !== 'optimized' && subset !== 'consumers' && subset !== 'preflight') throw Error('Unknown sample suite');
+const optimized = subset === 'optimized';
+const consumersOnly = optimized || subset === 'consumers';
 if (process.argv.length > 2 && (!/^emulator-\d+$/.test(device) ||
     device !== process.env.ANDROID_SERIAL || application !== 'computer.nirvana.moksha.dev'))
   throw Error('Pass the assigned emulator and the Dev application ID');
@@ -61,8 +63,26 @@ try {
     } else {
       copyFileSync(example, join(base, 'src/main/java/applet/Settings.' + ext));
     }
+    if (optimized) {
+      const file = join(base, 'build.gradle.kts');
+      const source = readFileSync(file, 'utf8');
+      const marker = 'initWith(getByName("debug"))';
+      if (!source.includes(marker)) throw Error('Missing developer variant');
+      writeFileSync(file, source.replace(marker, [
+        marker, 'isDebuggable = false', 'isMinifyEnabled = true',
+        'proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"))',
+      ].join('\n            ')));
+    }
     const check = applet('check', base);
     const build = applet('build', base);
+    if (optimized) {
+      execFileSync(join(root, 'android/gradlew'), ['-p', base, '--max-workers=2', 'assembleRelease'],
+        { cwd: base, stdio: 'inherit' });
+      const release = join(base, 'build/outputs/apk/release');
+      const { elements } = JSON.parse(readFileSync(join(release, 'output-metadata.json'), 'utf8'));
+      if (elements.length !== 1) throw Error('Expected one release APK');
+      checkProvider(join(release, elements[0].outputFile));
+    }
     if (target === targets[0]) execFileSync(process.execPath, [join(root, 'tools/verification/provider-boundary.mjs')], { stdio: 'inherit' });
     const id = execFileSync(join(process.env.ANDROID_HOME, 'cmdline-tools/latest/bin/apkanalyzer'),
       ['manifest', 'application-id', build.apk], { encoding: 'utf8' }).trim();

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { validateProvider } from '../tools/applet/provider.mjs';
+import { validateProvider, validateProviderScope } from '../tools/applet/provider.mjs';
 
 const provider = 'computer.nirvana.moksha.runtime.EmbeddedProvider';
 test('standalone accepts one packaged provider and ignores comments', () => {
@@ -9,4 +9,11 @@ test('standalone accepts one packaged provider and ignores comments', () => {
 test('reject missing, unexpected and ambiguous providers before installation', () => {
   for (const contents of ['', '# none', 'other.Provider', provider + '\nother.Provider', provider + '\n' + provider])
     assert.throws(() => validateProvider(contents), /exactly one embedded/);
+});
+
+test('literal provider dependencies stay off the compiler classpath', () => {
+  const dependency = '"computer.nirvana.moksha:provider-embedded:0.8.0"';
+  validateProviderScope('runtimeOnly(' + dependency + ') // api(' + dependency + ')');
+  for (const scope of ['implementation', 'releaseImplementation', 'api', 'compileOnly'])
+    assert.throws(() => validateProviderScope(scope + '(' + dependency + ')'), /runtimeOnly/);
 });

@@ -20,8 +20,9 @@ if (suite === 'provider-spike') {
     { cwd: root, stdio: 'inherit' });
   process.exit(0);
 }
-if (suite === 'sdks' || suite === 'factory') {
-  execFileSync(process.execPath, [resolve(root, 'tools/verification/sdks.mjs'), device, application],
+if (['sdks', 'factory', 'optimized-providers'].includes(suite)) {
+  execFileSync(process.execPath, [resolve(root, 'tools/verification/sdks.mjs'), device, application,
+    ...(suite === 'optimized-providers' ? ['optimized'] : [])],
     { cwd: root, stdio: 'inherit' });
   process.exit(0);
 }

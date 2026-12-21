@@ -1,4 +1,4 @@
-import { checkProvider } from './provider.mjs';
+import { checkProvider, validateProviderScope } from './provider.mjs';
 import { localArtifacts } from '../artifacts.mjs';
 import { TOOLS_VERSION } from './compat.mjs';
 import { build } from 'esbuild';
@@ -142,6 +142,8 @@ export async function prepareNative(directory, emit = false) {
   const config = await readFile(join(dir, 'moksha.json'), 'utf8');
   const app = decodeApplet(config);
   validate(app);
+  const gradleFile = join(dir, app.target === 'react-native' ? 'android/app/build.gradle' : 'build.gradle.kts');
+  if (existsSync(gradleFile)) validateProviderScope(await readFile(gradleFile, 'utf8'));
   const kit = join(dir, 'factory');
   const warnings = await projectKit(kit, app.target) ?? [];
   const packed = await build({ entryPoints: [join(dir, 'page.ts')], nodePaths: [join(root(), 'node_modules')],

@@ -101,3 +101,11 @@ See the [verification procedure](.agents/skills/moksha-verify-platform/SKILL.md)
 Develop and test in Moksha Dev, and leave the production app alone. Pass `--application computer.nirvana.moksha.dev` to the applet tools, which reject other application IDs.
 
 Use an emulator. An Android 8.0 or later image works; the team tests on API 37 Google Play images. Pass the serial to every command (`adb -s <serial>`, `--device <serial>`, `ANDROID_SERIAL=<serial>` for Gradle), because Gradle installs on every connected device otherwise. Debug builds and Moksha Dev let desktop Chrome inspect every WebView from `chrome://inspect`, which is the fastest way to see what a page module sees.
+
+### Optimized provider verification
+
+For provider packaging changes and release checks, run
+`npm run verify:android -- --suite optimized-providers --device "$ANDROID_SERIAL" --application computer.nirvana.moksha.dev`.
+This launches disposable minified Kotlin and Java Dev apps on the selected emulator
+and checks the provider registration in each unsigned release APK offline.
+Routine feature checks can skip this suite.
