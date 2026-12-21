@@ -227,9 +227,13 @@ try {
     });
     writeFileSync(resolve(project, 'build/probe-adapter/moksha.json'), JSON.stringify({
       appletId: 'main', revision: '1', target: 'kotlin', entry: 'Main', pageModule: 'reader.js',
-      origins: ['https://example.invalid'], contexts: [{ id: 'main', startUrl: 'https://example.invalid/', lazy: true }],
-      routes: ['home', 'edit'], capabilities: ['storage', 'files', 'media', 'diagnostics'], feeds: { secured: { context: 'main', cache: 'private', launchFields: ['label'], accountReader: 'account' }, launchRows: { context: 'main', cache: 'public', launchFields: ['label'] }, rows: { context: 'main' }, longList: { context: 'main' }, detail: { context: 'main' } },
-      commands: { activate: { context: 'main', actionClass: 'once', accountReader: 'account', evidenceReader: 'receipt' } },
+      origins: ['https://example.invalid'],
+      contexts: ['main', 'guest'].map(id => ({ id, startUrl: 'https://example.invalid/', lazy: true })),
+      routes: ['home', 'edit'], capabilities: ['storage', 'files', 'media', 'diagnostics'], feeds: { secured: { context: 'main', cache: 'private', launchFields: ['label'], accountReader: 'account' }, launchRows: { context: 'guest', cache: 'public', launchFields: ['label'] }, rows: { context: 'main' }, longList: { context: 'main' }, detail: { context: 'main' } },
+      commands: {
+        activate: { context: 'main', actionClass: 'once', accountReader: 'account', evidenceReader: 'receipt' },
+        check: { context: 'guest', actionClass: 'once', accountReader: 'account' },
+      },
       services: [], classification: 'memory',
     }));
   }

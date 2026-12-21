@@ -11,6 +11,7 @@ import computer.nirvana.moksha.contracts.Query
 import computer.nirvana.moksha.contracts.Bounds
 import computer.nirvana.moksha.runtime.EmbeddedAssets
 import computer.nirvana.moksha.runtime.EmbeddedSite
+import computer.nirvana.moksha.runtime.LaunchWorker
 import androidx.test.core.app.ActivityScenario
 import computer.nirvana.moksha.client.ClientFailure
 import computer.nirvana.moksha.client.EmbeddedTransport
@@ -446,14 +447,28 @@ class ClientTest {
         }
     }
 
+    // Inspect only the instrumented process. Drive the real timer and subscription
+    // without changing the emulator clock or publishing a test hook in the SDK.
+    private fun launchWorker(window: EmbeddedRuntime.Window, context: String): LaunchWorker {
+        val feeds = window.launches.getValue(context)
+        return feeds.javaClass.getDeclaredField("worker").apply { isAccessible = true }.get(feeds) as LaunchWorker
+    }
+
+    private fun expirePreviews(worker: LaunchWorker) {
+        val field = worker.javaClass.getDeclaredField("bindings").apply { isAccessible = true }
+        val bindings = (field.get(worker) as Set<*>).filterIsInstance<LaunchWorker.Binding>()
+        assertEquals(1, bindings.size)
+        bindings.single().recheck(Long.MAX_VALUE)
+    }
+
     @Test fun startupProjection() {
         val assets = androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().context.assets
         fun hash(name: String) = java.security.MessageDigest.getInstance("SHA-256")
             .digest(assets.open(name).use { it.readBytes() }).joinToString("") { "%02x".format(it) }
         val module = EmbeddedAssets.load(assets, hash("moksha.json"), hash("reader.js"), emptySet())
-        val query = Query("main", "launchRows", emptyMap(), "public", emptyList(), "public")
+        val query = Query("guest", "launchRows", emptyMap(), "public", emptyList(), "public")
         val token = java.util.UUID.randomUUID().toString()
-        repeat(2) { pass ->
+        repeat(3) { pass ->
             ActivityScenario.launch(ProbeActivity::class.java).use { scenario ->
                 val events = java.util.concurrent.LinkedBlockingQueue<Snapshot>()
                 lateinit var window: EmbeddedRuntime.Window
@@ -463,30 +478,51 @@ class ClientTest {
                     window = EmbeddedRuntime(module.configuration, emptySet()).attach(activity, "browser")
                     client = FeedClient(EmbeddedTransport(window)) {}
                 }
-                client.use {
+                client.use session@{
                     client.frames.request(Operation.open, open).waitFor()
                     scenario.onActivity { activity ->
                         val parent = android.widget.FrameLayout(activity)
                         activity.layer.root.addView(parent, -1, -1)
-                        site = module.mount(window, "main", parent, android.widget.TextView(activity),
+                        site = module.mount(window, "guest", parent, android.widget.TextView(activity),
                             android.graphics.Color.WHITE) { fail(it) }
                     }
-                    val watch = client.observe(query, Bounds(0, 3), { events.add(it) }, { fail(it.message) }).waitFor()
-                    if (pass == 1) {
+                    val error = CompletableFuture<ClientFailure>()
+                    val watch = client.observe(query, Bounds(0, 3), { events.add(it) }, error::complete).waitFor()
+                    if (pass != 0) {
                         val cached = checkNotNull(events.poll(8, TimeUnit.SECONDS)) { "No saved projection" }
                         assertTrue(cached.cached && !cached.complete)
                         val row = cached.rows.single()
                         assertEquals("first", row.id)
-                        assertEquals(token + "0", JSONObject(row.json).getString("label"))
+                        assertEquals(token + (pass - 1), JSONObject(row.json).getString("label"))
                         assertEquals(1, JSONObject(row.json).length())
+                    }
+                    val worker = launchWorker(window, "guest")
+                    if (pass == 2) {
+                        watch.setVisibleRange(Bounds(1, 2)).waitFor()
+                        scenario.onActivity { expirePreviews(worker) }
+                        assertEquals(FailureCode.unavailable, error.waitFor().code)
+                        scenario.onActivity { window.close() }
+                        return@session
                     }
                     scenario.onActivity {
                         val url = "https://example.invalid/"
-                        site.layer.page.loadDataWithBaseURL(url, "<main>$token$pass</main>", "text/html", "UTF-8", url)
+                        site.layer.page.loadDataWithBaseURL(url, "<body data-owner=first><main>$token$pass</main></body>", "text/html", "UTF-8", url)
                     }
                     var live: Snapshot
                     do { live = checkNotNull(events.poll(8, TimeUnit.SECONDS)) } while (live.cached)
                     assertEquals(token + pass, JSONObject(live.rows.single().json).getString("label"))
+                    val verified = CompletableFuture<Boolean>()
+                    scenario.onActivity { window.verifyAccount("guest", verified::complete) }
+                    assertTrue(verified.waitFor())
+                    scenario.onActivity {
+                        var lost = false
+                        window.signal = { kind, data ->
+                            if (kind == "account" && !data.getBoolean("verified")) lost = true
+                        }
+                        worker.recheckClock()
+                        assertFalse(lost)
+                        window.signal = null
+                    }
                     watch.close()
                     scenario.onActivity { window.close() }
                 }
@@ -563,7 +599,7 @@ class ClientTest {
                         }
                         if (pass == 1) {
                             watch.setVisibleRange(Bounds(1, 3)).waitFor()
-                            scenario.onActivity { site.port!!.lockAccount() }
+                            scenario.onActivity { expirePreviews(launchWorker(window, "main")) }
                             assertEquals(FailureCode.ownerChanged, revoked.waitFor().code)
                             assertTrue(events.isEmpty())
                         }
