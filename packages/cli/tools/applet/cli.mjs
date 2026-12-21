@@ -13,7 +13,7 @@ import { listRepository } from './release.mjs';
 
 class UsageError extends Error { constructor(message) { super(message); this.code = 'USAGE'; } }
 
-const FLAGS = ['json', 'local', 'debug'];
+const FLAGS = ['json', 'local', 'debug', 'release'];
 function parse(args, permitted) {
   const positional = [], options = {};
   for (let i = 0; i < args.length; i++) {
@@ -36,7 +36,7 @@ const help = [
   'moksha applet create <directory> --target kotlin|java|flutter|react-native --mode embedded [--origin <https://host>] [--id <id>] [--name <name>]',
   'moksha applet prepare <directory>     generate embedded Android assets and bindings',
   'moksha applet check <directory> [--servelets <directory>]',
-  'moksha applet build <directory> [--out <directory>] [--debug] [--servelets <directory>]',
+  'moksha applet build <directory> [--runtime embedded|shared|all] [--release] [--out <directory>] [--debug] [--servelets <directory>]',
   'moksha applet dev install|status <directory> --device <serial> --application computer.nirvana.moksha.dev',
   'Use --json for structured output.',
 ].join('\n');
@@ -73,12 +73,13 @@ async function main(args) {
       return ['check', { appletId: manifest.id, compat, module, servelets, warnings }];
     }
     case 'build': {
-      const { positional, options } = parse(args.slice(1), ['json', 'out', 'debug', 'servelets']);
+      const { positional, options } = parse(args.slice(1), ['json', 'out', 'debug', 'servelets', 'runtime', 'release']);
       const dir = one(positional, 'applet directory');
       if (await isNative(dir)) {
         if (options.out || options.debug || options.servelets) throw new UsageError('Embedded builds use the developer variant and Gradle output directory');
-        return ['build', await buildNative(dir)];
+        return ['build', await buildNative(dir, options)];
       }
+      if (options.runtime || options.release) throw new UsageError('Runtime options require an Android applet');
       return ['build', await buildApplet(one(positional, 'applet directory'), options.out, { debug: !!options.debug, servelets: options.servelets })];
     }
     case 'dev': {

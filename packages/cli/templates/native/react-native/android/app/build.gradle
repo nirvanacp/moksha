@@ -20,6 +20,13 @@ android {
             cmake { arguments '-DCMAKE_CXX_STANDARD_LIBRARIES=-lm', '-DCMAKE_C_STANDARD_LIBRARIES=-lm' }
         }
     }
+    flavorDimensions 'runtime'
+    productFlavors {
+        standalone { dimension 'runtime' }
+        lite { dimension 'runtime'; applicationIdSuffix '.lite' }
+    }
+    sourceSets.maybeCreate("liteDeveloper").assets.srcDir '../../build/generated/moksha/liteDeveloperAssets'
+    sourceSets.maybeCreate("liteRelease").assets.srcDir '../../build/generated/moksha/liteReleaseAssets'
     buildTypes {
         developer {
             initWith release
@@ -35,10 +42,11 @@ android {
         targetCompatibility JavaVersion.VERSION_17
     }
 }
-androidComponents.beforeVariants(androidComponents.selector().all()) { it.enable = it.buildType == 'developer' }
+androidComponents.beforeVariants(androidComponents.selector().all()) { it.enable = it.buildType in ['developer', 'release'] }
 dependencies {
     implementation("computer.nirvana.moksha:diagnostics:__VERSION__")
-    runtimeOnly("computer.nirvana.moksha:provider-embedded:__VERSION__")
+    add("standaloneRuntimeOnly", "computer.nirvana.moksha:provider-embedded:__VERSION__")
+    add("liteRuntimeOnly", "computer.nirvana.moksha:provider-shared:__VERSION__")
     implementation 'com.facebook.react:react-android'
     implementation 'com.facebook.react:hermes-android'
 }

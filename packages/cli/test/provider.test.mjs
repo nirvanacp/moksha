@@ -17,3 +17,12 @@ test('literal provider dependencies stay off the compiler classpath', () => {
   for (const scope of ['implementation', 'releaseImplementation', 'api', 'compileOnly'])
     assert.throws(() => validateProviderScope(scope + '(' + dependency + ')'), /runtimeOnly/);
 });
+
+test('each build must package only its selected runtime', () => {
+  const shared = provider.replace('EmbeddedProvider', 'SharedProvider');
+  validateProvider(shared, 'shared');
+  assert.throws(() => validateProvider(shared, 'embedded'));
+  assert.throws(() => validateProvider(provider, 'shared'));
+  assert.throws(() => validateProvider(shared + '\n' + provider, 'shared'));
+  assert.throws(() => validateProviderScope('add("liteImplementation", "computer.nirvana.moksha:provider-shared:0.8.0")'));
+});

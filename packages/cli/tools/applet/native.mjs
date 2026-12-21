@@ -1,3 +1,4 @@
+import { runtimeMatrix } from './runtime-matrix.mjs';
 import { checkProvider, validateProviderScope } from './provider.mjs';
 import { localArtifacts } from '../artifacts.mjs';
 import { TOOLS_VERSION } from './compat.mjs';
@@ -55,6 +56,11 @@ export async function createNative(directory, options) {
   }
   await writeFile(join(dir, 'moksha.json'), JSON.stringify(app, null, 2) + '\n');
   await stageKit(dir, target);
+  const liteDir = join(dir, target === 'react-native' ? 'android/app' : '', 'src/lite');
+  await mkdir(liteDir, { recursive: true });
+  await writeFile(join(liteDir, 'AndroidManifest.xml'),
+    '<manifest xmlns:android="http://schemas.android.com/apk/res/android" xmlns:tools="http://schemas.android.com/tools">' +
+    '<application tools:replace="android:label" android:label="' + name + ' Lite"/></manifest>');
   const flutter = target === 'flutter';
   const ignore = '.moksha/sdk/\n.gradle/\n.kotlin/\nbuild/\nlocal.properties\n';
   await writeFile(join(dir, '.gitignore'), ignore + (flutter ? '.dart_tool/\n.flutter-plugins*\n' : ''));
@@ -182,7 +188,8 @@ function bindings(app, config, module) {
   return [...lines, '}', ''].join('\n');
 }
 
-export async function buildNative(directory) {
+export async function buildNative(directory, { runtime, release = false } = {}) {
+  const modes = runtimeMatrix({ supported: ['embedded', 'shared'], purpose: release ? 'release' : 'development', runtime });
   const dir = resolve(directory);
   const result = await prepareNative(dir, true);
   function run(command, args, capture = false) {
@@ -194,7 +201,22 @@ export async function buildNative(directory) {
   }
   const gradle = join(root(), 'android/gradlew');
   const flags = ['--max-workers=2'];
-  run(gradle, ['-p', join(root(), 'android'), ...flags, 'exportAndroidSdk']);
+  const tasks = modes.map(mode => mode === 'shared' ? 'exportSharedSdk' : 'exportEmbeddedSdk');
+  const service = join(root(), 'android/runtime-service/build/outputs/apk/developer/runtime-service-developer.apk');
+  let policy;
+  if (modes.includes('shared') && !release) tasks.push(':runtime-service:assembleDeveloper');
+  run(gradle, ['-p', join(root(), 'android'), ...flags, ...tasks]);
+  if (modes.includes('shared')) {
+    const signer = release ? process.env.MOKSHA_RUNTIME_RELEASE_SHA256 :
+      run(join(process.env.ANDROID_HOME, 'build-tools/36.0.0/apksigner'),
+        ['verify', '--print-certs', service], true).match(/^Signer #1 certificate SHA-256 digest: ([0-9a-f]{64})$/m)?.[1];
+    if (!/^[0-9a-f]{64}$/.test(signer ?? ''))
+      throw Error('Set MOKSHA_RUNTIME_RELEASE_SHA256 to the public runtime signing certificate digest');
+    policy = (release ? 'release' : 'developer') + '\n' + signer + '\n';
+    const assets = join(dir, 'build/generated/moksha', release ? 'liteReleaseAssets' : 'liteDeveloperAssets');
+    await mkdir(assets, { recursive: true });
+    await writeFile(join(assets, 'moksha-runtime.txt'), policy);
+  }
   const sdk = join(dir, '.moksha/sdk');
   const parent = dirname(sdk);
   await mkdir(parent, { recursive: true });
@@ -225,14 +247,26 @@ export async function buildNative(directory) {
   const reactNative = result.target === 'react-native';
   if (reactNative) {
     run('npm', [existsSync(join(dir, 'package-lock.json')) ? 'ci' : 'install', '--ignore-scripts', '--no-audit', '--no-fund']);
-    run(join(dir, 'android/gradlew'), ['-p', join(dir, 'android'), ...flags, ':app:assembleDeveloper', ':app:lintDeveloper']);
-  } else {
-    run(gradle, ['-p', dir, ...flags, 'assembleDeveloper', 'lintDeveloper']);
   }
-  const output = join(dir, reactNative ? 'android/app' : '.', 'build/outputs/apk/developer');
-  const metadata = JSON.parse(await readFile(join(output, 'output-metadata.json'), 'utf8'));
-  if (!metadata.applicationId.endsWith('.dev') || metadata.elements.length !== 1) throw Error('Unexpected developer variant');
-  const apk = join(output, metadata.elements[0].outputFile);
-  checkProvider(apk);
-  return { ...result, applicationId: metadata.applicationId, apk };
+  const outputs = [];
+  const project = reactNative ? join(dir, 'android') : dir;
+  const wrapper = reactNative ? join(project, 'gradlew') : gradle;
+  const prefix = reactNative ? ':app:' : '';
+  const buildType = release ? 'release' : 'developer';
+  for (const mode of modes) {
+    const lite = mode === 'shared';
+    const flavor = lite ? 'lite' : 'standalone';
+    const variant = (lite ? 'Lite' : 'Standalone') + (release ? 'Release' : 'Developer');
+    run(wrapper, ['-p', project, ...flags, prefix + 'assemble' + variant, prefix + 'lint' + variant]);
+    const output = join(project, reactNative ? 'app' : '', 'build/outputs/apk', flavor, buildType);
+    const metadata = JSON.parse(await readFile(join(output, 'output-metadata.json'), 'utf8'));
+    const expected = 'app.moksha.a' + hash(result.appletId).slice(0, 20) + (lite ? '.lite' : '') + (release ? '' : '.dev');
+    if (metadata.applicationId !== expected || metadata.elements.length !== 1) throw Error('Unexpected applet artifact');
+    const apk = join(output, metadata.elements[0].outputFile);
+    checkProvider(apk, mode, policy);
+    outputs.push({ ...result, runtime: mode, applicationId: expected, apk, sha256: hash(await readFile(apk)),
+      buildType, abis: ['arm64-v8a', 'x86_64'], service: lite ? (release ? 'computer.nirvana.moksha.runtime' :
+        'computer.nirvana.moksha.runtime.dev') : null });
+  }
+  return outputs.length === 1 ? outputs[0] : { ...result, artifacts: outputs };
 }

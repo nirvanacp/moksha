@@ -34,7 +34,7 @@ for (const folder of ['packages/cli/templates/native', 'factory/examples', 'flut
     if (!/\.(kt|java|gradle|kts)$/.test(path)) continue;
     const text = readFileSync(join(base, path), 'utf8');
     if (/\b(Embedded[A-Z]\w*|RendererBridge|NativeBridge|System\.loadLibrary)\b/.test(text) ||
-        text.split('\n').some(line => line.includes('moksha:provider-') && !line.trim().startsWith('runtimeOnly(')))
+        text.split('\n').some(line => line.includes('moksha:provider-') && !/^\s*add\("(?:standalone|lite)RuntimeOnly",/.test(line)))
       throw Error('Implementation reference in ' + folder + '/' + path);
   }
 }

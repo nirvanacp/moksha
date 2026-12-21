@@ -13,6 +13,13 @@ android {
         minSdk = 26
         targetSdk = 37
     }
+    flavorDimensions += "runtime"
+    productFlavors {
+        create("standalone") { dimension = "runtime" }
+        create("lite") { dimension = "runtime"; applicationIdSuffix = ".lite" }
+    }
+    sourceSets.maybeCreate("liteDeveloper").assets.srcDir("build/generated/moksha/liteDeveloperAssets")
+    sourceSets.maybeCreate("liteRelease").assets.srcDir("build/generated/moksha/liteReleaseAssets")
     buildTypes {
         create("developer") {
             initWith(getByName("debug"))
@@ -32,7 +39,8 @@ androidComponents.beforeVariants { it.enable = it.buildType in setOf("developer"
 
 dependencies {
     implementation("computer.nirvana.moksha:diagnostics:__VERSION__")
-    runtimeOnly("computer.nirvana.moksha:provider-embedded:__VERSION__")
+    add("standaloneRuntimeOnly", "computer.nirvana.moksha:provider-embedded:__VERSION__")
+    add("liteRuntimeOnly", "computer.nirvana.moksha:provider-shared:__VERSION__")
     implementation("computer.nirvana.moksha:sdk-__TARGET__:__VERSION__")
     implementation(libs.androidx.activity)
     __FOUNDATION__

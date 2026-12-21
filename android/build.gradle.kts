@@ -14,6 +14,8 @@ val sdkVersion = groovy.json.JsonSlurper().parseText(
     providers.fileContents(layout.projectDirectory.file("../package.json")).asText.get()
 ).let { (it as Map<*, *>)["version"].toString() }
 val exportAndroidSdk = tasks.register("exportAndroidSdk")
+val exportEmbeddedSdk = tasks.register("exportEmbeddedSdk")
+val exportSharedSdk = tasks.register("exportSharedSdk")
 toolkitLibraries.forEach { module ->
     val library = project(":$module")
     library.group = "computer.nirvana.moksha"
@@ -36,5 +38,8 @@ toolkitLibraries.forEach { module ->
             }
         }
     }
-    exportAndroidSdk.configure { dependsOn(":$module:publishSdkPublicationToWorkspaceRepository") }
+    val publish = ":$module:publishSdkPublicationToWorkspaceRepository"
+    exportAndroidSdk.configure { dependsOn(publish) }
+    if (module !in listOf("provider-shared", "runtime-ipc")) exportEmbeddedSdk.configure { dependsOn(publish) }
+    if (module != "provider-embedded") exportSharedSdk.configure { dependsOn(publish) }
 }

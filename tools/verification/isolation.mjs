@@ -61,7 +61,7 @@ function sample(lang, id) {
   writeFileSync(activity, code.replace(point, 'Fixture.load(root);\n                ' + point));
   writeFileSync(join(source, 'Fixture.java'), readFileSync(join(root, 'tools/verification/fixtures/Fixture.java')));
   run(cli, ['applet', 'build', dir]);
-  const apk = join(dir, 'build/outputs/apk/developer/applet-developer.apk');
+  const apk = join(dir, 'build/outputs/apk/standalone/developer/applet-standalone-developer.apk');
   install(id, apk);
 }
 function probe(mode) {

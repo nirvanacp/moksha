@@ -1,7 +1,7 @@
 import { addVectors } from './fixtures/toolkits.mjs';
 import { execFileSync } from 'node:child_process';
 import { checkProvider } from '../../packages/cli/tools/applet/provider.mjs';
-import { cpSync, readFileSync, writeFileSync, copyFileSync, appendFileSync, mkdtempSync, rmSync, statSync } from 'node:fs';
+import { readFileSync, writeFileSync, copyFileSync, appendFileSync, mkdtempSync, rmSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { resolve, join } from 'node:path';
 
@@ -46,17 +46,12 @@ function applet(...args) {
   return JSON.parse(json).result;
 }
 try {
-  let signer;
   if (lite) {
     const service = 'computer.nirvana.moksha.runtime.dev';
     requireEmpty(service);
     execFileSync(join(root, 'android/gradlew'), ['-p', join(root, 'android'), '--max-workers=2',
-      ':runtime-service:assembleDeveloper', 'exportAndroidSdk'], { stdio: 'inherit' });
+      ':runtime-service:assembleDeveloper'], { stdio: 'inherit' });
     const apk = join(root, 'android/runtime-service/build/outputs/apk/developer/runtime-service-developer.apk');
-    const info = execFileSync(join(process.env.ANDROID_HOME, 'build-tools/36.0.0/apksigner'),
-      ['verify', '--print-certs', apk], { encoding: 'utf8' });
-    signer = info.match(/^Signer #1 certificate SHA-256 digest: ([0-9a-f]{64})$/m)?.[1];
-    if (!signer) throw Error('Cannot pin the Dev runtime');
     install(service, apk);
   }
   const ids = new Set();
@@ -88,31 +83,11 @@ try {
       ].join('\n            ')));
     }
     const check = applet('check', base);
-    let build;
-    if (lite) {
-      const file = join(base, 'build.gradle.kts');
-      const updated = readFileSync(file, 'utf8').replace('provider-embedded:', 'provider-shared:')
-        .replace('applicationIdSuffix = ".dev"', 'applicationIdSuffix = ".lite.dev"');
-      writeFileSync(file, updated);
-      build = applet('prepare', base);
-      const sdk = join(base, '.moksha/sdk');
-      cpSync(join(root, 'target/local/android'), join(sdk, 'android'), { recursive: true });
-      copyFileSync(join(root, 'android/gradle/libs.versions.toml'), join(sdk, 'libs.versions.toml'));
-      writeFileSync(join(base, 'build/generated/moksha/assets/moksha-runtime.txt'), 'developer\n' + signer + '\n');
-      execFileSync(join(root, 'android/gradlew'), ['-p', base, '--max-workers=2', 'assembleDeveloper', 'lintDeveloper'],
-        { cwd: base, stdio: 'inherit' });
-      const out = join(base, 'build/outputs/apk/developer');
-      const meta = JSON.parse(readFileSync(join(out, 'output-metadata.json'), 'utf8'));
-      build.applicationId = meta.applicationId;
-      build.apk = join(out, meta.elements[0].outputFile);
-      const contents = execFileSync('unzip', ['-Z1', build.apk], { encoding: 'utf8' });
-      if (contents.includes('libmoksha_host.so') || !contents.includes('libmoksha_local.so'))
-        throw Error('Lite library boundary failed');
-    } else build = applet('build', base);
+    const build = applet('build', base, '--runtime', lite ? 'shared' : 'embedded');
     if (optimized) {
-      execFileSync(join(root, 'android/gradlew'), ['-p', base, '--max-workers=2', 'assembleRelease'],
+      execFileSync(join(root, 'android/gradlew'), ['-p', base, '--max-workers=2', 'assembleStandaloneRelease'],
         { cwd: base, stdio: 'inherit' });
-      const release = join(base, 'build/outputs/apk/release');
+      const release = join(base, 'build/outputs/apk/standalone/release');
       const { elements } = JSON.parse(readFileSync(join(release, 'output-metadata.json'), 'utf8'));
       if (elements.length !== 1) throw Error('Expected one release APK');
       checkProvider(join(release, elements[0].outputFile));
