@@ -61,6 +61,8 @@ internal class OwnerGate(
         }
     }
 
+    fun proof() = current
+
     fun accepts(proof: Proof?): Boolean = proof != null && current === proof
 
     fun invalidate(retainFiles: Boolean = false) {

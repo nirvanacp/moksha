@@ -31,7 +31,7 @@ sealed interface FeedState<out T> {
     data object Closed : FeedState<Nothing>
     data class Failed(val failure: ClientFailure) : FeedState<Nothing>
     data class Rows<T>(val revision: String, val start: Int, val total: Int, val complete: Boolean,
-                       val items: List<Item<T>>) : FeedState<T>
+                       val items: List<Item<T>>, val cached: Boolean = false, val ageMs: Long = 0) : FeedState<T>
 }
 
 class Subscription<T> internal constructor(private val handle: FeedClient.Watch,
@@ -94,7 +94,7 @@ class Session private constructor(private val client: NativeSession, val failure
         val handle = client.observe(query, range, { snapshot ->
             val rows = snapshot.rows.map { Item(it.id, decode.decode(it.json)) }
             val state = FeedState.Rows(snapshot.revision, snapshot.start, snapshot.total, snapshot.complete,
-                Collections.unmodifiableList(rows))
+                Collections.unmodifiableList(rows), snapshot.cached, snapshot.ageMs.toLong())
             current.update { if (it is FeedState.Closed) it else state }
         }, { fault -> current.update { if (it is FeedState.Closed) it else FeedState.Failed(fault) } })
             .awaitResult { it.close() }

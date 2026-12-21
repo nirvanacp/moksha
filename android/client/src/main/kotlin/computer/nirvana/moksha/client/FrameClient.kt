@@ -51,7 +51,7 @@ class FrameClient(
     private fun bounded(value: String) = value.length <= Versions.MAX_BYTES &&
         value.toByteArray().size <= Versions.MAX_BYTES
 
-    private fun enqueue(task: () -> Unit) {
+    internal fun enqueue(task: () -> Unit) {
         synchronized(pending) {
             if (closed.get()) throw RejectedExecutionException()
             worker.execute(task)

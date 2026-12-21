@@ -15,7 +15,7 @@ import java.security.MessageDigest
 /** APK build inputs. Read and check assets off the UI thread before creating a browser. */
 class EmbeddedAssets private constructor(
     val configuration: String, val applet: String, private val module: String,
-    private val packaged: Set<String>
+    private val packaged: Set<String>, private val schema: String
 ) {
     fun bindServices(context: android.content.Context, supplied: Map<String, LocalService>): Map<String, LocalService> {
         require(packaged.none { it in supplied })
@@ -73,7 +73,7 @@ class EmbeddedAssets private constructor(
             require(name.endsWith(".js"))
             val script = read(assets, name, 4 * 1024 * 1024, moduleHash)
             require(script.isNotBlank())
-            return EmbeddedAssets(config, manifest.getString("appletId"), script, packaged)
+            return EmbeddedAssets(config, manifest.getString("appletId"), script, packaged, configurationHash + moduleHash)
         }
     }
 
@@ -145,11 +145,17 @@ class EmbeddedAssets private constructor(
                     computer.nirvana.moksha.Input.dispatch(page, events)
                 })
             site.port = port
+            val feeds = specs("feeds").filterValues { it.has("launchFields") }
+            if (feeds.isNotEmpty()) {
+                window.launches[context] = LaunchFeeds(page.context, applet, schema, feeds,
+                    gate ?: OwnerGate(profile, context, origin, "public") {})
+            }
             if (gate != null) {
                 val store = ReceiptStore(page.context.applicationContext, applet, gate)
                 window.actions[context] = SiteActions(context, commands, gate, ActionLane(gate, store), port)
             }
         }, retire = {
+            window.launches.remove(context)?.close()
             window.actions.remove(context)?.close()
             site.port?.close()
             site.port = null

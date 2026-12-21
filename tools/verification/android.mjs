@@ -60,7 +60,7 @@ const suites = new Map([
   ['toolkits', ['flutterReader', 'reactNativeReader']],
   ['java-sdk', ['publicJavaSession']],
   ['debug', ['debugPrivacyAndExpiry', 'debugStopAndDelete', 'debugConsent', 'debugRecovery', 'debugPressure', 'debugReplay', 'debugEmptyAndFailed', 'debugEvictionOrder']],
-  ['client', ['toolkitSession', 'roundTripAndLifecycle', 'boundedDeliveryAndStaleReplies', 'closingInterruptsUnansweredExchange', 'feedDeliveryAndRefresh', 'embeddedDomLifecycle', 'storageAndServices', 'publicKotlinSession']],
+  ['client', ['toolkitSession', 'roundTripAndLifecycle', 'boundedDeliveryAndStaleReplies', 'closingInterruptsUnansweredExchange', 'feedDeliveryAndRefresh', 'embeddedDomLifecycle', 'startupProjection', 'storageAndServices', 'publicKotlinSession']],
   ['adapter', ['adapterPublishesDomChanges', 'liveAccountControlsReplay', 'grantDrivesPageCommand']],
   ['receipts', ['navigationAfterInput', 'serializedEffectsAndSupersededToggles', 'cancellationAroundDispatch', 'interruptedInputNeverReplays', 'expiredGrantDoesNotClick', 'oneBrowserEffectAfterLostConfirmation']],
   ['cache', ['bindingOwnershipAndDisposal', 'privateProofAndExpiry', 'publicExpiryClockAndKeyLoss', 'lateReadsLoseToLiveAndRevocation', 'damagedCacheAndByteLimit', 'evictionAndProfileIsolation']],
@@ -186,7 +186,7 @@ try {
           commands: {
             activate: () => ({ steps: [{ op: 'click', input: 'trusted', target: { css: 'button' } }] })
           },
-          readers: { longList: feed({ max: 200 }), detail: feed({ keyed: true, shape: 'value' }), rows: feed({ max: 100 }), secured: feed({ max: 100 }), account: value(doc => doc.body.dataset.owner ?? null),
+          readers: { launchRows: feed({ max: 10 }), longList: feed({ max: 200 }), detail: feed({ keyed: true, shape: 'value' }), rows: feed({ max: 100 }), secured: feed({ max: 100 }), account: value(doc => doc.body.dataset.owner ?? null),
             receipt: value(doc => {
               const count = Number(doc.querySelector('button').dataset.count);
               return count === 2 ? { target: 'control', submissionId: 'second', attemptId: 'second-try',
@@ -200,7 +200,7 @@ try {
               })), { complete: true });
               page.feed('detail', 'a').set({ label: 'first' });
               page.feed('detail', 'b').set({ label: 'second' });
-              const publish = () => ['rows', 'secured'].forEach(name => page.feed(name).publish([
+              const publish = () => ['rows', 'secured', 'launchRows'].forEach(name => page.feed(name).publish([
                 {key: 'first', value: {label: main.textContent, other: 'omitted'}}
               ], {complete: true}));
               publish();
@@ -228,7 +228,7 @@ try {
     writeFileSync(resolve(project, 'build/probe-adapter/moksha.json'), JSON.stringify({
       appletId: 'main', revision: '1', target: 'kotlin', entry: 'Main', pageModule: 'reader.js',
       origins: ['https://example.invalid'], contexts: [{ id: 'main', startUrl: 'https://example.invalid/', lazy: true }],
-      routes: ['home', 'edit'], capabilities: ['storage', 'files', 'media', 'diagnostics'], feeds: { rows: { context: 'main' }, longList: { context: 'main' }, detail: { context: 'main' } },
+      routes: ['home', 'edit'], capabilities: ['storage', 'files', 'media', 'diagnostics'], feeds: { launchRows: { context: 'main', cache: 'public', launchFields: ['label'] }, rows: { context: 'main' }, longList: { context: 'main' }, detail: { context: 'main' } },
       commands: { activate: { context: 'main', actionClass: 'once', accountReader: 'account', evidenceReader: 'receipt' } },
       services: [], classification: 'memory',
     }));

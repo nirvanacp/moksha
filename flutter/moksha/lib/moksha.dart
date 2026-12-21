@@ -53,9 +53,9 @@ final class Rows<T> {
   final List<({String id, T value})> items;
   final String revision, ownerEpoch, ageMs;
   final int start, total;
-  final bool complete;
+  final bool complete, cached;
   Rows._(this.items, this.revision, this.ownerEpoch, this.ageMs, this.start,
-      this.total, this.complete);
+      this.total, this.complete, this.cached);
 }
 
 final class FeedSubscription<T> {
@@ -121,7 +121,8 @@ final class FeedSubscription<T> {
           value['ageMs'],
           value['start'],
           value['total'],
-          value['complete']));
+          value['complete'],
+          value['cached'] == true));
       _credit = sequence;
       scheduleMicrotask(_ack);
     } catch (_) {

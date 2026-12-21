@@ -119,6 +119,11 @@ function validate(app) {
       if (!validName.test(name) || !ids.has(spec?.context)) throw Error('Invalid ' + kind + ' declaration');
       if (kind === 'commands' && (!['once', 'toggle'].includes(spec.actionClass) ||
           (spec.evidenceReader !== undefined && !validName.test(spec.evidenceReader)))) throw Error('Invalid command');
+      if (spec.launchFields !== undefined && (kind !== 'feeds' ||
+          !['public', 'private'].includes(spec.cache) || !Array.isArray(spec.launchFields) ||
+          !spec.launchFields.length || spec.launchFields.length > 128 ||
+          spec.launchFields.some(field => typeof field !== 'string' || !validName.test(field) || field === '__mokshaRowId')))
+        throw Error('Invalid launch fields');
       if (kind === 'commands' || spec.cache === 'private') {
         if (!spec.accountReader || !validName.test(spec.accountReader) ||
             (accounts.has(spec.context) && accounts.get(spec.context) !== spec.accountReader))

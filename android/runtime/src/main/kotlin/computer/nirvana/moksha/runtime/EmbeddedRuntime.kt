@@ -135,6 +135,11 @@ class EmbeddedRuntime @JvmOverloads constructor(
         }
         val files = WindowFiles(owner as Activity, org.json.JSONObject(configuration)
             .getJSONArray("capabilities").let { names -> (0 until names.length()).map(names::getString).toSet() })
+        internal val launches = java.util.concurrent.ConcurrentHashMap<String, LaunchFeeds>()
+
+        fun launchRequest(context: String, privateRows: Boolean): LaunchRequest? =
+            launches[context]?.request(privateRows)
+
         internal val actions = mutableMapOf<String, SiteActions>()
 
         fun verifyAccount(context: String, done: (Boolean) -> Unit) {

@@ -3,6 +3,7 @@ package computer.nirvana.moksha.client
 import android.os.Handler
 import android.os.Looper
 import computer.nirvana.moksha.contracts.*
+import computer.nirvana.moksha.runtime.LaunchFeed
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.Closeable
@@ -23,7 +24,7 @@ internal fun <T> failed(code: FailureCode) =
 data class Row(val id: String, val json: String)
 class Snapshot internal constructor(
     val revision: String, val start: Int, val total: Int, val complete: Boolean,
-    val rows: List<Row>, internal val scope: List<String>, val ageMs: String
+    val rows: List<Row>, internal val scope: List<String>, val ageMs: String, val cached: Boolean = false
 )
 
 /** Apply snapshots to a bounded state holder on the client worker. Never block for UI work. */
@@ -58,12 +59,16 @@ class FeedClient(private val transport: Transport, private val onTerminal: (Clie
                 .put("projection", JSONArray(query.projection)).put("cache", query.cache)
             JSONObject().put("query", source).put("range", bounds(range)).toString()
         } catch (_: Exception) { return failed(FailureCode.invalidInput) }
+        val launch = if (range.start == 0 && range.end > 0 && query.cache in setOf("public", "private"))
+            (transport as? EmbeddedTransport)?.window?.launchRequest(query.context, query.cache == "private")
+            else null
         // Register on the worker before the next event can run, even for an immediate reply.
         frames.exchange(Operation.observe, input, 15000) { body ->
             val ticket = JSONObject(body)
             val id = ticket.getString("subscriptionId")
             val watch = Watch(id, ticket.getString("lifetime"), query.context, apply, error)
             live[id] = watch
+            if (launch != null) watch.restore(input, launch)
             if (stopped.get() || !result.complete(watch)) watch.close()
         }.whenComplete { _, failure ->
             if (failure != null) result.completeExceptionally(failure)
@@ -98,6 +103,69 @@ class FeedClient(private val transport: Transport, private val onTerminal: (Clie
         private var committed: Snapshot? = null
         private var refreshing: CompletableFuture<String>? = null
         private var watermark: ULong? = null
+        @Volatile private var launch: LaunchFeed? = null
+        private val detached = AtomicBoolean()
+        private var preview = false
+
+        private fun deliver(task: () -> Unit) {
+            try { frames.enqueue(task) }
+            catch (_: java.util.concurrent.RejectedExecutionException) {
+                if (!closed.get()) finish(ClientFailure(FailureCode.overload))
+            }
+        }
+
+        internal fun restore(input: String, request: computer.nirvana.moksha.runtime.LaunchRequest) {
+            val owner = request.owner
+            timer.post {
+                if (closed.get() || detached.get()) return@post
+                launch = request.bind(input, clear = {
+                    deliver {
+                        if (!detached.get() && (preview || owner != 0L))
+                            finish(ClientFailure(if (owner == 0L) FailureCode.unavailable else FailureCode.ownerChanged))
+                    }
+                }, draw = { data ->
+                    deliver {
+                        if (closed.get() || detached.get() || sequence != 0uL) return@deliver
+                        val batch = data.getJSONArray("rows")
+                        if (batch.length() == 0) return@deliver
+                        val items = (0 until batch.length()).map {
+                            val row = batch.getJSONObject(it)
+                            Row(row.remove(LaunchFeed.ID) as String, row.toString())
+                        }
+                        val now = System.currentTimeMillis()
+                        if (launch?.valid() != true || now !in data.getLong("saved") until data.getLong("expires"))
+                            return@deliver
+                        preview = true
+                        try {
+                            apply(Snapshot(data.getString("revision"), 0, items.size, false,
+                                Collections.unmodifiableList(items), listOf("0", "0", owner.toString()),
+                                (now - data.getLong("saved")).toString(), true))
+                        } catch (_: Exception) { finish(ClientFailure(FailureCode.invalidInput)) }
+                    }
+                })
+            }
+        }
+
+        private fun persist(value: Snapshot) {
+            preview = false
+            if (value.start != 0 || detached.get()) return
+            val batch = JSONArray()
+            try {
+                for (row in value.rows.take(32))
+                    batch.put(JSONObject(row.json).put(LaunchFeed.ID, row.id))
+            } catch (_: org.json.JSONException) { return }
+            timer.post {
+                launch?.publish(value.scope.last().toLong(), value.revision, batch)
+            }
+        }
+
+        private fun detach() {
+            if (detached.compareAndSet(false, true)) timer.post {
+                launch?.close()
+                launch = null
+            }
+        }
+
         private fun ticket() = JSONObject().put("subscriptionId", id).put("lifetime", lifetime)
         private fun requireSync(value: Boolean) {
             if (!value) throw ClientFailure(FailureCode.outOfSync)
@@ -133,6 +201,7 @@ class FeedClient(private val transport: Transport, private val onTerminal: (Clie
             val snapshot = if (body.getBoolean("truncated")) null else Snapshot(
                 revision, start, total, body.getBoolean("complete"), Collections.unmodifiableList(ArrayList(rows)), scope, body.getString("ageMs"))
             if (snapshot != null) try {
+                if (launch != null) persist(snapshot)
                 apply(snapshot)
             } catch (_: Exception) {
                 return finish(ClientFailure(FailureCode.invalidInput))
@@ -196,11 +265,13 @@ class FeedClient(private val transport: Transport, private val onTerminal: (Clie
             if (closed.get()) return failed(FailureCode.contextReplaced)
             val body = try { ticket().put("range", bounds(range)) }
                 catch (_: ClientFailure) { return failed(FailureCode.invalidInput) }
+            detach()
             return frames.request(Operation.setVisibleRange, body.toString())
         }
 
         internal fun finish(reason: ClientFailure?) {
             if (!closed.compareAndSet(false, true)) return
+            detach()
             live.remove(id, this)
             synchronized(this) {
                 refreshing?.completeExceptionally(reason ?: ClientFailure(FailureCode.cancelled))

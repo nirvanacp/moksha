@@ -446,6 +446,54 @@ class ClientTest {
         }
     }
 
+    @Test fun startupProjection() {
+        val assets = androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().context.assets
+        fun hash(name: String) = java.security.MessageDigest.getInstance("SHA-256")
+            .digest(assets.open(name).use { it.readBytes() }).joinToString("") { "%02x".format(it) }
+        val module = EmbeddedAssets.load(assets, hash("moksha.json"), hash("reader.js"), emptySet())
+        val query = Query("main", "launchRows", emptyMap(), "public", emptyList(), "public")
+        val token = java.util.UUID.randomUUID().toString()
+        repeat(2) { pass ->
+            ActivityScenario.launch(ProbeActivity::class.java).use { scenario ->
+                val events = java.util.concurrent.LinkedBlockingQueue<Snapshot>()
+                lateinit var window: EmbeddedRuntime.Window
+                lateinit var site: EmbeddedSite
+                lateinit var client: FeedClient
+                scenario.onActivity { activity ->
+                    window = EmbeddedRuntime(module.configuration, emptySet()).attach(activity, "browser")
+                    client = FeedClient(EmbeddedTransport(window)) {}
+                }
+                client.use {
+                    client.frames.request(Operation.open, open).waitFor()
+                    scenario.onActivity { activity ->
+                        val parent = android.widget.FrameLayout(activity)
+                        activity.layer.root.addView(parent, -1, -1)
+                        site = module.mount(window, "main", parent, android.widget.TextView(activity),
+                            android.graphics.Color.WHITE) { fail(it) }
+                    }
+                    val watch = client.observe(query, Bounds(0, 3), { events.add(it) }, { fail(it.message) }).waitFor()
+                    if (pass == 1) {
+                        val cached = checkNotNull(events.poll(8, TimeUnit.SECONDS)) { "No saved projection" }
+                        assertTrue(cached.cached && !cached.complete)
+                        val row = cached.rows.single()
+                        assertEquals("first", row.id)
+                        assertEquals(token + "0", JSONObject(row.json).getString("label"))
+                        assertEquals(1, JSONObject(row.json).length())
+                    }
+                    scenario.onActivity {
+                        val url = "https://example.invalid/"
+                        site.layer.page.loadDataWithBaseURL(url, "<main>$token$pass</main>", "text/html", "UTF-8", url)
+                    }
+                    var live: Snapshot
+                    do { live = checkNotNull(events.poll(8, TimeUnit.SECONDS)) } while (live.cached)
+                    assertEquals(token + pass, JSONObject(live.rows.single().json).getString("label"))
+                    watch.close()
+                    scenario.onActivity { window.close() }
+                }
+            }
+        }
+    }
+
     @Test fun storageAndServices() {
         val config = JSONObject(endpointConfig("main"))
             .put("services", org.json.JSONArray().put("example"))
