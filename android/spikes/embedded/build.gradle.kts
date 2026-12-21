@@ -7,6 +7,7 @@ android {
     namespace = "computer.nirvana.moksha.probe.embedded"
     compileSdk = 37
     sourceSets.getByName("main").kotlin.srcDir("../../../contracts/generated/android")
+    sourceSets.getByName("main").kotlin.srcDir("../../runtime-api/src/main/kotlin")
     sourceSets.getByName("main").kotlin.srcDir("../../runtime/src/main/kotlin")
     sourceSets.getByName("main").kotlin.srcDir("../../client/src/main/kotlin")
     sourceSets.getByName("main").kotlin.srcDir("../../sdk-kotlin/src/main/kotlin")

@@ -3,18 +3,6 @@ package computer.nirvana.moksha.runtime
 import org.json.JSONObject
 import java.util.UUID
 
-/** Only these events and bounded measurements can enter diagnostics. */
-enum class DebugStage {
-    START, STOP, INTERRUPTED, TIMEOUT, CRASH, DROPPED, BACKGROUND, FOREGROUND,
-    OPEN, CLOSE, LOAD, READY, NAVIGATE, BACK, REVEAL, COVER, RENDER, FRAME, INPUT,
-    REQUEST, REPLY, SUBSCRIBE, BATCH, RESYNC, RETRY, CACHE, SERVICE, QUEUE,
-    PICKER, GRANTED, DENIED, VERIFIED, REVOKED, PENDING, CONFIRMED, CANCELLED,
-    UNCERTAIN, FAILED, ERROR
-}
-
-enum class DebugLayer { SYSTEM, SHELL, HOST, PAGE, UI, CLIENT, TRANSPORT, RUNTIME, RENDERER, SERVICE }
-enum class DebugEngine { WEBVIEW, GECKO, NATIVE }
-
 /** No text field, exception, wall clock, applet or caller-supplied identifier is serialized. */
 internal object DebugSchema {
     private val fields = setOf("run", "seq", "ms", "layer", "stage", "op", "parent", "duration",

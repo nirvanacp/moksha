@@ -5,17 +5,7 @@ import computer.nirvana.moksha.contracts.Versions
 import org.json.JSONObject
 import java.io.Closeable
 
-/** Preserve this identity when recovering an interrupted operation. Arguments are never journalled. */
-data class Submission(
-    val context: String, val command: String, val target: String, val submissionId: String,
-    val attemptId: String, val beforeRevision: String
-) {
-    internal fun attempt() = ReceiptStore.Attempt(submissionId, attemptId, command, target, beforeRevision)
-    init {
-        require(listOf(context, command, target, submissionId, attemptId).all { it.isNotBlank() && it.length <= 256 })
-        require(beforeRevision.toULongOrNull()?.toString() == beforeRevision)
-    }
-}
+private fun Submission.attempt() = ReceiptStore.Attempt(submissionId, attemptId, command, target, beforeRevision)
 
 internal class SiteActions(
     private val context: String,

@@ -9,12 +9,6 @@ import java.util.concurrent.CompletableFuture
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
 
-/** Installation-local handler. Calls can overlap within and across windows. Return a JSON value.
- * Keep handlers thread-safe and interruption-aware. A deadline cannot roll back side effects. */
-fun interface LocalService {
-    fun call(operation: String, arguments: Any): Any
-}
-
 /** Only the registry can dispatch a call here. Keep the Activity out of queued work. */
 internal class AppDocuments(
     context: Context, configuration: String, services: Map<String, LocalService>

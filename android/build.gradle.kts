@@ -9,7 +9,7 @@ plugins {
 
 // Export Android libraries into this checkout only. Toolkit applications use
 // their own Android plugin, wrapper and Kotlin compiler.
-val toolkitLibraries = listOf("browser", "runtime", "client", "sdk-kotlin", "sdk-java")
+val toolkitLibraries = listOf("browser", "runtime-api", "runtime", "client", "sdk-kotlin", "sdk-java")
 val sdkVersion = groovy.json.JsonSlurper().parseText(
     providers.fileContents(layout.projectDirectory.file("../package.json")).asText.get()
 ).let { (it as Map<*, *>)["version"].toString() }

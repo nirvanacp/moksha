@@ -16,7 +16,6 @@ import java.util.UUID
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.ConcurrentHashMap
 
-data class FileGrant internal constructor(val handle: String, val expiresMs: Long)
 class FileFailure internal constructor(val code: FailureCode) : RuntimeException(code.name)
 
 /** Temporary picker authority for one window. No persistent grants or provider paths in applet state. */
