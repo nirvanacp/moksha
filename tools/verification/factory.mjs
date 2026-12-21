@@ -3,7 +3,7 @@ import { renameSync, symlinkSync, existsSync, mkdtempSync, rmSync, readFileSync,
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import assert from 'node:assert/strict';
-import { build } from 'esbuild';
+import { localArtifacts } from '../../packages/cli/tools/artifacts.mjs';
 
 const root = resolve(import.meta.dirname, '../..');
 const dir = mkdtempSync(join(tmpdir(), 'factory-exercises-'));
@@ -18,7 +18,6 @@ try {
   const redirect = join(dir, 'redirect');
   symlinkSync(dir, redirect);
   for (const [noun, name, ...args] of [
-    ['applet', 'hosted', '--target', 'web', '--mode', 'hosted'],
     ['applet', 'native', '--target', 'kotlin', '--mode', 'embedded'],
     ['servelet', 'local'],
   ]) {
@@ -30,40 +29,48 @@ try {
   }
   const shared = join(dir, 'factory');
   moksha(dir, 'applet', 'kit', 'export', '--target', 'kotlin', '--out', shared);
-  for (const target of ['web', 'react-web']) {
+  const version = JSON.parse(readFileSync(join(root, 'package.json'))).version;
+  const artifacts = await localArtifacts(version, false);
+  await artifacts.stage(dir);
+  writeFileSync(join(dir, 'package.json'), JSON.stringify({ private: true, dependencies: artifacts.dependencies }));
+  run(dir, 'npm', ['install', '--offline', '--no-audit', '--no-fund']);
+  const packed = join(dir, 'node_modules/.bin/moksha');
+  for (const target of ['kotlin', 'java', 'flutter', 'react-native']) {
     const base = join(dir, target);
-    moksha(dir, 'applet', 'create', target, '--target', target, '--mode', 'hosted', '--language', 'javascript',
-      '--origin', 'https://example.com');
-    run(base, 'npm', ['install', '--no-audit', '--no-fund']);
-    const packed = join(base, 'node_modules/.bin/moksha');
+    run(dir, packed, ['applet', 'create', target, '--target', target, '--mode', 'embedded',
+      '--origin', 'https://example.com']);
     const args = ['applet', 'kit', 'api', '--target', target, '--json'];
     assert.deepEqual(JSON.parse(run(base, packed, args)).result, moksha(base, ...args.slice(0, -1)));
     run(base, packed, ['applet', 'kit', 'verify', 'factory', '--target', target]);
     run(base, packed, ['applet', 'kit', 'export', '--out', 'fresh', '--target', target]);
     moksha(base, 'applet', 'kit', 'verify', 'fresh', '--target', target);
-    const wrong = target === 'web' ? 'react-web' : 'web';
+    const wrong = target === 'java' ? 'kotlin' : 'java';
     assert.throws(() => execFileSync(packed, ['applet', 'kit', 'verify', 'factory', '--target', wrong],
       { cwd: base, stdio: 'pipe' }));
-    const example = 'factory/examples/' + target + (target === 'web' ? '.js' : '.jsx');
-    await build({ absWorkingDir: base, entryPoints: [example], bundle: true, write: false });
-    for (const action of ['check', 'build']) run(base, packed, ['applet', action, '.']);
+    // The Android matrix compiles each exported example and its full APK.
+    // Check the actual adapter and generated assets here, using the packed CLI.
+    const prepare = () => JSON.parse(run(base, packed, ['applet', 'prepare', '.', '--json'])).result;
+    const original = prepare();
+    assert.equal(original.target, target);
+    assert(existsSync(join(base, 'build/generated/moksha/java/applet/Bindings.java')));
     renameSync(join(base, 'factory'), join(base, 'saved-kit'));
-    for (const action of ['check', 'build']) run(base, packed, ['applet', action, '.']);
+    assert.equal(prepare().moduleHash, original.moduleHash);
     renameSync(shared, join(dir, 'shared-kit'));
     writeFileSync(shared, 'unrelated');
     run(base, packed, ['applet', 'check', '.']);
     rmSync(shared);
     renameSync(join(dir, 'shared-kit'), shared);
     renameSync(join(base, 'saved-kit'), join(base, 'factory'));
-    appendFileSync(join(base, 'src/theme.css'), '\nbutton { min-height: 48px; }\n');
-    run(base, packed, ['applet', 'build', '.']);
-    const page = join(base, 'src/page.js');
-    const original = readFileSync(page);
+    const page = join(base, 'page.ts');
+    appendFileSync(page, '\ndocument.documentElement.dataset.exercise = "updated";\n');
+    const modified = prepare();
+    assert.notEqual(modified.moduleHash, original.moduleHash);
+    const valid = readFileSync(page);
     appendFileSync(page, '\nimport "./missing-adapter.js";\n');
-    assert.throws(() => execFileSync(packed, ['applet', 'build', '.'], { cwd: base, stdio: 'pipe' }));
-    writeFileSync(page, original);
-    run(base, packed, ['applet', 'build', '.']);
-    console.log(target, 'packed export, example, initial build, modification, broken import and recovery passed');
+    assert.throws(prepare, error => JSON.parse(error.stdout).error.message.includes("missing-adapter"));
+    writeFileSync(page, valid);
+    assert.equal(prepare().moduleHash, modified.moduleHash);
+    console.log(target, 'packed create, kit, adapter modification, broken import and recovery passed');
   }
   moksha(dir, 'servelet', 'create', 'storage');
   const base = join(dir, 'storage');

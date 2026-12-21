@@ -1,7 +1,7 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { MokshaProvider, useRenderer, useRow, useSelection } from "@moksha/react/core";
-import { projectedStore } from "@moksha/web";
+import { projectedStore } from "@moksha/core";
 
 async function exercise() {
   const surface = document.createElement("div");

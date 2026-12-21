@@ -48,6 +48,13 @@ if (suite === 'provider-spike' || suite === 'provider') {
     { cwd: root, stdio: 'inherit' });
   process.exit(0);
 }
+if (suite === 'native-matrix') {
+  for (const group of ['adapter', 'react-sdk', 'distribution', 'provider-faults']) {
+    execFileSync(process.execPath, [process.argv[1], '--suite', group, '--device', device, '--application', application],
+      { cwd: root, stdio: 'inherit' });
+  }
+  process.exit(0);
+}
 if (suite === 'provider-faults') {
   execFileSync(process.execPath, [resolve(root, 'tools/verification/sdks.mjs'), device, application, 'faults'],
     { cwd: root, stdio: 'inherit' });
