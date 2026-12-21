@@ -375,6 +375,16 @@ class EndpointTest {
                 scenario.onActivity {
                     request("acknowledge", JSONObject(sub.toString())
                         .put("sequence", checked.getString("sequence")).put("revision", checked.getString("revision")))
+                    // A terminal rejection permits one fresh snapshot, never a retry loop.
+                    faults.addAll(listOf("invalidInput", "invalidInput"))
+                    request("refresh", sub)
+                }
+                repeat(2) {
+                    val rejected = checkNotNull(events.poll(5, TimeUnit.SECONDS))
+                    assertEquals("invalidInput", rejected.getString("failure"))
+                }
+                org.junit.Assert.assertNull(events.poll(2500, TimeUnit.MILLISECONDS))
+                scenario.onActivity {
                     request("unsubscribe", sub)
                     assertTrue(runCatching { port.watch(sub) }.isFailure)
                     repeat(40) {

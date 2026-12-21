@@ -755,15 +755,33 @@ internal class WebsitePort(
         if (seq <= watch.sequence) return false
         val kind = params.getString("kind")
         val data = params.getJSONObject("data")
+        val incarnation = generation
+        fun current() = !closed && generation == incarnation && watches[id] === watch &&
+            (watch.proof == null || owner?.accepts(watch.proof) == true)
+
+        fun retrySnapshot() {
+            watch.retry.schedule {
+                if (current() && watch.syncing) {
+                    // Arm before dispatch. A successful or terminal reply cancels the timer.
+                    retrySnapshot()
+                    refresh(id)
+                }
+            }
+        }
+
         if (kind != "snapshot" && (seq != watch.sequence + 1 || watch.syncing ||
             (kind == "patch" && watch.revision == 0L))) {
-            if (!watch.syncing) call("watch.resync", JSONObject().put("id", id))
-            watch.syncing = true
+            if (!watch.syncing) {
+                watch.syncing = true
+                retrySnapshot()
+                refresh(id)
+            }
             return false
         }
         watch.sequence = seq
         if (data.optString("status") == "error") {
             watch.revision = 0
+            watch.retry.cancel()
             if (!watch.syncing) refresh(id)
             watch.syncing = true
             failure("readerFailed")
@@ -789,24 +807,18 @@ internal class WebsitePort(
         watch.complete = data.optBoolean("complete", watch.complete)
         change.put("complete", watch.complete)
         watch.revision = seq
-        val incarnation = generation
-        fun current() = !closed && generation == incarnation && watches[id] === watch &&
-            (watch.proof == null || owner?.accepts(watch.proof) == true)
-
         fun rejected(code: String) {
             val first = !watch.syncing
             watch.revision = 0L
             watch.syncing = true
             when {
                 first && code == "outOfSync" -> {
-                    // The page can lose the resync request itself. Arm one fallback before
-                    // dispatch so even a synchronous successful reply can cancel it.
-                    watch.retry.schedule { if (current() && watch.syncing) refresh(id) }
+                    retrySnapshot()
                     refresh(id)
                 }
                 first && code in setOf("contextReplaced", "conflict", "invalidInput") -> refresh(id)
                 code in setOf("overload", "outOfSync", "deadline", "uncertainExecution") ->
-                    watch.retry.schedule { if (current() && watch.syncing) refresh(id) }
+                    retrySnapshot()
                 else -> watch.retry.cancel()
             }
             failure(code)
