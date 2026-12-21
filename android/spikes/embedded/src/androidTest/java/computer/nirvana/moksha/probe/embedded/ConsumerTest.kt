@@ -66,6 +66,7 @@ class ConsumerTest {
             "-f 0x10200000 -n $id/applet.MainActivity"
         shell("am force-stop $id")
         shell(launch)
+        if (id.endsWith(".lite.dev")) screen("computer.nirvana.moksha.runtime.dev", "Allow", true)
         screen(id, "Open notebook", true)
         screen(id, "Notebook")
         val pid = shell("pidof $id")
@@ -191,6 +192,8 @@ class ConsumerTest {
         screen(second, "Fixture empty")
     }
 
+    @Test fun restoreLiteKotlin() = restore("app.moksha.a60fa5234f656724ee233.lite.dev")
+    @Test fun restoreLiteJava() = restore("app.moksha.a1ac3f3111d4e6ee72ac5.lite.dev")
     @Test fun restoreKotlin() = restore("app.moksha.a60fa5234f656724ee233.dev")
     @Test fun restoreJava() = restore("app.moksha.a1ac3f3111d4e6ee72ac5.dev")
 }

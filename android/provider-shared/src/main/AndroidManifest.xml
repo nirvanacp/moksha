@@ -1,0 +1,6 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <queries>
+        <package android:name="computer.nirvana.moksha.runtime" />
+        <package android:name="computer.nirvana.moksha.runtime.dev" />
+    </queries>
+</manifest>

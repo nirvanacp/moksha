@@ -10,6 +10,7 @@ android {
     sourceSets.getByName("main").kotlin.srcDir("../../runtime-api/src/main/kotlin")
     sourceSets.getByName("main").kotlin.srcDir("../../diagnostics/src/main/kotlin")
     sourceSets.getByName("main").kotlin.srcDir("../../runtime/src/main/kotlin")
+    sourceSets.getByName("main").kotlin.srcDir("../../provider-common/src/main/kotlin")
     sourceSets.getByName("main").kotlin.srcDir("../../provider-embedded/src/main/kotlin")
     sourceSets.getByName("main").resources.srcDir("../../provider-embedded/src/main/resources")
     sourceSets.getByName("main").kotlin.srcDir("../../client/src/main/kotlin")

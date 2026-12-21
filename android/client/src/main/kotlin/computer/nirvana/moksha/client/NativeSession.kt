@@ -53,7 +53,13 @@ class NativeSession private constructor(
                 ready.completeExceptionally(openFailure(error))
                 return ready
             }
-            val timeout = Runnable { ready.completeExceptionally(ClientFailure(FailureCode.deadline)) }
+            val timeout = object : Runnable {
+                override fun run() {
+                    if (ready.isDone) return
+                    if (pending is InteractiveOpening && pending.waitingForUser) main.postDelayed(this, 15000)
+                    else ready.completeExceptionally(ClientFailure(FailureCode.deadline))
+                }
+            }
             val lifecycle = (activity as? LifecycleOwner)?.lifecycle
             val observer = object : DefaultLifecycleObserver {
                 override fun onDestroy(owner: LifecycleOwner) {

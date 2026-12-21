@@ -43,9 +43,9 @@ if (suite === 'provider-spike' || suite === 'provider') {
     { cwd: root, stdio: 'inherit' });
   process.exit(0);
 }
-if (['sdks', 'factory', 'optimized-providers'].includes(suite)) {
+if (['sdks', 'factory', 'optimized-providers', 'lite-consumers'].includes(suite)) {
   execFileSync(process.execPath, [resolve(root, 'tools/verification/sdks.mjs'), device, application,
-    ...(suite === 'optimized-providers' ? ['optimized'] : [])],
+    ...(suite === 'optimized-providers' ? ['optimized'] : suite === 'lite-consumers' ? ['lite'] : [])],
     { cwd: root, stdio: 'inherit' });
   process.exit(0);
 }
@@ -85,6 +85,7 @@ const suites = new Map([
   ['profiles', ['isolatedSignOut']],
   ['media', ['grantsExpireAndStayInWindow', 'stalledProvidersReleaseDecoders', 'sharedDecodeAndRevocation', 'trimCancelsHiddenWork', 'saturatedQueueMakesProgress']],
   ['isolation', ['independentSessions']],
+  ['lite-restore', ['restoreLiteKotlin', 'restoreLiteJava']],
   ['consumers', ['restoreJava', 'restoreKotlin']],
   ['toolkits', ['flutterReader', 'reactNativeReader']],
   ['java-sdk', ['publicJavaSession']],
@@ -290,7 +291,7 @@ try {
       throw Error('Shell instrumentation needs empty Dev and Dev test slots');
     }
   }
-  const testClass = ({ debug: 'DebugTest', toolkits: 'ConsumerTest', isolation: 'ConsumerTest', consumers: 'ConsumerTest', 'java-sdk': 'JavaTest', client: 'ClientTest', profiles: 'ProfileTest', media: 'MediaTest', adapter: 'EndpointTest', receipts: 'ReceiptTest', cache: 'CacheTest', endpoints: 'EndpointTest', schema: 'ContractTest', hosted: 'BaselineTest', monorepo: 'BaselineTest', baseline: 'BaselineTest', candidate: 'BaselineTest', picker: 'BaselineTest', example: 'BaselineTest', manager: 'BaselineTest', windows: 'BaselineTest', gecko: 'BaselineTest', origins: 'OriginTest' })[suite] ?? 'HostingTest';
+  const testClass = ({ debug: 'DebugTest', toolkits: 'ConsumerTest', isolation: 'ConsumerTest', consumers: 'ConsumerTest', 'lite-restore': 'ConsumerTest', 'java-sdk': 'JavaTest', client: 'ClientTest', profiles: 'ProfileTest', media: 'MediaTest', adapter: 'EndpointTest', receipts: 'ReceiptTest', cache: 'CacheTest', endpoints: 'EndpointTest', schema: 'ContractTest', hosted: 'BaselineTest', monorepo: 'BaselineTest', baseline: 'BaselineTest', candidate: 'BaselineTest', picker: 'BaselineTest', example: 'BaselineTest', manager: 'BaselineTest', windows: 'BaselineTest', gecko: 'BaselineTest', origins: 'OriginTest' })[suite] ?? 'HostingTest';
   if (suite === 'hosted' || suite === 'monorepo' || suite === 'candidate' || suite === 'picker' || suite === 'example' || suite === 'manager' || suite === 'windows' || suite === 'gecko') {
     // Own the entire disposable install. Refuse a pre-existing Dev even if it is disabled.
     const sdk = process.env.ANDROID_HOME;
@@ -322,7 +323,7 @@ try {
       : ['-p', project, ':connectedDebugAndroidTest', 'lintDebug',
     ...(suite === 'isolation' && ['standalone', 'coexist', 'survivor'].includes(process.env.MOKSHA_ISOLATION)
       ? ['-Pandroid.testInstrumentationRunnerArguments.isolation=' + process.env.MOKSHA_ISOLATION] : []),
-    ...(['consumers', 'toolkits'].includes(suite) && process.env.MOKSHA_DISPOSABLE_SAMPLES === '1'
+    ...(['consumers', 'toolkits', 'lite-restore'].includes(suite) && process.env.MOKSHA_DISPOSABLE_SAMPLES === '1'
       ? ['-Pandroid.testInstrumentationRunnerArguments.samples=disposable'] : []),
     ...(measured && suite === 'baseline' && process.env.MOKSHA_MEASURE_CACHE === '1'
       ? ['-Pandroid.testInstrumentationRunnerArguments.measureCache=1'] : []),

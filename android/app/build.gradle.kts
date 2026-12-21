@@ -194,3 +194,11 @@ dependencies {
     androidTestImplementation(libs.androidx.junit)
     androidTestImplementation(libs.androidx.espresso.core)
 }
+
+for (variant in listOf("debug", "developer", "release")) {
+    val suffix = variant.replaceFirstChar { it.uppercase() }
+    android.sourceSets.getByName(variant).jniLibs.srcDir("../runtime/build/generated/moksha/$variant/jniLibs")
+    tasks.matching { it.name == "merge${suffix}JniLibFolders" }.configureEach {
+        dependsOn(":runtime:buildHost$suffix")
+    }
+}

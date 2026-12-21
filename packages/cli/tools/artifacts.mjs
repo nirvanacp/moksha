@@ -25,7 +25,10 @@ export async function contentHash(home, target) {
     for (const input of ['android/build.gradle.kts', 'android/settings.gradle.kts', 'android/gradle/libs.versions.toml',
       'android/runtime-api/consumer-rules.pro', 'android/runtime/consumer-rules.pro', 'android/provider-embedded/consumer-rules.pro'])
       await add(input);
-    for (const module of ['runtime-api', 'diagnostics', 'runtime', 'provider-embedded', 'browser', 'client', 'sdk-java', 'sdk-kotlin']) {
+    await add('android/provider-shared/consumer-rules.pro');
+    for (const sub of ['android/provider-common/src/main', 'android/native/src', 'android/native-local/src']) await tree(sub);
+    for (const file of ['Cargo.lock', 'Cargo.toml', 'android/native/Cargo.toml', 'android/native-local/Cargo.toml', 'android/tools/build.mjs']) await add(file);
+    for (const module of ['runtime-api', 'diagnostics', 'runtime', 'provider-embedded', 'provider-shared', 'runtime-ipc', 'browser', 'client', 'sdk-java', 'sdk-kotlin']) {
       await tree('android/' + module + '/src/main');
       await add('android/' + module + '/build.gradle.kts');
     }

@@ -34,6 +34,9 @@ interface RuntimeProvider {
     }
 }
 
+/** Suspend the startup watchdog only during an explicit consent or recovery prompt. */
+interface InteractiveOpening { val waitingForUser: Boolean }
+
 interface AppletAssets {
     val applet: String
     val capabilities: List<String>

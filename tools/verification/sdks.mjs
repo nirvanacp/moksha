@@ -1,7 +1,7 @@
 import { addVectors } from './fixtures/toolkits.mjs';
 import { execFileSync } from 'node:child_process';
 import { checkProvider } from '../../packages/cli/tools/applet/provider.mjs';
-import { readFileSync, writeFileSync, copyFileSync, appendFileSync, mkdtempSync, rmSync, statSync } from 'node:fs';
+import { cpSync, readFileSync, writeFileSync, copyFileSync, appendFileSync, mkdtempSync, rmSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { resolve, join } from 'node:path';
 
@@ -9,9 +9,10 @@ const root = resolve(import.meta.dirname, '../..');
 const cli = join(root, 'packages/cli/bin/moksha.mjs');
 if (!process.env.ANDROID_HOME) throw Error('Set ANDROID_HOME to build Android consumers');
 const [, , device, application, subset] = process.argv;
-if (subset !== undefined && subset !== 'optimized' && subset !== 'consumers' && subset !== 'preflight') throw Error('Unknown sample suite');
+const lite = subset === 'lite';
+if (!lite && subset !== undefined && subset !== 'optimized' && subset !== 'consumers' && subset !== 'preflight') throw Error('Unknown sample suite');
 const optimized = subset === 'optimized';
-const consumersOnly = optimized || subset === 'consumers';
+const consumersOnly = lite || optimized || subset === 'consumers';
 if (process.argv.length > 2 && (!/^emulator-\d+$/.test(device) ||
     device !== process.env.ANDROID_SERIAL || application !== 'computer.nirvana.moksha.dev'))
   throw Error('Pass the assigned emulator and the Dev application ID');
@@ -34,7 +35,7 @@ if (subset === 'preflight') {
 }
 function install(id, apk) {
   requireEmpty(id);
-  if (!adb('install', '-R', apk).endsWith('Success')) throw Error('Could not install ' + id);
+  if (!adb('install', '--no-incremental', '-R', apk).endsWith('Success')) throw Error('Could not install ' + id);
   installed.push(id);
 }
 const dir = mkdtempSync(join(tmpdir(), 'moksha-consumers-'));
@@ -45,6 +46,19 @@ function applet(...args) {
   return JSON.parse(json).result;
 }
 try {
+  let signer;
+  if (lite) {
+    const service = 'computer.nirvana.moksha.runtime.dev';
+    requireEmpty(service);
+    execFileSync(join(root, 'android/gradlew'), ['-p', join(root, 'android'), '--max-workers=2',
+      ':runtime-service:assembleDeveloper', 'exportAndroidSdk'], { stdio: 'inherit' });
+    const apk = join(root, 'android/runtime-service/build/outputs/apk/developer/runtime-service-developer.apk');
+    const info = execFileSync(join(process.env.ANDROID_HOME, 'build-tools/36.0.0/apksigner'),
+      ['verify', '--print-certs', apk], { encoding: 'utf8' });
+    signer = info.match(/^Signer #1 certificate SHA-256 digest: ([0-9a-f]{64})$/m)?.[1];
+    if (!signer) throw Error('Cannot pin the Dev runtime');
+    install(service, apk);
+  }
   const ids = new Set();
   const targets = consumersOnly ? ['kotlin', 'java'] : ['kotlin', 'java', 'flutter', 'react-native'];
   for (const target of targets) {
@@ -74,7 +88,27 @@ try {
       ].join('\n            ')));
     }
     const check = applet('check', base);
-    const build = applet('build', base);
+    let build;
+    if (lite) {
+      const file = join(base, 'build.gradle.kts');
+      const updated = readFileSync(file, 'utf8').replace('provider-embedded:', 'provider-shared:')
+        .replace('applicationIdSuffix = ".dev"', 'applicationIdSuffix = ".lite.dev"');
+      writeFileSync(file, updated);
+      build = applet('prepare', base);
+      const sdk = join(base, '.moksha/sdk');
+      cpSync(join(root, 'target/local/android'), join(sdk, 'android'), { recursive: true });
+      copyFileSync(join(root, 'android/gradle/libs.versions.toml'), join(sdk, 'libs.versions.toml'));
+      writeFileSync(join(base, 'build/generated/moksha/assets/moksha-runtime.txt'), 'developer\n' + signer + '\n');
+      execFileSync(join(root, 'android/gradlew'), ['-p', base, '--max-workers=2', 'assembleDeveloper', 'lintDeveloper'],
+        { cwd: base, stdio: 'inherit' });
+      const out = join(base, 'build/outputs/apk/developer');
+      const meta = JSON.parse(readFileSync(join(out, 'output-metadata.json'), 'utf8'));
+      build.applicationId = meta.applicationId;
+      build.apk = join(out, meta.elements[0].outputFile);
+      const contents = execFileSync('unzip', ['-Z1', build.apk], { encoding: 'utf8' });
+      if (contents.includes('libmoksha_host.so') || !contents.includes('libmoksha_local.so'))
+        throw Error('Lite library boundary failed');
+    } else build = applet('build', base);
     if (optimized) {
       execFileSync(join(root, 'android/gradlew'), ['-p', base, '--max-workers=2', 'assembleRelease'],
         { cwd: base, stdio: 'inherit' });
@@ -86,9 +120,9 @@ try {
     if (target === targets[0]) execFileSync(process.execPath, [join(root, 'tools/verification/provider-boundary.mjs')], { stdio: 'inherit' });
     const id = execFileSync(join(process.env.ANDROID_HOME, 'cmdline-tools/latest/bin/apkanalyzer'),
       ['manifest', 'application-id', build.apk], { encoding: 'utf8' }).trim();
-    if (!/^app\.moksha\.a[a-f0-9]{20}\.dev$/.test(id) || id !== build.applicationId || ids.has(id) ||
+    if (!/^app\.moksha\.a[a-f0-9]{20}(?:\.lite)?\.dev$/.test(id) || id !== build.applicationId || ids.has(id) ||
         check.configHash !== build.configHash || check.moduleHash !== build.moduleHash) throw Error('Unexpected Android output');
-    if (id !== expected[target]) throw Error('Unexpected sample ID for ' + target);
+    if (id !== (lite ? expected[target].replace('.dev', '.lite.dev') : expected[target])) throw Error('Unexpected sample ID for ' + target);
     if (target === 'flutter') {
       execFileSync('flutter', ['analyze', '--no-pub', 'lib/settings.dart'], { cwd: base, stdio: 'inherit' });
       const files = execFileSync(join(process.env.ANDROID_HOME, 'cmdline-tools/latest/bin/apkanalyzer'),
@@ -102,7 +136,7 @@ try {
     console.log(JSON.stringify({ target, id, bytes: statSync(build.apk).size }));
   }
   if (device) {
-    const suites = consumersOnly ? ['consumers'] : ['consumers', 'toolkits', 'react-sdk', 'hosted', 'example', 'monorepo', 'picker'];
+    const suites = lite ? ['lite-restore'] : consumersOnly ? ['consumers'] : ['consumers', 'toolkits', 'react-sdk', 'hosted', 'example', 'monorepo', 'picker'];
     for (const suite of suites) {
       execFileSync(process.execPath, [join(root, 'tools/verification/android.mjs'),
         '--suite', suite, '--device', device, '--application', application], {

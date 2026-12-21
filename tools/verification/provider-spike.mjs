@@ -21,7 +21,7 @@ if (enrollment) {
   gradle(resolve(root, 'android'), ':runtime-service:assembleDeveloper', ':runtime-service:lintDeveloper');
   gradle(project, ':client:assembleUntrustedDebug', ':client:assembleUntrustedDebugAndroidTest', ':client:lintUntrustedDebug');
 } else {
-  gradle(resolve(root, 'android'), ':runtime:assembleDeveloper');
+  gradle(resolve(root, 'android'), ':runtime:buildHostDeveloper');
   gradle(project, ':service:assembleDebug', ':client:assembleDebug', ':client:assembleUntrustedDebugAndroidTest', ':client:assembleControlDebugAndroidTest', ':client:assembleFirstDebugAndroidTest', ':client:assembleSecondDebugAndroidTest',
     ':service:lintDebug', ':client:lintUntrustedDebug', ':client:lintControlDebug', ':client:lintFirstDebug', ':client:lintSecondDebug');
 }
