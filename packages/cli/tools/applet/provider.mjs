@@ -13,7 +13,7 @@ export function validateProvider(contents, runtime = 'embedded') {
 }
 
 function inspect(args) {
-  const result = spawnSync('unzip', args, { encoding: 'utf8', maxBuffer: args[0] === '-Z1' ? 8388608 : 4096 });
+  const result = spawnSync('unzip', args, { encoding: 'utf8', maxBuffer: args[0] === '-p' ? 4096 : 8388608 });
   if (result.error) throw Error('Could not inspect the APK provider with unzip: ' + result.error.message);
   if (result.status !== 0) throw Error('Cannot read the runtime provider from the APK. Check the runtimeOnly dependency.');
   return result.stdout;
@@ -32,6 +32,13 @@ export function checkProvider(apk, runtime = 'embedded', policy) {
     throw Error('Unexpected runtime trust configuration');
   if (lite && (!policy || inspect(['-p', apk, trust]) !== policy))
     throw Error('Lite certificate or runtime channel differs from build inputs');
+  const libraries = inspect(['-l', apk, ...required]).split(/\r?\n/);
+  return Object.fromEntries(required.map(path => {
+    const line = libraries.find(row => row.trimEnd().endsWith(' ' + path));
+    const bytes = Number(line?.trim().split(/\s+/)[0]);
+    if (!Number.isSafeInteger(bytes) || bytes <= 0) throw Error('Cannot measure ' + path);
+    return [path.split('/')[1], bytes];
+  }));
 }
 
 // Catch literal configuration errors in generated projects. Plugins and catalogs
@@ -43,5 +50,17 @@ export function validateProviderScope(source) {
   for (const [, coordinate] of [...dependencies, ...added]) {
     if (coordinate.startsWith('computer.nirvana.moksha:provider-'))
       throw Error('Declare the runtime provider with runtimeOnly to keep it off the compile classpath.');
+  }
+}
+
+// Use Gradle's resolved graph on distribution checks. The declaration scan
+// alone cannot detect a transitive provider brought in by another SDK.
+export function checkGraph(graph, mode, scope) {
+  if (/\bFAILED\b/.test(graph)) throw Error('Unresolved Android dependency');
+  const found = new Set(graph.split('computer.nirvana.moksha:provider-').slice(1)
+    .map(item => item.split(':', 1)[0]));
+  if (scope === 'compile' ? found.size !== 0 :
+      found.size !== 1 || !found.has(mode === 'shared' ? 'shared' : 'embedded')) {
+    throw Error('Unexpected provider in ' + mode + ' ' + scope + ' classpath');
   }
 }

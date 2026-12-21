@@ -76,7 +76,7 @@ async function main(args) {
       const { positional, options } = parse(args.slice(1), ['json', 'out', 'debug', 'servelets', 'runtime', 'release']);
       const dir = one(positional, 'applet directory');
       if (await isNative(dir)) {
-        if (options.out || options.debug || options.servelets) throw new UsageError('Embedded builds use the developer variant and Gradle output directory');
+        if (options.out || options.debug || options.servelets) throw new UsageError('Native builds use Gradle output directories. Select --runtime and optionally --release.');
         return ['build', await buildNative(dir, options)];
       }
       if (options.runtime || options.release) throw new UsageError('Runtime options require an Android applet');

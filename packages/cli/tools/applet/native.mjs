@@ -1,10 +1,10 @@
 import { runtimeMatrix } from './runtime-matrix.mjs';
-import { checkProvider, validateProviderScope } from './provider.mjs';
+import { checkGraph, checkProvider, validateProviderScope } from './provider.mjs';
 import { localArtifacts } from '../artifacts.mjs';
 import { TOOLS_VERSION } from './compat.mjs';
 import { build } from 'esbuild';
 import { createHash } from 'node:crypto';
-import { readFile, writeFile, mkdir, access, cp, lstat, rm } from 'node:fs/promises';
+import { readFile, readdir, writeFile, mkdir, access, cp, lstat, rm } from 'node:fs/promises';
 import { spawnSync } from 'node:child_process';
 import { dirname, resolve, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -192,6 +192,12 @@ export async function buildNative(directory, { runtime, release = false } = {}) 
   const modes = runtimeMatrix({ supported: ['embedded', 'shared'], purpose: release ? 'release' : 'development', runtime });
   const dir = resolve(directory);
   const result = await prepareNative(dir, true);
+  const gradlePath = result.target === 'react-native' ? 'android/app/build.gradle' : 'build.gradle.kts';
+  const script = await readFile(join(dir, gradlePath), 'utf8');
+  if (!script.includes('standalone') || !script.includes('lite')) {
+    throw Error('Migrate ' + gradlePath + ' to the standalone and lite runtime flavors. Compare with a fresh ' +
+      result.target + ' scaffold and keep your application ID and version.');
+  }
   function run(command, args, capture = false) {
     const child = spawnSync(command, args, { cwd: dir, encoding: 'utf8',
       env: { ...process.env, MOKSHA_HOME: root() }, stdio: ['ignore', capture ? 'pipe' : 2, 2] });
@@ -207,11 +213,22 @@ export async function buildNative(directory, { runtime, release = false } = {}) 
   if (modes.includes('shared') && !release) tasks.push(':runtime-service:assembleDeveloper');
   run(gradle, ['-p', join(root(), 'android'), ...flags, ...tasks]);
   if (modes.includes('shared')) {
-    const signer = release ? process.env.MOKSHA_RUNTIME_RELEASE_SHA256 :
-      run(join(process.env.ANDROID_HOME, 'build-tools/36.0.0/apksigner'),
-        ['verify', '--print-certs', service], true).match(/^Signer #1 certificate SHA-256 digest: ([0-9a-f]{64})$/m)?.[1];
-    if (!/^[0-9a-f]{64}$/.test(signer ?? ''))
-      throw Error('Set MOKSHA_RUNTIME_RELEASE_SHA256 to the public runtime signing certificate digest');
+    let signer;
+    if (release) {
+      signer = process.env.MOKSHA_RUNTIME_RELEASE_SHA256;
+      if (!/^[0-9a-f]{64}$/.test(signer ?? ''))
+        throw Error('Set MOKSHA_RUNTIME_RELEASE_SHA256 to the public runtime signing certificate digest');
+    } else {
+      if (!process.env.ANDROID_HOME) throw Error('Set ANDROID_HOME for Lite development builds');
+      const tools = join(process.env.ANDROID_HOME, 'build-tools');
+      const version = (await readdir(tools)).filter(v => /^\d+\.\d+\.\d+$/.test(v))
+        .sort((a, b) => b.localeCompare(a, 'en', { numeric: true }))
+        .find(v => existsSync(join(tools, v, 'apksigner')));
+      if (!version) throw Error('Install Android SDK build-tools with apksigner');
+      signer = run(join(tools, version, 'apksigner'), ['verify', '--print-certs', service], true)
+        .match(/^Signer #1 certificate SHA-256 digest: ([0-9a-f]{64})$/m)?.[1];
+      if (!signer) throw Error('Could not verify the Moksha Runtime Dev certificate');
+    }
     policy = (release ? 'release' : 'developer') + '\n' + signer + '\n';
     const assets = join(dir, 'build/generated/moksha', release ? 'liteReleaseAssets' : 'liteDeveloperAssets');
     await mkdir(assets, { recursive: true });
@@ -258,15 +275,28 @@ export async function buildNative(directory, { runtime, release = false } = {}) 
     const flavor = lite ? 'lite' : 'standalone';
     const variant = (lite ? 'Lite' : 'Standalone') + (release ? 'Release' : 'Developer');
     run(wrapper, ['-p', project, ...flags, prefix + 'assemble' + variant, prefix + 'lint' + variant]);
+    if (release || modes.length > 1) {
+      for (const scope of ['compile', 'runtime']) {
+        const name = flavor + (release ? 'Release' : 'Developer') + (scope === 'compile' ? 'Compile' : 'Runtime') + 'Classpath';
+        const graph = run(wrapper, ['-p', project, ...flags, '--console=plain', prefix + 'dependencies',
+          '--configuration', name], true);
+        checkGraph(graph, mode, scope);
+      }
+    }
     const output = join(project, reactNative ? 'app' : '', 'build/outputs/apk', flavor, buildType);
     const metadata = JSON.parse(await readFile(join(output, 'output-metadata.json'), 'utf8'));
     const expected = 'app.moksha.a' + hash(result.appletId).slice(0, 20) + (lite ? '.lite' : '') + (release ? '' : '.dev');
     if (metadata.applicationId !== expected || metadata.elements.length !== 1) throw Error('Unexpected applet artifact');
     const apk = join(output, metadata.elements[0].outputFile);
-    checkProvider(apk, mode, policy);
-    outputs.push({ ...result, runtime: mode, applicationId: expected, apk, sha256: hash(await readFile(apk)),
+    const runtimeLibraryBytes = checkProvider(apk, mode, policy);
+    const artifact = await readFile(apk);
+    outputs.push({ ...result, runtime: mode, applicationId: expected, apk, sha256: hash(artifact),
+      bytes: artifact.length, runtimeLibraryBytes, sdkVersion: TOOLS_VERSION,
+      versionCode: metadata.elements[0].versionCode, versionName: metadata.elements[0].versionName,
+      requiredFeatures: lite ? ['request', 'browser', 'close'] : [],
+      runtimeCertificateSha256: lite ? policy.split('\n')[1] : null,
       buildType, abis: ['arm64-v8a', 'x86_64'], service: lite ? (release ? 'computer.nirvana.moksha.runtime' :
         'computer.nirvana.moksha.runtime.dev') : null });
   }
-  return outputs.length === 1 ? outputs[0] : { ...result, artifacts: outputs };
+  return { ...(outputs.length === 1 ? outputs[0] : result), artifacts: outputs };
 }

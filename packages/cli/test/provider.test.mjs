@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { validateProvider, validateProviderScope } from '../tools/applet/provider.mjs';
+import { checkGraph, validateProvider, validateProviderScope } from '../tools/applet/provider.mjs';
 
 const provider = 'computer.nirvana.moksha.runtime.EmbeddedProvider';
 test('standalone accepts one packaged provider and ignores comments', () => {
@@ -25,4 +25,15 @@ test('each build must package only its selected runtime', () => {
   assert.throws(() => validateProvider(provider, 'shared'));
   assert.throws(() => validateProvider(shared + '\n' + provider, 'shared'));
   assert.throws(() => validateProviderScope('add("liteImplementation", "computer.nirvana.moksha:provider-shared:0.8.0")'));
+});
+
+test('distribution verification checks the resolved provider for each classpath', () => {
+  const embedded = 'computer.nirvana.moksha:provider-embedded:0.8.0';
+  const shared = 'computer.nirvana.moksha:provider-shared:0.8.0';
+  checkGraph(embedded, 'embedded', 'runtime');
+  checkGraph(shared, 'shared', 'runtime');
+  checkGraph('computer.nirvana.moksha:sdk-java:0.8.0', 'shared', 'compile');
+  assert.throws(() => checkGraph(shared, 'shared', 'compile'));
+  assert.throws(() => checkGraph(embedded + '\n' + shared, 'shared', 'runtime'));
+  assert.throws(() => checkGraph(embedded + ' FAILED', 'embedded', 'runtime'));
 });
