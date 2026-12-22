@@ -1,6 +1,6 @@
 # servelet (Go)
 
-The Go library for Moksha servelets. Module path: `github.com/nirvanacp/moksha/go/servelet`. It needs Go 1.24 or later.
+The Go library for Moksha servelets. Module path: `github.com/nirvanacp/moksha/sdk/servelet/go`. Existing consumers should change their imports from the previous module ending in `go/servelet` and rebuild their Wasm modules. It needs Go 1.24 or later.
 
 A servelet is a small backend that the Moksha Android app runs on the phone beside an applet. You write an ordinary Go `http.Handler`. `moksha servelet build` compiles it to a WebAssembly module (`GOOS=wasip1 GOARCH=wasm`). Moksha then:
 
@@ -27,7 +27,7 @@ import (
 	"errors"
 	"net/http"
 
-	"github.com/nirvanacp/moksha/go/servelet"
+	"github.com/nirvanacp/moksha/sdk/servelet/go"
 )
 
 var schema = []string{
@@ -191,7 +191,7 @@ The host checks the servelet interface version, currently 1.
 
 ## Licence
 
-MIT. Source: [github.com/nirvanacp/moksha](https://github.com/nirvanacp/moksha), in `go/servelet`.
+MIT. Source: [github.com/nirvanacp/moksha](https://github.com/nirvanacp/moksha), in `sdk/servelet/go`.
 
 ## Android compilation limits
 

@@ -33,7 +33,7 @@ for (const directory of ['contracts', 'sdk/applet/shared/core', 'sdk/applet/page
         cpSync(path.join(source, file), path.join(cwd, file), { recursive: true });
       }
       writeFileSync(path.join(cwd, 'tools/applet/reference.json'), JSON.stringify(api().targets));
-      cpSync(path.join(root, 'go/servelet'), path.join(cwd, 'go/servelet'), { recursive: true });
+      cpSync(path.join(root, 'sdk/servelet/go'), path.join(cwd, 'sdk/servelet/go'), { recursive: true });
       for (const target of targets) {
         for (const [name, data] of await contents(target)) {
           if (name === 'kit.json') continue;

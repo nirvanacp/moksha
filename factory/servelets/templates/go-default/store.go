@@ -14,7 +14,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/nirvanacp/moksha/go/servelet"
+	"github.com/nirvanacp/moksha/sdk/servelet/go"
 )
 
 // schemaV1 creates the first version of the schema. Add a new step for every change; never edit

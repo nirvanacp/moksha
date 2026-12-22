@@ -4,7 +4,7 @@ import (
 	"net/http"
 
 	"github.com/go-chi/chi/v5"
-	"github.com/nirvanacp/moksha/go/servelet"
+	"github.com/nirvanacp/moksha/sdk/servelet/go"
 )
 
 func init() {

@@ -7,7 +7,7 @@
   "files": [
     "tools",
     "bin",
-    "go/servelet",
+    "sdk/servelet/go",
     "templates",
     "factory"
   ],

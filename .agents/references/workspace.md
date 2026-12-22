@@ -25,7 +25,7 @@ Paths are relative to the [Moksha root](../../AGENTS.md).
 | `contracts/src/` | Browser protocol, manifest and bundle validation. Compare compatibility with Rust. | Platform |
 | `sdk/applet/shared/core/`, `sdk/applet/page/`, `sdk/applet/shared/react/`, `sdk/applet/react-native/` | Transport, website adapter and native React bindings | Platform |
 | `packages/cli/` | Local applet and servelet commands | Platform |
-| `factory/`, `go/servelet/` | Builder templates and Go library | Platform |
+| `factory/`, `sdk/servelet/go/` | Builder templates and Go library | Platform |
 | `tools/verification/` | Generated native consumers, release matrix and adapter fixtures | Platform |
 | `applets/<owner>/<repository>/` | One independently owned repository per checkout | Applets |
 | `applets/<owner>/<repository>/<applet directory>/servelets/<id>/` | An applet's servelet, beside its `applet.json`; the applet directory is the repository root for a single-applet repository | Servelets |

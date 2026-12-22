@@ -24,7 +24,7 @@ function repositoryOr(repository, own, marker) {
   return base;
 }
 
-export const goLibrary = () => repositoryOr(path.join('go', 'servelet'), path.join('go', 'servelet'), 'go.mod');
+export const goLibrary = () => repositoryOr(path.join('sdk', 'servelet', 'go'), path.join('sdk', 'servelet', 'go'), 'go.mod');
 export const templates = () => repositoryOr(path.join('factory', 'servelets', 'templates'), 'templates', path.join('go-default', 'main.go'));
 
 async function isDirectory(directory) {

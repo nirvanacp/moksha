@@ -5,7 +5,7 @@ import path from 'node:path';
 import { SERVELET_ABI } from '@moksha/contracts';
 import { goLibrary, readServelet, toolError } from './locate.mjs';
 
-const LIBRARY_MODULE = 'github.com/nirvanacp/moksha/go/servelet';
+const LIBRARY_MODULE = 'github.com/nirvanacp/moksha/sdk/servelet/go';
 const HOST_IMPORTS = ['sql', 'sql_reply', 'log'];
 const EXPORTS = ['_initialize', 'let_alloc', 'let_handle', 'memory'];
 const MIN_GO = [1, 24];

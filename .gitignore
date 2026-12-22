@@ -51,7 +51,6 @@ build/
 
 !/packages/
 !/contracts/
-!/go/
 !/factory/
 !/sdk/
 !/licenses/

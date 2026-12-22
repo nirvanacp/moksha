@@ -18,7 +18,7 @@ test('doctor and create reject stale source even when the tarball digest matches
   const cli = resolve(import.meta.dirname, '../../bin/moksha.mjs');
   const version = execFileSync(process.execPath, [cli, '--version'], { encoding: 'utf8' }).trim();
   for (const file of ['package-lock.json', 'tsconfig.base.json', 'tools/build-local.mjs', 'packages/cli/build.mjs',
-    'go/servelet/go.mod', 'factory/servelets/templates/go-default/main.go',
+    'sdk/servelet/go/go.mod', 'factory/servelets/templates/go-default/main.go',
     'contracts/schema/runtime.mjs', 'contracts/tsconfig.json', 'contracts/package.json', 'contracts/LICENSE', 'contracts/src/data.ts']) write(file, '');
   const file = 'moksha-contracts-' + version + '.tgz';
   const hash = await contentHash(home, 'contracts');
