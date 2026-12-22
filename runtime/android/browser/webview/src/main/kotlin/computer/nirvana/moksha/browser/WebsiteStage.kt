@@ -40,6 +40,8 @@ class WebsiteStage(private val activity: Activity, private val controls: Browser
         fun moved(offset: Float, open: Boolean, moving: Boolean)
         /** Whether Back belongs to the page, or to a page that is still opening. */
         fun engaged(active: Boolean)
+        /** The site did not open. Returns true when the host already explains why. */
+        fun explained(): Boolean
     }
 
     private inner class Visit(val link: LinkPage?, var style: SheetStyle) {
@@ -47,8 +49,10 @@ class WebsiteStage(private val activity: Activity, private val controls: Browser
         val page: WebView? get() = link?.view ?: if (layer.available) layer.page else null
         val load: PageLoad? get() = if (link != null) link.load else layer.load
         val address: String get() = link?.location ?: page?.url.orEmpty()
-        /** Back walks only through history made after the page came to the front. */
-        var entry = 0
+        /** The caller no longer wants the page. One that is already in front stays there. */
+        fun abandon(done: (Boolean) -> Unit) {
+            if (waiting.remove(done) && waiting.isEmpty() && opening === this) cancel()
+        }
         fun finish(shown: Boolean) {
             val current = waiting.toList()
             waiting.clear()
@@ -68,7 +72,9 @@ class WebsiteStage(private val activity: Activity, private val controls: Browser
     private var top = 0
 
     val siteShown get() = shown?.let { it.link == null } == true
-    val active get() = opening != null || shown != null
+    /** Some of the site can still be seen, also while the applet returns over it. */
+    val siteVisible get() = siteShown || leaving?.let { it.link == null } == true
+    val active get() = opening != null || shown != null || failed != null
 
     init {
         sheet.moved = {
@@ -88,48 +94,65 @@ class WebsiteStage(private val activity: Activity, private val controls: Browser
     private fun look(style: SheetStyle) = Look((style.color ?: background) or 0xff000000.toInt(), style.accent)
     private fun name(address: String) = Uri.parse(address).host.orEmpty().removePrefix("www.")
 
-    /** Bring the site to the front. Without [wait] it comes as it is, even while it loads. */
-    fun site(style: SheetStyle, wait: Boolean, done: (Boolean) -> Unit = {}) {
+    /**
+     * Bring the site to the front. Without [wait] it comes as it is, even while it loads. The result
+     * gives up on a page that is still opening.
+     */
+    fun site(style: SheetStyle, wait: Boolean, done: (Boolean) -> Unit = {}): () -> Unit {
         check(!closed && layer.available)
-        if (siteShown) return done(true)
+        if (siteShown) {
+            done(true)
+            return {}
+        }
         val same = opening?.takeIf { it.link == null }
         if (same != null && wait) {
             if (style != SheetStyle()) same.style = style
             same.waiting.add(done)
-            return
+            return { same.abandon(done) }
         }
-        cancel()
         val visit = Visit(null, style)
+        same?.let {
+            visit.waiting.addAll(it.waiting)
+            it.waiting.clear()
+        }
         visit.waiting.add(done)
-        if (same != null) visit.waiting.addAll(0, same.waiting)
+        cancel()
         if (wait) begin(visit) else present(visit)
+        return { visit.abandon(done) }
     }
 
-    /** Returns false for anything but a web address. */
-    fun link(url: String, style: SheetStyle, done: (Boolean) -> Unit): Boolean {
+    /** Answers false for anything but a web address. The result gives up on a page that is still opening. */
+    fun link(url: String, style: SheetStyle, done: (Boolean) -> Unit): () -> Unit {
         check(!closed)
         val address = LinkPage.address(url)
-        if (address == null || profile == null) return false
+        if (address == null || profile == null) {
+            done(false)
+            return {}
+        }
         if (shown != null) cover()
         cancel()
         val page = LinkPage(activity, profile, address, links)
         page.view.setBackgroundColor(look(style).paper)
         page.frame.setBackgroundColor(look(style).paper)
         hide(page.view)
-        layer.root.addView(page.frame, layer.root.indexOfChild(sheet), FrameLayout.LayoutParams(-1, -1))
+        // Behind everything, so an earlier page keeps its place until the sheet has covered it.
+        layer.root.addView(page.frame, 0, FrameLayout.LayoutParams(-1, -1))
         val visit = Visit(page, style)
         visit.waiting.add(done)
         page.start()
         begin(visit)
-        return true
+        return { visit.abandon(done) }
     }
 
     private val links = object : LinkPage.Owner {
         override fun loading(page: LinkPage) {
             if ((shown ?: opening)?.link === page) refresh()
         }
-        override fun lost(page: LinkPage) = drop(page, false)
-        override fun left(page: LinkPage) = drop(page, true)
+        override fun lost(page: LinkPage) = drop(page)
+        override fun file(page: LinkPage) {
+            val visit = listOfNotNull(opening, shown).firstOrNull { it.link === page } ?: return
+            if (visit === opening) fail(visit) else refresh()
+        }
         override fun fullscreen(view: View?, done: (() -> Unit)?) {
             leaveFullscreen()
             if (view == null || shown?.link == null) {
@@ -149,19 +172,18 @@ class WebsiteStage(private val activity: Activity, private val controls: Browser
         return true
     }
 
-    private fun drop(page: LinkPage, handled: Boolean) {
+    private fun drop(page: LinkPage) {
         val visit = listOfNotNull(opening, shown, leaving, failed).firstOrNull { it.link === page } ?: return page.close()
         when (visit) {
             opening -> {
                 opening = null
                 chrome.show(WebsiteChrome.Mode.HIDDEN, "", look(visit.style), null)
                 chrome.progress(null)
-                visit.finish(handled)
+                visit.finish(false)
                 page.close()
                 host.engaged(active)
             }
-            // A download started from the page leaves the page itself in place.
-            shown -> if (!handled) cover()
+            shown -> cover()
             leaving -> settleBack()
             else -> dismiss()
         }
@@ -187,10 +209,10 @@ class WebsiteStage(private val activity: Activity, private val controls: Browser
     private fun fail(visit: Visit) {
         opening = null
         chrome.progress(null)
-        // The host already explains an unreachable site and offers the retry.
-        if (visit.link != null) {
+        if (visit.link != null || !host.explained()) {
             failed = visit
-            chrome.show(WebsiteChrome.Mode.FAILED, name(visit.address), look(visit.style), actions(visit))
+            chrome.show(if (visit.link?.file == null) WebsiteChrome.Mode.FAILED else WebsiteChrome.Mode.FILE,
+                name(visit.address), look(visit.style), actions(visit))
             arrange()
             controls.postDelayed({ if (failed === visit) dismiss() }, 8000)
         } else chrome.show(WebsiteChrome.Mode.HIDDEN, "", look(visit.style), null)
@@ -204,6 +226,7 @@ class WebsiteStage(private val activity: Activity, private val controls: Browser
         failed = null
         visit.link?.close()
         if (opening == null && shown == null) chrome.show(WebsiteChrome.Mode.HIDDEN, "", look(visit.style), null)
+        host.engaged(active)
     }
 
     private fun cancel() {
@@ -231,7 +254,10 @@ class WebsiteStage(private val activity: Activity, private val controls: Browser
         settleBack()
         val page = checkNotNull(visit.page)
         shown = visit
-        visit.entry = page.copyBackForwardList().currentIndex
+        if (visit.link != null) {
+            visit.link.frame.bringToFront()
+            sheet.bringToFront()
+        }
         val look = look(visit.style)
         layer.root.setBackgroundColor(look.paper)
         sheet.visibility = View.VISIBLE
@@ -277,15 +303,18 @@ class WebsiteStage(private val activity: Activity, private val controls: Browser
         }
     }
 
-    /** Input and signals change at once. The page stays behind the sheet until that has settled. */
+    /**
+     * Input stops at once. The page stays behind the sheet until that has settled, and only then does
+     * the host hear that the site has left, because until then the person can still see it.
+     */
+    @SuppressLint("ClickableViewAccessibility")
     private fun release(visit: Visit) {
         shown = null
         leaveFullscreen()
         visit.page?.setOnScrollChangeListener(null)
-        visit.page?.setOnTouchListener(null)
+        visit.page?.setOnTouchListener { _, _ -> true }
         if (visit.link == null) {
             if (layer.available) layer.focus(false) else layer.returnToApplet()
-            host.site(false)
         } else {
             hide(visit.link.view)
             layer.returnToApplet()
@@ -296,7 +325,14 @@ class WebsiteStage(private val activity: Activity, private val controls: Browser
     /** Return to the applet. A page still opening is given up. */
     fun cover(animate: Boolean = true) {
         cancel()
-        val visit = shown ?: return
+        val visit = shown
+        if (visit == null) {
+            if (!animate && leaving != null) {
+                sheet.reset()
+                settleBack()
+            }
+            return
+        }
         activity.currentFocus?.let {
             val keyboard = activity.getSystemService(Context.INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager
             keyboard.hideSoftInputFromWindow(it.windowToken, 0)
@@ -318,26 +354,40 @@ class WebsiteStage(private val activity: Activity, private val controls: Browser
     private fun settleBack() {
         val visit = leaving ?: return
         leaving = null
-        visit.link?.close()
-        if (visit.link == null && layer.available) place(layer.page, 0, 0)
+        if (visit.link != null) return visit.link.close()
+        if (layer.available) {
+            layer.page.setOnTouchListener(null)
+            place(layer.page, 0, 0)
+        }
+        host.site(false)
+    }
+
+    /** Nothing arrives or moves in a window that is out of sight. */
+    fun stopped() {
+        if (closed) return
+        cancel()
+        if (leaving != null) cover(animate = false)
+        shown?.link?.view?.onPause()
+    }
+
+    fun started() {
+        if (!closed) shown?.link?.view?.onResume()
     }
 
     private fun lostSite() {
-        opening?.takeIf { it.link == null }?.let { cancel() }
-        shown?.takeIf { it.link == null }?.let { cover(animate = false) }
+        if ((opening ?: failed)?.link == null) cancel()
+        if (siteVisible) cover(animate = false)
     }
 
-    /** Back closes what is on top first. Returns false when nothing here can use it. */
+    /** Back closes what is on top, as the close control does. Returns false when nothing here can use it. */
     fun back(): Boolean {
         if (leaveFullscreen()) return true
-        if (opening != null) {
+        if (opening != null || shown == null && failed != null) {
             cancel()
             return true
         }
-        val visit = shown ?: return false
-        val page = visit.page
-        if (page != null && page.canGoBack() && page.copyBackForwardList().currentIndex > visit.entry) page.goBack()
-        else cover()
+        if (shown == null) return false
+        cover()
         return true
     }
 
@@ -350,7 +400,8 @@ class WebsiteStage(private val activity: Activity, private val controls: Browser
             visit.page?.takeIf { (shown === visit || opening === visit) && load.busy }?.progress
         }))
         if (shown === visit) {
-            chrome.show(WebsiteChrome.Mode.PAGE, name(visit.address), look, actions(visit))
+            chrome.show(if (visit.link?.file == null) WebsiteChrome.Mode.PAGE else WebsiteChrome.Mode.FILE,
+                name(visit.address), look, actions(visit))
             chrome.follow(sheet.position)
         }
     }
@@ -403,16 +454,30 @@ class WebsiteStage(private val activity: Activity, private val controls: Browser
 
     private fun actions(visit: Visit) = object : WebsiteChrome.Actions {
         override fun close() {
-            if (shown === visit) cover() else if (opening === visit) cancel() else if (failed === visit) dismiss()
+            if (shown === visit && visit.link?.file != null) {
+                visit.link.file = null
+                refresh()
+            } else if (shown === visit) cover() else if (opening === visit) cancel() else if (failed === visit) dismiss()
         }
 
         override fun reload() {
             val page = visit.page ?: return
-            if (failed === visit && visit.link != null) {
+            if (failed === visit) {
                 failed = null
-                visit.link.start()
+                // A slow page may still arrive. Only one that failed needs another request.
+                if (visit.link != null) visit.link.start() else if (visit.load?.busy != true) {
+                    visit.load?.requested()
+                    page.reload()
+                }
                 begin(visit)
             } else page.reload()
+        }
+
+        override fun file() {
+            val address = visit.link?.file ?: return
+            visit.link.file = null
+            if (failed === visit) dismiss() else refresh()
+            start(Intent(Intent.ACTION_VIEW, Uri.parse(address)).addCategory(Intent.CATEGORY_BROWSABLE))
         }
 
         // The address leaves this window only when the person chooses one of these.

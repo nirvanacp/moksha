@@ -356,8 +356,10 @@ class ToolkitBridge(private val activity: Activity, private val host: ToolkitHos
                 val path = body.opt("path") as? String ?: return failed(FailureCode.invalidInput)
                 client.loadPath(site(), path).thenApply { JSONObject().put("handled", it) }
             }
-            "showWebsite" -> client.showWebsite(site(), body.optBoolean("visible", true), sheet(body))
-                .thenApply { JSONObject().put("handled", it) }
+            "showWebsite" -> sheet(body).let { sheet ->
+                val visible = body.optBoolean("visible", true)
+                if (visible && sheet != null) client.showWebsite(site(), sheet) else client.showWebsite(site(), visible)
+            }.thenApply { JSONObject().put("handled", it) }
             "openLink" -> client.openLink(site(), body.getString("url"), sheet(body)).thenApply { JSONObject().put("handled", it) }
             "verifyAccount" -> client.verifyAccount(site()).thenApply { JSONObject().put("verified", it) }
             "actionRevision" -> client.actionRevision(site(), body.getString("command"), body.getString("target"))

@@ -109,8 +109,10 @@ class Session private constructor(private val client: NativeSession, val failure
     suspend fun back(): Boolean = client.back().awaitResult()
     suspend fun loadPath(context: String, path: String): Boolean = client.loadPath(context, path).awaitResult()
     /** Returns true once the page has painted and is in front. Call it right after [loadPath]. */
-    suspend fun showWebsite(context: String, visible: Boolean = true, sheet: WebsiteSheet? = null): Boolean =
-        client.showWebsite(context, visible, sheet).awaitResult()
+    suspend fun showWebsite(context: String, visible: Boolean = true): Boolean =
+        client.showWebsite(context, visible).awaitResult()
+    /** The same, with the applet's header naming what the person was reading. */
+    suspend fun showWebsite(context: String, sheet: WebsiteSheet): Boolean = client.showWebsite(context, sheet).awaitResult()
     /** Opens any web address over the applet, in a browser that shares no session with its site. */
     suspend fun openLink(context: String, url: String, sheet: WebsiteSheet? = null): Boolean =
         client.openLink(context, url, sheet).awaitResult()

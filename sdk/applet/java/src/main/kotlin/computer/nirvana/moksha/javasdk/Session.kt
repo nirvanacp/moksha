@@ -76,8 +76,9 @@ class Session private constructor(private val client: NativeSession, private val
         client.mount(context, container, foreground, color, error::accept)
     fun loadPath(context: String, path: String): CompletableFuture<Boolean> = client.loadPath(context, path)
     /** Completes with true once the page has painted and is in front. Call it right after [loadPath]. */
-    @JvmOverloads fun showWebsite(context: String, visible: Boolean, sheet: WebsiteSheet? = null): CompletableFuture<Boolean> =
-        client.showWebsite(context, visible, sheet)
+    fun showWebsite(context: String, visible: Boolean): CompletableFuture<Boolean> = client.showWebsite(context, visible)
+    /** The same, with the applet's header naming what the person was reading. */
+    fun showWebsite(context: String, sheet: WebsiteSheet): CompletableFuture<Boolean> = client.showWebsite(context, sheet)
     /** Opens any web address over the applet, in a browser that shares no session with its site. */
     @JvmOverloads fun openLink(context: String, url: String, sheet: WebsiteSheet? = null): CompletableFuture<Boolean> =
         client.openLink(context, url, sheet)

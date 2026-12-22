@@ -29,8 +29,8 @@ internal class LinkPage(private val activity: Activity, profile: String, private
     interface Owner {
         fun loading(page: LinkPage)
         fun lost(page: LinkPage)
-        /** The page became a file or another app's link. Nothing is left to show here. */
-        fun left(page: LinkPage)
+        /** The address is a file, which another app must open. See [LinkPage.file]. */
+        fun file(page: LinkPage)
         fun fullscreen(view: View?, done: (() -> Unit)?)
     }
 
@@ -52,6 +52,8 @@ internal class LinkPage(private val activity: Activity, profile: String, private
     /** Covers the applet's own site, including the edges the page leaves free. */
     val frame = FrameLayout(activity).apply { addView(view, FrameLayout.LayoutParams(-1, -1)) }
     val load = PageLoad(view) { owner.loading(this) }
+    /** A download on offer. It leaves this window only when the person asks for it. */
+    var file: String? = null
     private var closed = false
     private var upgraded: String? = null
     val location get() = view.url?.takeIf { it.startsWith("http") } ?: address
@@ -77,10 +79,16 @@ internal class LinkPage(private val activity: Activity, profile: String, private
             override fun onHideCustomView() = owner.fullscreen(null, null)
         }
         view.setDownloadListener { url, _, _, _, _ ->
-            if (!closed && launch(url)) owner.left(this) else load.failed()
+            if (!closed) {
+                file = address(url)
+                if (file != null) owner.file(this) else load.failed()
+            }
         }
         view.webViewClient = object : WebViewClient() {
-            override fun onPageStarted(view: WebView, url: String, favicon: Bitmap?) = load.started()
+            override fun onPageStarted(view: WebView, url: String, favicon: Bitmap?) {
+                file = null
+                load.started()
+            }
             override fun onPageCommitVisible(view: WebView, url: String) = load.committed()
             override fun onPageFinished(view: WebView, url: String) = load.finished()
 
@@ -136,6 +144,7 @@ internal class LinkPage(private val activity: Activity, profile: String, private
     }
 
     fun start() {
+        file = null
         load.requested()
         view.loadUrl(address)
     }

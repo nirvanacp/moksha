@@ -184,14 +184,18 @@ class NativeSession private constructor(
      * and never flash the page before it. False means that the page could not load in time or that
      * the person went back first.
      */
-    @JvmOverloads fun showWebsite(context: String, visible: Boolean, sheet: WebsiteSheet? = null): CompletableFuture<Boolean> =
-        onSurface { result ->
-            if (visible) window.show(context, sheet, result::complete)
-            else {
-                window.cover(context)
-                result.complete(true)
-            }
+    fun showWebsite(context: String, visible: Boolean): CompletableFuture<Boolean> =
+        if (visible) reveal(context, null) else onSurface { result ->
+            window.cover(context)
+            result.complete(true)
+            null
         }
+
+    /** Names what the person was reading in the applet's header while the page is in front. */
+    fun showWebsite(context: String, sheet: WebsiteSheet): CompletableFuture<Boolean> = reveal(context, sheet)
+
+    private fun reveal(context: String, sheet: WebsiteSheet?) =
+        onSurface { window.show(context, sheet, it::complete) }
 
     /**
      * Opens any http or https address over the applet in a browser that shares nothing with the
@@ -200,13 +204,16 @@ class NativeSession private constructor(
     @JvmOverloads fun openLink(context: String, url: String, sheet: WebsiteSheet? = null): CompletableFuture<Boolean> =
         onSurface { window.openLink(context, url, sheet, it::complete) }
 
-    private fun onSurface(start: (CompletableFuture<Boolean>) -> Unit): CompletableFuture<Boolean> {
+    /** A cancelled request must not bring a page to the front later. */
+    private fun onSurface(start: (CompletableFuture<Boolean>) -> (() -> Unit)?): CompletableFuture<Boolean> {
         val result = CompletableFuture<Boolean>()
         main.post {
             if (result.isDone) return@post
             if (closed || window.closed) result.completeExceptionally(ClientFailure(FailureCode.contextReplaced))
             else try {
-                start(result)
+                start(result)?.let { abandon ->
+                    result.whenComplete { _, _ -> if (result.isCancelled) main.post { abandon() } }
+                }
             } catch (_: IllegalStateException) {
                 result.completeExceptionally(ClientFailure(FailureCode.unavailable))
             }

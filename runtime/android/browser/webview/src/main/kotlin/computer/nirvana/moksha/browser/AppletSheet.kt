@@ -169,11 +169,21 @@ internal class AppletSheet(context: Context, private val foreground: View, @Colo
         if (position > 0f) place(position)
     }
 
+    /** The host decided where the sheet goes, so a finger still on it has no more say. */
+    private fun release() {
+        speed?.recycle()
+        speed = null
+        dragging = false
+        pressed = false
+    }
+
     fun move(show: Boolean, done: () -> Unit = {}) {
+        release()
         open = show
         foreground.importantForAccessibility = if (show) IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
             else IMPORTANT_FOR_ACCESSIBILITY_AUTO
-        contentDescription = if (show) "${title.text}. ${context.getString(R.string.moksha_cover)}" else null
+        // The close control above the page is the one way back that assistive technology needs.
+        importantForAccessibility = if (show) IMPORTANT_FOR_ACCESSIBILITY_NO else IMPORTANT_FOR_ACCESSIBILITY_AUTO
         animator?.cancel()
         animator = null
         moved?.invoke()
@@ -206,12 +216,11 @@ internal class AppletSheet(context: Context, private val foreground: View, @Colo
     fun reset() {
         animator?.cancel()
         animator = null
-        dragging = false
-        pressed = false
+        release()
         open = false
         visibility = View.VISIBLE
         foreground.importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_AUTO
-        contentDescription = null
+        importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_AUTO
         place(0f)
     }
 
@@ -248,11 +257,8 @@ internal class AppletSheet(context: Context, private val foreground: View, @Colo
                 speed?.addMovement(event)
                 speed?.computeCurrentVelocity(1000)
                 val velocity = speed?.yVelocity ?: 0f
-                speed?.recycle()
-                speed = null
                 val dragged = dragging
-                dragging = false
-                pressed = false
+                release()
                 val up = event.actionMasked == MotionEvent.ACTION_UP
                 when {
                     !dragged -> if (up) performClick()

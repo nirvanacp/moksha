@@ -5,6 +5,8 @@
     <string name="moksha_page">page</string>
     <string name="moksha_missing">No app can open this</string>
     <string name="moksha_failed">Couldn’t open %1$s</string>
+    <string name="moksha_file">This link is a file</string>
+    <string name="moksha_download">Open file in browser</string>
     <string name="moksha_reload">Reload</string>
     <string name="moksha_options">Page options</string>
     <string name="moksha_share">Share</string>

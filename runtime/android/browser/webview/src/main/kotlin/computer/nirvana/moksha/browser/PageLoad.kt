@@ -16,8 +16,8 @@ class PageLoad internal constructor(private val view: WebView, private val chang
         const val SETTLE = 60L
         /** A page that has painted is shown even while its slowest resources still load. */
         const val PAINTED = 2000L
-        const val PICTURE = 400L
         const val LIMIT = 15_000L
+        const val PROGRESS = 250L
     }
 
     private val main = Handler(Looper.getMainLooper())
@@ -42,6 +42,16 @@ class PageLoad internal constructor(private val view: WebView, private val chang
     internal fun started() {
         serial++
         state = State.STARTED
+        follow(serial, false)
+    }
+
+    /** Progress also tells that a document is complete, in case its finish is never reported. */
+    private fun follow(current: Long, full: Boolean) {
+        main.postDelayed({
+            if (current != serial || state != State.STARTED) return@postDelayed
+            val complete = view.progress == 100
+            if (full && complete) picture(current) else follow(current, complete)
+        }, PROGRESS)
     }
 
     internal fun committed() {
@@ -66,23 +76,21 @@ class PageLoad internal constructor(private val view: WebView, private val chang
     }
 
     private fun picture(current: Long) {
-        val ready = Runnable {
-            if (closed || current != serial || !busy) return@Runnable
-            state = State.READY
-            resolve(true)
-        }
+        // Only the browser knows that this document is on its surface. A clock never stands in for it.
         view.postVisualStateCallback(current, object : WebView.VisualStateCallback() {
-            override fun onComplete(requestId: Long) = ready.run()
+            override fun onComplete(requestId: Long) {
+                if (closed || current != serial || !busy) return
+                state = State.READY
+                resolve(true)
+            }
         })
-        // A stopped window does not draw, so its callback can stay outstanding.
-        main.postDelayed(ready, PICTURE)
     }
 
-    /** Runs at once unless a load is under way. False means there is no new page to show. */
+    /** Runs at once for a page that has painted or failed. False means there is no new page to show. */
     fun await(done: (Boolean) -> Unit) {
-        if (!busy) return done(state != State.FAILED)
+        if (state == State.READY || state == State.FAILED) return done(state == State.READY)
         waiting.add(done)
-        main.postDelayed({ if (waiting.remove(done)) done(!closed && state == State.COMMITTED) }, LIMIT)
+        main.postDelayed({ if (waiting.remove(done)) done(false) }, LIMIT)
     }
 
     private fun resolve(shown: Boolean) {

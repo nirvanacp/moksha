@@ -118,11 +118,14 @@ class EmbeddedRuntime @JvmOverloads constructor(
         }
 
         override fun onStart(owner: LifecycleOwner) {
-            if (!closed) bridge.resumeAccounts()
+            if (closed) return
+            layers.values.forEach { it.stage.started() }
+            bridge.resumeAccounts()
         }
 
         override fun onStop(owner: LifecycleOwner) {
             if (closed) return
+            layers.values.toList().forEach { it.stage.stopped() }
             flushProfile()
             bridge.stopAccounts(files)
             files.trim()
@@ -139,6 +142,8 @@ class EmbeddedRuntime @JvmOverloads constructor(
                 browserEvent(context, if (visible) DebugStage.REVEAL else DebugStage.COVER)
                 presentation?.invoke(context, visible)
             }
+
+            override fun explained() = offline
 
             override fun moved(offset: Float, open: Boolean, moving: Boolean) {
                 placement?.invoke(context, offset, when {
@@ -347,10 +352,18 @@ class EmbeddedRuntime @JvmOverloads constructor(
             if (base.scheme != "https" || base.host == null || base.rawUserInfo != null) return false
             val url = "https://" + base.rawAuthority + path
             bridge.lockAccounts(context)
-            surface.layer.load?.requested()
-            surface.layer.page.loadUrl(url)
+            load(context, surface.layer.page, url)
             return true
         }
+
+        /** Every address goes through here, so that nobody mistakes the document before it for the new one. */
+        internal fun load(context: String, page: WebView, url: String) {
+            layers[context]?.layer?.takeIf { it.available && it.page === page }?.load?.requested()
+            page.loadUrl(url)
+        }
+
+        /** The site covers the applet or still shows behind its returning sheet. */
+        internal fun inSight(context: String) = layers[context]?.stage?.siteVisible == true
 
         /** Change what is in front now, whatever the document has reached. */
         fun reveal(context: String, show: Boolean) {
@@ -368,13 +381,13 @@ class EmbeddedRuntime @JvmOverloads constructor(
 
         private fun style(sheet: WebsiteSheet?, context: String? = null): SheetStyle {
             if (sheet == null) return SheetStyle()
-            val base = startUrls[context]?.takeIf { sheet.until.startsWith("/") }
+            val base = context?.let { startUrls[it] }?.takeIf { sheet.until.startsWith("/") }
             val until = if (base == null) "" else "https://" + base.rawAuthority.orEmpty() + sheet.until
             return SheetStyle(sheet.title, sheet.detail, sheet.color, sheet.accent, until)
         }
 
-        /** Bring the site to the front once the document it is loading has painted. */
-        fun show(context: String, sheet: WebsiteSheet?, done: (Boolean) -> Unit) {
+        /** Bring the site to the front once the document it is loading has painted. The result gives up on it. */
+        fun show(context: String, sheet: WebsiteSheet?, done: (Boolean) -> Unit): () -> Unit {
             check(Looper.myLooper() == Looper.getMainLooper())
             val surface = checkNotNull(layers[context])
             check(surface.layer.available)
@@ -382,14 +395,13 @@ class EmbeddedRuntime @JvmOverloads constructor(
             bridge.lockAccounts(context)
             // An unreachable site keeps its notice and retry in view.
             if (!surface.offline || surface.layer.load?.failed != true) surface.settled()
-            surface.stage.site(style(sheet, context), wait = true, done)
+            return surface.stage.site(style(sheet, context), wait = true, done)
         }
 
         /** Open any web page over the applet, apart from the applet's own site and session. */
-        fun openLink(context: String, url: String, sheet: WebsiteSheet?, done: (Boolean) -> Unit) {
+        fun openLink(context: String, url: String, sheet: WebsiteSheet?, done: (Boolean) -> Unit): () -> Unit {
             check(Looper.myLooper() == Looper.getMainLooper())
-            val surface = checkNotNull(layers[context])
-            if (!surface.stage.link(url, style(sheet), done)) done(false)
+            return checkNotNull(layers[context]).stage.link(url, style(sheet), done)
         }
 
         /** Keep the foreground usable. The host supplies a fresh read, never a replay of a pending write. */

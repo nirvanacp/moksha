@@ -77,9 +77,12 @@ interface RuntimeWindow {
     fun loadPath(context: String, path: String): Boolean
     /** Where a toolkit's own foreground belongs while a page is in front, in pixels down from its place. */
     var placement: ((String, Float, Placement) -> Unit)?
-    /** Answers once the page has painted and is in front, or false when it could not be shown. */
-    fun show(context: String, sheet: WebsiteSheet?, done: (Boolean) -> Unit)
-    fun openLink(context: String, url: String, sheet: WebsiteSheet?, done: (Boolean) -> Unit)
+    /**
+     * Answers once the page has painted and is in front, or false when it could not be shown. Calling
+     * the result gives up on a page that is still opening.
+     */
+    fun show(context: String, sheet: WebsiteSheet?, done: (Boolean) -> Unit): () -> Unit
+    fun openLink(context: String, url: String, sheet: WebsiteSheet?, done: (Boolean) -> Unit): () -> Unit
     fun cover(context: String)
     fun verifyAccount(context: String, done: (Boolean) -> Unit)
     fun revision(context: String, command: String, target: String, done: (String?) -> Unit)

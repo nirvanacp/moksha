@@ -19,13 +19,14 @@ import android.widget.TextView
 /** The controls that float over a website: close, where it is, what to do with it, and reload. */
 @SuppressLint("ViewConstructor")
 internal class WebsiteChrome(context: Context) : FrameLayout(context) {
-    enum class Mode { HIDDEN, OPENING, FAILED, PAGE }
+    enum class Mode { HIDDEN, OPENING, FAILED, FILE, PAGE }
     interface Actions {
         fun close()
         fun reload()
         fun share()
         fun copy()
         fun browser()
+        fun file()
     }
 
     /** Keeps its text for assistive technology while drawing only the icon. */
@@ -98,7 +99,7 @@ internal class WebsiteChrome(context: Context) : FrameLayout(context) {
 
         close.setOnClickListener { actions?.close() }
         reload.setText(R.string.moksha_reload)
-        reload.setOnClickListener { actions?.reload() }
+        reload.setOnClickListener { if (mode == Mode.FILE) actions?.file() else actions?.reload() }
         more.setText(R.string.moksha_options)
         more.setOnClickListener { open() }
         val circle = object : ViewOutlineProvider() {
@@ -128,13 +129,15 @@ internal class WebsiteChrome(context: Context) : FrameLayout(context) {
         more.background = look.ripple(radius)
         val icon = context.dp(22)
         close.glyph = Glyph(Glyph.Shape.CLOSE, icon, look.ink)
-        reload.glyph = Glyph(Glyph.Shape.RELOAD, icon, look.ink)
+        reload.glyph = Glyph(if (next == Mode.FILE) Glyph.Shape.BROWSER else Glyph.Shape.RELOAD, icon, look.ink)
+        reload.setText(if (next == Mode.FILE) R.string.moksha_download else R.string.moksha_reload)
         more.glyph = Glyph(Glyph.Shape.MORE, icon, look.ink)
         place.setTextColor(look.ink)
         place.ellipsize = if (next == Mode.PAGE) TextUtils.TruncateAt.START else TextUtils.TruncateAt.END
         val text = when (next) {
             Mode.OPENING -> context.getString(R.string.moksha_opening, host)
             Mode.FAILED -> context.getString(R.string.moksha_failed, host)
+            Mode.FILE -> context.getString(R.string.moksha_file)
             else -> host
         }
         if (place.text.toString() != text) place.text = text

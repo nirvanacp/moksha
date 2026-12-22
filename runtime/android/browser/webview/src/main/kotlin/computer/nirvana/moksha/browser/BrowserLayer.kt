@@ -110,8 +110,9 @@ class BrowserLayer private constructor(
                 override fun onReceivedError(view: WebView, request: android.webkit.WebResourceRequest,
                                              error: android.webkit.WebResourceError) {
                     if (view !== active) return
-                    if (request.isForMainFrame) progress.failed()
+                    // The host explains the failure first, so whoever waits for this page knows that.
                     navigation?.onReceivedError(view, request, error)
+                    if (request.isForMainFrame) progress.failed()
                 }
 
                 override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
