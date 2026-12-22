@@ -14,3 +14,7 @@ The optional Moksha manager supports Git accounts, repository views and local se
 ## Build an applet
 
 Start with [the workspace setup](CONTRIBUTING.md#set-up-the-workspace) and [the native applet guide](CONTRIBUTING.md#build-a-native-android-applet). The [build guide](docs/building.md) covers APKs and releases. SDKs come from this checkout. No npm publication is required.
+
+## Explore the source
+
+Read [how a page becomes a native screen](HOWITWORKS.md) or [generate a working example](examples/). The [SDKs](sdk/) are organized by what you build. The [runtime](runtime/) implements sessions and services. The two Android apps live under [apps](apps/). Gradle configuration stays in [android](android/). The [CLI](cli/) and [Factory](factory/) create and check projects.
