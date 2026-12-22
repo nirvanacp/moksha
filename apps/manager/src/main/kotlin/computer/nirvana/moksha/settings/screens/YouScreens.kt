@@ -12,10 +12,12 @@ import com.google.android.material.button.MaterialButton
 import java.util.EnumMap
 import java.util.function.IntConsumer
 import computer.nirvana.moksha.git.DeviceFlow.Code
+import computer.nirvana.moksha.service.AccessActivity
 import computer.nirvana.moksha.git.Accounts.SignInResult
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import android.content.Intent
 import android.content.res.ColorStateList
 import android.graphics.Color
 import android.os.Build
@@ -1472,6 +1474,13 @@ object YouScreens {
                 )
             }
         }
+
+        page.add(Kit.section(ctx.context, "Access"))
+        page.card().add(
+            Kit.nav(ctx.context, R.drawable.ns_shield, Brand.TILE_RUNTIME, "Applets that use Moksha", null) {
+                ctx.activity.startActivity(Intent(ctx.activity, AccessActivity::class.java))
+            }
+        )
 
         page.add(Kit.section(ctx.context, "Updates"))
         val updates: Card = page.card()

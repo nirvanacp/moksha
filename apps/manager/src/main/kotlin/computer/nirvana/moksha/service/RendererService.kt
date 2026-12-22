@@ -5,7 +5,6 @@ import android.content.Intent
 import android.content.SharedPreferences
 import android.os.*
 import computer.nirvana.moksha.ipc.Wire
-import computer.nirvana.moksha.runtime.RendererBridge
 import java.util.UUID
 
 /** Renderer handles never cross Binder. Rust owns a thread-local registry, so every
@@ -106,7 +105,7 @@ class RendererService : Service() {
         val client = clients.remove(key) ?: return
         worker.removeCallbacksAndMessages(client)
         runCatching { key.callback.unlinkToDeath(client.death, 0) }
-        if (client.handle.isNotEmpty()) runCatching { RendererBridge.exchange(client.handle, "", RendererBridge.clock()) }
+        if (client.handle.isNotEmpty()) runCatching { Renderer.exchange(client.handle, "", Renderer.clock()) }
     }
 
     private fun receive(key: Key, packet: Wire.Frame) {
@@ -183,7 +182,7 @@ class RendererService : Service() {
                 if (clients.any { (other, client) -> other.uid == key.uid && client.slot == frame.body })
                     return reject("conflict")
                 val config = existing.grant.configuration(this).decodeToString(throwOnInvalidSequence = true)
-                val handle = RendererBridge.exchange("", config, RendererBridge.clock())
+                val handle = Renderer.exchange("", config, Renderer.clock())
                 if (!handle.matches(Regex("[0-9a-f]{32}"))) return reject(org.json.JSONObject(handle).optString("transportError", "serviceFailure"))
                 existing.handle = handle
                 existing.slot = frame.body
@@ -191,16 +190,16 @@ class RendererService : Service() {
             }
             Wire.Action.REQUEST -> {
                 require(frame.body.isNotEmpty() && frame.context.isEmpty())
-                RendererBridge.exchange(existing.handle, frame.body, RendererBridge.clock())
+                Renderer.exchange(existing.handle, frame.body, Renderer.clock())
             }
-            Wire.Action.BROWSER -> RendererBridge.observe(existing.handle, frame.context, frame.body)
+            Wire.Action.BROWSER -> Renderer.observe(existing.handle, frame.context, frame.body)
             Wire.Action.CLOSE -> { retire(key); "closed" }
             Wire.Action.HELLO -> return reject("conflict")
         }
         if (!grants.allowed(existing.grant)) return reject("permissionDenied")
         // Stale requests can fail while the owner is still valid. Only Rust knows
         // whether the endpoint survived the transition.
-        val detached = frame.action != Wire.Action.CLOSE && RendererBridge.attached(existing.handle) == 0
+        val detached = frame.action != Wire.Action.CLOSE && Renderer.attached(existing.handle) == 0
         if (detached) retire(key)
         // Execution may have changed state. Give its reply a separate delivery budget.
         if (!send(key, frame.copy(body = result, deadline = SystemClock.elapsedRealtime() + 5000), existing.limit)) retire(key)

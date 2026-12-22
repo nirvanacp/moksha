@@ -6,7 +6,7 @@ import android.os.Bundle
 /** Manager window. Legacy files are never opened. */
 internal class MainActivity : WindowActivity() {
     companion object {
-        const val NATIVE_BUILD = "Hosted bundles are retired. Install a Standalone or Lite APK from the developer. Your earlier data stays on this device."
+        const val NATIVE_BUILD = "Hosted bundles are retired. Install the applet's Android app from its developer. Your earlier data stays on this device."
         const val EXTRA_OFFLINE = "offlineApplet"
         const val EXTRA_SETTINGS = "settingsPage"
         const val EXTRA_SETTINGS_APPLET = "settingsApplet"

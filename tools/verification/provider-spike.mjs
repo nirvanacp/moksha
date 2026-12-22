@@ -18,7 +18,7 @@ const gradle = (directory, ...tasks) => execFileSync(resolve(root, 'android/grad
 const enrollment = process.argv[4] === 'provider';
 if (!process.env.JAVA_HOME) throw Error('Set JAVA_HOME for the disposable client signer');
 if (enrollment) {
-  gradle(resolve(root, 'android'), ':runtime-service:assembleDeveloper', ':runtime-service:lintDeveloper');
+  gradle(resolve(root, 'android'), ':app:assembleDeveloper', ':app:lintDeveloper');
   gradle(project, ':client:assembleUntrustedDebug', ':client:assembleUntrustedDebugAndroidTest', ':client:lintUntrustedDebug');
 } else {
   gradle(resolve(root, 'android'), ':runtime:buildHostDeveloper');
@@ -38,8 +38,8 @@ function collect(folder, id, expectsHost = false) {
   if (expectsHost !== entries.includes('/libmoksha_host.so')) throw Error('Unexpected JNI placement');
   artifacts.push({ id, file, bytes: statSync(file).size });
 }
-if (enrollment) collect(resolve(root, 'apps/runtime/build/outputs/apk/developer'),
-  'computer.nirvana.moksha.runtime.dev', true);
+if (enrollment) collect(resolve(root, 'apps/manager/build/outputs/apk/developer'),
+  'computer.nirvana.moksha.dev', true);
 else collect(resolve(project, 'service/build/outputs/apk/debug'), prefix + 'service.dev', true);
 const flavors = enrollment ? ['untrusted'] : ['untrusted', 'control', 'first', 'second'];
 for (const flavor of flavors) {

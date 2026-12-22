@@ -16,7 +16,7 @@ val toolkitLibraries = mapOf(
     "runtime" to "Applet execution, website sessions and action receipts",
     "provider-embedded" to "Embedded renderer for Standalone applets",
     "provider-shared" to "Shared renderer client for Lite applets",
-    "runtime-ipc" to "Binder transport between Lite applets and Moksha Runtime",
+    "runtime-ipc" to "Binder transport between Lite applets and Moksha",
     "client" to "Session lifecycle and feed delivery",
     "sdk-kotlin" to "Kotlin coroutine bindings for Android applets",
     "sdk-java" to "Java bindings for Android applets",

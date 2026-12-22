@@ -110,9 +110,8 @@ class HostData(context: Context, private val ui: Ui, private val previews: Previ
     }
 
     override fun updates(): MutableList<Models.Applet> {
-        val result: MutableList<Models.Applet> = ArrayList<Models.Applet>()
-        for (applet in applets()) if (applet.hasUpdate()) result.add(applet)
-        return result
+        // Every entry is an archived hosted applet. Native applets update through Android.
+        return ArrayList<Models.Applet>()
     }
 
     override fun updatesCheckedAt(): Long {
@@ -120,9 +119,8 @@ class HostData(context: Context, private val ui: Ui, private val previews: Previ
     }
 
     override fun healthy(): Boolean {
-        if (hostProblem != null) return false
-        for (applet in applets()) if (applet.incompatible) return false
-        return true
+        // Archived applets never run here, so their incompatibility is not a problem to fix.
+        return hostProblem == null
     }
 
     override fun hostProblem(message: String?) {

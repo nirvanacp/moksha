@@ -30,6 +30,7 @@ internal class SharedOpening(
     private var launcher: ActivityResultLauncher<Intent>? = null
     private var dialog: AlertDialog? = null
     private var requested = false
+    private val moksha = target.label
     override var lastResumeUptime = android.os.SystemClock.uptimeMillis()
         private set
     override var waitingForUser = false
@@ -72,10 +73,10 @@ internal class SharedOpening(
                 } else if (cause != null) {
                     when ((cause as? ChannelFailure)?.reason) {
                         "permissionDenied" -> consent()
-                        "incompatible" -> recover("Check for updates to this app and Moksha Runtime.", FailureCode.incompatible)
-                        "untrusted" -> recover("The installed runtime has an unexpected signature. Access is blocked.", FailureCode.permissionDenied)
-                        "unavailable" -> recover("Install Moksha Runtime to use this Lite app.", FailureCode.unavailable)
-                        else -> recover("Could not connect to Moksha Runtime.", FailureCode.serviceFailure)
+                        "incompatible" -> recover("Check for updates to this app and $moksha.", FailureCode.incompatible)
+                        "untrusted" -> recover("The installed $moksha has an unexpected signature. Access is blocked.", FailureCode.permissionDenied)
+                        "unavailable" -> recover("Install $moksha to use this app. If you already have it, update it.", FailureCode.unavailable)
+                        else -> recover("Could not connect to $moksha.", FailureCode.serviceFailure)
                     }
                 } else if (retired) {
                     channel.close()
@@ -118,7 +119,9 @@ internal class SharedOpening(
                         ActivityResultContracts.StartActivityForResult()) { reply ->
                         launcher?.unregister()
                         launcher = null
-                        if (reply.resultCode == Activity.RESULT_OK) connect() else fail(FailureCode.permissionDenied)
+                        if (reply.resultCode == Activity.RESULT_OK) connect()
+                        else recover("This app needs your permission to use $moksha. Access was not allowed.",
+                            FailureCode.permissionDenied, downloads = false)
                     }
                     launcher!!.launch(intent)
                 } catch (_: Exception) { fail(FailureCode.permissionDenied) }
@@ -126,15 +129,20 @@ internal class SharedOpening(
         }
     }
 
-    private fun recover(message: String, code: FailureCode) {
+    private fun recover(message: String, code: FailureCode, downloads: Boolean = true) {
+        if (!active()) return fail(FailureCode.contextReplaced)
         waitingForUser = true
         val prompt = AlertDialog.Builder(activity)
-            .setTitle("Moksha Runtime").setMessage(message)
+            .setTitle(moksha).setMessage(message)
             .setNegativeButton("Cancel") { _, _ -> fail(code) }
             .setOnCancelListener { fail(code) }
-            .setPositiveButton("Retry") { _, _ -> connect() }
-            .setNeutralButton("Downloads", null).show()
+            .setPositiveButton("Retry") { _, _ ->
+                requested = false
+                connect()
+            }
+            .apply { if (downloads) setNeutralButton("Downloads", null) }.show()
         dialog = prompt
+        if (!downloads) return
         prompt.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener {
             val link = Uri.parse("https://github.com/nirvanacp/moksha/releases")
             runCatching { activity.startActivity(Intent(Intent.ACTION_VIEW, link)) }

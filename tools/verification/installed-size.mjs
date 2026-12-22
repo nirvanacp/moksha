@@ -26,14 +26,14 @@ function install(id, apk) {
 
 const temp = mkdtempSync(join(tmpdir(), 'moksha-size-'));
 const base = join(temp, 'sample');
-const service = 'computer.nirvana.moksha.runtime.dev';
+const service = 'computer.nirvana.moksha.dev';
 const cli = join(root, 'cli/bin/moksha.mjs');
 const run = (file, ...args) => execFileSync(file, args, { cwd: temp, stdio: 'inherit',
   env: { ...process.env, MOKSHA_HOME: root } });
 try {
   run(process.execPath, cli, 'applet', 'create', base, '--target', 'java', '--mode', 'embedded', '--id', 'example.size.java');
   run(process.execPath, cli, 'applet', 'build', base, '--runtime', 'all');
-  install(service, join(root, 'apps/runtime/build/outputs/apk/developer/runtime-service-developer.apk'));
+  install(service, join(root, 'apps/manager/build/outputs/apk/developer/app-developer.apk'));
   const policy = readFileSync(join(base, 'build/generated/moksha/liteDeveloperAssets/moksha-runtime.txt'), 'utf8');
   // Hold the generated app and SDK constant. Only Android package identity changes.
   const gradle = join(base, 'build.gradle.kts');

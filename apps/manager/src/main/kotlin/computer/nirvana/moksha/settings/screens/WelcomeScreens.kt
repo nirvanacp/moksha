@@ -47,7 +47,7 @@ object WelcomeScreens {
         features.add(
             Kit.Row(ctx.context).tile(R.drawable.ns_globe, Brand.TILE_APPLETS)
                 .title("Choose a native applet")
-                .subtitle("Open Standalone applets directly. Lite applets use Moksha Runtime.")
+                .subtitle("Some applets run on their own. Applets with a small Moksha badge on their icon use this app.")
                 .subtitleLines(3).build()
         )
         features.add(

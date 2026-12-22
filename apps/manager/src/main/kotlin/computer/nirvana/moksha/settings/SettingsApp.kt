@@ -137,7 +137,7 @@ class SettingsApp(private val activity: Activity, private val ui: Ui) {
     private fun changed() {
         tabBar.select(nav.tab())
         tabBar.view.isVisible = !nav.modal()
-        val count = data.applets().count { it.update != null }
+        val count = data.updates().size
         tabBar.badge(Nav.Tab.APPLETS, count, if (count == 1) "update" else "updates")
         tabBar.badge(Nav.Tab.FACTORY, data.factoryBadge(), "need you")
     }

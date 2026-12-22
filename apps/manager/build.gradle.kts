@@ -156,6 +156,8 @@ dependencies {
     implementation(libs.compose.foundation)
     implementation(project(":browser"))
     implementation(project(":runtime"))
+    implementation(project(":runtime-ipc"))
+    implementation(project(":runtime-api"))
     implementation(libs.androidx.core)
     implementation(libs.androidx.webkit)
     implementation(project(":browser-gecko"))

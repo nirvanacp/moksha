@@ -26,14 +26,15 @@ if (suite === 'provider-service') {
   if (!process.env.ANDROID_HOME) throw Error('Set ANDROID_HOME for service verification');
   const packages = execFileSync(resolve(process.env.ANDROID_HOME, 'platform-tools/adb'),
     ['-s', device, 'shell', 'pm', 'list', 'packages', '-u'], { encoding: 'utf8' }).split(/\r?\n/);
-  const id = 'computer.nirvana.moksha.runtime.dev';
+  const id = 'computer.nirvana.moksha.dev';
   if (!packages.includes('package:android') || [id, id + '.test'].some(name => packages.includes('package:' + name)))
-    throw Error('Runtime verification requires empty Dev slots');
+    throw Error('Service verification requires empty Dev slots');
   const start = Date.now();
   execFileSync(resolve(root, 'android/gradlew'), ['-p', resolve(root, 'android'), '--max-workers=2',
-    ':runtime-ipc:lintDeveloper', ':runtime-service:lintDeveloper', ':runtime-service:connectedDeveloperAndroidTest'],
+    ':runtime-ipc:lintDeveloper', ':app:lintDeveloper', ':app:connectedDeveloperAndroidTest',
+    '-Pandroid.testInstrumentationRunnerArguments.package=computer.nirvana.moksha.service'],
     { cwd: root, stdio: 'inherit' });
-  const dir = resolve(root, 'apps/runtime/build/outputs/androidTest-results/connected/developer');
+  const dir = resolve(root, 'apps/manager/build/outputs/androidTest-results/connected/developer');
   const reports = readdirSync(dir).filter(name => name.startsWith('TEST-') && name.endsWith('.xml'))
     .map(name => resolve(dir, name)).filter(path => statSync(path).mtimeMs >= start);
   const expectedCases = ['registeredRenderer', 'grantIsInstallationAndManifestSpecific', 'roundTrip', 'rejectsMalformedMessages'];

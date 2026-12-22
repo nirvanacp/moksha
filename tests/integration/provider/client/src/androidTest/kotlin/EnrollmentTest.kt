@@ -15,7 +15,7 @@ import org.json.JSONObject
 import org.junit.Test
 
 class EnrollmentTest {
-    private val runtime = "computer.nirvana.moksha.runtime.dev"
+    private val runtime = "computer.nirvana.moksha.dev"
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
     private val context = instrumentation.targetContext
     private val replies = LinkedBlockingQueue<Wire.Frame>()

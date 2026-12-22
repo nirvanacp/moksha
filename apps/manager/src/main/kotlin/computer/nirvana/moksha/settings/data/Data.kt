@@ -20,13 +20,13 @@ interface Data {
     /** One installed applet, or null. */
     fun applet(id: String?): Models.Applet?
 
-    /** Applets with an offered update, withdrawn release or newer incompatible release. */
+    /** Always empty for archived applets. Native applets update through Android. */
     fun updates(): MutableList<Models.Applet>
 
     /** When every applet was last checked for updates, 0 when never. */
     fun updatesCheckedAt(): Long
 
-    /** Healthy: no incompatible applets and no host error shown since launch. */
+    /** Healthy: no host error shown since launch. */
     fun healthy(): Boolean
 
     /** Moksha reported a problem since launch (sets the runtime chip to "Needs attention"). */

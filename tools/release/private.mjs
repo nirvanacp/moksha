@@ -28,10 +28,9 @@ function references([directory, previous, label]) {
     if (entry && sha(readFileSync(path)) !== entry.sha256) throw Error('Archive checksum mismatch for ' + name);
     return inspect(path, pkg, true).signer;
   };
-  const platform = cert('Runtime', manager + '.runtime');
+  const platform = cert('Moksha', manager);
   const app = cert(label + '-Standalone', id);
-  if (cert('Moksha', manager) !== platform || app === platform)
-    throw Error('Expected one platform signer and a distinct applet signer');
+  if (app === platform) throw Error('Expected distinct platform and applet signers');
   return { applet, id, label, platform, app };
 }
 
@@ -58,7 +57,7 @@ function prepare({ applet, label, id, platform, app }) {
   run('npm', ['run', 'app:version', '--', 'check']);
   run('npm', ['run', 'build:local']);
   run('android/gradlew', ['-p', 'android', '-Pmoksha.keystore.file=', '-Pmoksha.keystore.password=',
-    '-Pmoksha.key.alias=', '-Pmoksha.key.password=', ':app:assembleRelease', ':runtime-service:assembleRelease']);
+    '-Pmoksha.key.alias=', '-Pmoksha.key.password=', ':app:assembleRelease']);
   run('npm', ['run', 'verify:source'], applet);
   process.env.MOKSHA_RUNTIME_RELEASE_SHA256 = platform;
   run('npm', ['run', 'build', '--', '--release', '--runtime', 'all'], applet);
@@ -80,12 +79,11 @@ function prepare({ applet, label, id, platform, app }) {
     console.log(name, pkg, version, 'code', code);
   }
   add('Moksha', join(root, 'apps/manager/build/outputs/apk/release'), manager);
-  add('Runtime', join(root, 'apps/runtime/build/outputs/apk/release'), manager + '.runtime');
   const apk = join(applet, 'android/build/outputs/apk');
   add(label + '-Standalone', join(apk, 'standalone/release'), id, 'embedded');
   add(label + '-Lite', join(apk, 'lite/release'), id + '.lite', 'shared');
-  if (artifacts[0].code !== artifacts[1].code || artifacts[2].code !== artifacts[3].code)
-    throw Error('Release codes differ within a pair');
+  if (artifacts[1].code !== artifacts[2].code)
+    throw Error('Release codes differ between the Standalone and Lite applets');
   if (JSON.stringify(before) !== JSON.stringify(sources(applet))) throw Error('Source changed during build');
   return { before, artifacts };
 }
@@ -115,7 +113,7 @@ async function main() {
   console.log('Reviewed sources', before);
   const prompt = createInterface({ input: process.stdin, output: process.stdout });
   let answer;
-  try { answer = await prompt.question('Type SIGN to create the four private APKs locally: '); }
+  try { answer = await prompt.question('Type SIGN to create the three private APKs locally: '); }
   finally { prompt.close(); }
   if (answer !== 'SIGN') throw Error('Cancelled before Keychain access');
   if (JSON.stringify(before) !== JSON.stringify(sources(config.applet))) throw Error('Source changed');
@@ -131,7 +129,7 @@ async function setup(config) {
   const keys = {};
   const prompt = createInterface({ input: process.stdin, output: process.stdout });
   try {
-    for (const [role, label] of [['platform', 'Manager and Runtime'], ['app', config.label]]) {
+    for (const [role, label] of [['platform', 'Moksha'], ['app', config.label]]) {
       const path = (await prompt.question(label + ' existing keystore path: ')).trim();
       const file = realpathSync(path.replace(/^~\//, home + '/'));
       if (!statSync(file).isFile() || [root, config.applet].some(dir => file.startsWith(dir + '/')))

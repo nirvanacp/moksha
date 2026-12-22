@@ -1,7 +1,7 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <uses-permission android:name="android.permission.INTERNET"/>
     <queries>
-        <package android:name="computer.nirvana.moksha.runtime.dev" />
+        <package android:name="computer.nirvana.moksha.dev" />
         <package android:name="app.moksha.measure.sample1.dev" />
         <package android:name="app.moksha.measure.sample1.lite.dev" />
         <package android:name="app.moksha.measure.sample2.dev" />

@@ -53,11 +53,11 @@ function applet(...args) {
 }
 try {
   if (lite && !faults) {
-    const service = 'computer.nirvana.moksha.runtime.dev';
+    const service = 'computer.nirvana.moksha.dev';
     requireEmpty(service);
     execFileSync(join(root, 'android/gradlew'), ['-p', join(root, 'android'), '--max-workers=2',
-      ':runtime-service:assembleDeveloper'], { stdio: 'inherit' });
-    const apk = join(root, 'apps/runtime/build/outputs/apk/developer/runtime-service-developer.apk');
+      ':app:assembleDeveloper'], { stdio: 'inherit' });
+    const apk = join(root, 'apps/manager/build/outputs/apk/developer/app-developer.apk');
     install(service, apk);
   }
   const ids = new Set();
@@ -167,13 +167,13 @@ try {
     console.log(JSON.stringify({ target, id, bytes: statSync(build.apk).size }));
   }
   if (device) {
-    if (faults) requireEmpty('computer.nirvana.moksha.runtime.dev');
+    if (faults) requireEmpty('computer.nirvana.moksha.dev');
     const suites = timing ? ['native-timing'] : faults ? ['missing-runtime', 'lost-runtime', 'removed-runtime'] : toolkit ? [subset] : lite ? ['lite-restore'] : consumersOnly ? ['consumers'] : ['consumers', 'toolkits', 'react-sdk', 'adapter'];
     for (const suite of suites) {
-      if (faults && suite === 'lost-runtime') install('computer.nirvana.moksha.runtime.dev',
-        join(root, 'apps/runtime/build/outputs/apk/developer/runtime-service-developer.apk'));
+      if (faults && suite === 'lost-runtime') install('computer.nirvana.moksha.dev',
+        join(root, 'apps/manager/build/outputs/apk/developer/app-developer.apk'));
       if (faults && suite === 'removed-runtime') {
-        const service = 'computer.nirvana.moksha.runtime.dev';
+        const service = 'computer.nirvana.moksha.dev';
         if (installed.at(-1) !== service || !adb('uninstall', service).endsWith('Success')) throw Error('Runtime removal failed');
         installed.pop();
       }
@@ -181,7 +181,7 @@ try {
         '--suite', suite, '--device', device, '--application', application], {
         cwd: root, stdio: 'inherit', env: { ...process.env, MOKSHA_DISPOSABLE_SAMPLES: '1',
             MOKSHA_TIMING_APKS: timing ? [expected.kotlin, expected.kotlin.replace('.dev', '.lite.dev'),
-              'computer.nirvana.moksha.runtime.dev'].map(id => verified.get(id)).join(':') : '' },
+              'computer.nirvana.moksha.dev'].map(id => verified.get(id)).join(':') : '' },
       });
     }
   }

@@ -92,7 +92,7 @@ object AddScreens {
     /** Opens the repository page, optionally filled in and aimed at one applet of it. */
     fun open(ctx: Screen, prefill: String?, appletId: String?) {
         Brand.dialog(ctx.context).setTitle("Install an Android applet")
-            .setMessage("Ask the developer for an APK. Standalone includes its runtime. Lite needs Moksha Runtime. Hosted bundles are no longer supported.")
+            .setMessage("Ask the developer for the APK. The standalone build works without Moksha. The smaller build has a Moksha badge on its icon and uses this app. Hosted bundles are no longer supported.")
             .setPositiveButton(android.R.string.ok, null).show()
     }
 
@@ -235,7 +235,7 @@ object AddScreens {
     fun addApplet(ctx: Screen, route: Route): View? {
         ctx.title("Install an applet")
         val page = Kit.Page(ctx.context, Kit.bar(ctx.context, ctx.backLabel(), ctx::back, "Install an applet"))
-        page.add(Kit.intro(ctx.context, "Install an APK from the developer using Android. Choose Standalone to run independently or Lite to use Moksha Runtime."))
+        page.add(Kit.intro(ctx.context, "Install the developer's APK using Android. The standalone build works without Moksha. The smaller build has a Moksha badge on its icon and uses this app."))
         return page.root
     }
 

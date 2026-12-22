@@ -19,7 +19,7 @@ android {
         create("first") { dimension = "identity"; applicationIdSuffix = ".first" }
         create("second") { dimension = "identity"; applicationIdSuffix = ".second" }
     }
-    sourceSets.getByName("untrusted").assets.srcDir("../../../../apps/runtime/src/developer/assets")
+    sourceSets.getByName("untrusted").assets.srcDir("../../../../apps/manager/src/developer/assets")
     sourceSets.getByName("control").jniLibs.srcDir("../../../../runtime/android/session/build/generated/moksha/developer/jniLibs")
 }
 androidComponents.beforeVariants { it.enable = it.buildType == "debug" }

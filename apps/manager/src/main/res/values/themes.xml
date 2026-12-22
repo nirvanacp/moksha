@@ -153,4 +153,12 @@
 
     <!-- Applet windows. Moksha's own splash shows the applet's icon, name and color. -->
     <style name="Theme.Moksha.Applet" parent="Theme.Moksha" />
+
+    <!-- Only a dialog over the applet that asks (service.ConsentActivity). Brand.dialog() brings the chosen theme. -->
+    <style name="Theme.Moksha.Consent" parent="Theme.Moksha">
+        <item name="android:windowIsTranslucent">true</item>
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+    </style>
 </resources>

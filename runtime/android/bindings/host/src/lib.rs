@@ -19,6 +19,7 @@ pub extern "system" fn Java_computer_nirvana_moksha_NativeBridge_dispatch<'local
 }
 
 mod local;
+mod service;
 use local::guarded_request;
 
 #[unsafe(no_mangle)]

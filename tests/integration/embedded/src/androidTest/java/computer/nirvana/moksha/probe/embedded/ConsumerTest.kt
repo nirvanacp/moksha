@@ -52,7 +52,7 @@ class ConsumerTest {
         shell("am force-stop $id")
         shell("am start -W -a android.intent.action.MAIN -c android.intent.category.LAUNCHER " +
             "-f 0x10200000 -n $id/applet.MainActivity")
-        if (id.endsWith(".lite.dev")) screen("computer.nirvana.moksha.runtime.dev", "Allow", true)
+        if (id.endsWith(".lite.dev")) screen("computer.nirvana.moksha.dev", "Allow", true)
         screen(id, "Ready")
         screen(id, "Not bookmarked")
         screen(id, "Toggle bookmark", true)
@@ -75,7 +75,7 @@ class ConsumerTest {
             "-f 0x10200000 -n $id/applet.MainActivity"
         shell("am force-stop $id")
         shell(launch)
-        if (id.endsWith(".lite.dev")) screen("computer.nirvana.moksha.runtime.dev", "Allow", true)
+        if (id.endsWith(".lite.dev")) screen("computer.nirvana.moksha.dev", "Allow", true)
         screen(id, "Open notebook", true)
         screen(id, "Notebook")
         val pid = shell("pidof $id")
@@ -103,7 +103,7 @@ class ConsumerTest {
         shell("input keyevent KEYCODE_HOME")
     }
 
-    private val runtime = "computer.nirvana.moksha.runtime.dev"
+    private val runtime = "computer.nirvana.moksha.dev"
     private val samples = listOf("app.moksha.a60fa5234f656724ee233", "app.moksha.a1ac3f3111d4e6ee72ac5")
 
     private fun launchSample(id: String) {
@@ -118,7 +118,7 @@ class ConsumerTest {
             val lite = "$base.lite.dev"
             shell("am force-stop $lite")
             launchSample(lite)
-            screen(lite, "Install Moksha Runtime to use this Lite app.")
+            screen(lite, "Install Moksha Dev to use this app. If you already have it, update it.")
             screen(lite, "Cancel", true)
             screen(lite, "Reconnect")
             val standalone = "$base.dev"

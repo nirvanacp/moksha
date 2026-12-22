@@ -215,16 +215,16 @@ export async function buildNative(directory, { runtime, release = false } = {}) 
   const gradle = join(root(), 'android/gradlew');
   const flags = ['--max-workers=2'];
   const tasks = modes.map(mode => mode === 'shared' ? 'exportSharedSdk' : 'exportEmbeddedSdk');
-  const service = DISTRIBUTION ? process.env.MOKSHA_RUNTIME_APK : join(root(), 'apps/runtime/build/outputs/apk/developer/runtime-service-developer.apk');
+  const service = DISTRIBUTION ? process.env.MOKSHA_RUNTIME_APK : join(root(), 'apps/manager/build/outputs/apk/developer/app-developer.apk');
   let policy;
-  if (modes.includes('shared') && !release) tasks.push(':runtime-service:assembleDeveloper');
+  if (modes.includes('shared') && !release) tasks.push(':app:assembleDeveloper');
   if (!DISTRIBUTION) run(gradle, ['-p', join(root(), 'android'), ...flags, ...tasks]);
   if (modes.includes('shared')) {
     let signer;
     if (release) {
       signer = releaseSigner;
     } else {
-      if (!service || !existsSync(service)) throw Error('Set MOKSHA_RUNTIME_APK to the matching Runtime Dev APK');
+      if (!service || !existsSync(service)) throw Error('Set MOKSHA_RUNTIME_APK to the matching Moksha Dev APK');
       if (!process.env.ANDROID_HOME) throw Error('Set ANDROID_HOME for Lite development builds');
       const tools = join(process.env.ANDROID_HOME, 'build-tools');
       const version = (await readdir(tools)).filter(v => /^\d+\.\d+\.\d+$/.test(v))
@@ -306,8 +306,8 @@ export async function buildNative(directory, { runtime, release = false } = {}) 
       versionCode: metadata.elements[0].versionCode, versionName: metadata.elements[0].versionName,
       requiredFeatures: lite ? ['request', 'browser', 'close'] : [],
       runtimeCertificateSha256: lite ? policy.split('\n')[1] : null,
-      buildType, abis: Object.keys(runtimeLibraryBytes), service: lite ? (release ? 'computer.nirvana.moksha.runtime' :
-        'computer.nirvana.moksha.runtime.dev') : null });
+      buildType, abis: Object.keys(runtimeLibraryBytes), service: lite ? (release ? 'computer.nirvana.moksha' :
+        'computer.nirvana.moksha.dev') : null });
   }
   return { ...(outputs.length === 1 ? outputs[0] : result), artifacts: outputs };
 }

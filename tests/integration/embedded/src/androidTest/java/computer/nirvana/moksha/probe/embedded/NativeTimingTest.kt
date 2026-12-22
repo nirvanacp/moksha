@@ -11,7 +11,7 @@ import org.junit.Test
 /** Opt-in Dev measurement on fresh, disposable Kotlin clients with a deterministic local page. */
 class NativeTimingTest {
     private val ui = InstrumentationRegistry.getInstrumentation().uiAutomation
-    private val service = "computer.nirvana.moksha.runtime.dev"
+    private val service = "computer.nirvana.moksha.dev"
     private val apps = listOf("app.moksha.a60fa5234f656724ee233.dev", "app.moksha.a60fa5234f656724ee233.lite.dev")
     private fun shell(command: String) = ParcelFileDescriptor.AutoCloseInputStream(ui.executeShellCommand(command))
         .bufferedReader().use { it.readText().trim() }
@@ -124,7 +124,7 @@ class NativeTimingTest {
         for (id in apps) {
             open(id)
             if (id == apps.last()) {
-                await(service, "$id can process its own website data in Moksha Runtime. Other apps’ sign-ins stay separate. You can revoke access in Moksha Runtime.")
+                await(service, "$id will use Moksha on this phone to process its own website data. Other apps’ sign-ins stay separate. You can revoke access in Moksha under Settings › Runtime.")
                 touch(await(service, "Allow"))
             }
             await(id, "Fixture empty")

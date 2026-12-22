@@ -10,3 +10,6 @@
 #-keepclassmembers class fqcn.of.javascript.interface.for.webview {
 #   public *;
 #}
+
+# The shared renderer library calls and registers these native methods by name.
+-keep class computer.nirvana.moksha.service.Renderer { *; }

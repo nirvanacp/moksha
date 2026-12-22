@@ -58,11 +58,11 @@ object AppletsScreens {
         page.inset(runtimeChip(ctx), 4)
 
         if (applets.isEmpty()) {
-            page.add(Kit.intro(ctx.context, "Install a Standalone or Lite APK and open it from your Android app drawer."))
-            page.add(Kit.section(ctx.context, "Standalone"))
-            page.add(Kit.intro(ctx.context, "The applet includes its runtime. You can use it independently."))
-            page.add(Kit.section(ctx.context, "Lite"))
-            page.add(Kit.intro(ctx.context, "Install Moksha Runtime alongside Lite applets. Open Runtime to manage access."))
+            page.add(Kit.intro(ctx.context, "Install an applet's Android app and open it from your app drawer."))
+            page.add(Kit.section(ctx.context, "Applets that run on their own"))
+            page.add(Kit.intro(ctx.context, "These include everything they need and work without Moksha."))
+            page.add(Kit.section(ctx.context, "Applets that use Moksha"))
+            page.add(Kit.intro(ctx.context, "These are smaller downloads with a small Moksha badge on their icon. Keep Moksha installed to use them. Manage their access in Settings › Runtime."))
             return page.root
         }
 

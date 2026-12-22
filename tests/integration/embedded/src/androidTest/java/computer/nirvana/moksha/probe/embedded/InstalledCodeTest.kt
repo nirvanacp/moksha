@@ -19,7 +19,7 @@ class InstalledCodeTest {
             fun bytes(id: String): Long = stats.queryStatsForPackage(
                 StorageManager.UUID_DEFAULT, id, Process.myUserHandle()
             ).appBytes.also { check(it > 0) }
-            val provider = bytes("computer.nirvana.moksha.runtime.dev")
+            val provider = bytes("computer.nirvana.moksha.dev")
             var standalone = 0L
             var lite = provider
             for (i in 1..10) {

@@ -98,7 +98,7 @@ object SearchScreen {
         Entry(
             "Runtime",
             "Settings",
-            "runtime moksha engine webview gecko version health",
+            "runtime moksha engine webview gecko version health access revoke permission lite",
             R.drawable.ns_cpu,
             Brand.TILE_RUNTIME,
             Nav.Tab.YOU,
