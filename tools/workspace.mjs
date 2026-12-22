@@ -126,7 +126,7 @@ export function repositories() {
 export function checkLayout({ requireApplets = true } = {}) {
   const workspace = readWorkspace();
   const { appletsDirectory } = workspace;
-  for (const dir of ['contracts', 'sdk/applet/shared/core', 'sdk/applet/page', 'sdk/applet/shared/react', 'sdk/applet/react-native', 'packages/cli']) {
+  for (const dir of ['contracts/typescript', 'sdk/applet/shared/core', 'sdk/applet/page', 'sdk/applet/shared/react', 'sdk/applet/react-native', 'packages/cli']) {
     requireValue(existsSync(path.join(root, dir, 'package.json')), 'Missing local workspace ' + dir);
   }
   requireValue(!requireApplets || existsSync(appletsDirectory), `Missing the applets folder ${appletsDirectory}. Run npm run setup and clone applet repositories into it as <owner>/<repository>, or set applets.directory in ${CONFIG}.`);

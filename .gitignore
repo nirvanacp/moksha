@@ -14,7 +14,7 @@
 !/LICENSE
 !/README.md
 !/android/
-!/crates/
+!/runtime/
 !/docs/
 !/moksha.packages.json
 !/moksha.workspace.json

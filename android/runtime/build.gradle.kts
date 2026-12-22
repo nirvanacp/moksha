@@ -65,7 +65,7 @@ androidComponents.onVariants { variant ->
             sdk.set(settings.getProperty("sdk.dir") ?: providers.environmentVariable("ANDROID_HOME").orNull
                 ?: providers.environmentVariable("ANDROID_SDK_ROOT").orNull ?: "")
             inputs.files(fileTree(root) {
-                include("Cargo.toml", "Cargo.lock", "rust-toolchain.toml", "crates/**", "android/native/**", "android/native-local/**",
+                include("Cargo.toml", "Cargo.lock", "rust-toolchain.toml", "contracts/rust/**", "runtime/host/**", "runtime/servelet/**", "android/native/**", "android/native-local/**",
                     "android/tools/build.mjs", "tools/workspace.mjs", "moksha.workspace.json", "contracts/generated/**")
                 exclude("**/target/**")
             })

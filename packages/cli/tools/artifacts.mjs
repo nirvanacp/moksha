@@ -7,7 +7,7 @@ import { CHECKOUT } from './checkout.mjs';
 export async function contentHash(home, target) {
   const hash = createHash('sha256');
   const dir = {
-    contracts: 'contracts', cli: 'packages/cli', core: 'sdk/applet/shared/core',
+    contracts: 'contracts/typescript', cli: 'packages/cli', core: 'sdk/applet/shared/core',
     page: 'sdk/applet/page', react: 'sdk/applet/shared/react', 'react-native': 'sdk/applet/react-native',
   }[target];
   async function add(file) {

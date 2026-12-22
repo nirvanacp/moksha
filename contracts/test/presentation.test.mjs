@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { initialState, presentation } from '../dist/coordinator.js';
+import { initialState, presentation } from '../typescript/dist/coordinator.js';
 
 const cases = JSON.parse(readFileSync(new URL('./presentation.json', import.meta.url)));
 test('website fallback matrix', () => {

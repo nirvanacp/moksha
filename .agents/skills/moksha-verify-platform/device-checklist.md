@@ -54,7 +54,7 @@ Use controlled applet pages and the native SDK. Check the visible result and eve
 | Trusted input | A `click` with `input: "trusted"` in a hidden context, then the same while that context is revealed | The page sees trusted events and the soft keyboard stays closed; revealed, `INPUT_UNAVAILABLE` |
 | Resting context | Open X, idle 10 s on Home; measure CPU of Moksha and its renderers over 10 s | At most 400 ms/s on X, 250 Spotify, 50 HN, 60 Gmail; at most 30 ms/s 5 s after Android Home; the first tap on a like or a tab still acts |
 | Hold | Play a track in Spotify, browse the applet for 2 min across a track change | Audio continues through the track change and the now-playing bar follows within 1.5 s; log shows `context.hold` `running` while playing and `null` after pause |
-| Compat mirror | Edit one constant in `crates/contracts`, run `npm run check:packages`, revert | The check fails naming the constant |
+| Compat mirror | Edit one constant in `contracts/rust`, run `npm run check:packages`, revert | The check fails naming the constant |
 
 ## Tools
 

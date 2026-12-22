@@ -1,8 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { decodeFrame } from '../dist/runtime.js';
-import { MAX_BYTES } from '../dist/runtime.generated.js';
+import { decodeFrame } from '../typescript/dist/runtime.js';
+import { MAX_BYTES } from '../typescript/dist/runtime.generated.js';
 const cases = JSON.parse(readFileSync(new URL('../generated/frames.json', import.meta.url)));
 for (const {name, valid, wire} of cases) {
   test(name, () => {

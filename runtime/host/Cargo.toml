@@ -8,8 +8,8 @@ license.workspace = true
 
 [dependencies]
 getrandom = "=0.4.3"
-moksha-contracts = { path = "../contracts" }
-moksha-servelet-runtime = { path = "../servelet-runtime" }
+moksha-contracts = { path = "../../contracts/rust" }
+moksha-servelet-runtime = { path = "../servelet" }
 serde_json = { workspace = true, features = ["raw_value"] }
 url.workspace = true
 serde.workspace = true

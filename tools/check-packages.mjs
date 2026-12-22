@@ -4,9 +4,9 @@ import { fileURLToPath } from 'node:url';
 import { checkLayout, root } from './workspace.mjs';
 
 import { requireValue } from '../packages/cli/tools/applet/manifest.mjs';
-const COMPAT_SOURCE = 'contracts/src/compat.ts';
+const COMPAT_SOURCE = 'contracts/typescript/src/compat.ts';
 
-/** `COMPAT` as written in the framework's `contracts/src/compat.ts`. */
+/** `COMPAT` as written in the framework's `contracts/typescript/src/compat.ts`. */
 async function typescriptTable() {
   const source = await readFile(path.join(root, COMPAT_SOURCE), 'utf8');
   const body = source.match(/export const COMPAT = \{([^}]*)\}/)?.[1];
@@ -16,11 +16,11 @@ async function typescriptTable() {
   return table;
 }
 
-/** The constants of `pub mod compat` in `crates/contracts/src/generated.rs`, keyed in camelCase. */
+/** The constants of `pub mod compat` in `contracts/rust/src/generated.rs`, keyed in camelCase. */
 async function rustTable() {
-  const source = await readFile(path.join(root, 'crates/contracts/src/generated.rs'), 'utf8');
+  const source = await readFile(path.join(root, 'contracts/rust/src/generated.rs'), 'utf8');
   const body = source.match(/pub mod compat \{([^}]*)\}/)?.[1];
-  requireValue(body, 'crates/contracts/src/generated.rs must define pub mod compat');
+  requireValue(body, 'contracts/rust/src/generated.rs must define pub mod compat');
   const table = {};
   for (const [, name, value] of body.matchAll(/pub const ([A-Z_]+): u32 = (\d+);/g)) {
     table[name.toLowerCase().replace(/_([a-z])/g, (_, c) => c.toUpperCase())] = Number(value);

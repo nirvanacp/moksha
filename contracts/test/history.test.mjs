@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { initialState, reduce } from '../dist/coordinator.js';
+import { initialState, reduce } from '../typescript/dist/coordinator.js';
 
 test('renderer screen history replays on the foreground coordinator', () => {
   const trace = JSON.parse(readFileSync(new URL('./traces/history.json', import.meta.url)));

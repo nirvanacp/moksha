@@ -88,9 +88,9 @@ function generate(out) {
   }
   const lines = (obj, fn) => entries(obj).map(([name, value]) => fn(name, value)).join('\n');
   const numbers = { ...compat, sdkContract: contract, maxBytes };
-  emit('contracts/src/compat.ts', 'export const COMPAT = {\n' +
+  emit('contracts/typescript/src/compat.ts', 'export const COMPAT = {\n' +
     lines(compat, (name, n) => '  ' + name + ': ' + n + ',') + '\n} as const;\n\nexport type Compat = typeof COMPAT;');
-  emit('contracts/src/errors.ts', 'export const ERROR_CODES = ' + JSON.stringify(codes, null, 2) + ' as const;\n' +
+  emit('contracts/typescript/src/errors.ts', 'export const ERROR_CODES = ' + JSON.stringify(codes, null, 2) + ' as const;\n' +
     'export type ErrorCode = (typeof ERROR_CODES)[number];\n' +
     'export function isErrorCode(value: unknown): value is ErrorCode {\n  return typeof value === "string" && (ERROR_CODES as readonly string[]).includes(value);\n}\n' +
     'export const runtimeErrors = ' + JSON.stringify(documentErrors, null, 2) + ' as const;');
@@ -113,14 +113,14 @@ function generate(out) {
     const {kind, operation} = frame.properties;
     return [kind.const + '.' + operation.const, frame];
   }));
-  emit('contracts/src/runtime.generated.ts',
+  emit('contracts/typescript/src/runtime.generated.ts',
     'export const CONTRACT = ' + contract + ' as const;\nexport const MAX_BYTES = ' + maxBytes + ';\n' +
     'export const signatures = ' + JSON.stringify(signatures) + ' as const;\n' +
     'export const definitions = ' + JSON.stringify(models) + ' as const;\n' +
     'export const operations = ' + JSON.stringify(operations) + ' as const;\n' +
     'export const events = ' + JSON.stringify(events) + ' as const;\n\n' +
     modelCode('ts') + '\n\nexport type Frame =\n  ' + frames.map(f => type(f, 'ts')).join('\n  | ') + ';');
-  emit('crates/contracts/src/generated.rs',
+  emit('contracts/rust/src/generated.rs',
     'pub mod compat {\n' + lines(compat, (name,n) => '    pub const ' + snake(name).toUpperCase() + ': u32 = ' + n + ';') + '\n}\n' +
     '#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Deserialize, serde::Serialize)]\n#[serde(rename_all = "SCREAMING_SNAKE_CASE")]\npub enum ErrorCode {\n' +
     codes.map(code => '    ' + variant(code) + ',').join('\n') + '\n}\n' +

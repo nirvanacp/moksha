@@ -12,5 +12,5 @@ name = "moksha_host"
 crate-type = ["cdylib"]
 
 [dependencies]
-moksha-host = { path = "../../crates/host" }
+moksha-host = { path = "../../runtime/host" }
 jni = "=0.22.4"

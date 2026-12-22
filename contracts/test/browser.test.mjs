@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { initialState, reduce } from '../dist/coordinator.js';
+import { initialState, reduce } from '../typescript/dist/coordinator.js';
 
 test('the browser driver and the foreground agree on history and sign-in effects', () => {
   const trace = JSON.parse(readFileSync(new URL('./traces/browser.json', import.meta.url)));

@@ -23,7 +23,7 @@ These two windows never talk to each other directly. Everything passes through a
  │ Java shell (android/app): creates WebViews, moves them around, carries messages    │
  │        │                                                                           │
  │        ▼                                                                           │
- │ Rust host (crates/host): decides what's allowed, tracks deadlines, caches data    │
+ │ Rust host (runtime/host): decides what's allowed, tracks deadlines, caches data    │
  └────────────────────────────────────────────────────────────────────────────────────┘
 ```
 
@@ -44,7 +44,7 @@ Here's how the Hacker News front page becomes the applet's story list.
 2. **The page module reads the page.** Its `start` function reads the page's HTML and publishes the result under a name, which the code calls a feed. The front page's stories are published as `page.feed("stories", key).publish(records)` ([hn.ts:92](https://github.com/nirvana-applets/hacker-news/blob/develop/src/page/hn.ts)). A record is plain JSON such as `{ title, points, link }`.
 3. **The UI screen subscribes.** The feed screen calls `useFeed("stories", key)` ([feed.tsx:98](https://github.com/nirvana-applets/hacker-news/blob/develop/src/screens/feed.tsx)). The client sends `watch.subscribe` to the host once. The host opens the watch in the current page, and opens it again automatically in every later page that context loads.
 4. **The data streams back.** The agent first sends a full snapshot. After that it sends patches that contain only the records that changed, for example a story whose points went from 128 to 129. The agent groups changes and sends them after 150 ms without further changes, or at least once per second. The host stamps each message with the generation and forwards it to the UI, and React re-renders.
-5. **The host caches the last value.** It keeps the last value of each watch ([store.rs](crates/host/src/store.rs)). When the user comes back to a screen, it shows the cached data straight away, marked as cached, and replaces it with live data when the page reads it. Websites often render after the first read, so an empty read doesn't erase good cached data for 15 seconds.
+5. **The host caches the last value.** It keeps the last value of each watch ([store.rs](runtime/host/src/store.rs)). When the user comes back to a screen, it shows the cached data straight away, marked as cached, and replaces it with live data when the page reads it. Websites often render after the first read, so an empty read doesn't erase good cached data for 15 seconds.
 
 There are two ways to describe what to read:
 

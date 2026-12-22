@@ -29,7 +29,7 @@ test('version set aligns both lockfiles, SDKs and consumer dependencies', t => {
   run('set', version);
   run('check');
   assert.equal(code(), before + 1);
-  for (const file of ['contracts/package.json', 'sdk/applet/flutter/pubspec.yaml']) {
+  for (const file of ['contracts/typescript/package.json', 'sdk/applet/flutter/pubspec.yaml']) {
     assert.equal(readFileSync(join(cwd, file), 'utf8'), source(file));
   }
 });

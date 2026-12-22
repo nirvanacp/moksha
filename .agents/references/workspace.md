@@ -15,14 +15,14 @@ Paths are relative to the [Moksha root](../../AGENTS.md).
 | `android/app/` | Optional Kotlin manager, account access, settings and archived records | Platform |
 | `android/native/` | Rust crate `moksha-host-android`: the JNI binding that builds `libmoksha_host.so`, with the Android event sink and logger | Platform |
 | `android/tools/` | Android build stages and historical benchmark | Platform |
-| `crates/host/` | Rust host crate `moksha-host`, with no Android code: applets, contexts, documents, RPC, storage, services, compatibility, imports, and the `EventSink` and `Logger` traits a binding implements | Platform |
-| `crates/servelet-runtime/` | `moksha-servelet-runtime`: the servelet sandbox, a wasm interpreter with WASI shims and the SQLite bridge, used by the host and runnable on the computer | Platform |
-| `crates/contracts/` | `moksha-contracts`: shell events and commands, document messages, manifest and bundle types, limits, error codes | Platform |
+| `runtime/host/` | Rust host crate `moksha-host`, with no Android code: applets, contexts, documents, RPC, storage, services, compatibility, imports, and the `EventSink` and `Logger` traits a binding implements | Platform |
+| `runtime/servelet/` | `moksha-servelet-runtime`: the servelet sandbox, a wasm interpreter with WASI shims and the SQLite bridge, used by the host and runnable on the computer | Platform |
+| `contracts/rust/` | `moksha-contracts`: shell events and commands, document messages, manifest and bundle types, limits, error codes | Platform |
 | `tools/` | The setup (`setup.mjs`), the workspace finder (`workspace.mjs`, which also finds the development records directory), the package index check, the name check (`check-names.mjs`), local package assembly (`build-local.mjs`), the version tool (`version.mjs`) and the git hooks | Platform |
 | `.agents/skills/` | The shared platform skills, tracked in Moksha (see **Skills**) | Platform |
 | `moksha.workspace.json` | Applet discovery directory. Local packages build in the root npm workspaces. | Platform |
 | `android/provider-shared/`, `android/runtime-ipc/`, `android/runtime-service/` | Lite client, Binder negotiation, consent and shared renderer | Platform |
-| `contracts/src/` | Browser protocol, manifest and bundle validation. Compare compatibility with Rust. | Platform |
+| `contracts/typescript/src/` | Browser protocol, manifest and bundle validation. Compare compatibility with Rust. | Platform |
 | `sdk/applet/shared/core/`, `sdk/applet/page/`, `sdk/applet/shared/react/`, `sdk/applet/react-native/` | Transport, website adapter and native React bindings | Platform |
 | `packages/cli/` | Local applet and servelet commands | Platform |
 | `factory/`, `sdk/servelet/go/` | Builder templates and Go library | Platform |

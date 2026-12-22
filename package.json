@@ -30,7 +30,7 @@
     "check:contracts": "npm run check:generated && npm run typecheck && node --test contracts/test/*.test.mjs && cargo test --locked -p moksha-contracts"
   },
   "workspaces": [
-    "contracts",
+    "contracts/typescript",
     "packages/cli",
     "sdk/applet/react-native",
     "sdk/applet/shared/react",

@@ -22,7 +22,7 @@ const { api, contents, targets } = await import('../packages/cli/tools/applet/ki
 const packages = [];
 const version = JSON.parse(readFileSync(path.join(root, 'package.json'))).version;
 const sha = data => createHash('sha256').update(data).digest('hex');
-for (const directory of ['contracts', 'sdk/applet/shared/core', 'sdk/applet/page', 'sdk/applet/shared/react', 'sdk/applet/react-native', 'packages/cli']) {
+for (const directory of ['contracts/typescript', 'sdk/applet/shared/core', 'sdk/applet/page', 'sdk/applet/shared/react', 'sdk/applet/react-native', 'packages/cli']) {
   const source = path.join(root, directory);
   const cli = directory === 'packages/cli';
   const cwd = cli ? mkdtempSync(path.join(output, 'cli-')) : source;
@@ -52,7 +52,7 @@ for (const directory of ['contracts', 'sdk/applet/shared/core', 'sdk/applet/page
   }
   if (pkg.version !== version) throw new Error('Version mismatch in ' + directory);
   packages.push({ name: pkg.name, version, target: directory, abi: 'js', file: pkg.filename,
-    sha256: sha(readFileSync(path.join(output, pkg.filename))), contentHash: await contentHash(root, path.basename(directory)) });
+    sha256: sha(readFileSync(path.join(output, pkg.filename))), contentHash: await contentHash(root, pkg.name.split('/').at(-1)) });
 }
 writeFileSync(path.join(output, 'manifest.json'), JSON.stringify({ version, packages }, null, 2) + '\n');
 console.log('Local artifacts: ' + packages.map(pkg => pkg.name).join(', '));

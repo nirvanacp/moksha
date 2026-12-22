@@ -310,7 +310,7 @@ class Fetcher internal constructor(context: Context, private val events: Consume
         @Volatile
         var lastRateReset: Long? = null
 
-        /** Equal to `FETCH_HOSTS` in `crates/contracts`; the shell never fetches a host the host did not allow. */
+        /** Equal to `FETCH_HOSTS` in `contracts/rust`; the shell never fetches a host the host did not allow. */
         val FETCH_HOSTS: MutableList<String?> = mutableListOf<String?>(
             "api.github.com",
             "github.com",
