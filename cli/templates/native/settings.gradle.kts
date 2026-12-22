@@ -4,7 +4,7 @@ pluginManagement {
 val home = file(".moksha/sdk")
 dependencyResolutionManagement {
     repositories {
-        exclusiveContent {
+        if (home.resolve("android").isDirectory) exclusiveContent {
             forRepository { maven { url = home.resolve("android").toURI() } }
             filter { includeGroup("computer.nirvana.moksha") }
         }

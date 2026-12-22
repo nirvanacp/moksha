@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 import { readFileSync } from 'node:fs';
+import { DISTRIBUTION } from './checkout.mjs';
 import { globalFlags } from './args.mjs';
 
 const { version } = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
@@ -52,7 +53,10 @@ if (flags.unknown) {
 } else if (noun === 'doctor') {
   try {
     const { localArtifacts } = await import('./artifacts.mjs');
-    await localArtifacts(version, true);
+    if (DISTRIBUTION) {
+      const sdk = JSON.parse(readFileSync(new URL(import.meta.resolve('@nirvanacp/moksha/package.json')), 'utf8'));
+      if (sdk.version !== version) throw Error('Install the matching Moksha SDK');
+    } else await localArtifacts(version, true);
     console.log(JSON.stringify({ ok: true, version, node: process.versions.node, targets: (await import('./applet/kit.mjs')).targets.filter(name => name !== 'servelet') }));
   } catch (error) {
     console.error(JSON.stringify({ ok: false, error: { code: 'LOCAL_BUILD', message: error.message } }));

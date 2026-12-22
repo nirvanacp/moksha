@@ -19,3 +19,6 @@ function findCheckout() {
 }
 
 export const CHECKOUT = findCheckout();
+
+// Local tarballs still verify workspace hashes. Only the registry CLI carries build tools.
+export const DISTRIBUTION = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).name === '@nirvanacp/cli';

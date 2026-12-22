@@ -11,13 +11,15 @@ import { fileURLToPath } from 'node:url';
 import { decodeApplet } from '@moksha/contracts';
 import { emptyDirectory, stageKit, projectKit } from './kit.mjs';
 import { existsSync } from 'node:fs';
-import { CHECKOUT } from '../checkout.mjs';
+import { CHECKOUT, DISTRIBUTION } from '../checkout.mjs';
 
 const templates = fileURLToPath(new URL('../../templates/native/', import.meta.url));
 const hash = value => createHash('sha256').update(value).digest('hex');
 const native = ['kotlin', 'java', 'flutter', 'react-native'];
 const validName = /^[A-Za-z][A-Za-z0-9_]{0,79}$/;
+const packageRoot = fileURLToPath(new URL('../../', import.meta.url));
 const root = () => {
+  if (DISTRIBUTION) return packageRoot;
   const path = process.env.MOKSHA_HOME || CHECKOUT;
   if (!path || !existsSync(join(path, 'android/gradlew')) || !existsSync(join(path, 'sdk/applet/page/dist/index.js')))
     throw Error('Set MOKSHA_HOME to the workspace and run npm run build:local there.');
@@ -65,11 +67,11 @@ export async function createNative(directory, options) {
   const ignore = '.moksha/sdk/\n.gradle/\n.kotlin/\nbuild/\nlocal.properties\n';
   await writeFile(join(dir, '.gitignore'), ignore + (flutter ? '.dart_tool/\n.flutter-plugins*\n' : ''));
   if (target === 'react-native') {
-    const sdk = await localArtifacts(TOOLS_VERSION, true, true);
-    await sdk.stage(dir);
+    const sdk = DISTRIBUTION ? null : await localArtifacts(TOOLS_VERSION, true, true);
+    await sdk?.stage(dir);
     await writeFile(join(dir, '.gitignore'), ignore + 'node_modules/\n.cxx/\n');
     const pkg = JSON.parse(await readFile(join(templates, 'react-native/package.json'), 'utf8'));
-    Object.assign(pkg.dependencies, sdk.dependencies);
+    Object.assign(pkg.dependencies, sdk?.dependencies ?? { '@nirvanacp/moksha': TOOLS_VERSION });
     await writeFile(join(dir, 'package.json'), JSON.stringify(pkg, null, 2) + '\n');
     for (const file of [
       'index.js', 'metro.config.js', 'babel.config.js', 'android/build.gradle',
@@ -98,7 +100,7 @@ export async function createNative(directory, options) {
     await template('flutter/main.dart', 'lib/main.dart');
     const vendor = join(dir, 'vendor/moksha');
     for (const path of ['pubspec.yaml', 'lib', 'android/build.gradle', 'android/src/main']) {
-      await cp(join(root(), 'target/local/native/sdk/applet/flutter', path), join(vendor, path), {
+      await cp(join(root(), DISTRIBUTION ? 'sdk/applet/flutter' : 'target/local/native/sdk/applet/flutter', path), join(vendor, path), {
         recursive: true, filter: async source => {
           if ((await lstat(source)).isSymbolicLink()) throw Error('Unexpected SDK symlink');
           return true;
@@ -152,7 +154,9 @@ export async function prepareNative(directory, emit = false) {
   if (existsSync(gradleFile)) validateProviderScope(await readFile(gradleFile, 'utf8'));
   const kit = join(dir, 'factory');
   const warnings = await projectKit(kit, app.target) ?? [];
-  const packed = await build({ entryPoints: [join(dir, 'page.ts')], nodePaths: [join(root(), 'node_modules')],
+  const packed = await build({ entryPoints: [join(dir, 'page.ts')], nodePaths: DISTRIBUTION
+    ? [resolve(dirname(fileURLToPath(import.meta.resolve('@nirvanacp/moksha/package.json'))), '../..')]
+    : [join(root(), 'node_modules')],
     bundle: true, platform: 'browser', format: 'iife', target: 'es2022', write: false, logLevel: 'silent' });
   const script = packed.outputFiles[0].contents;
   if (!script.length || script.length > 4194304) throw Error('Page module exceeds limit');
@@ -203,7 +207,7 @@ export async function buildNative(directory, { runtime, release = false } = {}) 
   }
   function run(command, args, capture = false) {
     const child = spawnSync(command, args, { cwd: dir, encoding: 'utf8',
-      env: { ...process.env, MOKSHA_HOME: root() }, stdio: ['ignore', capture ? 'pipe' : 2, 2] });
+      env: DISTRIBUTION ? process.env : { ...process.env, MOKSHA_HOME: root() }, stdio: ['ignore', capture ? 'pipe' : 2, 2] });
     if (child.error) throw child.error;
     if (child.status !== 0) throw Error(command + ' failed during Android applet build');
     return child.stdout;
@@ -211,15 +215,16 @@ export async function buildNative(directory, { runtime, release = false } = {}) 
   const gradle = join(root(), 'android/gradlew');
   const flags = ['--max-workers=2'];
   const tasks = modes.map(mode => mode === 'shared' ? 'exportSharedSdk' : 'exportEmbeddedSdk');
-  const service = join(root(), 'apps/runtime/build/outputs/apk/developer/runtime-service-developer.apk');
+  const service = DISTRIBUTION ? process.env.MOKSHA_RUNTIME_APK : join(root(), 'apps/runtime/build/outputs/apk/developer/runtime-service-developer.apk');
   let policy;
   if (modes.includes('shared') && !release) tasks.push(':runtime-service:assembleDeveloper');
-  run(gradle, ['-p', join(root(), 'android'), ...flags, ...tasks]);
+  if (!DISTRIBUTION) run(gradle, ['-p', join(root(), 'android'), ...flags, ...tasks]);
   if (modes.includes('shared')) {
     let signer;
     if (release) {
       signer = releaseSigner;
     } else {
+      if (!service || !existsSync(service)) throw Error('Set MOKSHA_RUNTIME_APK to the matching Runtime Dev APK');
       if (!process.env.ANDROID_HOME) throw Error('Set ANDROID_HOME for Lite development builds');
       const tools = join(process.env.ANDROID_HOME, 'build-tools');
       const version = (await readdir(tools)).filter(v => /^\d+\.\d+\.\d+$/.test(v))
@@ -245,13 +250,15 @@ export async function buildNative(directory, { runtime, release = false } = {}) 
   }
   await mkdir(sdk);
   await writeFile(join(sdk, '.generated-by-moksha'), TOOLS_VERSION);
-  await cp(join(root(), 'target/local/android'), join(sdk, 'android'), {
+  const repository = DISTRIBUTION ? process.env.MOKSHA_MAVEN_REPOSITORY : join(root(), 'target/local/android');
+  const group = 'computer/nirvana/moksha';
+  if (repository) await cp(resolve(repository, group), join(sdk, 'android', group), {
     recursive: true, filter: async source => {
       if ((await lstat(source)).isSymbolicLink()) throw Error('Unexpected SDK symlink');
       return true;
     },
   });
-  await cp(join(root(), 'target/local/native/android/gradle/libs.versions.toml'), join(sdk, 'libs.versions.toml'));
+  await cp(join(root(), DISTRIBUTION ? 'android/gradle/libs.versions.toml' : 'target/local/native/android/gradle/libs.versions.toml'), join(sdk, 'libs.versions.toml'));
   if (result.target === 'flutter') {
     const { engineRevision } = JSON.parse(run('flutter', ['--version', '--machine'], true));
     if (!/^[a-f0-9]{40}$/.test(engineRevision)) throw Error('Unsupported Flutter engine revision');
