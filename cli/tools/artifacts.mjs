@@ -23,7 +23,7 @@ export async function contentHash(home, target) {
   }
   for (const file of ['package-lock.json', 'tsconfig.base.json', 'tools/build-local.mjs', dir + '/package.json', dir + '/LICENSE']) await add(file);
   if (target === 'cli') {
-    for (const sub of ['contracts/src', 'sdk/applet/shared/core/src', 'sdk/applet/page/src', 'sdk/applet/shared/react/src',
+    for (const sub of ['contracts/typescript/src', 'sdk/applet/shared/core/src', 'sdk/applet/page/src', 'sdk/applet/shared/react/src',
       'sdk/applet/react-native/src', 'sdk/applet/flutter/lib']) await tree(sub);
     for (const input of ['android/build.gradle.kts', 'android/settings.gradle.kts', 'android/gradle/libs.versions.toml',
       'runtime/android/api/consumer-rules.pro', 'runtime/android/session/consumer-rules.pro', 'runtime/android/providers/embedded/consumer-rules.pro'])
