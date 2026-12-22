@@ -22,11 +22,14 @@ private const val DRAIN_RETRY_MS = 2010L
 /** One delayed read per failed snapshot. Never replay an action or a rejected patch. */
 internal class SnapshotRetry(private val handler: android.os.Handler, private val delayMs: Long = DRAIN_RETRY_MS) {
     private var pending: Runnable? = null
+    private var attempts = 0
     internal var nextDelay = delayMs
         private set
 
     fun schedule(read: () -> Unit) {
-        if (pending != null) return
+        // A silent page gets five delayed reads. Explicit refresh starts a new budget.
+        if (pending != null || attempts >= 5) return
+        attempts++
         val task = Runnable {
             pending = null
             read()
@@ -37,6 +40,7 @@ internal class SnapshotRetry(private val handler: android.os.Handler, private va
     }
 
     fun cancel() {
+        attempts = 0
         nextDelay = delayMs
         pending?.let(handler::removeCallbacks)
         pending = null
@@ -195,6 +199,14 @@ internal class WebsitePort(
     }
 
     fun refresh(id: String) {
+        val watch = watches[id] ?: return
+        watch.retry.cancel()
+        watch.syncing = false
+        watch.revision = 0
+        requestSnapshot(id)
+    }
+
+    private fun requestSnapshot(id: String) {
         if (id in watches) call("watch.resync", JSONObject().put("id", id))
     }
 
@@ -764,7 +776,7 @@ internal class WebsitePort(
                 if (current() && watch.syncing) {
                     // Arm before dispatch. A successful or terminal reply cancels the timer.
                     retrySnapshot()
-                    refresh(id)
+                    requestSnapshot(id)
                 }
             }
         }
@@ -774,16 +786,17 @@ internal class WebsitePort(
             if (!watch.syncing) {
                 watch.syncing = true
                 retrySnapshot()
-                refresh(id)
+                requestSnapshot(id)
             }
             return false
         }
         watch.sequence = seq
         if (data.optString("status") == "error") {
             watch.revision = 0
-            watch.retry.cancel()
-            if (!watch.syncing) refresh(id)
+            val first = !watch.syncing
             watch.syncing = true
+            retrySnapshot()
+            if (first) requestSnapshot(id)
             failure("readerFailed")
             return false
         }
@@ -814,9 +827,9 @@ internal class WebsitePort(
             when {
                 first && code == "outOfSync" -> {
                     retrySnapshot()
-                    refresh(id)
+                    requestSnapshot(id)
                 }
-                first && code in setOf("contextReplaced", "conflict", "invalidInput") -> refresh(id)
+                first && code in setOf("contextReplaced", "conflict", "invalidInput") -> requestSnapshot(id)
                 code in setOf("overload", "outOfSync", "deadline", "uncertainExecution") ->
                     retrySnapshot()
                 else -> watch.retry.cancel()
