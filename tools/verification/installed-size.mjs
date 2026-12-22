@@ -33,7 +33,7 @@ const run = (file, ...args) => execFileSync(file, args, { cwd: temp, stdio: 'inh
 try {
   run(process.execPath, cli, 'applet', 'create', base, '--target', 'java', '--mode', 'embedded', '--id', 'example.size.java');
   run(process.execPath, cli, 'applet', 'build', base, '--runtime', 'all');
-  install(service, join(root, 'android/runtime-service/build/outputs/apk/developer/runtime-service-developer.apk'));
+  install(service, join(root, 'apps/runtime/build/outputs/apk/developer/runtime-service-developer.apk'));
   const policy = readFileSync(join(base, 'build/generated/moksha/liteDeveloperAssets/moksha-runtime.txt'), 'utf8');
   // Hold the generated app and SDK constant. Only Android package identity changes.
   const gradle = join(base, 'build.gradle.kts');

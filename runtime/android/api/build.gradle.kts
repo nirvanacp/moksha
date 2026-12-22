@@ -8,7 +8,7 @@ android {
         consumerProguardFiles("consumer-rules.pro")
     }
     buildTypes { create("developer") { initWith(getByName("debug")) } }
-    sourceSets.getByName("main").kotlin.srcDir("../../contracts/generated/android")
+    sourceSets.getByName("main").kotlin.srcDir("../../../contracts/generated/android")
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17

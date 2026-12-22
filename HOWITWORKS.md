@@ -20,7 +20,7 @@ These two windows never talk to each other directly. Everything passes through a
            │ JSON text messages                             └────────────┬─────────────┘
            ▼                                                             ▲
  ┌──────────────────────────────────────────────────────────────────────┴─────────────┐
- │ Java shell (android/app): creates WebViews, moves them around, carries messages    │
+ │ Java shell (apps/manager): creates WebViews, moves them around, carries messages    │
  │        │                                                                           │
  │        ▼                                                                           │
  │ Rust host (runtime/host): decides what's allowed, tracks deadlines, caches data    │
@@ -62,7 +62,7 @@ Here's what happens when the user taps upvote on a story.
 1. **The UI asks for a command.** The client sends `page.call` with `op: "invoke"`, `command: "setVoted"`, the story id, `voted: true`, the signed-in account name, and the generation the UI last saw.
 2. **The host checks the request.** If the website window has loaded a new page since then, the generation doesn't match and the call fails with `CONTEXT_REPLACED`, so a click never lands on the wrong page. The host also limits inputs to a burst of 20, then one per second, and starts a deadline. Then it forwards the call to the page agent.
 3. **The page module returns a plan.** First, `allowCommand` checks that the page's signed-in account matches the one the UI named. Then `setVoted` ([read.ts:283](https://github.com/nirvana-applets/hacker-news/blob/develop/src/adapter/read.ts)) inspects the page. If the story already shows as voted, it returns `{ satisfied: true }` and nothing is clicked. Otherwise it returns `{ steps: [click on #up_<id>], until: page shows voted }`. Commands never click anything themselves. They describe the clicks, and the agent performs them.
-4. **The agent performs the steps.** It checks that the target is visible, enabled and not covered, then clicks it. By default the click is a JavaScript event. Some websites ignore JavaScript-generated events, so an applet can ask for trusted input instead. The agent then sends the click to the Java shell, which injects real Android touch events into the hidden WebView ([Input.java](android/app/src/main/java/computer/nirvana/moksha/Input.java)).
+4. **The agent performs the steps.** It checks that the target is visible, enabled and not covered, then clicks it. By default the click is a JavaScript event. Some websites ignore JavaScript-generated events, so an applet can ask for trusted input instead. The agent then sends the click to the Java shell, which injects real Android touch events into the hidden WebView ([Input.java](apps/manager/src/main/java/computer/nirvana/moksha/Input.java)).
 5. **The agent reports what happened.** It waits for the `until` condition and answers with one of four outcomes:
    - `observed`: it worked.
    - `failed`: nothing happened.

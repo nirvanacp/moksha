@@ -1,6 +1,6 @@
 plugins { alias(libs.plugins.android.application) }
 
-val appBuild = providers.fileContents(rootProject.layout.projectDirectory.file("app/build.gradle.kts")).asText.get()
+val appBuild = providers.fileContents(rootProject.layout.projectDirectory.file("../apps/manager/build.gradle.kts")).asText.get()
 android {
     namespace = "computer.nirvana.moksha.service"
     compileSdk = 37
@@ -21,9 +21,9 @@ android {
         }
         getByName("release") { resValue("string", "runtime_name", "Moksha Runtime") }
     }
-    sourceSets.getByName("main").kotlin.srcDir("../native/renderer")
+    sourceSets.getByName("main").kotlin.srcDir("../../runtime/android/bindings/host/renderer")
     for (variant in listOf("developer", "release")) {
-        sourceSets.getByName(variant).jniLibs.srcDir("../runtime/build/generated/moksha/$variant/jniLibs")
+        sourceSets.getByName(variant).jniLibs.srcDir("../../runtime/android/session/build/generated/moksha/$variant/jniLibs")
     }
     buildFeatures { resValues = true }
     testBuildType = "developer"

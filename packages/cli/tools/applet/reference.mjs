@@ -56,7 +56,7 @@ export function generateReference(root) {
         declarations[owner].push(compact(property[0]));
       }
     }
-    const client = 'android/client/src/main/kotlin/computer/nirvana/moksha/client/NativeSession.kt';
+    const client = 'runtime/android/client/src/main/kotlin/computer/nirvana/moksha/client/NativeSession.kt';
     declarations.SessionSignal = pick(client, /^sealed interface SessionSignal[^]*?^}/gm);
     declarations.values = pick(client, /^(?:data class (?:Document|Destination)|enum class Mode|fun interface Decoder|interface Codec).*$/gm);
     if (java) {

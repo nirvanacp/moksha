@@ -1,5 +1,5 @@
 // The Moksha version, kept in one place per build system: versionName and versionCode in
-// android/app/build.gradle.kts, the [workspace.package] version of the crates in Cargo.toml and
+// apps/manager/build.gradle.kts, the [workspace.package] version of the crates in Cargo.toml and
 // Cargo.lock, npm workspaces and their lock.
 // Android builds are distributed privately.
 //
@@ -19,7 +19,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const GRADLE = 'android/app/build.gradle.kts';
+const GRADLE = 'apps/manager/build.gradle.kts';
 const CARGO = 'Cargo.toml';
 const LOCK = 'Cargo.lock';
 const PACKAGE = 'package.json';

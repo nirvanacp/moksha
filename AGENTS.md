@@ -8,7 +8,7 @@ Moksha applets are Android apps with their own screens, data and website session
 
 If the supplied copy ends before **Releases**, read the missing rules from disk. Paths are relative to the Moksha root. Identify layers and Git owners even for questions and reviews. Use the [repository map](.agents/references/workspace.md) when locating components.
 
-1. **Platform** covers the Android shell, native bindings, host, crates, tooling, reference applet, SDKs, Go library and shared Factory guidance. Keep capabilities independent of individual applets. For shell UI read [android/app/AGENTS.md](android/app/AGENTS.md).
+1. **Platform** covers the Android shell, native bindings, host, crates, tooling, reference applet, SDKs, Go library and shared Factory guidance. Keep capabilities independent of individual applets. For shell UI read [apps/manager/AGENTS.md](apps/manager/AGENTS.md).
 2. **Applet** covers website adapters, screens, rules and data. Read the applet repository's instructions and matching exported kit (`factory/AGENTS.md` and its `factory/applets/AGENTS.md` relative to that repository). Resolve by manifest id with `node tools/workspace.mjs applets`. Discovery stops six levels below the configured applets directory, including owner and repository.
 3. **Servelet** covers the applet's Go/SQLite backend. Read the matching kit's `factory/servelets/AGENTS.md` and the owning repository's instructions. Check applet-local and shared servelet locations.
 

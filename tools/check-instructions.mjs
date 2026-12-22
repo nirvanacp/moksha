@@ -4,7 +4,7 @@ import { basename, dirname, join, resolve } from 'node:path';
 
 const read = file => readFileSync(file, 'utf8');
 const files = new Set([
-  'AGENTS.md', 'android/app/AGENTS.md',
+  'AGENTS.md', 'apps/manager/AGENTS.md',
   ...globSync('.agents/**/*.md'), ...globSync('factory/**/*.md'),
 ]);
 let failures = 0;

@@ -1,15 +1,16 @@
 [package]
-name = "moksha-local-android"
+name = "moksha-host-android"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 publish.workspace = true
 license.workspace = true
 
+# The library the Android shell loads: System.loadLibrary("moksha_host").
 [lib]
-name = "moksha_local"
+name = "moksha_host"
 crate-type = ["cdylib"]
 
 [dependencies]
-moksha-host = { path = "../../runtime/host" }
+moksha-host = { path = "../../../host" }
 jni = "=0.22.4"

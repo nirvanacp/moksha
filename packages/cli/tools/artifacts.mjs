@@ -26,13 +26,13 @@ export async function contentHash(home, target) {
     for (const sub of ['contracts/src', 'sdk/applet/shared/core/src', 'sdk/applet/page/src', 'sdk/applet/shared/react/src',
       'sdk/applet/react-native/src', 'sdk/applet/flutter/lib']) await tree(sub);
     for (const input of ['android/build.gradle.kts', 'android/settings.gradle.kts', 'android/gradle/libs.versions.toml',
-      'android/runtime-api/consumer-rules.pro', 'android/runtime/consumer-rules.pro', 'android/provider-embedded/consumer-rules.pro'])
+      'runtime/android/api/consumer-rules.pro', 'runtime/android/session/consumer-rules.pro', 'runtime/android/providers/embedded/consumer-rules.pro'])
       await add(input);
-    await add('android/provider-shared/consumer-rules.pro');
-    for (const sub of ['android/provider-common/src/main', 'android/native/src', 'android/native-local/src']) await tree(sub);
-    for (const file of ['Cargo.lock', 'Cargo.toml', 'android/native/Cargo.toml', 'android/native-local/Cargo.toml', 'android/tools/build.mjs']) await add(file);
+    await add('runtime/android/providers/shared/consumer-rules.pro');
+    for (const sub of ['runtime/android/providers/common/src/main', 'runtime/android/bindings/host/src', 'runtime/android/bindings/local/src']) await tree(sub);
+    for (const file of ['Cargo.lock', 'Cargo.toml', 'runtime/android/bindings/host/Cargo.toml', 'runtime/android/bindings/local/Cargo.toml', 'android/tools/build.mjs']) await add(file);
     for (const module of ['runtime-api', 'diagnostics', 'runtime', 'provider-embedded', 'provider-shared', 'runtime-ipc', 'browser', 'client', 'sdk-java', 'sdk-kotlin']) {
-      const source = module.startsWith('sdk-') ? 'sdk/applet/' + module.slice(4) : 'android/' + module;
+      const source = androidSource(module);
       await tree(source + '/src/main');
       await add(source + '/build.gradle.kts');
     }
@@ -76,4 +76,19 @@ export async function localArtifacts(version, react, native = false) {
       for (const {file, data} of files.values()) await writeFile(path.join(dest, file), data, {flag: 'wx'});
     },
   };
+}
+
+export function androidSource(module) {
+  return {
+    'runtime-api': 'runtime/android/api',
+    'runtime': 'runtime/android/session',
+    'browser': 'runtime/android/browser/webview',
+    'runtime-ipc': 'runtime/android/ipc',
+    'client': 'runtime/android/client',
+    'diagnostics': 'runtime/android/diagnostics',
+    'provider-embedded': 'runtime/android/providers/embedded',
+    'provider-shared': 'runtime/android/providers/shared',
+    'sdk-java': 'sdk/applet/java',
+    'sdk-kotlin': 'sdk/applet/kotlin',
+  }[module];
 }

@@ -57,7 +57,7 @@ try {
     requireEmpty(service);
     execFileSync(join(root, 'android/gradlew'), ['-p', join(root, 'android'), '--max-workers=2',
       ':runtime-service:assembleDeveloper'], { stdio: 'inherit' });
-    const apk = join(root, 'android/runtime-service/build/outputs/apk/developer/runtime-service-developer.apk');
+    const apk = join(root, 'apps/runtime/build/outputs/apk/developer/runtime-service-developer.apk');
     install(service, apk);
   }
   const ids = new Set();
@@ -171,7 +171,7 @@ try {
     const suites = timing ? ['native-timing'] : faults ? ['missing-runtime', 'lost-runtime', 'removed-runtime'] : toolkit ? [subset] : lite ? ['lite-restore'] : consumersOnly ? ['consumers'] : ['consumers', 'toolkits', 'react-sdk', 'adapter'];
     for (const suite of suites) {
       if (faults && suite === 'lost-runtime') install('computer.nirvana.moksha.runtime.dev',
-        join(root, 'android/runtime-service/build/outputs/apk/developer/runtime-service-developer.apk'));
+        join(root, 'apps/runtime/build/outputs/apk/developer/runtime-service-developer.apk'));
       if (faults && suite === 'removed-runtime') {
         const service = 'computer.nirvana.moksha.runtime.dev';
         if (installed.at(-1) !== service || !adb('uninstall', service).endsWith('Success')) throw Error('Runtime removal failed');

@@ -211,7 +211,7 @@ export async function buildNative(directory, { runtime, release = false } = {}) 
   const gradle = join(root(), 'android/gradlew');
   const flags = ['--max-workers=2'];
   const tasks = modes.map(mode => mode === 'shared' ? 'exportSharedSdk' : 'exportEmbeddedSdk');
-  const service = join(root(), 'android/runtime-service/build/outputs/apk/developer/runtime-service-developer.apk');
+  const service = join(root(), 'apps/runtime/build/outputs/apk/developer/runtime-service-developer.apk');
   let policy;
   if (modes.includes('shared') && !release) tasks.push(':runtime-service:assembleDeveloper');
   run(gradle, ['-p', join(root(), 'android'), ...flags, ...tasks]);

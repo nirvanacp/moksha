@@ -16,7 +16,7 @@ const ALLOWED = [/nirvanacp/gi, /nirvana-applets/gi, /nirvana\.computer/gi, /com
 const ALLOWED_IN = [
   [/^licenses\/framework-MIT\.txt$/, /Nirvana Computers/g],
   [/(^|\/)LICENSE$/, /Nirvana Computers/g],
-  [/^android\/app\/src\/main\/res\/values\/strings\.xml$/, /Nirvana Computers/g],
+  [/^apps\/manager\/src\/main\/res\/values\/strings\.xml$/, /Nirvana Computers/g],
 ];
 // Dated history records name what was true on their date and never change.
 const HISTORY = [/(^|\/)\.changelog\//];

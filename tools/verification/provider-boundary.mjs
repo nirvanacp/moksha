@@ -1,4 +1,5 @@
 // Check the published graph consumed by external builds, including runtime-only edges.
+import { androidSource } from '../../packages/cli/tools/artifacts.mjs';
 import { readFileSync, readdirSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { execFileSync } from 'node:child_process';
@@ -6,7 +7,7 @@ import { execFileSync } from 'node:child_process';
 const root = resolve(import.meta.dirname, '../..');
 const { version } = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'));
 const group = 'computer.nirvana.moksha';
-const wire = readFileSync(join(root, 'android/runtime-ipc/src/main/kotlin/computer/nirvana/moksha/ipc/Wire.kt'), 'utf8');
+const wire = readFileSync(join(root, 'runtime/android/ipc/src/main/kotlin/computer/nirvana/moksha/ipc/Wire.kt'), 'utf8');
 const cli = readFileSync(join(root, 'packages/cli/tools/applet/native.mjs'), 'utf8');
 const required = wire.match(/val required = setOf\(([^)]+)\)/)?.[1];
 const advertised = cli.match(/requiredFeatures: lite \? \[([^\]]+)\]/)?.[1];
@@ -26,7 +27,7 @@ for (const name of modules) {
   }
   const entries = execFileSync('unzip', ['-Z1', artifact + '.aar'], { encoding: 'utf8' });
   if (/^jni\/|\.so$/m.test(entries)) throw Error('Native code in ' + name);
-  const source = join(root, name.startsWith('sdk-') ? 'sdk/applet/' + name.slice(4) : 'android/' + name, 'src/main');
+  const source = join(root, androidSource(name), 'src/main');
   for (const path of readdirSync(source, { recursive: true })) {
     if (!/\.(kt|java)$/.test(path)) continue;
     if (/\b(Embedded[A-Z]\w*|RendererBridge|NativeBridge|System\.loadLibrary)\b/.test(readFileSync(join(source, path), 'utf8')))

@@ -53,9 +53,9 @@ abstract class BuildHost : DefaultTask() {
 val settings = Properties().apply {
     rootProject.file("local.properties").takeIf { it.exists() }?.inputStream()?.use { load(it) }
 }
-val root = layout.projectDirectory.dir("../..")
+val root = layout.projectDirectory.dir("../../..")
 androidComponents.onVariants { variant ->
-    for ((kind, module) in listOf("Host" to "runtime", "Local" to "provider-shared")) {
+    for ((kind, module) in listOf("Host" to "session", "Local" to "providers/shared")) {
         tasks.register<BuildHost>("build$kind${variant.name.replaceFirstChar { it.uppercase() }}") {
             stage.set(if (kind == "Host") "native" else "local")
             this.variant.set(variant.name)
@@ -65,11 +65,11 @@ androidComponents.onVariants { variant ->
             sdk.set(settings.getProperty("sdk.dir") ?: providers.environmentVariable("ANDROID_HOME").orNull
                 ?: providers.environmentVariable("ANDROID_SDK_ROOT").orNull ?: "")
             inputs.files(fileTree(root) {
-                include("Cargo.toml", "Cargo.lock", "rust-toolchain.toml", "contracts/rust/**", "runtime/host/**", "runtime/servelet/**", "android/native/**", "android/native-local/**",
+                include("Cargo.toml", "Cargo.lock", "rust-toolchain.toml", "contracts/rust/**", "runtime/host/**", "runtime/servelet/**", "runtime/android/bindings/host/**", "runtime/android/bindings/local/**",
                     "android/tools/build.mjs", "tools/workspace.mjs", "moksha.workspace.json", "contracts/generated/**")
                 exclude("**/target/**")
             })
-            libraries.set(root.dir("android/$module/build/generated/moksha/${variant.name}/jniLibs"))
+            libraries.set(root.dir("runtime/android/$module/build/generated/moksha/${variant.name}/jniLibs"))
         }
     }
 }
