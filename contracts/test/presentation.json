@@ -1,0 +1,15 @@
+[
+  ["ready",false,false,"none","applet",false,"custom"],
+  ["ready",false,false,"user","applet",false,"website"],
+  ["ready",false,false,"none","applet",true,"website"],
+  ["ready",false,false,"auth","applet",false,"website"],
+  ["loading",false,true,"none","applet",false,"custom"],
+  ["loading",false,true,"none","website",false,"website"],
+  ["loading",false,false,"none","website",false,"custom"],
+  ["auth",false,false,"none","applet",false,"website"],
+  ["unsupported",false,false,"none","applet",false,"website"],
+  ["error",true,false,"none","website",false,"custom"],
+  ["error",true,true,"none","website",false,"website"],
+  ["error",false,false,"none","website",false,"website"],
+  ["error",false,true,"none","applet",false,"custom"]
+]

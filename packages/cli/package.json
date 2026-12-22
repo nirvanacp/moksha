@@ -1,0 +1,22 @@
+{
+  "name": "@moksha/cli",
+  "version": "0.8.0",
+  "type": "module",
+  "private": true,
+  "license": "MIT",
+  "files": [
+    "tools",
+    "bin",
+    "go/servelet",
+    "templates",
+    "factory"
+  ],
+  "bin": {
+    "moksha": "bin/moksha.mjs"
+  },
+  "dependencies": {
+    "@moksha/contracts": "0.8.0",
+    "esbuild": "0.28.2",
+    "typescript": "7.0.2"
+  }
+}

@@ -18,6 +18,52 @@ pub extern "system" fn Java_computer_nirvana_moksha_NativeBridge_dispatch<'local
         .resolve::<jni::errors::ThrowRuntimeExAndDefault>()
 }
 
+mod local;
+use local::guarded_request;
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_computer_nirvana_moksha_runtime_RendererBridge_exchange<'local>(
+    mut unowned: EnvUnowned<'local>,
+    _class: JClass<'local>,
+    handle: JString<'local>,
+    message: JString<'local>,
+    started: i64,
+) -> JString<'local> {
+    unowned
+        .with_env(|env| -> jni::errors::Result<_> {
+            let response = guarded_request(|| moksha_host::embedded(
+                &handle.to_string(), &message.to_string(), started.max(0) as u64));
+            JString::from_str(env, response)
+        })
+        .resolve::<jni::errors::ThrowRuntimeExAndDefault>()
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_computer_nirvana_moksha_runtime_RendererBridge_attached<'local>(
+    mut unowned: EnvUnowned<'local>,
+    _class: JClass<'local>,
+    handle: JString<'local>,
+) -> i32 {
+    unowned.with_env(|_| -> jni::errors::Result<_> {
+        Ok(i32::from(moksha_host::renderer_attached(&handle.to_string())))
+    }).resolve::<jni::errors::ThrowRuntimeExAndDefault>()
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_computer_nirvana_moksha_runtime_RendererBridge_observe<'local>(
+    mut unowned: EnvUnowned<'local>,
+    _class: JClass<'local>,
+    handle: JString<'local>,
+    context: JString<'local>,
+    message: JString<'local>,
+) -> JString<'local> {
+    unowned.with_env(|env| -> jni::errors::Result<_> {
+        let response = guarded_request(|| moksha_host::observe_browser(
+            &handle.to_string(), &context.to_string(), &message.to_string()));
+        JString::from_str(env, response)
+    }).resolve::<jni::errors::ThrowRuntimeExAndDefault>()
+}
+
 /// Starts the worker threads once per process. Returns "ok" or an error message.
 #[unsafe(no_mangle)]
 pub extern "system" fn Java_computer_nirvana_moksha_NativeBridge_configureStorage<'local>(
@@ -59,6 +105,9 @@ impl Bridge {
 }
 
 impl EventSink for Bridge {
+    fn diagnostic(&self, json: String) {
+        self.call(jni_str!("onDiagnostic"), json);
+    }
     fn storage_result(&self, json: String) {
         self.call(jni_str!("onStorageResult"), json);
     }

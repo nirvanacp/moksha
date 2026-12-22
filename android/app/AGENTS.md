@@ -1,10 +1,10 @@
 # AGENTS.md
 
-These rules add to the `AGENTS.md` in the Moksha root for the Java shell in `android/app/`. They are for platform developers; applet and servelet builders never need them.
+These rules add to the `AGENTS.md` in the Moksha root for the Kotlin shell in `android/app/`. They are for platform developers; applet and servelet builders never need them.
 
 ## Themes
 
-The shell has four themes: Solarized (the default), Light, Dimmed and Dark. `settings/Brand.java` holds the palette of each one and the Material style that goes with it.
+The shell has four themes: Solarized (the default), Light, Dimmed and Dark. `settings/Brand.kt` holds the palette of each one and the Material style that goes with it.
 
 - Every new or changed page, sheet, dialog or UI element must work in all four themes: Solarized, Light, Dimmed and Dark.
 - Colour shell UI with `Brand` tokens (or the `ui/Tokens` built from them), never with literal colours, `Color.WHITE`/`Color.BLACK` or `@color` resources. Applet web content keeps the applet's own colours.

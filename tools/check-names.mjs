@@ -14,6 +14,7 @@ const PATTERN = 'genesis|nirvana';
 const ALLOWED = [/nirvanacp/gi, /nirvana-applets/gi, /nirvana\.computer/gi, /computer[./_]nirvana[./_]moksha/gi, /\bgenesisCommit\b/g];
 // Allowed only in these files.
 const ALLOWED_IN = [
+  [/^licenses\/framework-MIT\.txt$/, /Nirvana Computers/g],
   [/(^|\/)LICENSE$/, /Nirvana Computers/g],
   [/^android\/app\/src\/main\/res\/values\/strings\.xml$/, /Nirvana Computers/g],
 ];
@@ -25,7 +26,7 @@ const HISTORY = [/(^|\/)\.changelog\//];
 const FORMER_REPOSITORY = /(?<![@\w])nirvanacp\/let(?![\w-])/;
 const FORMER_REPOSITORY_HISTORY = [...HISTORY, /(^|\/)published\//, /(^|\/)legacy\//, /(^|\/)package-lock\.json$/, /(^|\/)\.specs\/(?!current\.md$)/];
 
-// npm run setup sets submodule.recurse, which git grep --untracked refuses; hacklet/ runs its own check.
+// Older clones can still set submodule.recurse, which git grep --untracked refuses.
 const result = spawnSync('git', ['-C', root, '-c', 'submodule.recurse=false', 'grep', '--untracked', '-n', '-I', '-i', '-E', PATTERN, '--', '.', ':(exclude)tools/check-names.mjs'], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
 if (result.error || result.status > 1) {
   console.error(`git grep failed: ${result.error?.message ?? result.stderr}`);

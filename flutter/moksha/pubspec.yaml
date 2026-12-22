@@ -1,0 +1,15 @@
+name: moksha
+description: Embedded Moksha sessions for Flutter on Android.
+version: 0.8.0
+publish_to: none
+environment:
+  sdk: '>=3.6.0 <4.0.0'
+dependencies:
+  flutter:
+    sdk: flutter
+flutter:
+  plugin:
+    platforms:
+      android:
+        package: computer.nirvana.moksha.flutter
+        pluginClass: MokshaPlugin

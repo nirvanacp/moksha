@@ -1,0 +1,164 @@
+package computer.nirvana.moksha.sdk
+
+import android.app.Activity
+import android.view.View
+import android.widget.FrameLayout
+import computer.nirvana.moksha.client.*
+import computer.nirvana.moksha.contracts.*
+import computer.nirvana.moksha.runtime.RuntimeProvider
+import computer.nirvana.moksha.runtime.ProviderFailure
+import computer.nirvana.moksha.runtime.LocalService
+import computer.nirvana.moksha.runtime.Submission
+import computer.nirvana.moksha.runtime.FileGrant
+import kotlinx.coroutines.*
+import kotlinx.coroutines.flow.*
+import java.io.Closeable
+import java.util.Collections
+import java.util.concurrent.CompletableFuture
+import kotlin.coroutines.resumeWithException
+
+private suspend fun <T> CompletableFuture<T>.awaitResult(release: (T) -> Unit = {}): T =
+    suspendCancellableCoroutine { continuation ->
+        continuation.invokeOnCancellation { cancel(false) }
+        whenComplete { value, fault ->
+            if (fault != null) continuation.resumeWithException(fault)
+            else continuation.resume(value) { _, resource, _ -> release(resource) }
+        }
+    }
+
+data class Item<T>(val id: String, val value: T)
+sealed interface FeedState<out T> {
+    data object Loading : FeedState<Nothing>
+    data object Closed : FeedState<Nothing>
+    data class Failed(val failure: ClientFailure) : FeedState<Nothing>
+    data class Rows<T>(val revision: String, val start: Int, val total: Int, val complete: Boolean,
+                       val items: List<Item<T>>, val cached: Boolean = false, val ageMs: Long = 0) : FeedState<T>
+}
+
+class Subscription<T> internal constructor(private val handle: FeedClient.Watch,
+                                           private val current: MutableStateFlow<FeedState<T>>) : Closeable {
+    val states: StateFlow<FeedState<T>> = current.asStateFlow()
+    init { handle.onNormalClose { current.value = FeedState.Closed } }
+    suspend fun refresh(): String = handle.refresh().awaitResult()
+    suspend fun setVisibleRange(start: Int, endExclusive: Int): Unit {
+        handle.setVisibleRange(Bounds(start, endExclusive)).awaitResult()
+    }
+    override fun close(): Unit {
+        handle.close()
+        current.value = FeedState.Closed
+    }
+}
+
+/** One Activity slot. Observe from a lifecycle-bound coroutine and close the subscription on disposal. */
+class Session private constructor(private val client: NativeSession, val failure: StateFlow<ClientFailure?>) : Closeable {
+    companion object {
+        suspend fun open(activity: Activity, configurationHash: String, moduleHash: String,
+                         slot: String = "main", services: Map<String, LocalService> = emptyMap(),
+                         restore: Set<String> = emptySet()): Session {
+            val assets = withContext(Dispatchers.IO) {
+                try { RuntimeProvider.load(activity.assets, configurationHash, moduleHash, services.keys) }
+                catch (error: CancellationException) { throw error }
+                catch (error: ProviderFailure) { throw ClientFailure(error.code) }
+                catch (_: Exception) { throw ClientFailure(FailureCode.invalidInput) }
+            }
+            val failure = MutableStateFlow<ClientFailure?>(null)
+            var acquired: NativeSession? = null
+            try {
+                return withContext(Dispatchers.Main.immediate) {
+                    val pending = NativeSession.open(activity, slot, assets, services, restore) { failure.value = it }
+                    val opened = pending.awaitResult { it.close() }
+                    acquired = opened
+                    Session(opened, failure.asStateFlow())
+                }
+            } catch (cancelled: CancellationException) {
+                acquired?.close()
+                throw cancelled
+            }
+        }
+    }
+
+    suspend fun pickFiles(types: List<String>, multiple: Boolean = false): List<FileGrant> =
+        client.files.pick(types, multiple).awaitResult { grants -> grants.forEach { client.files.release(it) } }
+    suspend fun preview(file: FileGrant, width: Int, height: Int): android.graphics.Bitmap =
+        client.files.preview(file, width, height).awaitResult()
+    suspend fun release(file: FileGrant): Boolean = client.files.release(file).awaitResult()
+
+    val initial: Destination get() = client.initial
+    val closed: Boolean get() = client.closed
+
+    suspend fun mount(context: String, container: FrameLayout, foreground: View, color: Int,
+                      error: (String) -> Unit): Unit = withContext(Dispatchers.Main.immediate) {
+        client.mount(context, container, foreground, color, error)
+    }
+
+    suspend fun <T> observe(query: Query, range: Bounds, decode: Decoder<T>): Subscription<T> {
+        val current = MutableStateFlow<FeedState<T>>(FeedState.Loading)
+        val handle = client.observe(query, range, { snapshot ->
+            val rows = snapshot.rows.map { Item(it.id, decode.decode(it.json)) }
+            val state = FeedState.Rows(snapshot.revision, snapshot.start, snapshot.total, snapshot.complete,
+                Collections.unmodifiableList(rows), snapshot.cached, snapshot.ageMs.toLong())
+            current.update { if (it is FeedState.Closed) it else state }
+        }, { fault -> current.update { if (it is FeedState.Closed) it else FeedState.Failed(fault) } })
+            .awaitResult { it.close() }
+        return Subscription(handle, current)
+    }
+
+    suspend fun navigate(target: Destination, mode: Mode = Mode.PUSH): Destination = client.navigate(target, mode).awaitResult()
+    suspend fun diagnostic(category: String, elapsedMs: Int): Unit = client.diagnostic(category, elapsedMs).awaitResult()
+    suspend fun back(): Boolean = client.back().awaitResult()
+    suspend fun loadPath(context: String, path: String): Boolean = client.loadPath(context, path).awaitResult()
+    suspend fun showWebsite(context: String, visible: Boolean = true): Boolean = client.showWebsite(context, visible).awaitResult()
+
+    suspend fun <T> get(collection: String, key: String, decoder: Decoder<T>): Document<T>? =
+        client.get(collection, key, decoder).awaitResult()
+    suspend fun <T> put(collection: String, key: String, value: T, expected: String?, codec: Codec<T>): String =
+        withContext(Dispatchers.Default) { client.put(collection, key, value, expected, codec).awaitResult() }
+    suspend fun <A, R> call(service: String, operation: String, arguments: A, codec: Codec<A>, decoder: Decoder<R>, timeoutMs: Int = 15000): R =
+        withContext(Dispatchers.Default) { client.service(service, operation, arguments, codec, decoder, timeoutMs).awaitResult() }
+
+    suspend fun actionRevision(context: String, command: String, target: String): String =
+        client.actionRevision(context, command, target).awaitResult()
+
+    suspend fun verifyAccount(context: String): Boolean = client.verifyAccount(context).awaitResult()
+    suspend fun lookup(identity: Submission): Receipt? = client.lookup(identity).awaitResult()
+    suspend fun markReviewed(identity: Submission): Receipt? = client.markReviewed(identity).awaitResult()
+    fun <T> perform(identity: Submission, arguments: T, codec: Codec<T>): ActionHandle =
+        ActionHandle(client.perform(identity, arguments, codec))
+
+    /** Main-thread session changes. Close the registration to unsubscribe. */
+    fun onSignal(listener: (SessionSignal) -> Unit): Closeable = client.onSignal(listener)
+
+    override fun close(): Unit = client.close()
+}
+
+sealed interface ActionState {
+    data object Pending : ActionState
+    data class Completed(val receipt: Receipt) : ActionState
+    data class Failed(val failure: ClientFailure) : ActionState
+}
+
+class ActionHandle internal constructor(private val action: Action) {
+    val identity: Submission = action.identity
+    private val current = MutableStateFlow<ActionState>(ActionState.Pending)
+    val states: StateFlow<ActionState> = current.asStateFlow()
+    private val completed = CompletableFuture<Receipt>()
+    init {
+        action.outcome.whenComplete { result, fault ->
+            if (result != null) {
+                current.value = ActionState.Completed(result)
+                completed.complete(result)
+            } else {
+                val failure = fault as? ClientFailure ?: ClientFailure(FailureCode.uncertainExecution)
+                current.value = ActionState.Failed(failure)
+                completed.completeExceptionally(failure)
+            }
+        }
+    }
+    suspend fun await(): Receipt = suspendCancellableCoroutine { waiter ->
+        completed.whenComplete { receipt, failure ->
+            if (failure != null) waiter.resumeWithException(failure)
+            else waiter.resumeWith(Result.success(receipt))
+        }
+    }
+    suspend fun cancel(): Boolean = action.cancel().awaitResult()
+}

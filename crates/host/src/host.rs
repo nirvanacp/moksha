@@ -41,6 +41,8 @@ const TRIM_COMPLETE_RETIRE_MS: u64 = 60_000;
 
 #[derive(Default)]
 pub struct Host {
+    pub web_feeds: HashMap<String, crate::web_feeds::Binding>,
+    pub renderers: crate::endpoints::Registry,
     pub media: HashMap<u64, String>,
     pub transfers: HashMap<String, crate::transfers::Transfer>,
     pub outbound: HashMap<u64, crate::outbound::Flight>,
@@ -131,7 +133,6 @@ impl Host {
                 self.documents = Documents::default();
                 self.light_registry = light_registry;
                 self.applets = Applets::load(Path::new(&files_dir), light_registry);
-                debug_log::configure(Path::new(&files_dir), Path::new(&cache_dir), &device);
                 self.device = device;
                 self.files_dir = Some(files_dir.into());
                 self.transfers.clear();
@@ -261,27 +262,15 @@ impl Host {
             ShellEvent::GrantEnded { view, grant, used } => self.grant_ended(&view, grant, used, now),
             ShellEvent::DebugLog { applet_id, on } => debug_log::set(&applet_id, on),
             ShellEvent::Log { applet_id, entry } => debug_log::shell(&applet_id, entry),
-            // The log thread answers both; without it, an export is answered here.
-            ShellEvent::ExportLog { applet_id } => {
-                if !debug_log::export(&applet_id) {
-                    self.out.push(ShellCommand::LogExported { applet_id, path: None });
-                }
-            }
-            ShellEvent::DeleteLog { applet_id } => {
-                debug_log::delete(&applet_id);
-            }
-            ShellEvent::LogExportDone { applet_id, path } => self.out.push(ShellCommand::LogExported { applet_id, path }),
-            ShellEvent::LogDeleted { applet_id } => self.out.push(ShellCommand::LogDeleted { applet_id }),
         }
         self.start_due_contexts(now);
         self.refresh_activity(now);
         Ok(std::mem::take(&mut self.out))
     }
 
-    /// Turns the applet's debug log off and deletes it, as erasing its data or removing it does.
+    /// Stops forwarding diagnostics to the shell, as erasing its data or removing it does.
     fn forget_log(applet_id: &str) {
         debug_log::set(applet_id, false);
-        debug_log::delete(applet_id);
     }
 
     /// A service request ended: its duration and `outcome` (status or error code), when logged.
@@ -743,6 +732,8 @@ impl Host {
     /// Destroys the applet's views. Documents receive `retired` first. Its queued servelet
     /// requests are skipped, and a servelet no other open applet uses stops.
     pub fn retire_session(&mut self, applet_id: &str) {
+        self.web_feeds.retain(|_, b| b.applet != applet_id);
+        self.renderers.retire_applet(applet_id);
         self.stop_media(applet_id);
         self.transfers.remove(applet_id);
         self.cancel_outbound(applet_id, None);
@@ -1081,10 +1072,15 @@ impl Host {
             Some(document) if !waiting => document.generation,
             _ => self.documents.next_generation(&view),
         };
-        if debug_log::on(&view.applet_id) {
-            let (origin, path) = debug_log::origin_and_path(&view.applet_id, &reported.url);
-            let data = json!({ "id": id, "origin": origin, "path": path, "sameDocument": same_document, "reload": reload });
-            debug_log::host(&view.applet_id, "context.navigated", data);
+        if debug_log::on(&view.applet_id)
+            && let Some((_, manifest)) = self.active_manifest(&view.applet_id)
+        {
+            use moksha_contracts::routes::{classify, Match};
+            let route = match classify(&manifest.origins, &manifest.website_routes, &reported.url) {
+                Match::Route { screen, .. } => manifest.screens.as_ref().and_then(|screens| screens.iter().position(|s| s == screen)),
+                _ => None,
+            };
+            debug_log::navigation(&view.applet_id, debug_log::context_index(manifest, id), route);
         }
         self.foreground_event(
             &view.applet_id,
@@ -1215,11 +1211,20 @@ impl Host {
         if view.role == Role::Foreground { self.stop_media(&view.applet_id); }
         if view.role == Role::Foreground { self.transfers.remove(&view.applet_id); }
         if view.role == Role::Foreground { self.cancel_outbound(&view.applet_id, None); }
+        if let Some(document) = self.documents.current(view) {
+            self.web_lost(view, document.generation);
+        }
         let Some(document_id) = self.documents.retire(view) else { return };
+        if view.role == Role::Foreground { self.drop_feeds(&document_id); }
+        self.renderers.retire(&crate::endpoints::Endpoint::Document(document_id.clone()));
         let message = HostMessage::Event { document_id: document_id.clone(), name: "retired".into(), data: json!({}) };
         self.post(view, &message);
         let Some(session) = self.contexts.sessions.get_mut(&view.applet_id) else { return };
-        session.take_calls(|c| c.foreground_document == document_id);
+        for (_, handle) in session.take_calls(|c| c.foreground_document == document_id) {
+            if let Some(trace) = handle.trace {
+                trace.abandon(&view.applet_id, mono_ms().saturating_sub(handle.started_ms), handle.dispatched);
+            }
+        }
         let calls = session.take_calls(|c| c.context_document == document_id);
         for (_, handle) in calls {
             self.fail_call(&view.applet_id, &handle, ErrorBody::new(ErrorCode::ContextReplaced, "The page changed before the call finished"));
@@ -1228,12 +1233,9 @@ impl Host {
 
     /// Answers the foreground request behind a page call, if the document that asked is still current.
     pub fn answer_call(&mut self, applet_id: &str, handle: &CallHandle, outcome: Result<Value, ErrorBody>) {
-        if debug_log::on(applet_id) {
-            let mut data = json!({ "context": handle.context_id, "op": handle.op, "ms": mono_ms().saturating_sub(handle.started_ms) });
-            if let Err(error) = &outcome {
-                data["code"] = json!(error.code);
-            }
-            debug_log::host(applet_id, "page.result", data);
+        if let Some(trace) = &handle.trace {
+            trace.finish(applet_id, mono_ms().saturating_sub(handle.started_ms),
+                outcome.as_ref().err().map(|error| error.code), handle.dispatched);
         }
         if let Some(watch) = &handle.watch {
             return self.watch_call_done(applet_id, handle, watch, outcome);
@@ -1294,6 +1296,7 @@ impl Host {
     }
 
     fn tick(&mut self, now: u64) {
+        self.web_tick(now);
         self.transfers.retain(|_, file| file.token.is_some() || file.expires > now);
         for op in self.documents.expired_ops(now) {
             if debug_log::on(&op.view.applet_id) {
@@ -1409,7 +1412,7 @@ fn incompatible_details(entry: &LauncherEntry) -> String {
     let lines: Vec<String> = entry.mismatches.iter().map(|m| format!("{}: applet {}, Moksha {}", m.field, m.applet, m.host)).collect();
     let advice = match entry.direction {
         Some(Direction::Newer) => "Update Moksha to open this applet.",
-        _ => "Update the applet to the current SDK, then run: hacklet applet build <dir> && hacklet applet dev install <dir>",
+        _ => "Update the applet to the current SDK, then run: node node_modules/@moksha/cli/bin/moksha.mjs applet build <dir> && node node_modules/@moksha/cli/bin/moksha.mjs applet dev install <dir> --device <serial> --application computer.nirvana.moksha.dev",
     };
     format!("{}\n{advice}", lines.join("\n"))
 }

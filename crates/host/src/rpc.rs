@@ -12,7 +12,8 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json, value::RawValue};
 use std::collections::BTreeMap;
 
-const FOREGROUND_METHODS: [&str; 34] = [
+const FOREGROUND_METHODS: [&str; 35] = [
+    "runtime.request",
     "ui.ready",
     "storage.get",
     "storage.list",
@@ -267,6 +268,7 @@ impl Host {
         let document = self.documents.bind(&view, &url, context_id.is_some(), started);
         let document_generation = document.generation;
         let bound = HostMessage::Bound {
+            clock_ms: crate::host::mono_ms(),
             features: HostFeatures { idle_rest: self.limits.activity, watch_ranges: crate::store::initialized() && !self.store_off, action_journal: crate::storage_worker::initialized(), ordered_watches: crate::store::initialized() && !self.store_off },
             protocol: compat::PROTOCOL,
             compat: HostCompat::default(),
@@ -332,9 +334,37 @@ impl Host {
         if !foreground && !context {
             return error(ErrorCode::UnknownMethod, format!("Unknown method {method}"));
         }
+        if matches!(method, "watch.subscribe" | "watch.unsubscribe" | "watch.range" | "watch.ack")
+            && params["id"].as_str().is_some_and(|name| name.starts_with(crate::web_feeds::PREFIX)) {
+            return error(ErrorCode::InvalidArgument, "Reserved watch name");
+        }
         let allowed = if view.role == Role::Foreground { foreground } else { context };
         if !allowed {
             return error(ErrorCode::InvalidArgument, format!("{method} is not available to this document"));
+        }
+        if method == "runtime.request" {
+            use crate::endpoints::{Endpoint, Policy};
+            let (Some(raw), Some(started)) = (params["frame"].as_str(), params["startedAt"].as_u64()) else {
+                return error(ErrorCode::InvalidArgument, "Expected a serialized renderer request");
+            };
+            let Some((_, manifest)) = self.active_manifest(&view.applet_id) else {
+                return error(ErrorCode::Retired, "Applet retired");
+            };
+            let policy = Policy {
+                applet: view.applet_id.clone(),
+                contexts: manifest.contexts.iter().map(|c| c.id.clone()).collect(),
+                starts: manifest.contexts.iter().map(|c| (c.id.clone(), c.start_url.clone())).collect(),
+                origins: manifest.origins.clone(), rules: manifest.website_routes.clone(), feeds: manifest.feeds.clone(),
+                routes: manifest.screens.clone().unwrap_or_else(|| vec!["home".into()]),
+                capabilities: vec!["diagnostics".into()],
+            };
+            let key = Endpoint::Document(document_id.into());
+            let response = self.renderers.bind(key.clone(), policy)
+                .and_then(|()| self.web_request(&view.applet_id, document_id, raw, now.min(started)));
+            return Outcome::Now(Ok(match response {
+                Ok(frame) => Value::String(frame),
+                Err(code) => Value::String(json!({"transportError":code}).to_string()),
+            }));
         }
         let params = if params.is_null() { json!({}) } else { params };
         let call = match serde_json::from_value::<Call>(json!({ "method": method, "params": params })) {
@@ -810,7 +840,9 @@ impl Host {
                         Role::Foreground => "client".to_string(),
                         Role::Context(id) => format!("page:{id}"),
                     };
-                    debug_log::document(applet_id, &src, entries);
+                    let screens = self.active_manifest(applet_id)
+                        .and_then(|(_, manifest)| manifest.screens.as_ref()).map_or(0, Vec::len);
+                    debug_log::document(applet_id, &src, entries, screens);
                 }
                 ok()
             }
@@ -870,6 +902,9 @@ impl Host {
             return error(ErrorCode::NotReady, "The page the call is for has not bound yet");
         }
         let context_document = document.id.clone();
+        let position = if debug_log::on(applet_id) {
+            self.active_manifest(applet_id).and_then(|(_, manifest)| debug_log::context_index(manifest, &context))
+        } else { None };
         let Some(session) = self.contexts.sessions.get_mut(applet_id) else {
             return error(ErrorCode::Retired, "The applet is not active");
         };
@@ -888,6 +923,7 @@ impl Host {
         }
         let budget_ms = timeout_ms.unwrap_or(self.limits.rpc_deadline_ms).min(self.limits.action_timeout_ms);
         let handle = CallHandle {
+            trace: debug_log::Trace::start(applet_id, position, args.pointer("/args/receipt").is_some_and(Value::is_string)),
             receipt: args.pointer("/args/receipt").and_then(Value::as_str).map(str::to_owned),
             foreground_document: document_id.into(),
             request_id,
@@ -903,9 +939,6 @@ impl Host {
             started_ms: now,
             watch: None,
         };
-        if debug_log::on(applet_id) {
-            debug_log::host(applet_id, "page.call", json!({ "context": handle.context_id, "op": handle.op }));
-        }
         let op = handle.op.clone();
         let call_id = session.begin_call(handle);
         self.event(&target, "call", json!({ "callId": call_id, "op": op, "args": args, "deadlineMs": budget_ms }));
@@ -975,6 +1008,9 @@ impl Host {
                 return error(ErrorCode::Retired, "The action is no longer current");
             }
             session.grants.remove(id);
+        }
+        if !handle.dispatched && let Some(trace) = &handle.trace {
+            trace.input(applet_id);
         }
         handle.dispatched = true;
         if state == CallState::Navigating {
@@ -1118,6 +1154,12 @@ impl Host {
         if debug_log::on(&view.applet_id) {
             debug_log::host(&view.applet_id, "page.emit", json!({ "context": id, "kind": kind, "bytes": size }));
         }
+        if stream.starts_with(crate::web_feeds::PREFIX) {
+            if ordered {
+                self.web_emit(&view.applet_id, id, &stream, kind, seq, &page_view, data.get());
+            }
+            return ok();
+        }
         let target = self.foreground_view(&view.applet_id).and_then(|foreground| {
             self.documents.current(&foreground).map(|doc| (foreground, doc.id.clone()))
         });
@@ -1201,6 +1243,42 @@ fn web_url(value: &str) -> Option<String> {
 mod tests {
     use super::*;
     use crate::activity::tests::{APPLET, discarded_views, live_host, view};
+
+    #[test]
+    fn renderer_requires_current_foreground_document() {
+        let mut host = bound_host();
+        let foreground = ViewRef { applet_id: APPLET.into(), role: Role::Foreground };
+        let id = host.documents.bind(&foreground, "https://example.org/", false, false).id.clone();
+        let frame = json!({"contract": generated::CONTRACT, "kind":"request", "operation":"open",
+            "id":"1", "timeoutMs":1000, "body":{"appletId":APPLET, "contracts":[generated::CONTRACT],
+            "lifetime":"window", "features":["storage"]}});
+        let envelope = |doc: &str| json!({"type":"request", "requestId":1, "documentId":doc,
+            "method":"runtime.request", "params":{"frame":frame.to_string(),"startedAt":crate::host::mono_ms()}}).to_string();
+        host.out.clear();
+        host.document_message(foreground.clone(), &envelope(&id), crate::host::mono_ms());
+        let [ShellCommand::PostMessage { payload, .. }] = host.out.as_slice() else { panic!("missing response") };
+        let result: Value = serde_json::from_str(payload).unwrap();
+        let ready = wire::decode_frame(result["result"].as_str().unwrap().as_bytes()).unwrap();
+        assert_eq!(ready["kind"], "reply");
+        assert_eq!(ready["body"]["contexts"], json!(["a", "b", "c"]));
+        assert_eq!(ready["body"]["capabilities"], json!([]));
+
+        let site = view("a");
+        let page = host.documents.current(&site).unwrap().id.clone();
+        host.out.clear();
+        host.document_message(site, &envelope(&page), 0);
+        let [ShellCommand::PostMessage { payload, .. }] = host.out.as_slice() else { panic!("missing denial") };
+        let denial: Value = serde_json::from_str(payload).unwrap();
+        assert_eq!(denial["error"]["code"], "INVALID_ARGUMENT");
+
+        host.retire_document(&foreground);
+        host.documents.bind(&foreground, "https://example.org/", false, false);
+        host.out.clear();
+        host.document_message(foreground, &envelope(&id), 1);
+        assert!(host.out.is_empty());
+        let key = crate::endpoints::Endpoint::Document(id);
+        assert_eq!(host.renderers.request(&key, &frame.to_string(), 0), Err(generated::FailureCode::ContextReplaced));
+    }
 
     /// The `same_document` of the `LoadUrl` a foreground `context.navigate` to `url` sends.
     fn navigate(host: &mut Host, url: &str) -> Option<bool> {

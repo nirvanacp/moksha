@@ -5,17 +5,24 @@ mod contexts;
 mod debug_log;
 mod dialogs;
 mod documents;
+mod endpoints;
 mod fetch;
 mod files;
 mod flows;
 mod github;
 mod gitlab;
+mod history;
 mod host;
 mod imports;
 mod journal;
 mod outbound;
+mod presentation;
 mod projection;
+pub mod embedded_docs;
+pub mod embedded_service;
+pub mod receipts;
 mod remote;
+mod rowstore;
 mod rpc;
 mod semver;
 mod servelets;
@@ -25,8 +32,10 @@ mod source;
 mod storage;
 mod storage_worker;
 mod store;
+mod streams;
 mod transfers;
 mod watches;
+mod web_feeds;
 mod writer;
 
 use moksha_contracts::{ShellCommand, ShellEvent};
@@ -42,6 +51,53 @@ use std::{
 // All dispatch calls come from the runtime's UI thread, which owns the host.
 thread_local! {
     static HOST: RefCell<Host> = RefCell::new(Host::default());
+    // Shell restart and embedded renderer retirement are independent.
+    static EMBEDDED: RefCell<endpoints::Registry> = RefCell::new(endpoints::Registry::default());
+}
+
+fn with_renderer(handle: &str, run: impl FnOnce(&mut endpoints::Registry) -> String) -> String {
+    EMBEDDED.with(|cell| {
+        let mut registry = cell.borrow_mut();
+        catch_unwind(AssertUnwindSafe(|| run(&mut registry))).unwrap_or_else(|_| {
+            // Never reuse a client whose transition was interrupted.
+            registry.retire(&endpoints::Endpoint::Embedded(handle.into()));
+            r#"{"transportError":"contextReplaced"}"#.into()
+        })
+    })
+}
+
+pub use host::mono_ms as renderer_clock;
+
+/// Trusted embedded runtime calls only. A website has no access to this binding.
+/// The native handle stays in the binding, separate from renderer request JSON.
+pub fn embedded(handle: &str, message: &str, started: u64) -> String {
+    use endpoints::{Endpoint, Policy};
+    use moksha_contracts::wire::decode_applet;
+    with_renderer(handle, |registry| {
+        let result = if handle.is_empty() {
+            decode_applet(message.as_bytes()).and_then(Policy::try_from).and_then(|p| registry.attach(p))
+        } else if message.is_empty() {
+            registry.retire(&Endpoint::Embedded(handle.into()));
+            return String::new();
+        } else {
+            registry.request(&Endpoint::Embedded(handle.into()), message, started)
+        };
+        result.unwrap_or_else(|code| serde_json::json!({"transportError":code}).to_string())
+    })
+}
+
+/// Only the owning worker may inspect its thread-local registry.
+pub fn renderer_attached(handle: &str) -> bool {
+    EMBEDDED.with(|cell| cell.borrow().connected(&endpoints::Endpoint::Embedded(handle.into())))
+}
+
+/// Reports originate in the browser driver, never the renderer RPC.
+pub fn observe_browser(handle: &str, context: &str, observation: &str) -> String {
+    with_renderer(handle, |registry| {
+        let key = endpoints::Endpoint::Embedded(handle.into());
+        registry.report(&key, context, observation)
+            .unwrap_or_else(|code| serde_json::json!({"transportError":code}).to_string())
+    })
 }
 
 /// Handles one shell event, as JSON, and answers the JSON of the shell commands it produces. A

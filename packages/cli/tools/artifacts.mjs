@@ -1,0 +1,75 @@
+import { readFile, mkdir, writeFile, readdir } from 'node:fs/promises';
+import { createHash } from 'node:crypto';
+import path from 'node:path';
+import { CHECKOUT } from './checkout.mjs';
+
+// Hash build inputs separately from archive bytes so source edits invalidate local consumers.
+export async function contentHash(home, target) {
+  const hash = createHash('sha256');
+  const dir = target === 'contracts' ? target : 'packages/' + target;
+  async function add(file) {
+    const data = await readFile(path.join(home, file));
+    hash.update(JSON.stringify([file, data.length])).update(data);
+  }
+  async function tree(base) {
+    for (const entry of (await readdir(path.join(home, base), { withFileTypes: true })).sort((a,b) => a.name < b.name ? -1 : 1)) {
+      const file = base + '/' + entry.name;
+      if (entry.isDirectory()) await tree(file);
+      else if (entry.isFile()) await add(file);
+    }
+  }
+  for (const file of ['package-lock.json', 'tsconfig.base.json', 'tools/build-local.mjs', dir + '/package.json', dir + '/LICENSE']) await add(file);
+  if (target === 'cli') {
+    for (const sub of ['contracts/src', 'packages/core/src', 'packages/page/src', 'packages/react/src',
+      'packages/react-native/src', 'flutter/moksha/lib']) await tree(sub);
+    for (const input of ['android/build.gradle.kts', 'android/settings.gradle.kts', 'android/gradle/libs.versions.toml',
+      'android/runtime-api/consumer-rules.pro', 'android/runtime/consumer-rules.pro', 'android/provider-embedded/consumer-rules.pro'])
+      await add(input);
+    await add('android/provider-shared/consumer-rules.pro');
+    for (const sub of ['android/provider-common/src/main', 'android/native/src', 'android/native-local/src']) await tree(sub);
+    for (const file of ['Cargo.lock', 'Cargo.toml', 'android/native/Cargo.toml', 'android/native-local/Cargo.toml', 'android/tools/build.mjs']) await add(file);
+    for (const module of ['runtime-api', 'diagnostics', 'runtime', 'provider-embedded', 'provider-shared', 'runtime-ipc', 'browser', 'client', 'sdk-java', 'sdk-kotlin']) {
+      await tree('android/' + module + '/src/main');
+      await add('android/' + module + '/build.gradle.kts');
+    }
+    for (const sub of ['packages/cli/bin', 'packages/cli/tools', 'packages/cli/templates', 'go/servelet', 'factory']) await tree(sub);
+  } else if (target === 'react-native') {
+    await tree(dir + '/src');
+    await tree(dir + '/android/src/main');
+    await add(dir + '/android/build.gradle');
+  } else {
+    await add(dir + '/tsconfig.json');
+    await add('packages/cli/build.mjs');
+    await tree(dir + '/src');
+    if (target === 'contracts') await tree('contracts/schema');
+  }
+  return hash.digest('hex');
+}
+
+export async function localArtifacts(version, react, native = false) {
+  const home = process.env.MOKSHA_HOME || CHECKOUT;
+  const hint = 'Set MOKSHA_HOME to the workspace and run npm run build:local there.';
+  if (!home || !path.isAbsolute(home)) throw new Error(hint);
+  const dir = path.join(home, 'target/local');
+  const index = JSON.parse(await readFile(path.join(dir, 'manifest.json'), 'utf8').catch(() => { throw new Error(hint); }));
+  const files = new Map();
+  for (const target of ['contracts', 'core', 'page', 'cli', ...(react || native ? ['react'] : []), ...(native ? ['react-native'] : [])]) {
+    const name = '@moksha/' + target;
+    const item = index.packages.find(p => p.name === name);
+    const file = 'moksha-' + target + '-' + version + '.tgz';
+    if (index.version !== version || item?.version !== version || item.file !== file) throw new Error(hint);
+    const current = await contentHash(home, target).catch(() => { throw new Error(hint); });
+    if (current !== item.contentHash) throw new Error('Stale ' + name + '. ' + hint);
+    const data = await readFile(path.join(dir, file)).catch(() => { throw new Error(hint); });
+    if (createHash('sha256').update(data).digest('hex') !== item.sha256) throw new Error('Artifact mismatch. ' + hint);
+    files.set(name, { file, data });
+  }
+  return {
+    dependencies: Object.fromEntries([...files].map(([name, item]) => [name, 'file:.moksha/' + item.file])),
+    async stage(output) {
+      const dest = path.join(output, '.moksha');
+      await mkdir(dest);
+      for (const {file, data} of files.values()) await writeFile(path.join(dest, file), data, {flag: 'wx'});
+    },
+  };
+}

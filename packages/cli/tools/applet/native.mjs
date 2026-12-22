@@ -1,0 +1,302 @@
+import { runtimeMatrix } from './runtime-matrix.mjs';
+import { developerCertificate, checkGraph, checkProvider, validateProviderScope } from './provider.mjs';
+import { localArtifacts } from '../artifacts.mjs';
+import { TOOLS_VERSION } from './compat.mjs';
+import { build } from 'esbuild';
+import { createHash } from 'node:crypto';
+import { readFile, readdir, writeFile, mkdir, access, cp, lstat, rm } from 'node:fs/promises';
+import { spawnSync } from 'node:child_process';
+import { dirname, resolve, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { decodeApplet } from '@moksha/contracts';
+import { emptyDirectory, stageKit, projectKit } from './kit.mjs';
+import { existsSync } from 'node:fs';
+import { CHECKOUT } from '../checkout.mjs';
+
+const templates = fileURLToPath(new URL('../../templates/native/', import.meta.url));
+const hash = value => createHash('sha256').update(value).digest('hex');
+const native = ['kotlin', 'java', 'flutter', 'react-native'];
+const validName = /^[A-Za-z][A-Za-z0-9_]{0,79}$/;
+const root = () => {
+  const path = process.env.MOKSHA_HOME || CHECKOUT;
+  if (!path || !existsSync(join(path, 'android/gradlew')) || !existsSync(join(path, 'packages/page/dist/index.js')))
+    throw Error('Set MOKSHA_HOME to the workspace and run npm run build:local there.');
+  return resolve(path);
+};
+export async function isNative(directory) {
+  try { await access(resolve(directory, 'moksha.json')); return true; }
+  catch (error) { if (error.code === 'ENOENT') return false; throw error; }
+}
+
+export async function createNative(directory, options) {
+  const { target, origin = 'https://example.com', name = 'Reading room', id = 'example.reader.' + target } = options;
+  if (!native.includes(target)) throw Error('Use kotlin, java, flutter or react-native with --mode embedded');
+  if (!/^[a-z][a-z0-9_.-]{2,99}$/.test(id) || !name.trim() || name.length > 80 || /[<>&@?%\\'"\x00-\x1f]/.test(name))
+    throw Error('Choose a lowercase applet ID and a plain display name');
+  const url = new URL(origin);
+  if (url.origin !== origin || url.protocol !== 'https:') throw Error('Use an HTTPS origin without a path');
+  const dir = await emptyDirectory(directory);
+  const app = {
+    appletId: id, revision: '1', target, entry: 'MainActivity', origins: [origin],
+    contexts: [{ id: 'main', startUrl: url.href, lazy: false }], routes: ['home', 'notes'],
+    pageModule: 'reader.js', capabilities: ['storage', 'services', 'files', 'media', 'diagnostics'],
+    feeds: { entries: { context: 'main', fields: { title: 'string' } } },
+    commands: { select: { context: 'main', actionClass: 'once', accountReader: 'principal', evidenceReader: 'receipt' } },
+    services: ['summary'], classification: 'memory',
+  };
+  async function template(source, destination = source) {
+    const path = join(dir, destination);
+    await mkdir(dirname(path), { recursive: true });
+    const content = await readFile(join(templates, source), 'utf8');
+    await writeFile(path, content.replaceAll('__VERSION__', TOOLS_VERSION).replaceAll('__TARGET__', target).replaceAll('__LABEL__', () => name)
+      .replaceAll('__APP__', 'app.moksha.a' + hash(id).slice(0, 20))
+      .replaceAll('__TARGET_IS_KOTLIN__', String(target === 'kotlin'))
+      .replaceAll('__COMPOSE__', target === 'kotlin' ? 'alias(libs.plugins.compose)' : '')
+      .replaceAll('__FOUNDATION__', target === 'kotlin' ? 'implementation(libs.compose.foundation)' : ''));
+  }
+  await writeFile(join(dir, 'moksha.json'), JSON.stringify(app, null, 2) + '\n');
+  await stageKit(dir, target);
+  const liteDir = join(dir, target === 'react-native' ? 'android/app' : '', 'src/lite');
+  await mkdir(liteDir, { recursive: true });
+  await writeFile(join(liteDir, 'AndroidManifest.xml'),
+    '<manifest xmlns:android="http://schemas.android.com/apk/res/android" xmlns:tools="http://schemas.android.com/tools">' +
+    '<application tools:replace="android:label" android:label="' + name + ' Lite"/></manifest>');
+  const flutter = target === 'flutter';
+  const ignore = '.moksha/sdk/\n.gradle/\n.kotlin/\nbuild/\nlocal.properties\n';
+  await writeFile(join(dir, '.gitignore'), ignore + (flutter ? '.dart_tool/\n.flutter-plugins*\n' : ''));
+  if (target === 'react-native') {
+    const sdk = await localArtifacts(TOOLS_VERSION, true, true);
+    await sdk.stage(dir);
+    await writeFile(join(dir, '.gitignore'), ignore + 'node_modules/\n.cxx/\n');
+    const pkg = JSON.parse(await readFile(join(templates, 'react-native/package.json'), 'utf8'));
+    Object.assign(pkg.dependencies, sdk.dependencies);
+    await writeFile(join(dir, 'package.json'), JSON.stringify(pkg, null, 2) + '\n');
+    for (const file of [
+      'index.js', 'metro.config.js', 'babel.config.js', 'android/build.gradle',
+      'android/settings.gradle', 'android/gradle.properties', 'android/app/build.gradle',
+      'android/app/src/main/AndroidManifest.xml', 'android/app/src/main/java/applet/MainActivity.kt',
+      'android/app/src/main/java/applet/MainApplication.kt',
+    ]) await template('react-native/' + file, file);
+    await template('page.ts');
+    const wrapper = 'android/gradle/wrapper/gradle-wrapper.jar';
+    for (const path of ['android/gradlew', wrapper]) await cp(join(root(), path), join(dir, path));
+    const properties = wrapper.replace('.jar', '.properties');
+    const config = await readFile(join(root(), properties), 'utf8');
+    await writeFile(join(dir, properties), config
+      .replace(/gradle-[\d.]+-bin\.zip/, 'gradle-9.6.0-bin.zip')
+      .replace(/distributionSha256Sum=.*/, 'distributionSha256Sum=bbaeb2fef8710818cf0e261201dab964c572f92b942812df0c3620d62a529a01'));
+    return { directory: dir, target, appletId: id, mode: 'embedded' };
+  }
+  const prefix = flutter ? 'flutter/' : '';
+  for (const file of ['build.gradle.kts', 'settings.gradle.kts']) await template(prefix + file, file);
+  for (const file of ['gradle.properties', 'page.ts']) await template(file);
+  await template(prefix + 'AndroidManifest.xml', 'src/main/AndroidManifest.xml');
+  const activity = 'MainActivity.' + (target === 'java' ? 'java' : 'kt');
+  await template(prefix + activity, 'src/main/java/applet/' + activity);
+  if (flutter) {
+    await template('flutter/pubspec.yaml', 'pubspec.yaml');
+    await template('flutter/main.dart', 'lib/main.dart');
+    const vendor = join(dir, 'vendor/moksha');
+    for (const path of ['pubspec.yaml', 'lib', 'android/build.gradle', 'android/src/main']) {
+      await cp(join(root(), 'target/local/native/flutter/moksha', path), join(vendor, path), {
+        recursive: true, filter: async source => {
+          if ((await lstat(source)).isSymbolicLink()) throw Error('Unexpected SDK symlink');
+          return true;
+        },
+      });
+    }
+    await cp(join(root(), 'LICENSE'), join(vendor, 'LICENSE'));
+  }
+  return { directory: dir, target, appletId: id, mode: 'embedded' };
+}
+
+function validate(app) {
+  if (!native.includes(app.target) || app.pageModule !== 'reader.js' || !app.routes.length ||
+      !app.contexts.length || !app.origins.length) throw Error('Invalid Android applet configuration');
+  const ids = new Set(app.contexts.map(c => c.id));
+  if (ids.size !== app.contexts.length || new Set(app.services).size !== app.services.length ||
+      app.origins.some(s => new URL(s).origin !== s || !s.startsWith('https://'))) throw Error('Invalid origin, service or context');
+  for (const context of app.contexts) {
+    const url = new URL(context.startUrl);
+    if (url.username || url.password || !app.origins.includes(url.origin)) throw Error('Undeclared start origin');
+  }
+  const accounts = new Map();
+  for (const kind of ['feeds', 'commands']) {
+    for (const [name, spec] of Object.entries(app[kind])) {
+      if (!validName.test(name) || !ids.has(spec?.context)) throw Error('Invalid ' + kind + ' declaration');
+      if (kind === 'commands' && (!['once', 'toggle'].includes(spec.actionClass) ||
+          (spec.evidenceReader !== undefined && !validName.test(spec.evidenceReader)))) throw Error('Invalid command');
+      if (spec.launchWhen !== undefined && (!spec.launchFields || typeof spec.launchWhen !== 'string' ||
+          !validName.test(spec.launchWhen))) throw Error('Invalid launch condition');
+      if (spec.launchFields !== undefined && (kind !== 'feeds' ||
+          !['public', 'private'].includes(spec.cache) || !Array.isArray(spec.launchFields) ||
+          !spec.launchFields.length || spec.launchFields.length > 128 ||
+          spec.launchFields.some(field => typeof field !== 'string' || !validName.test(field) || field === '__mokshaRowId')))
+        throw Error('Invalid launch fields');
+      if (kind === 'commands' || spec.cache === 'private') {
+        if (!spec.accountReader || !validName.test(spec.accountReader) ||
+            (accounts.has(spec.context) && accounts.get(spec.context) !== spec.accountReader))
+          throw Error('Select one account reader per context');
+        accounts.set(spec.context, spec.accountReader);
+      }
+    }
+  }
+}
+
+export async function prepareNative(directory, emit = false) {
+  const dir = resolve(directory);
+  const config = await readFile(join(dir, 'moksha.json'), 'utf8');
+  const app = decodeApplet(config);
+  validate(app);
+  const gradleFile = join(dir, app.target === 'react-native' ? 'android/app/build.gradle' : 'build.gradle.kts');
+  if (existsSync(gradleFile)) validateProviderScope(await readFile(gradleFile, 'utf8'));
+  const kit = join(dir, 'factory');
+  const warnings = await projectKit(kit, app.target) ?? [];
+  const packed = await build({ entryPoints: [join(dir, 'page.ts')], nodePaths: [join(root(), 'node_modules')],
+    bundle: true, platform: 'browser', format: 'iife', target: 'es2022', write: false, logLevel: 'silent' });
+  const script = packed.outputFiles[0].contents;
+  if (!script.length || script.length > 4194304) throw Error('Page module exceeds limit');
+  const configHash = hash(config), moduleHash = hash(script);
+  const binding = bindings(app, configHash, moduleHash);
+  if (emit) {
+    const base = join(dir, 'build/generated/moksha');
+    for (const folder of ['assets', 'java/applet']) await mkdir(join(base, folder), { recursive: true });
+    await writeFile(join(base, 'assets/moksha.json'), config);
+    await writeFile(join(base, 'assets/reader.js'), script);
+    await writeFile(join(base, 'java/applet/Bindings.java'), binding);
+  }
+  return { appletId: app.appletId, target: app.target, configHash, moduleHash, warnings };
+}
+
+function bindings(app, config, module) {
+  const lines = ['package applet;', 'public final class Bindings {', '  private Bindings() {}',
+    '  public static final String CONFIG = "' + config + '";', '  public static final String MODULE = "' + module + '";'];
+  const types = { string: ['String', 'getString'], boolean: ['boolean', 'getBoolean'], number: ['double', 'getDouble'] };
+  for (const [name, spec] of Object.entries(app.feeds)) {
+    const fields = Object.entries(spec.fields ?? {});
+    if (!fields.length) continue;
+    lines.push('  public static final class Row_' + name + ' {');
+    for (const [field, type] of fields) {
+      if (!validName.test(field) || !Object.hasOwn(types, type)) throw Error('Invalid row field or type');
+      lines.push('    public final ' + types[type][0] + ' field_' + field + ';');
+    }
+    lines.push('    public Row_' + name + '(String json) {', '      try {', '        org.json.JSONObject row = new org.json.JSONObject(json);');
+    for (const [field, type] of fields)
+      lines.push('        field_' + field + ' = row.' + types[type][1] + '("' + field + '");');
+    lines.push('      } catch (org.json.JSONException ex) { throw new IllegalArgumentException("Invalid row"); }', '    }', '  }');
+  }
+  return [...lines, '}', ''].join('\n');
+}
+
+export async function buildNative(directory, { runtime, release = false } = {}) {
+  const modes = runtimeMatrix({ supported: ['embedded', 'shared'], purpose: release ? 'release' : 'development', runtime });
+  const dir = resolve(directory);
+  const releaseSigner = release ? process.env.MOKSHA_RUNTIME_RELEASE_SHA256 : undefined;
+  if (release && modes.includes('shared') && !/^[0-9a-f]{64}$/.test(releaseSigner ?? ''))
+    throw Error('Set MOKSHA_RUNTIME_RELEASE_SHA256 to 64 lowercase hexadecimal digits without separators');
+  const result = await prepareNative(dir, true);
+  const gradlePath = result.target === 'react-native' ? 'android/app/build.gradle' : 'build.gradle.kts';
+  const script = await readFile(join(dir, gradlePath), 'utf8');
+  if (!/\bstandaloneRuntimeOnly\b/.test(script) || !/\bliteRuntimeOnly\b/.test(script)) {
+    throw Error('Migrate ' + gradlePath + ' to the standalone and lite runtime flavors. Compare with a fresh ' +
+      result.target + ' scaffold and keep your application ID and version.');
+  }
+  function run(command, args, capture = false) {
+    const child = spawnSync(command, args, { cwd: dir, encoding: 'utf8',
+      env: { ...process.env, MOKSHA_HOME: root() }, stdio: ['ignore', capture ? 'pipe' : 2, 2] });
+    if (child.error) throw child.error;
+    if (child.status !== 0) throw Error(command + ' failed during Android applet build');
+    return child.stdout;
+  }
+  const gradle = join(root(), 'android/gradlew');
+  const flags = ['--max-workers=2'];
+  const tasks = modes.map(mode => mode === 'shared' ? 'exportSharedSdk' : 'exportEmbeddedSdk');
+  const service = join(root(), 'android/runtime-service/build/outputs/apk/developer/runtime-service-developer.apk');
+  let policy;
+  if (modes.includes('shared') && !release) tasks.push(':runtime-service:assembleDeveloper');
+  run(gradle, ['-p', join(root(), 'android'), ...flags, ...tasks]);
+  if (modes.includes('shared')) {
+    let signer;
+    if (release) {
+      signer = releaseSigner;
+    } else {
+      if (!process.env.ANDROID_HOME) throw Error('Set ANDROID_HOME for Lite development builds');
+      const tools = join(process.env.ANDROID_HOME, 'build-tools');
+      const version = (await readdir(tools)).filter(v => /^\d+\.\d+\.\d+$/.test(v))
+        .sort((a, b) => b.localeCompare(a, 'en', { numeric: true }))
+        .find(v => existsSync(join(tools, v, 'apksigner')));
+      if (!version) throw Error('Install Android SDK build-tools with apksigner');
+      signer = developerCertificate(run(join(tools, version, 'apksigner'),
+        ['verify', '--print-certs', service], true));
+    }
+    policy = (release ? 'release' : 'developer') + '\n' + signer + '\n';
+    const assets = join(dir, 'build/generated/moksha', release ? 'liteReleaseAssets' : 'liteDeveloperAssets');
+    await mkdir(assets, { recursive: true });
+    await writeFile(join(assets, 'moksha-runtime.txt'), policy);
+  }
+  const sdk = join(dir, '.moksha/sdk');
+  const parent = dirname(sdk);
+  await mkdir(parent, { recursive: true });
+  if ((await lstat(parent)).isSymbolicLink()) throw Error('Unexpected SDK parent symlink');
+  if (existsSync(sdk)) {
+    if ((await lstat(sdk)).isSymbolicLink() || !existsSync(join(sdk, '.generated-by-moksha')))
+      throw Error('Refusing to replace a non-generated .moksha/sdk directory');
+    await rm(sdk, { recursive: true, force: true });
+  }
+  await mkdir(sdk);
+  await writeFile(join(sdk, '.generated-by-moksha'), TOOLS_VERSION);
+  await cp(join(root(), 'target/local/android'), join(sdk, 'android'), {
+    recursive: true, filter: async source => {
+      if ((await lstat(source)).isSymbolicLink()) throw Error('Unexpected SDK symlink');
+      return true;
+    },
+  });
+  await cp(join(root(), 'target/local/native/android/gradle/libs.versions.toml'), join(sdk, 'libs.versions.toml'));
+  if (result.target === 'flutter') {
+    const { engineRevision } = JSON.parse(run('flutter', ['--version', '--machine'], true));
+    if (!/^[a-f0-9]{40}$/.test(engineRevision)) throw Error('Unsupported Flutter engine revision');
+    run('flutter', ['pub', 'get']);
+    run('flutter', ['assemble', '--output=build/generated/aot', '-dTargetFile=lib/main.dart',
+      '-dTargetPlatform=android', '-dBuildMode=release', 'android_aot_bundle_release_android-arm64',
+      'android_aot_bundle_release_android-x64']);
+    flags.push('-PmokshaFlutterEngine=' + engineRevision);
+  }
+  const reactNative = result.target === 'react-native';
+  if (reactNative) {
+    run('npm', [existsSync(join(dir, 'package-lock.json')) ? 'ci' : 'install', '--ignore-scripts', '--no-audit', '--no-fund']);
+  }
+  const outputs = [];
+  const project = reactNative ? join(dir, 'android') : dir;
+  const wrapper = reactNative ? join(project, 'gradlew') : gradle;
+  const prefix = reactNative ? ':app:' : '';
+  const buildType = release ? 'release' : 'developer';
+  for (const mode of modes) {
+    const lite = mode === 'shared';
+    const flavor = lite ? 'lite' : 'standalone';
+    const variant = (lite ? 'Lite' : 'Standalone') + (release ? 'Release' : 'Developer');
+    run(wrapper, ['-p', project, ...flags, prefix + 'assemble' + variant, prefix + 'lint' + variant]);
+    if (release || modes.length > 1) {
+      for (const scope of ['compile', 'runtime']) {
+        const name = flavor + (release ? 'Release' : 'Developer') + (scope === 'compile' ? 'Compile' : 'Runtime') + 'Classpath';
+        const graph = run(wrapper, ['-p', project, ...flags, '--console=plain', prefix + 'dependencies',
+          '--configuration', name], true);
+        checkGraph(graph, mode, scope);
+      }
+    }
+    const output = join(project, reactNative ? 'app' : '', 'build/outputs/apk', flavor, buildType);
+    const metadata = JSON.parse(await readFile(join(output, 'output-metadata.json'), 'utf8'));
+    const expected = 'app.moksha.a' + hash(result.appletId).slice(0, 20) + (lite ? '.lite' : '') + (release ? '' : '.dev');
+    if (metadata.applicationId !== expected || metadata.elements.length !== 1) throw Error('Unexpected applet artifact');
+    const apk = join(output, metadata.elements[0].outputFile);
+    const runtimeLibraryBytes = checkProvider(apk, mode, policy);
+    const artifact = await readFile(apk);
+    outputs.push({ ...result, runtime: mode, applicationId: expected, apk, sha256: hash(artifact),
+      bytes: artifact.length, runtimeLibraryBytes, sdkVersion: TOOLS_VERSION,
+      versionCode: metadata.elements[0].versionCode, versionName: metadata.elements[0].versionName,
+      requiredFeatures: lite ? ['request', 'browser', 'close'] : [],
+      runtimeCertificateSha256: lite ? policy.split('\n')[1] : null,
+      buildType, abis: Object.keys(runtimeLibraryBytes), service: lite ? (release ? 'computer.nirvana.moksha.runtime' :
+        'computer.nirvana.moksha.runtime.dev') : null });
+  }
+  return { ...(outputs.length === 1 ? outputs[0] : result), artifacts: outputs };
+}

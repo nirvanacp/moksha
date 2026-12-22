@@ -1,7 +1,4 @@
 {
-  "hacklet": {
-    "directory": "hacklet"
-  },
   "applets": {
     "directory": "applets"
   }

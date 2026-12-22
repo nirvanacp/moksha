@@ -4,7 +4,6 @@
 !/.agents/
 !/.github/
 !/.gitignore
-!/.gitmodules
 !/.greptile/
 !/.nvmrc
 !/AGENTS.md
@@ -17,7 +16,6 @@
 !/android/
 !/crates/
 !/docs/
-!/hacklet
 !/moksha.packages.json
 !/moksha.workspace.json
 !/package-lock.json
@@ -30,11 +28,10 @@
 /.developer/
 
 # applets/ holds applet and servelet repositories cloned as <owner>/<repository>; each is its own
-# repository. Only its README and the example.com reference applet are part of Moksha.
+# repository. Only its README is part of Moksha.
 !/applets/
 /applets/*
 !/applets/README.md
-!/applets/example.com/
 
 **/node_modules/
 .DS_Store
@@ -51,3 +48,11 @@ build/
 *.aab
 .build-lock
 .build-stamp
+
+!/packages/
+!/contracts/
+!/go/
+!/factory/
+!/flutter/
+!/licenses/
+!/tsconfig.base.json

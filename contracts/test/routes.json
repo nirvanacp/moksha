@@ -1,0 +1,183 @@
+{
+  "origins": [
+    "https://example.org"
+  ],
+  "routes": [
+    {
+      "id": "root",
+      "pattern": "/",
+      "screen": "Home"
+    },
+    {
+      "id": "query",
+      "pattern": "/items/:item",
+      "query": [
+        "q"
+      ],
+      "screen": "Details",
+      "context": "main"
+    },
+    {
+      "id": "item",
+      "pattern": "/items/:item",
+      "screen": "Item"
+    },
+    {
+      "id": "files",
+      "pattern": "/files/*",
+      "screen": "Files"
+    },
+    {
+      "id": "invalid",
+      "pattern": "/x/:1",
+      "screen": "Invalid"
+    }
+  ],
+  "cases": [
+    [
+      "https://example.org/",
+      {
+        "kind": "route",
+        "routeId": "root",
+        "screen": "Home",
+        "params": {}
+      }
+    ],
+    [
+      "https://EXAMPLE.org:443/items/17/?q=a+b&q=c#section",
+      {
+        "kind": "route",
+        "routeId": "query",
+        "screen": "Details",
+        "context": "main",
+        "params": {
+          "item": "17",
+          "q": "a b"
+        }
+      }
+    ],
+    [
+      "https://example.org/items/%E2%9C%93?q=",
+      {
+        "kind": "route",
+        "routeId": "query",
+        "screen": "Details",
+        "context": "main",
+        "params": {
+          "item": "✓",
+          "q": ""
+        }
+      }
+    ],
+    [
+      "https://example.org/items/a%2Fb",
+      {
+        "kind": "route",
+        "routeId": "item",
+        "screen": "Item",
+        "params": {
+          "item": "a/b"
+        }
+      }
+    ],
+    [
+      "https://example.org/files/a/b/",
+      {
+        "kind": "route",
+        "routeId": "files",
+        "screen": "Files",
+        "params": {
+          "rest": "a/b"
+        }
+      }
+    ],
+    [
+      "https://example.org/files",
+      {
+        "kind": "route",
+        "routeId": "files",
+        "screen": "Files",
+        "params": {
+          "rest": ""
+        }
+      }
+    ],
+    [
+      "https://example.org/unknown",
+      {
+        "kind": "website",
+        "url": "https://example.org/unknown"
+      }
+    ],
+    [
+      "https://example.org/items/%FF",
+      {
+        "kind": "website",
+        "url": "https://example.org/items/%FF"
+      }
+    ],
+    [
+      "https://example.org/items/%a",
+      {
+        "kind": "website",
+        "url": "https://example.org/items/%a"
+      }
+    ],
+    [
+      "https://example.org/items//",
+      {
+        "kind": "website",
+        "url": "https://example.org/items//"
+      }
+    ],
+    [
+      "https://example.org/x/2",
+      {
+        "kind": "website",
+        "url": "https://example.org/x/2"
+      }
+    ],
+    [
+      "about:blank",
+      {
+        "kind": "external",
+        "url": "about:blank"
+      }
+    ],
+    [
+      "https://outside.example/",
+      {
+        "kind": "external",
+        "url": "https://outside.example/"
+      }
+    ],
+    [
+      "http://example.org/",
+      {
+        "kind": "external",
+        "url": "http://example.org/"
+      }
+    ],
+    [
+      "https://user@example.org/",
+      {
+        "kind": "external",
+        "url": "https://user@example.org/"
+      }
+    ],
+    [
+      "https://example.org:8443/",
+      {
+        "kind": "external",
+        "url": "https://example.org:8443/"
+      }
+    ],
+    [
+      "blob:https://example.org/a",
+      {
+        "kind": "external",
+        "url": "blob:https://example.org/a"
+      }
+    ]
+  ]
+}

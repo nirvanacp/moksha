@@ -1255,8 +1255,11 @@ impl Host {
                     "ok": true, "appletId": bundle.id, "status": "incompatible",
                     "direction": bundle.direction, "mismatches": bundle.mismatches,
                 });
-                let previous = self.applets.record_incompatible(bundle).map_err(storage)?;
-                Ok(Some((id, previous, receipt)))
+                if self.erasing(&id) || self.applets.source(&id).is_some() {
+                    return Err(ErrorBody::new(ErrorCode::AppletIncompatible, "Incompatible bundle. The installed applet was not changed"));
+                }
+                self.applets.record_incompatible(bundle).map_err(storage)?;
+                Ok(Some((id, None, receipt)))
             }
         }
     }
@@ -1286,12 +1289,10 @@ impl Host {
             Err(error) => return self.out.push(ShellCommand::ShowError { applet_id: None, message: error.message }),
             Ok(Verified::Incompatible(bundle)) => {
                 let id = bundle.id.clone();
-                let takes = !self.applets.removed_bundled(&id)
-                    && matches!(self.applets.source(&id), None | Some(None) | Some(Some(Source::Bundled { .. })));
-                if !takes {
+                if self.applets.removed_bundled(&id) || self.erasing(&id) || self.applets.source(&id).is_some() {
                     return;
                 }
-                self.applets.record_incompatible(bundle).map(|previous| (id, previous))
+                self.applets.record_incompatible(bundle).map(|()| (id, None))
             }
             Ok(Verified::Current { bundle, files }) => {
                 let id = bundle.manifest.id.clone();

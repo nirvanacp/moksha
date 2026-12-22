@@ -1,0 +1,1 @@
+-keep class computer.nirvana.moksha.runtime.EmbeddedProvider { public <init>(); }

@@ -352,8 +352,9 @@ checksum = "cf8baf1c55e62ffcace7a9f06f4bd9cd3f0c4beb022d3b367256b91b87513d98"
 
 [[package]]
 name = "moksha-contracts"
-version = "0.7.2"
+version = "0.8.0"
 dependencies = [
+ "percent-encoding",
  "serde",
  "serde_json",
  "url",
@@ -361,8 +362,9 @@ dependencies = [
 
 [[package]]
 name = "moksha-host"
-version = "0.7.2"
+version = "0.8.0"
 dependencies = [
+ "getrandom",
  "moksha-contracts",
  "moksha-servelet-runtime",
  "rusqlite",
@@ -373,7 +375,15 @@ dependencies = [
 
 [[package]]
 name = "moksha-host-android"
-version = "0.7.2"
+version = "0.8.0"
+dependencies = [
+ "jni",
+ "moksha-host",
+]
+
+[[package]]
+name = "moksha-local-android"
+version = "0.8.0"
 dependencies = [
  "jni",
  "moksha-host",
@@ -381,7 +391,7 @@ dependencies = [
 
 [[package]]
 name = "moksha-servelet-runtime"
-version = "0.7.2"
+version = "0.8.0"
 dependencies = [
  "base64",
  "getrandom",
@@ -389,6 +399,7 @@ dependencies = [
  "serde",
  "serde_json",
  "wasmi",
+ "wasmparser",
 ]
 
 [[package]]

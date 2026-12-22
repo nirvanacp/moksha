@@ -1,25 +1,16 @@
 //! Types shared by the Android shell, the Rust host and applet documents.
 //!
-//! JSON names are camelCase so they match the `hacklet` package (`hacklet/contracts` and `hacklet/sdk`).
+//! JSON names are camelCase so they match the browser packages (`@moksha/contracts` and `@moksha/page`).
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
 // ---------------------------------------------------------------------------------------------
 // Versions
 
-/// The version of every serialized boundary, the same values as `COMPAT` in `hacklet/contracts`.
-/// Only the developer changes them; `tools/check-packages.mjs` compares the two tables.
-pub mod compat {
-    pub const MANIFEST_SCHEMA: u32 = 6;
-    pub const BUNDLE_FORMAT: u32 = 3;
-    pub const PROTOCOL: u32 = 3;
-    pub const ADAPTER_API: u32 = 1;
-    pub const SESSION_STATE: u32 = 1;
-    pub const IMPORT_ENVELOPE: u32 = 1;
-    pub const CREDENTIAL_ENVELOPE: u32 = 1;
-    pub const COOKIE_ENVELOPE: u32 = 1;
-    pub const PACKAGES_INDEX: u32 = 1;
-}
+pub mod generated;
+pub mod wire;
+pub mod routes;
+pub use generated::{ErrorCode, compat};
 
 /// The host's version table, sent to every document in `bound`.
 #[derive(Clone, Debug, Deserialize, Serialize)]
@@ -265,17 +256,6 @@ pub enum ShellEvent {
     /// The store thread missed a message of the stream and dropped the value it kept, relayed by
     /// the shell to the UI thread. The host asks the page for a fresh snapshot.
     StoreResync { applet_id: String, context: String, stream: String },
-    /// The log thread copied the applet's debug log for `ExportLog`, relayed by the shell to the
-    /// UI thread: `path` is the file in the cache's `shared-logs/`, or None when the applet has
-    /// no log or the copy failed. The host answers `LogExported`.
-    LogExportDone {
-        applet_id: String,
-        #[serde(default)]
-        path: Option<String>,
-    },
-    /// The log thread deleted the applet's debug log files, relayed by the shell to the UI
-    /// thread. The host answers `LogDeleted`.
-    LogDeleted { applet_id: String },
     /// The user removed websites' cookies and storage: signed out of sites in settings, or moved
     /// the applet `applet_id` to another sign-in. The host forgets the watch values it kept, of
     /// that applet or, without one, of every applet.
@@ -383,11 +363,7 @@ pub enum ShellEvent {
     DebugLog { applet_id: String, on: bool },
     /// One shell event for the applet's debug log. The host writes it only while the log is on.
     Log { applet_id: String, entry: LogEntry },
-    /// Copies the applet's debug log to one file to share. The host answers `LogExported` once
-    /// its log thread made the copy.
-    ExportLog { applet_id: String },
-    /// Deletes the applet's debug log files. The host answers `LogDeleted` once they are gone.
-    DeleteLog { applet_id: String },
+
 }
 
 /// One debug log event from the shell or a document. `t` is milliseconds since the epoch, `ev`
@@ -491,7 +467,7 @@ pub enum MenuAction {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub enum ImportKind {
-    /// A development import from `hacklet applet dev install`.
+    /// A development import from `moksha applet dev install`.
     Bundle,
     /// An applet bundled into the APK, staged by the shell.
     Bundled,
@@ -745,12 +721,6 @@ pub enum ShellCommand {
     },
     /// The shell deletes the applet's stored service credentials.
     ForgetApplet { applet_id: String },
-    /// The answer to `ExportLog`: the file in the cache's `shared-logs/` that holds the applet's
-    /// debug log, or None when it has none or the copy failed.
-    LogExported { applet_id: String, path: Option<String> },
-    /// The applet's debug log files are deleted: after `DeleteLog`, and after its data was
-    /// cleared or it was removed. The shell shows that it has no log to share.
-    LogDeleted { applet_id: String },
     /// The foreground asked to notify the user. The shell posts it only when the user turned
     /// the applet's notifications on; `url` opens in the applet's window when tapped.
     PostNotification { applet_id: String, id: String, title: String, body: Option<String>, url: Option<String> },
@@ -1048,7 +1018,7 @@ pub enum Compatibility {
 }
 
 // ---------------------------------------------------------------------------------------------
-// Manifest (schema 6) and bundle (format 3)
+// Manifest (schema 7) and bundle (format 4)
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -1058,6 +1028,12 @@ pub struct Manifest {
     pub name: String,
     pub origins: Vec<String>,
     pub foreground: Foreground,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub screens: Option<Vec<String>>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub website_routes: Vec<generated::WebsiteRoute>,
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub feeds: std::collections::BTreeMap<String, Value>,
     pub contexts: Vec<Context>,
     pub capabilities: Capabilities,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -1267,10 +1243,10 @@ pub enum Encoding {
 /// outside `compat`.
 pub const RELEASE_FORMAT: u32 = 1;
 
-/// Written by `hacklet applet publish` beside the bundle, and uploaded by CI with a `source`
-/// block. The same fields as `ReleaseRecord` in `hacklet/contracts`.
+/// Written by `moksha applet publish` beside the bundle, and uploaded by CI with a `source`
+/// block. The same fields as `ReleaseRecord` in `@moksha/contracts`.
 ///
-/// Unknown fields are ignored, here and in the nested blocks, so a newer `hacklet applet` can add
+/// Unknown fields are ignored, here and in the nested blocks, so a newer `moksha applet` can add
 /// fields without hiding its releases from older phones; `releaseFormat` marks a breaking change.
 /// The CLI's `validateReleaseRecord` stays strict.
 #[derive(Clone, Debug, Deserialize, Serialize)]
@@ -1354,7 +1330,7 @@ pub struct ReleaseRepository {
 // ---------------------------------------------------------------------------------------------
 // Limits and errors
 
-/// Sent to every document in `bound`. The same fields as `Limits` in `hacklet/contracts`.
+/// Sent to every document in `bound`. The same fields as `Limits` in `@moksha/contracts`.
 #[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Limits {
@@ -1486,49 +1462,6 @@ impl Default for Limits {
             browser: BROWSER_VERIFIED,
         }
     }
-}
-
-/// The same names as `ERROR_CODES` in `hacklet/contracts`.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize)]
-#[serde(rename_all = "SCREAMING_SNAKE_CASE")]
-pub enum ErrorCode {
-    Retired,
-    Conflict,
-    NotFound,
-    DocumentTooLarge,
-    StorageFailure,
-    OriginNotDeclared,
-    MessageTooLarge,
-    PageTooLarge,
-    PatchTooLarge,
-    Deadline,
-    InvalidSteps,
-    ServiceUnreachable,
-    ServiceFailure,
-    AuthenticationFailed,
-    CertificateFailed,
-    ConfigurationRequired,
-    NotReady,
-    UnknownMethod,
-    InvalidArgument,
-    QuotaExceeded,
-    ProtocolMismatch,
-    AppletIncompatible,
-    EnvelopeInvalid,
-    ContextReplaced,
-    TargetNotFound,
-    PreconditionFailed,
-    AsyncRead,
-    AuthRequired,
-    Rejected,
-    NotActionable,
-    AmbiguousTarget,
-    ProtectedField,
-    InputUnavailable,
-    UnknownOperation,
-    UserActionRequired,
-    FileUnavailable,
-    RateLimited,
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
@@ -1892,6 +1825,8 @@ pub struct HostFeatures {
 #[serde(tag = "type", rename_all = "camelCase", rename_all_fields = "camelCase")]
 pub enum HostMessage {
     Bound {
+        #[serde(default)]
+        clock_ms: u64,
         #[serde(default)]
         features: HostFeatures,
         protocol: u32,

@@ -1,0 +1,7 @@
+// The Moksha Go modules, so the checks run from this folder:
+//   go vet ./servelet/...
+//   GOOS=wasip1 GOARCH=wasm go vet ./servelet/...
+// A pattern of ./... matches no module here; name the module folder.
+go 1.24
+
+use ./servelet

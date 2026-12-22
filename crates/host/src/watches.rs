@@ -390,6 +390,10 @@ impl Host {
         self.start_context(applet_id, context, now);
         let budget_ms = self.limits.rpc_deadline_ms.min(self.limits.action_timeout_ms);
         let handle = CallHandle {
+            trace: if debug_log::on(applet_id) {
+                let index = self.active_manifest(applet_id).and_then(|(_, manifest)| debug_log::context_index(manifest, context));
+                debug_log::Trace::start(applet_id, index, false)
+            } else { None },
             receipt: None,
             foreground_document: String::new(),
             request_id: 0,
@@ -436,6 +440,10 @@ impl Host {
         if error.code == ErrorCode::Deadline {
             let close = WatchCall { id: watch.id.clone(), serial: watch.serial };
             self.watch_call(applet_id, &handle.context_id, handle.context_document.clone(), "watch.close", json!({ "id": watch.id }), close, crate::host::mono_ms());
+        }
+        if watch.id.starts_with(crate::web_feeds::PREFIX) {
+            self.web_deliver(&watch.id, Err(generated::FailureCode::Unavailable));
+            return;
         }
         let data = json!({ "status": "error", "error": ErrorBody { details: None, ..error } });
         self.host_emit(applet_id, &handle.context_id, &watch.id, EmitKind::Status, data, Value::Null);

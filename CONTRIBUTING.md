@@ -1,101 +1,101 @@
 # Contributing to Moksha
 
-This guide is for people who change the platform: the Android app, the Rust host, the servelet runtime, the `hacklet` package or the workspace tooling. If you want to build an applet, start from the [Hacklet quick start](https://github.com/nirvanacp/hacklet#quick-start) instead. You don't need this repository for that.
-
-## Three kinds of work
-
-Every change in the workspace belongs to one of three layers. Each layer has an instruction file, written for coding agents and just as useful for people:
-
-| Layer | What you change | Rules |
-| --- | --- | --- |
-| Platform | `android/`, `crates/`, `tools/` here, and everything in `hacklet/` | [AGENTS.md](AGENTS.md) |
-| Applets | An applet's page module, screens, rules and stored data | `hacklet/factory/applets/AGENTS.md` |
-| Servelets | An applet's Go backend | `hacklet/factory/servelets/AGENTS.md` |
-
-[AGENTS.md](AGENTS.md) applies to every task in every repository of the workspace. Read it once before your first pull request. It also governs agents, but the parts a person needs are the repository map, **Workspace repositories**, **Branch names** and **Version control**.
-
-It holds the rules. The step-by-step procedures, such as opening pull requests across the repositories, making worktrees and getting an emulator, are skills in [.agents/skills/](.agents/skills/), which an agent reads only when a task needs one; each is a plain Markdown file a person can follow too.
-
-Your own preferences for your agents (response style, thread titles, the skills you like) go in `AGENTS.local.md` in the Moksha root. It is untracked, agents read it when it exists, and it cannot relax the shared rules on pushing, merging, versions, private repositories and devices.
-
 ## Set up the workspace
 
-You need Node 24.15.0, npm 11.14.1, Rust 1.94.0 with `cargo-ndk` 4.1.2, the Android SDK with NDK 28.2.13676358 and `ANDROID_HOME` set, and Go 1.24 or later. [docs/building.md](docs/building.md#requirements) lists them with the files that pin them.
+Install the [build prerequisites](docs/building.md#requirements) and JDK 17. Run these commands from a clone of this repository.
 
 ```sh
-git clone -b develop https://github.com/nirvanacp/moksha.git
-cd moksha
-npm run setup                 # checks out hacklet/, installs its dependencies, creates applets/, installs the git hooks
-npm ci
-
-# Applets listed in moksha.packages.json are bundled into the APK. A debug build
-# builds each one from source when its repository is in applets/:
-git clone -b develop https://github.com/nirvana-applets/hacker-news.git applets/nirvana-applets/hacker-news
-npm run setup                 # again, so the new clones get the branch name hooks
-
-npm run workspace -- check    # confirms hacklet/ and applets/ are in place
-npm run build                 # native library, packages and bundled applets
-ANDROID_SERIAL=emulator-5554 android/gradlew -p android :app:installDebug -Pmoksha.applicationId=computer.nirvana.moksha.dev
+npm run setup
+npm run workspace -- check
+node packages/cli/bin/moksha.mjs doctor
 ```
 
-The last option installs your build as Moksha Dev, `computer.nirvana.moksha.dev`. Without it a debug build has the id of the production app, `computer.nirvana.moksha`, and installs over it.
+Setup installs locked dependencies, builds local packages and installs branch hooks. The [workspace map](.agents/references/workspace.md) describes each directory. Moksha owns the browser packages, CLI, Go library, Factory templates, Rust runtime and Android shell. The neutral example builds without external repositories. Applet and shared service repositories under `applets/` keep their own history.
 
-When you pause website JavaScript in a debugger, set `debug.moksha.hang_probe=off` on your assigned emulator before starting Moksha Dev. Otherwise the automatic checks can treat a breakpoint as a stalled page. An explicit Restart website still probes the page. Restore the previous property value and restart Moksha Dev after debugging.
+## Build a native Android applet
 
-You end up with one folder holding several git repositories:
+Standalone is the default. Lite uses the same screen and page adapter. Its separate app ID and profile allow both builds to coexist. The CLI still uses `--mode embedded` to select native project generation. Select the renderer with `--runtime embedded` for Standalone or `--runtime shared` for Lite. For rollout and release checks use `--runtime all`. A Lite release requires the public SHA-256 fingerprint of the installed Runtime signing certificate in `MOKSHA_RUNTIME_RELEASE_SHA256`. Use lowercase hexadecimal without separators.
 
+Set `ANDROID_HOME` to your Android SDK directory. Start from the prepared checkout. Choose a new target directory. Use `kotlin` for Compose, `java` for Views, `react-native` for React Native or `flutter` for Dart. Install JDK 17 and Android SDK 37. React Native uses NDK 28.2.13676358 and CMake 3.22.1. Flutter needs the `flutter` command with Dart 3.6 or later. Run `npm run build:local` before generating projects.
+
+```sh
+export MOKSHA_HOME="$PWD"
+node packages/cli/bin/moksha.mjs applet create ../reading-room --target kotlin --mode embedded
+node packages/cli/bin/moksha.mjs applet check ../reading-room
+node packages/cli/bin/moksha.mjs applet build ../reading-room
 ```
-moksha/                      nirvanacp/moksha
-├── hacklet/                 nirvanacp/hacklet, a submodule pinned to one commit
-└── applets/
-    ├── example.com/         the reference applet, tracked by Moksha
-    └── <owner>/<repo>/      each applet repository, its own clone, ignored by Moksha
+
+The build prints the developer APK path and application ID. It links the Android modules from this checkout and requires an Android System WebView with isolated profiles. The manager can be absent. Each APK owns its cookies and receives runtime fixes when rebuilt.
+
+Edit `moksha.json` and `page.ts` in every project. Run the CLI build after a change. The React Native reader uses `index.js` and bundles its JavaScript in the APK. Flutter uses `lib/main.dart` and a local path plugin. The developer APK uses ahead-of-time Dart compilation with the release engine for both 64-bit architectures and the Android debug signer. Both read local Android artifacts exported during the build and use a list with stable IDs. Regenerate the staged packages when adopting a new SDK. The samples use embedded WebView sessions and support arm64 and x86-64.
+
+For Kotlin and Java, edit the Activity in `src/main/java/applet/`. Run `applet build` after changing the configuration, page module or SDK. It generates `Bindings.java` and asset digests, then stages the exported Maven libraries and catalog under `.moksha/sdk/` for Gradle. All four native targets use these local files. The demo button changes only a local bookmark in the current document. Open the notebook to edit the note or choose an image. Android can restore this screen after process death. File grants belong to the old window and expire when it closes. A system picker can stop the Activity. The runtime holds file results in memory until all previously verified sites prove the same account again. If verification fails or the window closes, ask the user to choose again. On stop, clear private UI state. Re-verify and subscribe again on return before displaying private rows or sending account-bound actions. The note uses durable installation storage shared across website account changes. Keep account-private rows out of that storage. The local service counts saved characters. Replace the public demo principal with a live account reader before enabling private data or account-specific actions.
+
+For confirmed actions, call `verifyAccount` and then `actionRevision` for the command and target. The evidence reader must return the current decimal revision before input. After input it must independently read a newer revision, target, submission ID, attempt ID and acceptance. Keep the full submission identity for recovery. An uncertain outcome requires reconciliation before another attempt.
+
+Run `npm run check:sdks` from Moksha to build all four standalone sample apps in temporary directories. For the combined emulator gate, assemble Moksha Dev first. Use an assigned disposable emulator with empty Dev and sample slots. The runner installs and removes its own samples and exercises the hosted readers, upgrades and invalid replacements.
+
+```sh
+ANDROID_SERIAL="$serial" npm run verify:android -- --suite sdks --device "$serial" --application computer.nirvana.moksha.dev
 ```
 
-Coding agents also keep a `.developer/` folder in the Moksha root for your plans, research, reviews and a short record of each platform change, so later work can build on earlier decisions. It is yours: Moksha ignores it, and nothing in it is pushed with your changes. [AGENTS.md](AGENTS.md#development-records) has the rules, including never writing credentials or personal data into it.
+For targeted Kotlin and Java tests, use the instructions below. The [Java SDK notes](android/sdk-java/README.md) explain callback threading and cancellation.
 
-Each repository has its own history, remote and pull requests. Run git for one of them with `git -C <path>`, and commit each file in the repository that contains it. A change under `hacklet/` is a framework commit: push it there first, then record the new pin in Moksha with `git add hacklet`.
+The full `--suite embedded` run expects empty Kotlin and Java sample slots. It builds, installs and removes its own copies. To run only the lower-level `consumers` check manually, follow these steps.
 
-## Find your way around the code
+Build the default Kotlin and Java samples in different empty directories. Verify the printed Dev IDs and install both developer APKs in empty slots on the assigned emulator. The tests background and kill each sample process while retaining the Android task. They check that the notebook reopens in a new process and that Back reaches the reader.
 
-Follow one watch, the most common thing an applet does, from the screen to the website and back:
+```sh
+MOKSHA_DISPOSABLE_SAMPLES=1 ANDROID_SERIAL="$serial" npm run verify:android -- --suite consumers --device "$serial" --application computer.nirvana.moksha.dev
+```
 
-1. The applet UI calls `hacklet.context("primary").watch(...)`. The client lives in `hacklet/packages/hacklet/src/sdk/client/` and sends the call over the bridge in `src/sdk/bridge.ts`.
-2. The Java shell receives it. `android/app/src/main/java/computer/nirvana/moksha/Bridge.java` passes every shell event to the Rust host through `NativeBridge.java` and the JNI binding in `android/native/src/lib.rs`.
-3. The host turns events into commands. Start at `crates/host/src/host.rs`, then `rpc.rs` (method dispatch), `documents.rs` (which page load is current) and `watches.rs` (opening the watch in every document of the context).
-4. `Router.java` runs the host's commands on the right window. The page call reaches the website's WebView (`WebViewPage.java` or `GeckoPage.java`).
-5. Inside the website, the page agent (`hacklet/packages/hacklet/src/sdk/page/agent.ts`) reads the page into records with the applet's page module and sends them back the same way. The host drops any reply from a document the user already left.
+For Kotlin and Java, run `applet build` first and then use `android/gradlew -p <sample-directory> assembleRelease` to build an unsigned release APK. Keep signing and distribution separate.
 
-Types that both sides must agree on live twice: in TypeScript in `hacklet/packages/hacklet/src/contracts/` and in Rust in `crates/contracts/`. `npm run check:packages` fails when the compatibility tables drift apart.
+### Standalone session isolation
 
-Servelets take a separate path. `crates/host/src/servelets.rs` manages their databases and membership, and `crates/servelet-runtime/` runs the WebAssembly module over SQLite. `cargo run -p moksha-servelet-runtime --bin servelet-run` runs one on your computer.
+Build the manager developer APK first. On the assigned API 37 emulator, leave the Dev slot empty. The isolation suite builds two disposable apps and uses a local HTML page to set a synthetic session in one profile. It checks the other profile before and after installing the manager, rotates the display, opens split screen and checks that one app keeps working after the others are removed. The runner removes its own installs. No packager or website login is needed.
+
+```sh
+ANDROID_SERIAL="$serial" npm run verify:android -- --suite isolation --device "$serial" --application computer.nirvana.moksha.dev
+```
 
 ## Checks
 
-Run the checks for what you changed before you commit. CI runs the same ones on every pull request.
+```sh
+cargo build --workspace --locked
+cargo clippy --workspace --locked -- -D warnings
+cargo test --workspace --locked
+npm run build:local
+npm test
+npm run check:packages
+npm run check:instructions
+npm run check:names
+node tools/verification/consumer.mjs
+npm run build
+android/gradlew -p android lint :app:assembleDeveloper
+```
 
-| You changed | Run, from the Moksha root unless noted |
-| --- | --- |
-| `crates/contracts`, `crates/host`, `android/native` | `cargo build --workspace`, `cargo clippy --workspace -- -D warnings`, `cargo test --workspace` |
-| `crates/servelet-runtime` | `cargo test -p moksha-servelet-runtime` and the clippy line above |
-| Agent instructions, skills or kit | `npm run check:instructions` and the manual scenarios in the [verification skill](.agents/skills/moksha-verify-platform/SKILL.md#manual-instruction-scenarios) |
-| `hacklet/` | In `hacklet/`: `npm run check:names`, `npm run typecheck`, `npm test` |
-| `android/app` | `android/gradlew -p android :app:assembleDebug` |
-| Anything | `npm run workspace -- check`, `npm run typecheck`, `npm run check:packages`, `npm run check:names`, `npm run check:example` |
-
-A change that alters what applet or servelet authors can do also updates the matching guide in `hacklet/factory/` in the same change. The `moksha-verify-platform` skill in `.agents/skills/` has the build order behind these checks and the checklist for changes that reach a device.
+See the [verification procedure](.agents/skills/moksha-verify-platform/SKILL.md) for device checks. Compare changes to builder workflows with Factory guidance and follow the permission rules in [AGENTS.md](AGENTS.md).
 
 ## Branches, commits and pull requests
 
 - Branch names are `<type>/<name>`, where the type is `feat`, `fix`, `proto`, `chore`, `docs` or `backup`, for example `fix/session-restore`. The git hooks refuse other names. Use the same branch name in every repository one task touches.
 - Commit messages read `<type>/(<area>): short message`, where the type is `feat`, `fix`, `docs`, `chore` or `build`, such as `fix/(host): drop replies from stale documents`.
-- Pull requests go to `develop` in each repository. When a Moksha pull request needs a Hacklet one, say so in its description ("Needs nirvanacp/hacklet#9").
+- Pull requests go to `develop` in each repository.
 - Leave versions alone. The maintainers choose the app, crate, package and contract versions.
 - Rulesets on GitHub protect the integration branches, and only users with the Maintain or Admin role can change them. `main` accepts changes only through a pull request merged by a maintainer; nobody pushes to it directly. `develop` takes merged pull requests and direct pushes from maintainers only. Nobody force pushes or deletes either.
 - Only maintainers merge, and only maintainers release. A merge to `main` releases the app (see [docs/building.md](docs/building.md#releases)).
 
 ## Testing on a device
 
-Develop and test in Moksha Dev, and leave the production app alone. Pass `--application computer.nirvana.moksha.dev` to the applet tools, which target the production app without it.
+Develop and test in Moksha Dev, and leave the production app alone. Pass `--application computer.nirvana.moksha.dev` to the platform verification driver. For rollout and release checks run the `native-matrix`, `provider`, `provider-service` and `shell` suites on a disposable emulator. Use one relevant provider for daily feature checks.
 
-Use an emulator. An Android 8.0 or later image works; the team tests on API 37 Google Play images. Pass the serial to every command (`adb -s <serial>`, `--device <serial>`, `ANDROID_SERIAL=<serial>` for Gradle), because Gradle installs on every connected device otherwise. Debug builds and Moksha Dev let desktop Chrome inspect every WebView from `chrome://inspect`, which is the fastest way to see what a page module sees.
+Use an emulator. An Android 8.0 or later image works; the team tests on API 37 Google Play images. Pass the serial to every command (`adb -s <serial>`, `--device <serial>`, `ANDROID_SERIAL=<serial>` for Gradle), because Gradle installs on every connected device otherwise. Keep remote inspection out of release builds.
+
+### Optimized provider verification
+
+For provider packaging changes and release checks, run
+`npm run verify:android -- --suite optimized-providers --device "$ANDROID_SERIAL" --application computer.nirvana.moksha.dev`.
+This launches disposable minified Kotlin and Java Dev apps on the selected emulator
+and checks the provider registration in each unsigned release APK offline.
+Routine feature checks can skip this suite.

@@ -9,6 +9,8 @@ pub use moksha_servelet_runtime::Level;
 pub trait EventSink: Send + Sync {
     /// A storage job finished: the JSON of its completion.
     fn storage_result(&self, json: String);
+    /// Nonblocking delivery of a schema-projected diagnostic to the local run.
+    fn diagnostic(&self, _json: String) {}
     /// A servelet answered, or the store or the debug log has a shell event: its JSON.
     fn servelet_result(&self, json: String);
 }

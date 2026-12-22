@@ -179,13 +179,13 @@ pub fn parse_commit(sha: &str) -> Result<String, String> {
     (sha.len() == 40 && sha.bytes().all(|b| b.is_ascii_hexdigit())).then(|| sha.into()).ok_or_else(|| "Git sent an invalid commit".into())
 }
 
-/// Folders the applet search never enters, as in `hacklet applet applets`: dependencies, build
+/// Folders the applet search never enters, as in `moksha applet applets`: dependencies, build
 /// output, kit copies, servelets and kept history.
-const SKIPPED_FOLDERS: [&str; 9] = ["node_modules", "dist", "build", "published", "hacklet", "let", "legacy", "servelets", "target"];
+const SKIPPED_FOLDERS: [&str; 10] = ["node_modules", "dist", "build", "published", "hacklet", "let", "factory", "legacy", "servelets", "target"];
 /// How many folders below the repository root an applet directory may be.
 pub const MAX_APPLET_DEPTH: usize = 6;
 
-/// The applet directories of a tree, as `hacklet applet applets` finds them: `.` when the root holds
+/// The applet directories of a tree, as `moksha applet applets` finds them: `.` when the root holds
 /// `applet.json`, otherwise each folder with `applet.json` up to `MAX_APPLET_DEPTH` levels down that
 /// is not inside another applet directory, a hidden folder or a skipped one. Sorted.
 pub fn applet_directories(paths: &[&str]) -> Vec<String> {
@@ -299,10 +299,10 @@ mod tests {
         json!({ "tree": entries, "truncated": false })
     }
 
-    /// The layout cases the hacklet tools test too, from the framework submodule.
+    /// Share discovery fixtures with the CLI.
     #[test]
-    fn finds_applets_like_the_hacklet_tools() {
-        let file = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../hacklet/packages/hacklet/test/tools/layouts.json");
+    fn finds_applets_like_the_cli() {
+        let file = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../packages/cli/test/tools/layouts.json");
         let text = std::fs::read_to_string(&file).unwrap_or_else(|e| panic!("{}: {e}. Run npm run setup.", file.display()));
         let cases: Value = serde_json::from_str(&text).expect("layouts.json");
         for case in cases["cases"].as_array().expect("cases") {

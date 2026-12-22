@@ -2,15 +2,15 @@
 
 ## Identity
 
-Name Example, id `example-com`, origin https://example\.com. Created 2026-12-16T11:03:55+05:30. Template `react`, TypeScript: the UI is React, through `HackletProvider`, `ScreenStack` and `useStore` of `hacklet/sdk/react`.
+Name Example, id `example-com`, origin https://example\.com. Created 2026-12-16T11:03:55+05:30. Template `react`, TypeScript: the UI is React, through `HackletProvider`, `ScreenStack` and `useStore` of `@moksha/react`.
 
 | Version | Value |
 | --- | --- |
-| Manifest schema | 6 |
-| Bundle format | 3 |
-| Protocol | 3 |
-| Page control API (`adapterApi`) | 1 |
-| `hacklet` (SDK, tools and kit) | 0.0.4 (see `hacklet/kit.json`) |
+| Manifest schema | 7 |
+| Bundle format | 4 |
+| Protocol | 4 |
+| Page control API (`adapterApi`) | 2 |
+| Local SDK and tools | 0.8.0 |
 
 ## Product scope
 

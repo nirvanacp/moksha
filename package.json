@@ -1,6 +1,6 @@
 {
   "name": "moksha",
-  "version": "0.7.2",
+  "version": "0.8.0",
   "license": "MIT",
   "private": true,
   "engines": {
@@ -9,14 +9,35 @@
   },
   "packageManager": "npm@11.14.1",
   "scripts": {
+    "factory:check": "node tools/verification/factory.mjs",
+    "factory:export": "node packages/cli/bin/moksha.mjs applet kit export",
+    "factory:verify": "node packages/cli/bin/moksha.mjs applet kit verify",
+    "factory:api": "node packages/cli/bin/moksha.mjs applet kit api",
     "setup": "node tools/setup.mjs",
-    "typecheck": "node tools/workspace.mjs typecheck",
+    "typecheck": "node packages/cli/build.mjs && node packages/cli/check-syntax.mjs",
+    "check:sdks": "node tools/verification/sdks.mjs",
     "check:packages": "node tools/check-packages.mjs",
     "check:instructions": "node tools/check-instructions.mjs",
     "check:names": "node tools/check-names.mjs",
-    "check:example": "node tools/example.mjs",
     "workspace": "node tools/workspace.mjs",
     "build": "node android/tools/build.mjs --stage all --variant debug",
-    "app:version": "node tools/version.mjs"
+    "app:version": "node tools/version.mjs",
+    "verify:android": "node tools/verification/android.mjs",
+    "test": "node packages/cli/build.mjs && node --test \"packages/cli/test/**/*.test.mjs\"",
+    "build:local": "npm run typecheck && node tools/build-local.mjs",
+    "generate": "node tools/codegen/generate.mjs",
+    "check:generated": "node tools/codegen/generate.mjs --check",
+    "check:contracts": "npm run check:generated && npm run typecheck && node --test contracts/test/*.test.mjs && cargo test --locked -p moksha-contracts"
+  },
+  "workspaces": [
+    "contracts",
+    "packages/*"
+  ],
+  "devDependencies": {
+    "@types/react": "19.3.0",
+    "esbuild": "0.28.2",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "typescript": "7.0.2"
   }
 }
