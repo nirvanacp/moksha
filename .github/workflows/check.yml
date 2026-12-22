@@ -1,20 +1,18 @@
-# Checks a pull request into develop or main: the names check, then the platform checks of a clone
-# like a developer's, with the framework at the commit the hacklet/ submodule pins. A pull request
-# that needs a framework change pins that framework commit, so both are checked together. Into main,
-# the pin must be the framework release tag hacklet-v<version>. No applet repositories are needed:
-# check:packages checks the pinned releases of moksha.packages.json, and check:example builds the
-# tracked reference applet applets/example.com.
 name: Check
 
+# Manual only during early development: the full run builds Android and boots an emulator, which
+# takes about 20 minutes. Run the local checks in CONTRIBUTING.md before merging. To check every
+# pull request again, add this under `on`:
+#   pull_request:
+#     branches: [develop, main]
 on:
-  pull_request:
-    branches: [develop, main]
+  workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: check-${{ github.event.pull_request.number }}
+  group: check-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -24,17 +22,17 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          submodules: true
           persist-credentials: false
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 24.15.0
+      - uses: actions/setup-go@44694675825211faa026b3c33043df3e48a5fa00 # v6.0.0
+        with:
+          go-version: '1.26.2'
+          cache: false
       - run: npm install -g npm@11.14.1
       - run: npm run check:names
       - run: npm run check:instructions
-      # The app and crate versions must agree. A pull request into main that changes versionName is
-      # a release: app-release.yml tags v<versionName> after the merge, so that tag must not exist
-      # yet and versionCode must rise.
       - name: Check the versions
         env:
           BASE_REF: ${{ github.base_ref }}
@@ -45,20 +43,45 @@ jobs:
           else
             npm run app:version -- check
           fi
-      - name: Check the framework pin
-        if: ${{ github.base_ref == 'main' }}
-        run: npm run workspace -- pin --release
       # rust-toolchain.toml names the Rust version, its components and targets.
       - name: Install Rust
         run: |
           rustup toolchain install
           rustup show
       - run: npm ci --no-audit --no-fund
-      - run: npm ci --no-audit --no-fund
-        working-directory: hacklet
-      - run: npm run typecheck
+      - run: npm run build:local
+      - run: node cli/bin/moksha.mjs doctor
+      - run: npm run workspace -- check
+      - run: npm run check:contracts
+      - run: npm test
+      - run: npm run factory:check
       - run: npm run check:packages
-      - run: npm run check:example
       - run: cargo build --workspace --locked
       - run: cargo clippy --workspace --locked -- -D warnings
       - run: cargo test --workspace --locked
+      - run: node tools/verification/consumer.mjs
+      - uses: actions/setup-java@77dd5b2ce225ea11469928ac317850245a74ae78 # v6.2.0
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Build Dev and verify an isolated emulator
+        timeout-minutes: 45
+        run: |
+          cargo install cargo-ndk --version 4.1.2 --locked
+          export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH"
+          export ANDROID_SERIAL=emulator-5554
+          sdkmanager "platforms;android-37.0" "build-tools;36.0.0" "ndk;28.2.13676358" "emulator" "system-images;android-37.0;google_apis_playstore;x86_64"
+          android/gradlew -p android lint :app:assembleDeveloper
+          android/gradlew -p android :app:assembleRelease :app:bundleRelease
+          apk=apps/manager/build/outputs/apk/developer/app-developer.apk
+          test "$(apkanalyzer manifest application-id "$apk")" = computer.nirvana.moksha.dev
+          sudo chgrp "$(id -gn)" /dev/kvm
+          sudo chmod g+rw /dev/kvm
+          echo no | avdmanager create avd -n check -k "system-images;android-37.0;google_apis_playstore;x86_64"
+          emulator -avd check -port 5554 -no-window -no-audio -no-snapshot -gpu swiftshader_indirect &
+          trap 'adb -s "$ANDROID_SERIAL" emu kill' EXIT
+          timeout 240 bash -c 'until adb -s "$ANDROID_SERIAL" shell getprop sys.boot_completed 2>/dev/null | grep -q 1; do sleep 2; done'
+          timeout 120 bash -c 'until adb -s "$ANDROID_SERIAL" shell pm path android 2>/dev/null | grep -q "^package:"; do sleep 2; done'
+          for suite in embedded-probe core react-sdk; do
+            npm run verify:android -- --suite "$suite" --device "$ANDROID_SERIAL" --application computer.nirvana.moksha.dev
+          done

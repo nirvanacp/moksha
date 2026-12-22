@@ -1,0 +1,112 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <!-- Websites may ask for these only while shown, after the user allows them (Shell.askSite). -->
+    <uses-permission android:name="android.permission.CAMERA" />
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+    <!-- Applets the user turned notifications on for (Notifications). -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- Keeps other windows off the screen that lets a Lite applet use Moksha (service.ConsentActivity). -->
+    <uses-permission android:name="android.permission.HIDE_OVERLAY_WINDOWS" />
+    <!-- WorkManager declares it for foreground work, which Moksha never starts. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" tools:node="remove" />
+    <uses-feature android:name="android.hardware.camera" android:required="false" />
+
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <category android:name="android.intent.category.BROWSABLE" />
+            <data android:scheme="https" />
+        </intent>
+        <intent><action android:name="android.support.customtabs.action.CustomTabsService" /></intent>
+        <!-- Lite applets, to read and change the badge on their icons (service.AccessActivity). -->
+        <intent><action android:name="computer.nirvana.moksha.action.BADGE" /></intent>
+    </queries>
+
+    <application
+        android:name=".MokshaApp"
+        android:allowBackup="false"
+        android:dataExtractionRules="@xml/data_extraction_rules"
+        android:fullBackupContent="@xml/backup_rules"
+        android:icon="@mipmap/ic_launcher"
+        android:label="@string/app_name"
+        android:roundIcon="@mipmap/ic_launcher_round"
+        android:supportsRtl="true"
+        android:theme="@style/Theme.Moksha">
+        <activity
+            android:name=".MainActivity"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|uiMode|fontScale|keyboard|keyboardHidden|navigation|density|locale|layoutDirection"
+            android:launchMode="singleTask"
+            android:exported="true"
+            android:theme="@style/Theme.Moksha"
+            android:windowSoftInputMode="adjustResize">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <!-- Applet bundles shared from other apps, or opened by their .bundle.json name. Moksha does not
+                 offer to open every JSON file. Show the native build instructions without reading the file. -->
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+
+                <category android:name="android.intent.category.DEFAULT" />
+
+                <data android:mimeType="application/json" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+
+                <category android:name="android.intent.category.DEFAULT" />
+
+                <data android:scheme="content" />
+                <data android:host="*" />
+                <data android:mimeType="*/*" />
+                <data android:pathPattern=".*\\.bundle\\.json" />
+                <data android:pathPattern=".*\\..*\\.bundle\\.json" />
+            </intent-filter>
+        </activity>
+        <!-- The renderer that Lite applets share. They are signed by other developers, so each one enrolls
+             by UID after the user allows it, and RendererService checks that grant on every request. -->
+        <service
+            android:name=".service.RendererService"
+            android:exported="true"
+            tools:ignore="ExportedService" />
+        <receiver
+            android:name=".service.RemovalReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.PACKAGE_FULLY_REMOVED" />
+
+                <data android:scheme="package" />
+            </intent-filter>
+        </receiver>
+        <activity
+            android:name=".service.ConsentActivity"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|density|fontScale|layoutDirection|locale"
+            android:excludeFromRecents="true"
+            android:exported="true"
+            android:taskAffinity=""
+            android:theme="@style/Theme.Moksha.Consent" />
+        <activity
+            android:name=".service.AccessActivity"
+            android:exported="true"
+            android:theme="@style/Theme.Moksha" />
+        <!-- Hands one exported debug log to the app the user shares it with. -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.logs"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/log_paths" />
+        </provider>
+    </application>
+
+</manifest>

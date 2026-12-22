@@ -16,7 +16,7 @@ Every change is committed by default, so the branch each repository has checked 
 
 Before the first edit of any change task, check the branches. This applies to documents and records as well as code. It does not apply to question-only tasks, which make no edits.
 
-1. List the current branch of every workspace repository the task may change: Moksha, Hacklet and each applet repository (`node tools/workspace.mjs repositories` prints them). Run `git -C <path> branch --show-current`. Empty output means HEAD is detached.
+1. List the current branch of every workspace repository the task may change: Moksha and each applet or servelet repository (`node tools/workspace.mjs repositories` prints them). Run `git -C <path> branch --show-current`. Empty output means HEAD is detached.
 2. Ask the developer one question that covers every problem found, when either of these is true:
    - any repository is on `main` or `develop`;
    - the repositories are on different branches, or one is detached.

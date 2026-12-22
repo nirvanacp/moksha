@@ -1,0 +1,7 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <uses-permission android:name="android.permission.INTERNET" />
+    <application android:icon="@mipmap/ic_launcher" android:label="__LABEL__${labelSuffix}" android:allowBackup="false" android:usesCleartextTraffic="false"
+        android:theme="@android:style/Theme.Material.Light.NoActionBar">
+        <activity android:name="applet.MainActivity" android:exported="true" />
+    </application>
+</manifest>

@@ -1,6 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<!-- Expose only explicit exports, never unfinished transfers. -->
-<paths>
-    <cache-path name="shared-logs" path="shared-logs/" />
-    <cache-path name="generated" path="shared-exports/" />
-</paths>

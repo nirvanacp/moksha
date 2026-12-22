@@ -1,0 +1,17 @@
+name: moksha
+description: Build native Android applets with Flutter, read website feeds and track actions through a Moksha session.
+version: 0.8.0
+repository: https://github.com/nirvanacp/moksha
+topics: [android, webview, moksha]
+environment:
+  flutter: '>=3.27.0'
+  sdk: '>=3.6.0 <4.0.0'
+dependencies:
+  flutter:
+    sdk: flutter
+flutter:
+  plugin:
+    platforms:
+      android:
+        package: computer.nirvana.moksha.flutter
+        pluginClass: MokshaPlugin

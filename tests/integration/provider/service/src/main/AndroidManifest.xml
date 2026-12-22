@@ -1,0 +1,6 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <permission android:name="computer.nirvana.moksha.probe.BIND" android:protectionLevel="signature"/>
+    <application android:allowBackup="false">
+        <service android:name=".CoreProbe" android:permission="computer.nirvana.moksha.probe.BIND" android:exported="true"/>
+    </application>
+</manifest>

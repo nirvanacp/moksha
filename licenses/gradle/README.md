@@ -1,0 +1,1 @@
+The CLI includes the Gradle wrapper and startup script from android/gradle/wrapper and android/gradlew. The accompanying LICENSE and NOTICE come from the Gradle 9.3.1 binary distribution identified by android/gradle/wrapper/gradle-wrapper.properties.

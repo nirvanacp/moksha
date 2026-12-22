@@ -1,4 +1,0 @@
-[submodule "hacklet"]
-	path = hacklet
-	url = https://github.com/nirvanacp/hacklet.git
-	branch = develop

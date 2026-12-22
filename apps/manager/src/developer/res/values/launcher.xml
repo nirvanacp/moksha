@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Launcher icon colours of Moksha (Dev): a Cardinal wheel on cream, the inverse of the production icon, so the two apps are told apart on the home screen. -->
+<resources>
+    <color name="launcher_background">#FFF2EADB</color>
+    <color name="launcher_foreground">#FF5E1A14</color>
+</resources>

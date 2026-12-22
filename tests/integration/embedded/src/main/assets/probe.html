@@ -1,0 +1,41 @@
+<!doctype html>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Waiting</title>
+<main></main>
+<button>Save</button>
+<script>
+const list = document.querySelector('main');
+const button = document.querySelector('button');
+function append() {
+  for (let i = 0; i < 20; ++i) {
+    const row = document.createElement('div');
+    row.style.height = '100px';
+    row.textContent = String(list.childElementCount + 1);
+    list.append(row);
+  }
+}
+append();
+let frames = 0;
+requestAnimationFrame(() => {
+  frames++;
+  requestAnimationFrame(() => {
+    frames++;
+    document.title = 'Ready';
+  });
+});
+const observer = new IntersectionObserver(entries => {
+  if (!entries.some(e => e.isIntersecting) || !scrollY) return;
+  observer.disconnect();
+  append();
+  document.title = 'Loaded';
+});
+observer.observe(button);
+let writes = 0;
+button.onclick = () => {
+  writes++;
+  setTimeout(() => {
+    button.textContent = 'Saved';
+    document.title = 'Changed';
+  }, 100);
+};
+</script>

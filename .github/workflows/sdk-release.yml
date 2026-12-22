@@ -1,0 +1,229 @@
+name: SDK release
+# A push to main publishes every SDK version that its registry does not have yet. A merge that
+# leaves the version unchanged finds nothing to do. A manual run is a preview and publishes nothing.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: moksha-sdk-release-${{ github.event_name }}
+  cancel-in-progress: false
+
+jobs:
+  plan:
+    if: github.event_name == 'push' && github.repository == 'nirvanacp/moksha'
+    runs-on: ubuntu-24.04
+    outputs:
+      maven: ${{ steps.plan.outputs.maven }}
+      npm: ${{ steps.plan.outputs.npm }}
+      go: ${{ steps.plan.outputs.go }}
+      flutter: ${{ steps.plan.outputs.flutter }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: 24.15.0
+          package-manager-cache: false
+      - name: Compare the version with each registry
+        id: plan
+        run: node tools/release/registries.mjs plan
+
+  build:
+    needs: plan
+    if: >-
+      !cancelled() && !failure() && (github.event_name == 'workflow_dispatch' ||
+      needs.plan.outputs.maven == 'true' || needs.plan.outputs.npm == 'true')
+    runs-on: ubuntu-24.04
+    outputs:
+      digest: ${{ steps.hash.outputs.digest }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: 24.15.0
+          package-manager-cache: false
+      - uses: actions/setup-java@77dd5b2ce225ea11469928ac317850245a74ae78
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: actions/setup-go@44694675825211faa026b3c33043df3e48a5fa00
+        with:
+          go-version: '1.26.2'
+          cache: false
+      - name: Rebuild and verify
+        run: |
+          npm install -g npm@11.14.1
+          rustup toolchain install
+          npm ci
+          npm run app:version -- check
+          npm run build:local
+          npm test
+          npm run check:packages
+          npm run factory:check
+          npm run check:contracts
+          cargo test --workspace --locked
+          cargo clippy --workspace --locked -- -D warnings
+          cargo install cargo-ndk --version 4.1.2 --locked
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37.0" "build-tools;36.0.0" "ndk;28.2.13676358"
+          android/gradlew -p android -PmokshaCentral=true exportAndroidSdk
+          python3 tools/release/maven.py
+      - name: Stage SDKs only
+        id: hash
+        run: |
+          out=$(node tools/release/npm.mjs)
+          consumer=$(mktemp -d)
+          (
+            cd "$consumer"
+            echo '{"private":true,"type":"module"}' > package.json
+            npm install --ignore-scripts --no-audit --no-fund --cache "$consumer/cache" "$out"/*.tgz
+            node_modules/.bin/moksha doctor
+            node --input-type=module -e "for(const sub of ['','/core','/contracts','/page'])await import('@nirvanacp/moksha'+sub)"
+          )
+          mkdir stage
+          cp "$out"/*.tgz "$out/manifest.json" target/release/preview.{json,zip} stage/
+          cd stage
+          sha256sum *.tgz *.json *.zip > SHA256SUMS
+          echo "digest=$(sha256sum SHA256SUMS | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: sdk-preview
+          path: stage/
+          retention-days: 3
+          if-no-files-found: error
+
+  maven:
+    needs: [plan, build]
+    if: "!cancelled() && !failure() && needs.plan.outputs.maven == 'true'"
+    runs-on: ubuntu-24.04
+    environment: maven
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: 24.15.0
+          package-manager-cache: false
+      - name: Check the Maven setup
+        id: state
+        env:
+          MAVEN_GPG_PRIVATE_KEY: ${{ secrets.MAVEN_GPG_PRIVATE_KEY }}
+          MAVEN_GPG_PASSPHRASE: ${{ secrets.MAVEN_GPG_PASSPHRASE }}
+          CENTRAL_USERNAME: ${{ secrets.CENTRAL_USERNAME }}
+          CENTRAL_PASSWORD: ${{ secrets.CENTRAL_PASSWORD }}
+        run: |
+          for name in MAVEN_GPG_PRIVATE_KEY MAVEN_GPG_PASSPHRASE CENTRAL_USERNAME CENTRAL_PASSWORD; do
+            test -n "${!name}" || { echo "::error::Add $name to the maven environment, then re-run the failed jobs"; exit 1; }
+          done
+          state=$(node tools/release/registries.mjs state maven)
+          echo "maven=$state" >> "$GITHUB_OUTPUT"
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: sdk-preview
+          path: stage
+      - name: Verify the build output
+        env:
+          DIGEST: ${{ needs.build.outputs.digest }}
+        run: cd stage && echo "$DIGEST  SHA256SUMS" | sha256sum -c - && sha256sum -c SHA256SUMS
+      - name: Sign Maven artifacts
+        if: steps.state.outputs.maven == 'missing'
+        env:
+          MAVEN_GPG_PRIVATE_KEY: ${{ secrets.MAVEN_GPG_PRIVATE_KEY }}
+          MAVEN_GPG_PASSPHRASE: ${{ secrets.MAVEN_GPG_PASSPHRASE }}
+        run: |
+          export GNUPGHOME
+          GNUPGHOME=$(mktemp -d)
+          trap 'rm -rf "$GNUPGHOME"' EXIT
+          printf '%s' "$MAVEN_GPG_PRIVATE_KEY" | gpg --batch --import
+          mkdir -p target/release/maven
+          unzip -q stage/preview.zip -d target/release/maven
+          python3 tools/release/maven.py --sign
+          diff <(jq -S .files stage/preview.json) <(jq -S .files target/release/central.json)
+      - name: Upload to Central
+        if: steps.state.outputs.maven == 'missing'
+        env:
+          CENTRAL_USERNAME: ${{ secrets.CENTRAL_USERNAME }}
+          CENTRAL_PASSWORD: ${{ secrets.CENTRAL_PASSWORD }}
+        run: node tools/release/registries.mjs upload
+
+  npm:
+    needs: [plan, build, maven]
+    if: "!cancelled() && !failure() && needs.plan.outputs.npm == 'true'"
+    runs-on: ubuntu-24.04
+    environment: npm
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: 24.15.0
+          package-manager-cache: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: sdk-preview
+          path: stage
+      - name: Verify the build output
+        env:
+          DIGEST: ${{ needs.build.outputs.digest }}
+        run: cd stage && echo "$DIGEST  SHA256SUMS" | sha256sum -c - && sha256sum -c SHA256SUMS
+      # npm uses trusted publishing when the package has it. A new package needs NPM_TOKEN once,
+      # because npm only accepts a trusted publisher for a package that already exists.
+      - name: Publish the SDK, then the CLI
+        env:
+          NPM_TOKEN: ${{ secrets.NPM_TOKEN }}
+        run: |
+          npm install -g npm@11.14.1 --ignore-scripts
+          if [ -n "$NPM_TOKEN" ]; then
+            export NPM_CONFIG_USERCONFIG="$RUNNER_TEMP/npmrc"
+            echo '//registry.npmjs.org/:_authToken=${NPM_TOKEN}' > "$NPM_CONFIG_USERCONFIG"
+          fi
+          version=$(node -p "require('./package.json').version")
+          for name in moksha cli; do
+            state=$(node tools/release/registries.mjs state "$name")
+            if [ "$state" = published ]; then echo "$name $version is already published"; continue; fi
+            node tools/release/registries.mjs preflight "$name"
+            file="stage/nirvanacp-$name-$version.tgz"
+            npm publish "./$file" --access public --provenance --ignore-scripts
+            node tools/release/registries.mjs confirm "$name" "$file"
+          done
+
+  # GitHub starts no workflow for a tag pushed with this token, so each tag's checks are dispatched.
+  # pub.dev accepts a dispatched run only when it runs on the matching tag.
+  tags:
+    needs: [plan, maven, npm]
+    if: >-
+      !cancelled() && !failure() &&
+      (needs.plan.outputs.go == 'true' || needs.plan.outputs.flutter == 'true')
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+      actions: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Tag the release and start the Go check and the Flutter release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GO: ${{ needs.plan.outputs.go }}
+          FLUTTER: ${{ needs.plan.outputs.flutter }}
+        run: |
+          version=$(jq -er .version package.json)
+          release() {
+            if [ -z "$(git ls-remote --tags origin "refs/tags/$1")" ]; then
+              gh api "repos/$GITHUB_REPOSITORY/git/refs" -f ref="refs/tags/$1" -f sha="$GITHUB_SHA" --silent
+            fi
+            gh workflow run sdk-tags.yml --repo "$GITHUB_REPOSITORY" --ref "$1"
+          }
+          if [ "$GO" = true ]; then release "sdk/servelet/go/v$version"; fi
+          if [ "$FLUTTER" = true ]; then release "flutter-v$version"; fi

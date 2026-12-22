@@ -1,0 +1,90 @@
+name: SDK tags
+# SDK release creates these tags and starts this workflow on them. A tag pushed by hand starts it too.
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - 'sdk/servelet/go/v*'
+      - 'flutter-v*'
+permissions:
+  contents: read
+concurrency:
+  group: sdk-tag-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  source:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Require a tag on main and the exact package version
+        run: |
+          test "$GITHUB_REF_TYPE" = tag
+          git merge-base --is-ancestor HEAD origin/main
+          version=$(jq -er .version package.json)
+          case "$GITHUB_REF_NAME" in
+            "sdk/servelet/go/v$version") grep -Fx 'module github.com/nirvanacp/moksha/sdk/servelet/go' sdk/servelet/go/go.mod ;;
+            "flutter-v$version") grep -Fx "version: $version" sdk/applet/flutter/pubspec.yaml ;;
+            *) exit 1 ;;
+          esac
+
+  go:
+    needs: source
+    if: startsWith(github.ref_name, 'sdk/servelet/go/v')
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/setup-go@44694675825211faa026b3c33043df3e48a5fa00
+        with:
+          go-version: '1.26.2'
+          cache: false
+      - name: Resolve public tag and compile an independent servelet
+        run: |
+          cd "$(mktemp -d)"
+          export GOWORK=off GOMODCACHE="$RUNNER_TEMP/modules"
+          module=github.com/nirvanacp/moksha/sdk/servelet/go
+          version=${GITHUB_REF_NAME##*/}
+          go mod init example.org/consumer
+          go get "$module@$version"
+          go list -m -json "$module" | jq -e --arg v "$version" '.Version == $v and .Replace == null and .Sum != null'
+          cat go.sum
+          cat > main.go <<'GO'
+          package main
+          import ("net/http"; "github.com/nirvanacp/moksha/sdk/servelet/go")
+          func init() { servelet.Serve(http.NewServeMux()) }
+          func main() {}
+          GO
+          GOOS=wasip1 GOARCH=wasm go build -buildmode=c-shared -o consumer.wasm .
+          go mod verify
+
+  flutter:
+    needs: source
+    if: startsWith(github.ref_name, 'flutter-v')
+    runs-on: ubuntu-24.04
+    environment: pub-dev
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: dart-lang/setup-dart@cee4e449d4fea02e63936d7de06aebedcd436e91
+      - uses: subosito/flutter-action@835556bdbcaad4a6dc140fd68af2662b10a53df4
+        with:
+          channel: stable
+      - name: Check dependencies and publish
+        run: |
+          node tools/release/registries.mjs preflight flutter
+          cd sdk/applet/flutter
+          flutter pub get
+          flutter analyze
+          flutter pub publish --dry-run
+          flutter pub publish --force
+          version=${GITHUB_REF_NAME#flutter-v}
+          curl -fsS --retry 20 --retry-delay 15 --retry-all-errors "https://pub.dev/api/packages/moksha/versions/$version" > "$RUNNER_TEMP/pub.json"
+          digest=$(jq -er .archive_sha256 "$RUNNER_TEMP/pub.json")
+          curl -fsSL "https://pub.dev/api/archives/moksha-$version.tar.gz" -o "$RUNNER_TEMP/moksha.tar.gz"
+          echo "$digest  $RUNNER_TEMP/moksha.tar.gz" | sha256sum -c -

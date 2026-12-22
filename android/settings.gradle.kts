@@ -27,5 +27,17 @@ dependencyResolutionManagement {
 }
 
 rootProject.name = "Moksha"
-include(":app")
- 
+include(":app", ":client", ":sdk-kotlin", ":sdk-java", ":runtime-api", ":diagnostics", ":runtime", ":provider-embedded", ":browser", ":browser-gecko")
+include(":runtime-ipc", ":provider-shared")
+project(":sdk-java").projectDir = file("../sdk/applet/java")
+project(":sdk-kotlin").projectDir = file("../sdk/applet/kotlin")
+project(":runtime-api").projectDir = file("../runtime/android/api")
+project(":runtime").projectDir = file("../runtime/android/session")
+project(":browser").projectDir = file("../runtime/android/browser/webview")
+project(":browser-gecko").projectDir = file("../runtime/android/browser/gecko")
+project(":runtime-ipc").projectDir = file("../runtime/android/ipc")
+project(":client").projectDir = file("../runtime/android/client")
+project(":diagnostics").projectDir = file("../runtime/android/diagnostics")
+project(":provider-embedded").projectDir = file("../runtime/android/providers/embedded")
+project(":provider-shared").projectDir = file("../runtime/android/providers/shared")
+project(":app").projectDir = file("../apps/manager")

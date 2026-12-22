@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The Moksha wheel at the bottom right of an adaptive icon's foreground. It marks an applet that needs Moksha.
+     Launchers cut icons to their own shape, so nothing can stick out of the corner. This is the furthest corner
+     position where the wheel stays whole on a round icon. Squarer icons show the whole disc.
+     An applet's developer build reverses the two colours (see values/moksha_badge.xml). -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path
+        android:fillColor="@color/moksha_badge_wheel"
+        android:pathData="M64,74a10,10 0 1,0 20,0a10,10 0 1,0 -20,0z" />
+    <path
+        android:fillColor="@color/moksha_badge_disc"
+        android:pathData="M64.9,74a9.1,9.1 0 1,0 18.2,0a9.1,9.1 0 1,0 -18.2,0z" />
+    <group
+        android:translateX="74"
+        android:translateY="74"
+        android:scaleX="0.25"
+        android:scaleY="0.25">
+        <path
+            android:fillColor="#00000000"
+            android:strokeColor="@color/moksha_badge_wheel"
+            android:strokeWidth="5"
+            android:pathData="M-19,0a19,19 0 1,0 38,0a19,19 0 1,0 -38,0z" />
+        <path
+            android:fillColor="#00000000"
+            android:strokeColor="@color/moksha_badge_wheel"
+            android:strokeWidth="3.6"
+            android:strokeLineCap="round"
+            android:pathData="M5,0L18,0M3.54,3.54L12.73,12.73M0,5L0,18M-3.54,3.54L-12.73,12.73M-5,0L-18,0M-3.54,-3.54L-12.73,-12.73M0,-5L0,-18M3.54,-3.54L12.73,-12.73" />
+        <path
+            android:fillColor="@color/moksha_badge_wheel"
+            android:pathData="M-6.5,0a6.5,6.5 0 1,0 13,0a6.5,6.5 0 1,0 -13,0zM21.9,0a3.6,3.6 0 1,0 7.2,0a3.6,3.6 0 1,0 -7.2,0zM14.43,18.03a3.6,3.6 0 1,0 7.2,0a3.6,3.6 0 1,0 -7.2,0zM-3.6,25.5a3.6,3.6 0 1,0 7.2,0a3.6,3.6 0 1,0 -7.2,0zM-21.63,18.03a3.6,3.6 0 1,0 7.2,0a3.6,3.6 0 1,0 -7.2,0zM-29.1,0a3.6,3.6 0 1,0 7.2,0a3.6,3.6 0 1,0 -7.2,0zM-21.63,-18.03a3.6,3.6 0 1,0 7.2,0a3.6,3.6 0 1,0 -7.2,0zM-3.6,-25.5a3.6,3.6 0 1,0 7.2,0a3.6,3.6 0 1,0 -7.2,0zM14.43,-18.03a3.6,3.6 0 1,0 7.2,0a3.6,3.6 0 1,0 -7.2,0z" />
+    </group>
+</vector>

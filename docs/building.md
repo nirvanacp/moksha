@@ -7,54 +7,26 @@ How to build the APK from source, how the build types differ, how signing and re
 - Node 24.15.0 and npm 11.14.1 (`.nvmrc` names the Node version)
 - Rust 1.94.0 (`rust-toolchain.toml` installs the toolchain and Android targets) and `cargo-ndk` 4.1.2
 - The Android SDK with NDK 28.2.13676358, and `ANDROID_HOME` set
-- Go 1.24 or later, to build the servelets of bundled applets
+- Go 1.24 or later, for local servelet builds
 
 `android/tools/build.mjs` checks each version and prints the install command for a missing one.
 
-## A debug build
+## Build from a clean checkout
 
-A debug build builds the bundled applets from their source, so it needs the applet repositories too. Clone each one into `applets/<owner>/<repository>` ([applets/README.md](../applets/README.md) lists them):
+Use JDK 17. The default package selection needs no additional repositories.
 
 ```sh
-git clone -b develop https://github.com/nirvanacp/moksha.git
-cd moksha
-npm run setup                  # the hacklet/ submodule, its dependencies, applets/ and the git hooks
-git clone -b develop https://github.com/nirvana-applets/hacker-news.git applets/nirvana-applets/hacker-news   # and any other applet
-
-npm ci
-npm run typecheck
-npm run workspace -- check     # Hacklet and the applets are where moksha.workspace.json says
+npm run setup
+npm run workspace -- check
 npm run check:packages
-npm run build                  # native library, packages and bundled applets
-
-# Build the APK and install it on one device, as Moksha Dev.
-ANDROID_SERIAL=emulator-5554 android/gradlew -p android :app:installDebug -Pmoksha.applicationId=computer.nirvana.moksha.dev
+android/gradlew -p android :app:assembleDeveloper
 ```
 
-Without `-Pmoksha.applicationId=computer.nirvana.moksha.dev` the debug build has the id of the production app and installs over it.
-
-A bundled applet missing from the applets folder is taken from its pinned release instead.
-
-## A release-type build
-
-A release-type build takes every bundled applet from its pinned published release, so it needs this repository and the framework submodule, but no applet source:
-
-```sh
-git clone --recurse-submodules -b main https://github.com/nirvanacp/moksha.git
-cd moksha
-(cd hacklet && npm ci)
-npm ci
-android/gradlew -p android :app:assembleRelease     # app-release.apk; :app:bundleRelease writes the .aab
-android/gradlew -p android :app:assembleDeveloper   # app-developer.apk, Moksha Dev
-```
+For an unsigned release build run `android/gradlew -p android :app:assembleRelease :app:bundleRelease`. Use only the developer variant for normal emulator checks. A debug build defaults to the production application ID. Always pass `-Pmoksha.applicationId=computer.nirvana.moksha.dev` when installing debug on a development emulator.
 
 ## Build types
 
-| Build type | Application id | Bundled applets | Development installs |
-| --- | --- | --- | --- |
-| `debug` | `computer.nirvana.moksha`, or the id in `-Pmoksha.applicationId` | Built from source, or the pinned release when the source is missing | Accepted |
-| `release` | `computer.nirvana.moksha` | Pinned published releases only | Refused |
-| `developer` | `computer.nirvana.moksha.dev`, version name ending in `-dev`, label "Moksha Dev" | The same pinned releases as `release` | Accepted |
+The manager developer variant uses `computer.nirvana.moksha.dev`. Production uses `computer.nirvana.moksha`. The debug variant also uses the production ID unless you override it. Only use Dev for verification. Each contains the renderer that Lite applets share. Developer Lite builds connect to Dev and release Lite builds connect to production. Applets are independent APKs.
 
 ## Signing
 
@@ -69,40 +41,33 @@ android/gradlew -p android :app:assembleDeveloper   # app-developer.apk, Moksha 
 
 Without all four, `release` is unsigned and `developer` is signed with the debug key, so it still installs.
 
-## Bundled applets
+## Native distributions
 
-`moksha.packages.json` lists the applets bundled into the APK, by the `id` in each applet's `applet.json`. An entry such as `{ "id": "hn-bookmarks", "drawer": true }` also gives that applet its own icon in the Android app drawer, drawn from the manifest's `shell.icon` and accent colour. The `release` object pins the applet's published GitHub release:
+Lite uses the renderer inside Moksha. Build Moksha (Dev) with `android/gradlew -p android :app:assembleDeveloper`. Lite verifies the Moksha package and its signing certificate before binding. Release applets must pin the production certificate installed on users’ phones. For Play distribution this can differ from the upload certificate. Standalone contains its own renderer and does not need Moksha. Install each variant separately. Changing distribution does not migrate data.
 
-```json
-{ "id": "hn-bookmarks", "drawer": true,
-  "release": { "repository": "nirvana-applets/hacker-news", "tag": "v0.0.7", "sha256": "<SHA-256 of applet-hn-bookmarks.bundle.json>" } }
-```
-
-A release or developer build fails when a selected applet has no `release` pin. It downloads `applet-<id>.bundle.json` and `applet-<id>.release.json` into `target/moksha/releases/` and fails unless the bundle's SHA-256 matches the pin and the release record names the applet and the pinned version. A cached download that still passes these checks is reused, so a rebuild works offline. Two applets with one id in the applets folder fail the build.
-
-Release builds refuse `hacklet applet dev install`. They install the bundled applets and the ones people add from **Add applet**: a public GitHub repository (a link to a folder offers the applets below it, a link to a file the applet that holds it) or a downloaded bundle file. Moksha shows each build's origins and capabilities for review before installing it, and offers updates from the same source. The Hacklet [publishing guide](https://github.com/nirvanacp/hacklet/blob/develop/factory/applets/guides/publishing.md) covers how an applet repository releases.
+Both variants use the name you give the applet, and developer builds add "(Dev)". The Lite icon carries a small Moksha badge in its bottom right corner. The badge has a maroon background in production and a white one in developer builds. See [the distribution guide](../factory/common/distribution.md) for the icon files.
 
 ## Releases
 
-`main` is the source of truth for the Moksha version. A merge to `main` runs [app-release.yml](../.github/workflows/app-release.yml), which releases `versionName` from `android/app/build.gradle.kts` unless the tag `v<versionName>` exists. It checks the repository out with the submodule, fails unless the submodule pins the framework release tag `hacklet-v<version>`, runs the checks, builds `assembleRelease`, `bundleRelease` and `assembleDeveloper`, signs them with the key in the repository secrets, attests them, and publishes the files as a GitHub release. A merge that leaves `versionName` unchanged releases nothing. Running the workflow by hand from another branch is a dry run with a throwaway key.
+Merging to `main` does not publish Android apps. The manual Check workflow builds unsigned release variants without uploading them. Maintainers sign private builds locally and provide the matching Moksha APK and certificate digest to Lite developers. Choose Standalone for people who do not have Moksha.
 
-`npm run app:version` shows `versionName`, `versionCode`, the crate version and the `package.json` version. `npm run app:version -- set <x.y.z>` sets them all and raises `versionCode` by one. Only the maintainers choose a new version. The pull request check fails when the crate version and `versionName` differ, and, for a pull request into `main` that changes `versionName`, when the tag exists already or `versionCode` did not rise.
+`npm run app:version` shows `versionName`, `versionCode`, the crate version and the `package.json` version. `npm run app:version -- set <x.y.z>` updates those versions, the local SDKs, workspace dependencies and both lockfiles. It raises `versionCode` by one. Only the maintainers choose a new version. Run `npm run app:version -- check --base origin/main` before proposing a version change.
 
-## The workspace
+### Private Android releases on macOS
 
-The framework is the git submodule `hacklet/`, and Moksha records the framework commit it builds with. `develop` may pin any framework commit on a branch of the framework repository; `main` pins a release tag `hacklet-v<version>`. `npm run setup` checks the submodule out and sets `submodule.recurse`, so `git pull` and `git switch` keep it at the pin. To move the pin, check out another commit in `hacklet/` and commit `hacklet` here.
+The developer runs setup and signing personally in Terminal. A coding agent can run the unsigned check. A release here creates a local archive. It never installs apps, publishes packages, creates tags or pushes commits.
 
-`moksha.workspace.json` says where the framework checkout and the applets folder are. Each `directory` is relative to this repository or absolute; the defaults are `hacklet` and `applets`. In a linked worktree whose own `applets/` holds no repository, the default is the main checkout's `applets/`. `npm run workspace -- <command>` reads it:
+This workflow pairs Moksha with one independent Android applet. Use the checkout containing the intended local SDK and the applet's reviewed source. Install the dependencies in each checkout first. The applet needs an Android project under `android/`, a matching package version, `npm run verify:source` and a build script accepting `--release --runtime all`. Its own build handles any required services. Set MOKSHA_SERVELETS_DIR for a nonstandard service checkout.
 
-| Command | What it does |
-| --- | --- |
-| `path [hacklet\|applets]` | Prints the framework checkout or the applets folder (default) |
-| `applets` | Lists every applet in the applets folder: its id and directory. The finder looks up to six folders deep, stops at a folder with `applet.json`, and skips hidden folders, `node_modules`, build output, kit copies and `servelets` |
-| `repositories` | Prints this repository, the framework checkout and every git repository in the applets folder |
-| `check` | Fails with what to fix when the framework checkout or the applets folder is missing, or two applets share an id |
-| `typecheck` | Builds and typechecks the `hacklet` package in the framework checkout (also `npm run typecheck`) |
-| `pin [--release]` | Prints the framework commit the submodule pins and its `hacklet` version; with `--release`, fails unless that commit is the tag `hacklet-v<version>` |
+Start with a trusted folder of signed reference APKs. It needs `Moksha.apk` and `LABEL-Standalone.apk`, or an archive created by this command. The applet must use a different certificate from Moksha. The first enrollment assumes you have independently confirmed these identities against your original signing keys. Use the existing keys for updates. Keep encrypted backups and recovery details outside Git.
 
-The framework is its own npm workspace with its own lockfile. Moksha has no npm dependencies of its own and imports the `hacklet` tools from the framework checkout. An applet repository installs the framework from the checkout with `node hacklet/scripts/link-framework.mjs <applet repository>`, which packs `hacklet/packages/hacklet` into the applet's `node_modules` without saving it. A debug build runs this for each bundled applet when the framework files changed. `hacklet applet publish` refuses a `hacklet` package that differs from the applet's committed lockfile, so a local framework never reaches a release.
+Run from the platform root. Replace APPLET_ROOT with the applet repository directory, REFERENCES with the trusted folder, and LABEL with the applet filename prefix.
 
-`npm run check:example` checks and builds the reference applet `applets/example.com` against the submodule.
+1. Run `npm run release:private -- check APPLET_ROOT REFERENCES LABEL` to verify the signed references and build three unsigned candidates. This mode does not use the signing configuration or Keychain. It may check a working diff.
+2. Personally run `npm run release:private -- setup APPLET_ROOT REFERENCES LABEL` once. Supply existing keystore paths and aliases at the prompts. Type SETUP and enter the existing passwords into the macOS prompts. Choose a separate key password only if it differs from the store password. Keep password arguments out of the shell.
+3. From clean checkouts, personally run `npm run release:private`. Check the source revisions, application IDs and versions. Type SIGN only when you want to sign this build. Allow the expected Keychain requests individually. Any other answer cancels before credential lookup.
+4. In the printed folder under `~/Releases/moksha/`, run `shasum -a 256 -c SHA256SUMS`. Keep the three APKs, manifest and checksums together. Confirm the installed signer before an in-place upgrade.
+
+The setup saves paths, aliases, public certificate pins and Keychain item names in a private `~/.android-signing/config.json`. Passwords stay in the default macOS Keychain under the configured service names with accounts `store` and, when needed, `key`. Existing items are reused after interrupted setup. Correct a password in Keychain Access. To change paths or re-enroll, personally move the configuration aside and repeat setup with trusted references. No command moves your keystores. Keep the references available for unsigned checks.
+
+Lite embeds the previously verified Moksha certificate. The archive is completed only when the newly signed Moksha matches that pin, both applet signatures match the applet pin, and package, provider, version, alignment and checksum checks pass. If a check fails, correct the inputs and run again. Never distribute intermediate APKs from the build directories.

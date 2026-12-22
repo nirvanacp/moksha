@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A developer build uses Moksha (Dev), so its badge has the reversed colours of that app's icon. -->
+<resources>
+    <color name="moksha_badge_disc">@color/moksha_light</color>
+    <color name="moksha_badge_wheel">@color/moksha_maroon</color>
+</resources>

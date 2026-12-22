@@ -1,0 +1,25 @@
+{
+  "schemaVersion": 6,
+  "id": "runtime-baseline",
+  "name": "Runtime baseline",
+  "origins": [
+    "https://example.com"
+  ],
+  "foreground": {
+    "kind": "web",
+    "entry": "index.html"
+  },
+  "contexts": [
+    {
+      "id": "primary",
+      "startUrl": "https://example.com/"
+    }
+  ],
+  "capabilities": {},
+  "build": {
+    "foreground": {
+      "entry": "src/main.ts"
+    },
+    "page": "src/page.ts"
+  }
+}

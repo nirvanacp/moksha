@@ -1,0 +1,527 @@
+[
+  {
+    "name": "request.open",
+    "valid": true,
+    "wire": "{\"kind\":\"request\",\"operation\":\"open\",\"contract\":1,\"id\":\"x\",\"timeoutMs\":1,\"body\":{\"contracts\":[],\"appletId\":\"x\",\"lifetime\":\"x\",\"features\":[]}}"
+  },
+  {
+    "name": "reply.open",
+    "valid": true,
+    "wire": "{\"kind\":\"reply\",\"operation\":\"open\",\"contract\":1,\"id\":\"x\",\"body\":{\"session\":\"x\",\"capabilities\":[],\"contexts\":[],\"route\":{\"name\":\"x\",\"parameters\":{}},\"limits\":{},\"clockMs\":\"9007199254740993\"}}"
+  },
+  {
+    "name": "error.open",
+    "valid": true,
+    "wire": "{\"kind\":\"error\",\"operation\":\"open\",\"contract\":1,\"id\":\"x\",\"body\":{\"code\":\"unavailable\",\"recovery\":\"retry\"}}"
+  },
+  {
+    "name": "request.observe",
+    "valid": true,
+    "wire": "{\"kind\":\"request\",\"operation\":\"observe\",\"contract\":1,\"id\":\"x\",\"session\":\"x\",\"timeoutMs\":1,\"body\":{\"query\":{\"context\":\"x\",\"feed\":\"x\",\"arguments\":{},\"ownerScope\":\"x\",\"projection\":[],\"cache\":\"public\"},\"range\":{\"start\":0,\"end\":0}}}"
+  },
+  {
+    "name": "reply.observe",
+    "valid": true,
+    "wire": "{\"kind\":\"reply\",\"operation\":\"observe\",\"contract\":1,\"id\":\"x\",\"session\":\"x\",\"body\":{\"subscriptionId\":\"x\",\"lifetime\":\"x\"}}"
+  },
+  {
+    "name": "error.observe",
+    "valid": true,
+    "wire": "{\"kind\":\"error\",\"operation\":\"observe\",\"contract\":1,\"id\":\"x\",\"session\":\"x\",\"body\":{\"code\":\"unavailable\",\"recovery\":\"retry\"}}"
+  },
+  {
+    "name": "request.setVisibleRange",
+    "valid": true,
+    "wire": "{\"kind\":\"request\",\"operation\":\"setVisibleRange\",\"contract\":1,\"id\":\"x\",\"session\":\"x\",\"timeoutMs\":1,\"body\":{\"subscriptionId\":\"x\",\"lifetime\":\"x\",\"range\":{\"start\":0,\"end\":0}}}"
+  },
+  {
+    "name": "reply.setVisibleRange",
+    "valid": true,
+    "wire": "{\"kind\":\"reply\",\"operation\":\"setVisibleRange\",\"contract\":1,\"id\":\"x\",\"session\":\"x\",\"body\":{}}"
+  },
+  {
+    "name": "error.setVisibleRange",
+    "valid": true,
+    "wire": "{\"kind\":\"error\",\"operation\":\"setVisibleRange\",\"contract\":1,\"id\":\"x\",\"session\":\"x\",\"body\":{\"code\":\"unavailable\",\"recovery\":\"retry\"}}"
+  },
+  {
+    "name": "request.refresh",
+    "valid": true,
+    "wire": "{\"kind\":\"request\",\"operation\":\"refresh\",\"contract\":1,\"id\":\"x\",\"session\":\"x\",\"timeoutMs\":1,\"body\":{\"subscriptionId\":\"x\",\"lifetime\":\"x\"}}"
+  },
+  {
+    "name": "reply.refresh",
+    "valid": true,
+    "wire": "{\"kind\":\"reply\",\"operation\":\"refresh\",\"contract\":1,\"id\":\"x\",\"session\":\"x\",\"body\":{\"revision\":\"9007199254740993\"}}"
+  },
+  {
+    "name": "error.refresh",
+    "valid": true,
+    "wire": "{\"kind\":\"error\",\"operation\":\"refresh\",\"contract\":1,\"id\":\"x\",\"session\":\"x\",\"body\":{\"code\":\"unavailable\",\"recovery\":\"retry\"}}"
+  },
+  {
+    "name": "request.acknowledge",
+    "valid": true,
+    "wire": "{\"kind\":\"request\",\"operation\":\"acknowledge\",\"contract\":1,\"id\":\"x\",\"session\":\"x\",\"timeoutMs\":1,\"body\":{\"subscriptionId\":\"x\",\"lifetime\":\"x\",\"sequence\":\"9007199254740993\",\"revision\":\"9007199254740993\"}}"
+  },
+  {
+    "name": "reply.acknowledge",
+    "valid": true,
+    "wire": "{\"kind\":\"reply\",\"operation\":\"acknowledge\",\"contract\":1,\"id\":\"x\",\"session\":\"x\",\"body\":{}}"
+  },
+  {
+    "name": "error.acknowledge",
+    "valid": true,
+    "wire": "{\"kind\":\"error\",\"operation\":\"acknowledge\",\"contract\":1,\"id\":\"x\",\"session\":\"x\",\"body\":{\"code\":\"unavailable\",\"recovery\":\"retry\"}}"
+  },
+  {
+    "name": "request.unsubscribe",
+    "valid": true,
+    "wire": "{\"kind\":\"request\",\"operation\":\"unsubscribe\",\"contract\":1,\"id\":\"x\",\"session\":\"x\",\"timeoutMs\":1,\"body\":{\"subscriptionId\":\"x\",\"lifetime\":\"x\"}}"
+  },
+  {
+    "name": "reply.unsubscribe",
+    "valid": true,
+    "wire": "{\"kind\":\"reply\",\"operation\":\"unsubscribe\",\"contract\":1,\"id\":\"x\",\"session\":\"x\",\"body\":{}}"
+  },
+  {
+    "name": "error.unsubscribe",
+    "valid": true,
+    "wire": "{\"kind\":\"error\",\"operation\":\"unsubscribe\",\"contract\":1,\"id\":\"x\",\"session\":\"x\",\"body\":{\"code\":\"unavailable\",\"recovery\":\"retry\"}}"
+  },
+  {
+    "name": "request.perform",
+    "valid": true,
+    "wire": "{\"kind\":\"request\",\"operation\":\"perform\",\"contract\":1,\"id\":\"x\",\"session\":\"x\",\"timeoutMs\":1,\"body\":{\"context\":\"x\",\"generation\":\"9007199254740993\",\"turn\":\"9007199254740993\",\"ownerEpoch\":\"9007199254740993\",\"submissionId\":\"x\",\"attemptId\":\"x\",\"command\":\"x\",\"target\":\"x\",\"arguments\":{},\"actionClass\":\"toggle\",\"beforeRevision\":\"9007199254740993\"}}"
+  },
+  {
+    "name": "reply.perform",
+    "valid": true,
+    "wire": "{\"kind\":\"reply\",\"operation\":\"perform\",\"contract\":1,\"id\":\"x\",\"session\":\"x\",\"body\":{\"submissionId\":\"x\",\"attemptId\":\"x\",\"status\":\"pending\"}}"
+  },
+  {
+    "name": "error.perform",
+    "valid": true,
+    "wire": "{\"kind\":\"error\",\"operation\":\"perform\",\"contract\":1,\"id\":\"x\",\"session\":\"x\",\"body\":{\"code\":\"unavailable\",\"recovery\":\"retry\"}}"
+  },
+  {
+    "name": "request.cancel",
+    "valid": true,
+    "wire": "{\"kind\":\"request\",\"operation\":\"cancel\",\"contract\":1,\"id\":\"x\",\"session\":\"x\",\"timeoutMs\":1,\"body\":{\"submissionId\":\"x\",\"attemptId\":\"x\"}}"
+  },
+  {
+    "name": "reply.cancel",
+    "valid": true,
+    "wire": "{\"kind\":\"reply\",\"operation\":\"cancel\",\"contract\":1,\"id\":\"x\",\"session\":\"x\",\"body\":{\"submissionId\":\"x\",\"attemptId\":\"x\",\"status\":\"pending\"}}"
+  },
+  {
+    "name": "error.cancel",
+    "valid": true,
+    "wire": "{\"kind\":\"error\",\"operation\":\"cancel\",\"contract\":1,\"id\":\"x\",\"session\":\"x\",\"body\":{\"code\":\"unavailable\",\"recovery\":\"retry\"}}"
+  },
+  {
+    "name": "request.lookup",
+    "valid": true,
+    "wire": "{\"kind\":\"request\",\"operation\":\"lookup\",\"contract\":1,\"id\":\"x\",\"session\":\"x\",\"timeoutMs\":1,\"body\":{\"submissionId\":\"x\"}}"
+  },
+  {
+    "name": "reply.lookup",
+    "valid": true,
+    "wire": "{\"kind\":\"reply\",\"operation\":\"lookup\",\"contract\":1,\"id\":\"x\",\"session\":\"x\",\"body\":{\"receipt\":null}}"
+  },
+  {
+    "name": "error.lookup",
+    "valid": true,
+    "wire": "{\"kind\":\"error\",\"operation\":\"lookup\",\"contract\":1,\"id\":\"x\",\"session\":\"x\",\"body\":{\"code\":\"unavailable\",\"recovery\":\"retry\"}}"
+  },
+  {
+    "name": "request.navigate",
+    "valid": true,
+    "wire": "{\"kind\":\"request\",\"operation\":\"navigate\",\"contract\":1,\"id\":\"x\",\"session\":\"x\",\"timeoutMs\":1,\"body\":{\"mode\":\"open\"}}"
+  },
+  {
+    "name": "reply.navigate",
+    "valid": true,
+    "wire": "{\"kind\":\"reply\",\"operation\":\"navigate\",\"contract\":1,\"id\":\"x\",\"session\":\"x\",\"body\":{\"name\":\"x\",\"parameters\":{}}}"
+  },
+  {
+    "name": "error.navigate",
+    "valid": true,
+    "wire": "{\"kind\":\"error\",\"operation\":\"navigate\",\"contract\":1,\"id\":\"x\",\"session\":\"x\",\"body\":{\"code\":\"unavailable\",\"recovery\":\"retry\"}}"
+  },
+  {
+    "name": "request.back",
+    "valid": true,
+    "wire": "{\"kind\":\"request\",\"operation\":\"back\",\"contract\":1,\"id\":\"x\",\"session\":\"x\",\"timeoutMs\":1,\"body\":{}}"
+  },
+  {
+    "name": "reply.back",
+    "valid": true,
+    "wire": "{\"kind\":\"reply\",\"operation\":\"back\",\"contract\":1,\"id\":\"x\",\"session\":\"x\",\"body\":{\"handled\":false}}"
+  },
+  {
+    "name": "error.back",
+    "valid": true,
+    "wire": "{\"kind\":\"error\",\"operation\":\"back\",\"contract\":1,\"id\":\"x\",\"session\":\"x\",\"body\":{\"code\":\"unavailable\",\"recovery\":\"retry\"}}"
+  },
+  {
+    "name": "request.showWebsite",
+    "valid": true,
+    "wire": "{\"kind\":\"request\",\"operation\":\"showWebsite\",\"contract\":1,\"id\":\"x\",\"session\":\"x\",\"timeoutMs\":1,\"body\":{\"context\":\"x\",\"purpose\":\"x\"}}"
+  },
+  {
+    "name": "reply.showWebsite",
+    "valid": true,
+    "wire": "{\"kind\":\"reply\",\"operation\":\"showWebsite\",\"contract\":1,\"id\":\"x\",\"session\":\"x\",\"body\":{\"handled\":false}}"
+  },
+  {
+    "name": "error.showWebsite",
+    "valid": true,
+    "wire": "{\"kind\":\"error\",\"operation\":\"showWebsite\",\"contract\":1,\"id\":\"x\",\"session\":\"x\",\"body\":{\"code\":\"unavailable\",\"recovery\":\"retry\"}}"
+  },
+  {
+    "name": "request.service",
+    "valid": true,
+    "wire": "{\"kind\":\"request\",\"operation\":\"service\",\"contract\":1,\"id\":\"x\",\"session\":\"x\",\"timeoutMs\":1,\"body\":{\"service\":\"x\",\"operation\":\"x\",\"arguments\":{}}}"
+  },
+  {
+    "name": "reply.service",
+    "valid": true,
+    "wire": "{\"kind\":\"reply\",\"operation\":\"service\",\"contract\":1,\"id\":\"x\",\"session\":\"x\",\"body\":{\"value\":{}}}"
+  },
+  {
+    "name": "error.service",
+    "valid": true,
+    "wire": "{\"kind\":\"error\",\"operation\":\"service\",\"contract\":1,\"id\":\"x\",\"session\":\"x\",\"body\":{\"code\":\"unavailable\",\"recovery\":\"retry\"}}"
+  },
+  {
+    "name": "request.storageGet",
+    "valid": true,
+    "wire": "{\"kind\":\"request\",\"operation\":\"storageGet\",\"contract\":1,\"id\":\"x\",\"session\":\"x\",\"timeoutMs\":1,\"body\":{\"collection\":\"x\",\"key\":\"x\"}}"
+  },
+  {
+    "name": "reply.storageGet",
+    "valid": true,
+    "wire": "{\"kind\":\"reply\",\"operation\":\"storageGet\",\"contract\":1,\"id\":\"x\",\"session\":\"x\",\"body\":{\"revision\":null}}"
+  },
+  {
+    "name": "error.storageGet",
+    "valid": true,
+    "wire": "{\"kind\":\"error\",\"operation\":\"storageGet\",\"contract\":1,\"id\":\"x\",\"session\":\"x\",\"body\":{\"code\":\"unavailable\",\"recovery\":\"retry\"}}"
+  },
+  {
+    "name": "request.storagePut",
+    "valid": true,
+    "wire": "{\"kind\":\"request\",\"operation\":\"storagePut\",\"contract\":1,\"id\":\"x\",\"session\":\"x\",\"timeoutMs\":1,\"body\":{\"collection\":\"x\",\"key\":\"x\",\"value\":{},\"expectedRevision\":null}}"
+  },
+  {
+    "name": "reply.storagePut",
+    "valid": true,
+    "wire": "{\"kind\":\"reply\",\"operation\":\"storagePut\",\"contract\":1,\"id\":\"x\",\"session\":\"x\",\"body\":{\"revision\":\"9007199254740993\"}}"
+  },
+  {
+    "name": "error.storagePut",
+    "valid": true,
+    "wire": "{\"kind\":\"error\",\"operation\":\"storagePut\",\"contract\":1,\"id\":\"x\",\"session\":\"x\",\"body\":{\"code\":\"unavailable\",\"recovery\":\"retry\"}}"
+  },
+  {
+    "name": "request.pickFiles",
+    "valid": true,
+    "wire": "{\"kind\":\"request\",\"operation\":\"pickFiles\",\"contract\":1,\"id\":\"x\",\"session\":\"x\",\"timeoutMs\":1,\"body\":{\"types\":[],\"multiple\":false}}"
+  },
+  {
+    "name": "reply.pickFiles",
+    "valid": true,
+    "wire": "{\"kind\":\"reply\",\"operation\":\"pickFiles\",\"contract\":1,\"id\":\"x\",\"session\":\"x\",\"body\":{\"files\":[]}}"
+  },
+  {
+    "name": "error.pickFiles",
+    "valid": true,
+    "wire": "{\"kind\":\"error\",\"operation\":\"pickFiles\",\"contract\":1,\"id\":\"x\",\"session\":\"x\",\"body\":{\"code\":\"unavailable\",\"recovery\":\"retry\"}}"
+  },
+  {
+    "name": "request.releaseFile",
+    "valid": true,
+    "wire": "{\"kind\":\"request\",\"operation\":\"releaseFile\",\"contract\":1,\"id\":\"x\",\"session\":\"x\",\"timeoutMs\":1,\"body\":{\"handle\":\"file_aaaaaaaaaaaaaaaaaaaaaa\"}}"
+  },
+  {
+    "name": "reply.releaseFile",
+    "valid": true,
+    "wire": "{\"kind\":\"reply\",\"operation\":\"releaseFile\",\"contract\":1,\"id\":\"x\",\"session\":\"x\",\"body\":{}}"
+  },
+  {
+    "name": "error.releaseFile",
+    "valid": true,
+    "wire": "{\"kind\":\"error\",\"operation\":\"releaseFile\",\"contract\":1,\"id\":\"x\",\"session\":\"x\",\"body\":{\"code\":\"unavailable\",\"recovery\":\"retry\"}}"
+  },
+  {
+    "name": "request.media",
+    "valid": true,
+    "wire": "{\"kind\":\"request\",\"operation\":\"media\",\"contract\":1,\"id\":\"x\",\"session\":\"x\",\"timeoutMs\":1,\"body\":{\"resource\":\"x\",\"width\":0,\"height\":0,\"priority\":\"visible\"}}"
+  },
+  {
+    "name": "reply.media",
+    "valid": true,
+    "wire": "{\"kind\":\"reply\",\"operation\":\"media\",\"contract\":1,\"id\":\"x\",\"session\":\"x\",\"body\":{\"handle\":\"file_aaaaaaaaaaaaaaaaaaaaaa\",\"expiresMs\":\"9007199254740993\"}}"
+  },
+  {
+    "name": "error.media",
+    "valid": true,
+    "wire": "{\"kind\":\"error\",\"operation\":\"media\",\"contract\":1,\"id\":\"x\",\"session\":\"x\",\"body\":{\"code\":\"unavailable\",\"recovery\":\"retry\"}}"
+  },
+  {
+    "name": "request.permission",
+    "valid": true,
+    "wire": "{\"kind\":\"request\",\"operation\":\"permission\",\"contract\":1,\"id\":\"x\",\"session\":\"x\",\"timeoutMs\":1,\"body\":{\"capability\":\"x\"}}"
+  },
+  {
+    "name": "reply.permission",
+    "valid": true,
+    "wire": "{\"kind\":\"reply\",\"operation\":\"permission\",\"contract\":1,\"id\":\"x\",\"session\":\"x\",\"body\":{\"handled\":false}}"
+  },
+  {
+    "name": "error.permission",
+    "valid": true,
+    "wire": "{\"kind\":\"error\",\"operation\":\"permission\",\"contract\":1,\"id\":\"x\",\"session\":\"x\",\"body\":{\"code\":\"unavailable\",\"recovery\":\"retry\"}}"
+  },
+  {
+    "name": "request.notify",
+    "valid": true,
+    "wire": "{\"kind\":\"request\",\"operation\":\"notify\",\"contract\":1,\"id\":\"x\",\"session\":\"x\",\"timeoutMs\":1,\"body\":{\"title\":\"x\",\"body\":\"x\"}}"
+  },
+  {
+    "name": "reply.notify",
+    "valid": true,
+    "wire": "{\"kind\":\"reply\",\"operation\":\"notify\",\"contract\":1,\"id\":\"x\",\"session\":\"x\",\"body\":{\"handled\":false}}"
+  },
+  {
+    "name": "error.notify",
+    "valid": true,
+    "wire": "{\"kind\":\"error\",\"operation\":\"notify\",\"contract\":1,\"id\":\"x\",\"session\":\"x\",\"body\":{\"code\":\"unavailable\",\"recovery\":\"retry\"}}"
+  },
+  {
+    "name": "request.share",
+    "valid": true,
+    "wire": "{\"kind\":\"request\",\"operation\":\"share\",\"contract\":1,\"id\":\"x\",\"session\":\"x\",\"timeoutMs\":1,\"body\":{\"text\":\"x\",\"files\":[]}}"
+  },
+  {
+    "name": "reply.share",
+    "valid": true,
+    "wire": "{\"kind\":\"reply\",\"operation\":\"share\",\"contract\":1,\"id\":\"x\",\"session\":\"x\",\"body\":{\"handled\":false}}"
+  },
+  {
+    "name": "error.share",
+    "valid": true,
+    "wire": "{\"kind\":\"error\",\"operation\":\"share\",\"contract\":1,\"id\":\"x\",\"session\":\"x\",\"body\":{\"code\":\"unavailable\",\"recovery\":\"retry\"}}"
+  },
+  {
+    "name": "request.haptic",
+    "valid": true,
+    "wire": "{\"kind\":\"request\",\"operation\":\"haptic\",\"contract\":1,\"id\":\"x\",\"session\":\"x\",\"timeoutMs\":1,\"body\":{\"pattern\":\"x\"}}"
+  },
+  {
+    "name": "reply.haptic",
+    "valid": true,
+    "wire": "{\"kind\":\"reply\",\"operation\":\"haptic\",\"contract\":1,\"id\":\"x\",\"session\":\"x\",\"body\":{}}"
+  },
+  {
+    "name": "error.haptic",
+    "valid": true,
+    "wire": "{\"kind\":\"error\",\"operation\":\"haptic\",\"contract\":1,\"id\":\"x\",\"session\":\"x\",\"body\":{\"code\":\"unavailable\",\"recovery\":\"retry\"}}"
+  },
+  {
+    "name": "request.appearance",
+    "valid": true,
+    "wire": "{\"kind\":\"request\",\"operation\":\"appearance\",\"contract\":1,\"id\":\"x\",\"session\":\"x\",\"timeoutMs\":1,\"body\":{\"theme\":\"x\"}}"
+  },
+  {
+    "name": "reply.appearance",
+    "valid": true,
+    "wire": "{\"kind\":\"reply\",\"operation\":\"appearance\",\"contract\":1,\"id\":\"x\",\"session\":\"x\",\"body\":{}}"
+  },
+  {
+    "name": "error.appearance",
+    "valid": true,
+    "wire": "{\"kind\":\"error\",\"operation\":\"appearance\",\"contract\":1,\"id\":\"x\",\"session\":\"x\",\"body\":{\"code\":\"unavailable\",\"recovery\":\"retry\"}}"
+  },
+  {
+    "name": "request.openExternal",
+    "valid": true,
+    "wire": "{\"kind\":\"request\",\"operation\":\"openExternal\",\"contract\":1,\"id\":\"x\",\"session\":\"x\",\"timeoutMs\":1,\"body\":{\"url\":\"x\"}}"
+  },
+  {
+    "name": "reply.openExternal",
+    "valid": true,
+    "wire": "{\"kind\":\"reply\",\"operation\":\"openExternal\",\"contract\":1,\"id\":\"x\",\"session\":\"x\",\"body\":{\"handled\":false}}"
+  },
+  {
+    "name": "error.openExternal",
+    "valid": true,
+    "wire": "{\"kind\":\"error\",\"operation\":\"openExternal\",\"contract\":1,\"id\":\"x\",\"session\":\"x\",\"body\":{\"code\":\"unavailable\",\"recovery\":\"retry\"}}"
+  },
+  {
+    "name": "request.diagnostic",
+    "valid": true,
+    "wire": "{\"kind\":\"request\",\"operation\":\"diagnostic\",\"contract\":1,\"id\":\"x\",\"session\":\"x\",\"timeoutMs\":1,\"body\":{\"category\":\"x\",\"elapsedMs\":0}}"
+  },
+  {
+    "name": "reply.diagnostic",
+    "valid": true,
+    "wire": "{\"kind\":\"reply\",\"operation\":\"diagnostic\",\"contract\":1,\"id\":\"x\",\"session\":\"x\",\"body\":{}}"
+  },
+  {
+    "name": "error.diagnostic",
+    "valid": true,
+    "wire": "{\"kind\":\"error\",\"operation\":\"diagnostic\",\"contract\":1,\"id\":\"x\",\"session\":\"x\",\"body\":{\"code\":\"unavailable\",\"recovery\":\"retry\"}}"
+  },
+  {
+    "name": "request.close",
+    "valid": true,
+    "wire": "{\"kind\":\"request\",\"operation\":\"close\",\"contract\":1,\"id\":\"x\",\"session\":\"x\",\"timeoutMs\":1,\"body\":{}}"
+  },
+  {
+    "name": "reply.close",
+    "valid": true,
+    "wire": "{\"kind\":\"reply\",\"operation\":\"close\",\"contract\":1,\"id\":\"x\",\"session\":\"x\",\"body\":{}}"
+  },
+  {
+    "name": "error.close",
+    "valid": true,
+    "wire": "{\"kind\":\"error\",\"operation\":\"close\",\"contract\":1,\"id\":\"x\",\"session\":\"x\",\"body\":{\"code\":\"unavailable\",\"recovery\":\"retry\"}}"
+  },
+  {
+    "name": "event.lifecycle",
+    "valid": true,
+    "wire": "{\"kind\":\"event\",\"operation\":\"lifecycle\",\"contract\":1,\"id\":\"x\",\"session\":\"x\",\"stream\":\"x\",\"lifetime\":\"x\",\"body\":{\"state\":\"active\"}}"
+  },
+  {
+    "name": "event.account",
+    "valid": true,
+    "wire": "{\"kind\":\"event\",\"operation\":\"account\",\"contract\":1,\"id\":\"x\",\"session\":\"x\",\"stream\":\"x\",\"lifetime\":\"x\",\"body\":{\"ownerEpoch\":\"9007199254740993\",\"verified\":false}}"
+  },
+  {
+    "name": "event.feed",
+    "valid": true,
+    "wire": "{\"kind\":\"event\",\"operation\":\"feed\",\"contract\":1,\"id\":\"x\",\"session\":\"x\",\"stream\":\"x\",\"lifetime\":\"x\",\"body\":{\"subscriptionId\":\"x\",\"lifetime\":\"x\",\"context\":\"x\",\"generation\":\"9007199254740993\",\"turn\":\"9007199254740993\",\"ownerEpoch\":\"9007199254740993\",\"kind\":\"status\",\"sequence\":\"9007199254740993\",\"revision\":\"9007199254740993\",\"ageMs\":\"9007199254740993\",\"complete\":false,\"truncated\":false,\"orderedIds\":[],\"upserts\":{},\"removals\":[]}}"
+  },
+  {
+    "name": "event.action",
+    "valid": true,
+    "wire": "{\"kind\":\"event\",\"operation\":\"action\",\"contract\":1,\"id\":\"x\",\"session\":\"x\",\"stream\":\"x\",\"lifetime\":\"x\",\"body\":{\"submissionId\":\"x\",\"attemptId\":\"x\",\"status\":\"pending\"}}"
+  },
+  {
+    "name": "event.route",
+    "valid": true,
+    "wire": "{\"kind\":\"event\",\"operation\":\"route\",\"contract\":1,\"id\":\"x\",\"session\":\"x\",\"stream\":\"x\",\"lifetime\":\"x\",\"body\":{\"name\":\"x\",\"parameters\":{}}}"
+  },
+  {
+    "name": "event.status",
+    "valid": true,
+    "wire": "{\"kind\":\"event\",\"operation\":\"status\",\"contract\":1,\"id\":\"x\",\"session\":\"x\",\"stream\":\"x\",\"lifetime\":\"x\",\"body\":{\"code\":\"unavailable\",\"recovery\":\"retry\"}}"
+  },
+  {
+    "name": "duplicate",
+    "valid": false,
+    "wire": "{\"kind\":\"request\",\"operation\":\"close\",\"contract\":1,\"id\":\"a\",\"id\":\"x\",\"session\":\"x\",\"timeoutMs\":1,\"body\":{}}"
+  },
+  {
+    "name": "escaped duplicate",
+    "valid": false,
+    "wire": "{\"kind\":\"request\",\"operation\":\"close\",\"contract\":1,\"\\u0069d\":\"a\",\"id\":\"x\",\"session\":\"x\",\"timeoutMs\":1,\"body\":{}}"
+  },
+  {
+    "name": "nested duplicate",
+    "valid": false,
+    "wire": "{\"kind\":\"request\",\"operation\":\"close\",\"contract\":1,\"id\":\"x\",\"session\":\"x\",\"timeoutMs\":1,\"body\":{\"key\":1,\"key\":2}}"
+  },
+  {
+    "name": "major",
+    "valid": false,
+    "wire": "{\"kind\":\"request\",\"operation\":\"close\",\"contract\":99,\"id\":\"x\",\"session\":\"x\",\"timeoutMs\":1,\"body\":{}}"
+  },
+  {
+    "name": "unknown method",
+    "valid": false,
+    "wire": "{\"kind\":\"request\",\"operation\":\"__proto__\",\"contract\":1,\"id\":\"x\",\"session\":\"x\",\"timeoutMs\":1,\"body\":{}}"
+  },
+  {
+    "name": "negative timeout",
+    "valid": false,
+    "wire": "{\"kind\":\"request\",\"operation\":\"close\",\"contract\":1,\"id\":\"x\",\"session\":\"x\",\"timeoutMs\":-1,\"body\":{}}"
+  },
+  {
+    "name": "expired",
+    "valid": false,
+    "wire": "{\"kind\":\"request\",\"operation\":\"close\",\"contract\":1,\"id\":\"x\",\"session\":\"x\",\"timeoutMs\":0,\"body\":{}}"
+  },
+  {
+    "name": "fractional timeout",
+    "valid": false,
+    "wire": "{\"kind\":\"request\",\"operation\":\"close\",\"contract\":1,\"id\":\"x\",\"session\":\"x\",\"timeoutMs\":0.5,\"body\":{}}"
+  },
+  {
+    "name": "no session",
+    "valid": false,
+    "wire": "{\"kind\":\"request\",\"operation\":\"close\",\"contract\":1,\"id\":\"x\",\"timeoutMs\":1,\"body\":{}}"
+  },
+  {
+    "name": "extra field",
+    "valid": false,
+    "wire": "{\"kind\":\"request\",\"operation\":\"close\",\"contract\":1,\"id\":\"x\",\"session\":\"x\",\"timeoutMs\":1,\"body\":{},\"grant\":\"self\"}"
+  },
+  {
+    "name": "wrong context",
+    "valid": false,
+    "wire": "{\"kind\":\"request\",\"operation\":\"close\",\"contract\":1,\"id\":\"x\",\"session\":\"x\",\"timeoutMs\":1,\"body\":{\"appletId\":\"other\"}}"
+  },
+  {
+    "name": "reversed",
+    "valid": false,
+    "wire": "{\"kind\":\"request\",\"operation\":\"setVisibleRange\",\"contract\":1,\"id\":\"x\",\"session\":\"x\",\"timeoutMs\":1,\"body\":{\"subscriptionId\":\"x\",\"lifetime\":\"x\",\"range\":{\"start\":3,\"end\":2}}}"
+  },
+  {
+    "name": "negative",
+    "valid": false,
+    "wire": "{\"kind\":\"request\",\"operation\":\"setVisibleRange\",\"contract\":1,\"id\":\"x\",\"session\":\"x\",\"timeoutMs\":1,\"body\":{\"subscriptionId\":\"x\",\"lifetime\":\"x\",\"range\":{\"start\":-1,\"end\":2}}}"
+  },
+  {
+    "name": "handle",
+    "valid": false,
+    "wire": "{\"kind\":\"request\",\"operation\":\"releaseFile\",\"contract\":1,\"id\":\"x\",\"session\":\"x\",\"timeoutMs\":1,\"body\":{\"handle\":\"../private\"}}"
+  },
+  {
+    "name": "missing nullable",
+    "valid": false,
+    "wire": "{\"kind\":\"request\",\"operation\":\"storagePut\",\"contract\":1,\"id\":\"x\",\"session\":\"x\",\"timeoutMs\":1,\"body\":{\"collection\":\"x\",\"key\":\"x\",\"value\":{}}}"
+  },
+  {
+    "name": "leading zero",
+    "valid": false,
+    "wire": "{\"kind\":\"request\",\"operation\":\"storagePut\",\"contract\":1,\"id\":\"x\",\"session\":\"x\",\"timeoutMs\":1,\"body\":{\"collection\":\"x\",\"key\":\"x\",\"value\":{},\"expectedRevision\":\"01\"}}"
+  },
+  {
+    "name": "unsafe number",
+    "valid": false,
+    "wire": "{\"kind\":\"request\",\"operation\":\"storagePut\",\"contract\":1,\"id\":\"x\",\"session\":\"x\",\"timeoutMs\":1,\"body\":{\"collection\":\"x\",\"key\":\"x\",\"value\":9007199254740992,\"expectedRevision\":null}}"
+  },
+  {
+    "name": "infinite",
+    "valid": false,
+    "wire": "{\"kind\":\"request\",\"operation\":\"storagePut\",\"contract\":1,\"id\":\"x\",\"session\":\"x\",\"timeoutMs\":1,\"body\":{\"collection\":\"x\",\"key\":\"x\",\"value\":1e400,\"expectedRevision\":null}}"
+  },
+  {
+    "name": "depth",
+    "valid": false,
+    "wire": "{\"kind\":\"request\",\"operation\":\"storagePut\",\"contract\":1,\"id\":\"x\",\"session\":\"x\",\"timeoutMs\":1,\"body\":{\"collection\":\"x\",\"key\":\"x\",\"value\":[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]],\"expectedRevision\":null}}"
+  },
+  {
+    "name": "trailing",
+    "valid": false,
+    "wire": "{\"kind\":\"request\",\"operation\":\"close\",\"contract\":1,\"id\":\"x\",\"session\":\"x\",\"timeoutMs\":1,\"body\":{}} true"
+  },
+  {
+    "name": "unpaired surrogate",
+    "valid": false,
+    "wire": "{\"kind\":\"request\",\"operation\":\"close\",\"contract\":1,\"id\":\"\\ud800\",\"session\":\"x\",\"timeoutMs\":1,\"body\":{}}"
+  }
+]

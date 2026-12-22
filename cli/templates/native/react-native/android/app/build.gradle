@@ -1,0 +1,54 @@
+apply plugin: 'com.android.application'
+apply plugin: 'org.jetbrains.kotlin.android'
+apply plugin: 'com.facebook.react'
+
+react {
+    autolinkLibrariesWithApp()
+    debuggableVariants = []
+    extraPackagerArgs = ['--max-workers', '2']
+}
+android {
+    namespace 'applet'
+    ndkVersion rootProject.ext.ndkVersion
+    compileSdk 37
+    defaultConfig {
+        applicationId '__APP__'
+        minSdk 26
+        targetSdk 37
+        manifestPlaceholders.labelSuffix = ''
+        // Both 64-bit targets use Clang's built-in atomics. Some slim NDKs omit libatomic.
+        externalNativeBuild {
+            cmake { arguments '-DCMAKE_CXX_STANDARD_LIBRARIES=-lm', '-DCMAKE_C_STANDARD_LIBRARIES=-lm' }
+        }
+    }
+    flavorDimensions 'runtime'
+    productFlavors {
+        standalone { dimension 'runtime' }
+        lite { dimension 'runtime'; applicationIdSuffix '.lite' }
+    }
+    sourceSets.maybeCreate("liteDeveloper").assets.srcDir '../../build/generated/moksha/liteDeveloperAssets'
+    sourceSets.maybeCreate("liteRelease").assets.srcDir '../../build/generated/moksha/liteReleaseAssets'
+    buildTypes {
+        developer {
+            initWith release
+            signingConfig signingConfigs.debug
+            applicationIdSuffix '.dev'
+            manifestPlaceholders.labelSuffix = ' (Dev)'
+            matchingFallbacks = ['release']
+        }
+    }
+    sourceSets.main.java.srcDir '../../build/generated/moksha/java'
+    sourceSets.main.assets.srcDir '../../build/generated/moksha/assets'
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
+androidComponents.beforeVariants(androidComponents.selector().all()) { it.enable = it.buildType in ['developer', 'release'] }
+dependencies {
+    implementation("computer.nirvana.moksha:diagnostics:__VERSION__")
+    add("standaloneRuntimeOnly", "computer.nirvana.moksha:provider-embedded:__VERSION__")
+    add("liteRuntimeOnly", "computer.nirvana.moksha:provider-shared:__VERSION__")
+    implementation 'com.facebook.react:react-android'
+    implementation 'com.facebook.react:hermes-android'
+}
