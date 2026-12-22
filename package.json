@@ -22,6 +22,7 @@
     "workspace": "node tools/workspace.mjs",
     "build": "node android/tools/build.mjs --stage all --variant debug",
     "app:version": "node tools/version.mjs",
+    "release:private": "node tools/release/private.mjs",
     "verify:android": "node tools/verification/android.mjs",
     "test": "node cli/build.mjs && node --test \"cli/test/**/*.test.mjs\"",
     "build:local": "npm run typecheck && node tools/build-local.mjs",

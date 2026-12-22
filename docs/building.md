@@ -50,3 +50,22 @@ Build the service with `android/gradlew -p android :runtime-service:assembleDeve
 Merging to `main` does not publish Android apps. The manual Check workflow builds unsigned release variants without uploading them. Maintainers sign private builds locally and provide the matching Runtime and certificate digest to Lite developers. Choose Standalone if you lack a Runtime installation.
 
 `npm run app:version` shows `versionName`, `versionCode`, the crate version and the `package.json` version. `npm run app:version -- set <x.y.z>` updates those versions, the local SDKs, workspace dependencies and both lockfiles. It raises `versionCode` by one. Only the maintainers choose a new version. Run `npm run app:version -- check --base origin/main` before proposing a version change.
+
+### Private Android releases on macOS
+
+The developer runs setup and signing personally in Terminal. A coding agent can run the unsigned check. A release here creates a local archive. It never installs apps, publishes packages, creates tags or pushes commits.
+
+This workflow pairs the manager and Runtime with one independent Android applet. Use the checkout containing the intended local SDK and the applet's reviewed source. Install the dependencies in each checkout first. The applet needs an Android project under `android/`, a matching package version, `npm run verify:source` and a build script accepting `--release --runtime all`. Its own build handles any required services. Set MOKSHA_SERVELETS_DIR for a nonstandard service checkout.
+
+Start with a trusted folder of signed reference APKs. It needs `Moksha.apk`, `Runtime.apk` and `LABEL-Standalone.apk`, or an archive created by this command. The platform pair must share a certificate. The applet must use its own. The first enrollment assumes you have independently confirmed these identities against your original signing keys. Use the existing keys for updates. Keep encrypted backups and recovery details outside Git.
+
+Run from the platform root. Replace APPLET_ROOT with the applet repository directory, REFERENCES with the trusted folder, and LABEL with the applet filename prefix.
+
+1. Run `npm run release:private -- check APPLET_ROOT REFERENCES LABEL` to verify the signed references and build four unsigned candidates. This mode does not use the signing configuration or Keychain. It may check a working diff.
+2. Personally run `npm run release:private -- setup APPLET_ROOT REFERENCES LABEL` once. Supply existing keystore paths and aliases at the prompts. Type SETUP and enter the existing passwords into the macOS prompts. Choose a separate key password only if it differs from the store password. Keep password arguments out of the shell.
+3. From clean checkouts, personally run `npm run release:private`. Check the source revisions, application IDs and versions. Type SIGN only when you want to sign this build. Allow the expected Keychain requests individually. Any other answer cancels before credential lookup.
+4. In the printed folder under `~/Releases/moksha/`, run `shasum -a 256 -c SHA256SUMS`. Keep the four APKs, manifest and checksums together. Confirm the installed signer before an in-place upgrade.
+
+The setup saves paths, aliases, public certificate pins and Keychain item names in a private `~/.android-signing/config.json`. Passwords stay in the default macOS Keychain under the configured service names with accounts `store` and, when needed, `key`. Existing items are reused after interrupted setup. Correct a password in Keychain Access. To change paths or re-enroll, personally move the configuration aside and repeat setup with trusted references. No command moves your keystores. Keep the references available for unsigned checks.
+
+Lite embeds the previously verified Runtime certificate. The archive is completed only when the newly signed Runtime matches that pin, both applet signatures match the applet pin, and package, provider, version, alignment and checksum checks pass. If a check fails, correct the inputs and run again. Never distribute intermediate APKs from the build directories.
