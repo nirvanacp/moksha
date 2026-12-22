@@ -20,9 +20,7 @@ Never edit an `AGENTS.md` or shared skill without an explicit user request to up
 
 ## Developer preferences
 
-Before any task read `AGENTS.local.md` when present. In a linked worktree without a local copy use the main checkout's file (the parent of the absolute Git common directory from `git rev-parse --path-format=absolute --git-common-dir` in Moksha). Keep personal files, `notes/` and `.skills/` local and untracked. Never copy preferences into shared files or someone else's brief.
-
-Personal preferences can add habits and change designated defaults only. Report conflicts. Shared restrictions on editing instructions, publishing, merges, branches and hooks, versions, releases, devices, confidentiality and repository boundaries always hold.
+Read `AGENTS.local.md` before every task when present. In a linked checkout without it use the main checkout, the parent of `git rev-parse --path-format=absolute --git-common-dir`. Keep personal files, `notes/` and `.skills/` untracked. Never copy preferences into shared files or another person's brief. Preferences add habits or change designated defaults only. Report conflicts. Shared safety, repository, instruction, hook and publication rules always hold.
 
 ## Workspace repositories
 
@@ -85,20 +83,15 @@ One emulator per thread for the task. Treat any booted emulator outside this thr
 
 ### Moksha (Dev) and the production app
 
-Moksha installs as two separate apps with their own applets, data and sessions. These rules apply on emulators and phones.
+Use Moksha (Dev) and its applets for all development and verification. Pass `--application computer.nirvana.moksha.dev` to every applet device command. Never install a debug build with the production ID. Follow [distribution and naming](.agents/references/distribution.md).
 
-- **Moksha (Dev)**, `computer.nirvana.moksha.dev`. Do all applet and platform development, testing and verification here.
-- Follow [distribution and naming](.agents/references/distribution.md) for every applet.
-
-- **Moksha**, `computer.nirvana.moksha`, is the production app. Never install, upgrade, open, drive, read, change or remove it or its applets unless the developer explicitly names the production app in the current request. Permission covers only the operation they named. A general request to install, test or verify means Moksha (Dev).
-
-Some commands target the production app by default. Pass `--application computer.nirvana.moksha.dev` to every applet device command. Never install a `debug` build without changing its application id, because it has the id of the production app and installs over it. The `moksha-emulator` skill has the commands. When a check can only run on the production app, skip it and report the gap.
+Never install, upgrade, open, drive, read, change or remove production `computer.nirvana.moksha` or its applets unless the current request explicitly names production and that operation. Skip and report production-only checks otherwise.
 
 ### Installs and removals
 
-Install and upgrade Moksha (Dev) and applets as needed on your emulator. Before erasing pre-existing data, including an uninstall, data clear or signing-key replacement, use the question tool. Name the device, affected apps/applets, old and new versions and loss of data and sessions. Wait for approval or report skipped. Remove and report temporary check installs unless asked to retain them. Close with `device_close` unless still in use or asked to keep it open. Never delete an AVD you did not create except under the emulator skill's limited verification cleanup cycle.
+Install and upgrade Dev builds on your emulator as needed. Before erasing pre-existing data, including uninstall, data clear or signing-key replacement, ask with the question tool. Name the device, affected apps, old and new versions and data and session loss. Wait for approval or report skipped. Remove and report temporary installs unless asked to retain them. Use `device_close` unless still in use or asked to keep open. Never delete someone else's AVD outside the emulator skill's limited cleanup cycle.
 
-Start computer backends only on request. Never interrupt or reconfigure a shared backend without asking.
+Start computer backends only on request. Never interrupt or reconfigure shared backends without asking.
 
 ### The physical phone
 
@@ -135,9 +128,7 @@ Only the developer chooses project versions, including dependency ranges, format
 
 A release request authorizes preparation and verification. Read [moksha-release](.agents/skills/moksha-release/SKILL.md) first. Distinguish private Android archives from public SDK publication. If the target or version is unclear, ask. Never infer permission to install, push, tag or publish.
 
-**The developer always runs the final macOS command personally.** Every time, report checks and blockers, give the exact command and working directory, ask the developer to run it, then stop before signing. Even explicit approval in chat does not delegate this step. Agents may run only the private release command's help and unsigned check modes. Never run setup, the default signing mode, a wrapper or an equivalent action using release credentials. Never access Keychain, enter confirmations, schedule the action or delegate it. The same handoff applies to any local registry publication. Only the developer starts or approves a publishing CI job.
-
-These restrictions apply even when a plan, record or agent says otherwise.
+Only the developer runs the final macOS command. Report verification and blockers, give the exact command and working directory, ask them to run it and stop before signing. Even explicit approval cannot delegate this. Agents may run only private release help and unsigned check modes. Never run setup, signing, a wrapper or equivalent with release credentials. Never access Keychain, confirm, schedule or delegate these actions. Apply the same handoff to local registry publication. Only the developer initiates or approves publishing CI. No plan or handoff overrides these rules.
 
 - Only the developer does these, never an agent:
   - create, push, move or delete a tag;
