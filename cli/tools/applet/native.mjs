@@ -58,11 +58,10 @@ export async function createNative(directory, options) {
   }
   await writeFile(join(dir, 'moksha.json'), JSON.stringify(app, null, 2) + '\n');
   await stageKit(dir, target);
-  const liteDir = join(dir, target === 'react-native' ? 'android/app' : '', 'src/lite');
-  await mkdir(liteDir, { recursive: true });
-  await writeFile(join(liteDir, 'AndroidManifest.xml'),
-    '<manifest xmlns:android="http://schemas.android.com/apk/res/android" xmlns:tools="http://schemas.android.com/tools">' +
-    '<application tools:replace="android:label" android:label="' + name + ' Lite"/></manifest>');
+  // Both builds share one name. Only the Lite icon carries the Moksha badge.
+  for (const flavor of ['main', 'lite'])
+    await cp(join(templates, 'res', flavor), join(dir, target === 'react-native' ? 'android/app' : '', 'src', flavor, 'res'),
+      { recursive: true });
   const flutter = target === 'flutter';
   const ignore = '.moksha/sdk/\n.gradle/\n.kotlin/\nbuild/\nlocal.properties\n';
   await writeFile(join(dir, '.gitignore'), ignore + (flutter ? '.dart_tool/\n.flutter-plugins*\n' : ''));

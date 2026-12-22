@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The Lite build's icon: the applet's own art with the Moksha badge, because this build needs Moksha.
+     The Moksha SDK supplies moksha_badge. -->
+<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+    <background android:drawable="@drawable/launcher_background" />
+    <foreground>
+        <layer-list>
+            <item android:drawable="@drawable/launcher_foreground" />
+            <item android:drawable="@drawable/moksha_badge" />
+        </layer-list>
+    </foreground>
+</adaptive-icon>
