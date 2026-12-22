@@ -42,6 +42,7 @@ class ToolkitBridge(private val activity: Activity, private val host: ToolkitHos
     private var closed = false
     private var shown: String? = null
     private val views = mutableMapOf<View, Int>()
+    private var spot = Placement.COVERING
 
     private val layout = android.view.ViewTreeObserver.OnGlobalLayoutListener { syncPanels() }
 
@@ -55,12 +56,60 @@ class ToolkitBridge(private val activity: Activity, private val host: ToolkitHos
         views.keys.removeIf { it.parent !== content }
         for (i in 0 until content.childCount) {
             val child = content.getChildAt(i)
-            if (child !in panels.values) {
-                views.putIfAbsent(child, child.visibility)
+            if (child !in panels.values && views.putIfAbsent(child, child.visibility) == null) {
+                // A root that appears while a page is in front has nothing to slide away.
                 child.visibility = View.INVISIBLE
             }
         }
-        if (content.getChildAt(content.childCount - 1) !== front) front.bringToFront()
+        if (spot == Placement.AWAY && content.getChildAt(content.childCount - 1) !== front) front.bringToFront()
+    }
+
+    /** The toolkit's views ride on the applet's surface, which the panel moves underneath them. */
+    private fun place(context: String, offset: Float, next: Placement) {
+        val panel = panels[context] ?: return
+        val leaving = next == Placement.LEAVING || next == Placement.AWAY
+        if (leaving && shown != context) {
+            shown?.let { other ->
+                session?.cover(other)
+                settle()
+            }
+            shown = context
+            for (i in 0 until content.childCount) {
+                val child = content.getChildAt(i)
+                if (child !in panels.values) views.putIfAbsent(child, child.visibility)
+            }
+        }
+        if (shown != context) return
+        val before = spot
+        spot = next
+        panel.importantForAccessibility = if (leaving) View.IMPORTANT_FOR_ACCESSIBILITY_AUTO
+            else View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
+        if (next == Placement.AWAY) {
+            views.keys.forEach { it.visibility = View.INVISIBLE }
+            syncPanels()
+        } else if (before == Placement.AWAY || (!leaving && before == Placement.LEAVING)) restore()
+        for (view in views.keys) {
+            view.translationY = offset
+            // The panel's own header takes over as these views go.
+            view.alpha = (1f - 2.5f * offset / panel.height.coerceAtLeast(1)).coerceIn(0f, 1f)
+        }
+        if (next == Placement.COVERING) settle()
+    }
+
+    private fun restore() = views.forEach { (view, visibility) ->
+        view.visibility = visibility
+        view.bringToFront()
+    }
+
+    private fun settle() {
+        restore()
+        for (view in views.keys) {
+            view.translationY = 0f
+            view.alpha = 1f
+        }
+        views.clear()
+        shown = null
+        spot = Placement.COVERING
     }
 
     init {
@@ -74,21 +123,14 @@ class ToolkitBridge(private val activity: Activity, private val host: ToolkitHos
     }
 
     private fun present(context: String, visible: Boolean) {
-        panels[context]?.importantForAccessibility = if (visible) View.IMPORTANT_FOR_ACCESSIBILITY_AUTO
-            else View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
-        if (visible) {
-            if (shown != null && shown != context) session?.cover(checkNotNull(shown))
-            shown = context
-            syncPanels()
-        } else if (shown == context) {
-            shown = null
-            views.forEach { (view, visibility) ->
-                view.visibility = visibility
-                view.bringToFront()
-            }
-            views.clear()
-        }
         emit("website", JSONObject().put("context", context).put("visible", visible))
+    }
+
+    private fun sheet(body: JSONObject): WebsiteSheet? {
+        val value = body.optJSONObject("sheet") ?: return null
+        fun color(name: String) = if (value.isNull(name)) null else value.getLong(name).toInt()
+        return WebsiteSheet(value.getString("title"), value.optString("detail"), color("color"), color("accent"),
+            value.optString("until"))
     }
 
     private fun mount(client: NativeSession, context: String) {
@@ -143,6 +185,7 @@ class ToolkitBridge(private val activity: Activity, private val host: ToolkitHos
                     session = client
                     try {
                         client.presentation(::present)
+                        client.placement(::place)
                         for (context in loaded.initialContexts) mount(client, context)
                         result.complete(JSONObject(client.ready))
                     } catch (_: Exception) {
@@ -313,7 +356,9 @@ class ToolkitBridge(private val activity: Activity, private val host: ToolkitHos
                 val path = body.opt("path") as? String ?: return failed(FailureCode.invalidInput)
                 client.loadPath(site(), path).thenApply { JSONObject().put("handled", it) }
             }
-            "showWebsite" -> client.showWebsite(site(), body.optBoolean("visible", true)).thenApply { JSONObject().put("handled", it) }
+            "showWebsite" -> client.showWebsite(site(), body.optBoolean("visible", true), sheet(body))
+                .thenApply { JSONObject().put("handled", it) }
+            "openLink" -> client.openLink(site(), body.getString("url"), sheet(body)).thenApply { JSONObject().put("handled", it) }
             "verifyAccount" -> client.verifyAccount(site()).thenApply { JSONObject().put("verified", it) }
             "actionRevision" -> client.actionRevision(site(), body.getString("command"), body.getString("target"))
                 .thenApply { JSONObject().put("revision", it) }
@@ -404,7 +449,10 @@ class ToolkitBridge(private val activity: Activity, private val host: ToolkitHos
         startup = null
         content.viewTreeObserver.takeIf { it.isAlive }?.removeOnGlobalLayoutListener(layout)
         lifecycle.removeObserver(this)
-        shown?.let { present(it, false) }
+        shown?.let {
+            settle()
+            panels[it]?.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
+        }
         pending.toList().forEach { it.completeExceptionally(ClientFailure(FailureCode.contextReplaced)) }
         pending.clear()
         streams.clear()

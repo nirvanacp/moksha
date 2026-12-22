@@ -110,7 +110,7 @@ class EmbeddedAssets private constructor(
                 window.online(context)
                 val target = Uri.parse(url)
                 if (target.scheme != "https" || target.encodedAuthority != uri.encodedAuthority)
-                    window.reveal(context, true)
+                    window.show(context, null) {}
             }
 
             override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
@@ -162,7 +162,8 @@ class EmbeddedAssets private constructor(
             window.actions.remove(context)?.close()
             site.port?.close()
             site.port = null
-        }, onLost = { failure("contextReplaced") }, recover = { it.loadUrl(url) }, navigation = navigation)
+        }, onLost = { failure("contextReplaced") }, recover = { it.loadUrl(url) }, navigation = navigation,
+            links = "$profile-links")
         return site
     }
 }

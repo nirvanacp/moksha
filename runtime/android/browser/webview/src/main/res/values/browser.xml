@@ -1,7 +1,17 @@
 <resources>
-    <string name="moksha_website">Website</string>
     <string name="moksha_cover">Return to applet</string>
-    <string name="moksha_offline">You’re offline. Check your connection.</string>
+    <string name="moksha_tap">Tap to return</string>
+    <string name="moksha_opening">Opening %1$s…</string>
+    <string name="moksha_page">page</string>
+    <string name="moksha_missing">No app can open this</string>
+    <string name="moksha_failed">Couldn’t open %1$s</string>
+    <string name="moksha_reload">Reload</string>
+    <string name="moksha_options">Page options</string>
+    <string name="moksha_share">Share</string>
+    <string name="moksha_copy">Copy link</string>
+    <string name="moksha_copied">Link copied</string>
+    <string name="moksha_browser">Open in browser</string>
+    <string name="moksha_offline">Couldn’t reach the website. Check your connection.</string>
     <string name="moksha_lost">Website closed unexpectedly.</string>
     <string name="moksha_retry">Try again</string>
 </resources>

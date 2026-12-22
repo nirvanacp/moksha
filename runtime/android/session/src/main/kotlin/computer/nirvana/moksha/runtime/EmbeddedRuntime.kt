@@ -7,8 +7,12 @@ import android.view.View
 import android.view.ViewGroup
 import computer.nirvana.moksha.browser.BrowserControls
 import computer.nirvana.moksha.browser.R
+import computer.nirvana.moksha.browser.SheetStyle
+import computer.nirvana.moksha.browser.WebsiteStage
 import android.webkit.WebView
 import android.widget.FrameLayout
+import androidx.activity.OnBackPressedCallback
+import androidx.activity.OnBackPressedDispatcherOwner
 import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
@@ -124,11 +128,47 @@ class EmbeddedRuntime @JvmOverloads constructor(
             files.trim()
         }
 
-        private class Surface(val controls: BrowserControls, val layer: BrowserLayer) : Closeable {
+        private inner class Surface(val context: String, val controls: BrowserControls, val layer: BrowserLayer,
+                                    background: Int, links: String?) : Closeable, WebsiteStage.Host {
             var offline = false
+            private var back: OnBackPressedCallback? = null
+            val stage = WebsiteStage(owner as Activity, controls, layer, background, links, this)
+
+            override fun site(visible: Boolean) {
+                if (visible) bridge.lockAccounts(context)
+                browserEvent(context, if (visible) DebugStage.REVEAL else DebugStage.COVER)
+                presentation?.invoke(context, visible)
+            }
+
+            override fun moved(offset: Float, open: Boolean, moving: Boolean) {
+                placement?.invoke(context, offset, when {
+                    open -> if (moving) Placement.LEAVING else Placement.AWAY
+                    moving -> Placement.RETURNING
+                    else -> Placement.COVERING
+                })
+            }
+
+            /** Registered last while a page is in front, so it is asked before the applet's own handlers. */
+            override fun engaged(active: Boolean) {
+                if (active == (back != null)) return
+                if (!active) {
+                    back?.remove()
+                    back = null
+                    return
+                }
+                val dispatcher = (owner as? OnBackPressedDispatcherOwner)?.onBackPressedDispatcher ?: return
+                back = object : OnBackPressedCallback(true) {
+                    override fun handleOnBackPressed() {
+                        stage.back()
+                    }
+                }.also(dispatcher::addCallback)
+            }
 
             override fun close() {
                 controls.hide()
+                stage.close()
+                back?.remove()
+                back = null
                 (controls.parent as? ViewGroup)?.removeView(controls)
                 layer.close()
             }
@@ -235,7 +275,8 @@ class EmbeddedRuntime @JvmOverloads constructor(
             retire: () -> Unit,
             onLost: () -> Unit = {},
             recover: ((WebView) -> Unit)? = null,
-            navigation: android.webkit.WebViewClient? = null
+            navigation: android.webkit.WebViewClient? = null,
+            links: String? = null
         ): BrowserLayer {
             check(Looper.myLooper() == Looper.getMainLooper())
             val activity = checkNotNull(owner) as Activity
@@ -248,7 +289,6 @@ class EmbeddedRuntime @JvmOverloads constructor(
             try {
                 val layer = BrowserLayer.attach(activity, controls.content, foreground, background, configure, retire, navigation) {
                     controls.hide()
-                    presentation?.invoke(context, false)
                     if (recover != null) {
                         controls.show(R.string.moksha_lost, R.string.moksha_retry) {
                             val active = layers[context]?.layer ?: return@show
@@ -262,7 +302,7 @@ class EmbeddedRuntime @JvmOverloads constructor(
                     browserEvent(context, DebugStage.CRASH)
                     onLost()
                 }
-                layers[context] = Surface(controls, layer)
+                layers[context] = Surface(context, controls, layer, background, links)
                 return layer
             } catch (failure: Throwable) {
                 container.removeView(controls)
@@ -286,6 +326,9 @@ class EmbeddedRuntime @JvmOverloads constructor(
 
         var presentation: ((String, Boolean) -> Unit)? = null
 
+        /** Where the applet's surface sits while a page is in front, for a toolkit that draws it elsewhere. */
+        var placement: ((String, Float, Placement) -> Unit)? = null
+
         private val startUrls by lazy {
             val entries = org.json.JSONObject(configuration).getJSONArray("contexts")
             indices.first.mapValues { (_, index) -> java.net.URI(entries.getJSONObject(index).getString("startUrl")) }
@@ -304,27 +347,56 @@ class EmbeddedRuntime @JvmOverloads constructor(
             if (base.scheme != "https" || base.host == null || base.rawUserInfo != null) return false
             val url = "https://" + base.rawAuthority + path
             bridge.lockAccounts(context)
+            surface.layer.load?.requested()
             surface.layer.page.loadUrl(url)
             return true
         }
 
+        /** Change what is in front now, whatever the document has reached. */
         fun reveal(context: String, show: Boolean) {
             check(Looper.myLooper() == Looper.getMainLooper())
             val surface = checkNotNull(layers[context])
-            if (show) bridge.lockAccounts(context)
-            surface.layer.reveal(show)
-            browserEvent(context, if (show) DebugStage.REVEAL else DebugStage.COVER)
-            surface.offline = false
-            if (show) {
-                surface.controls.show(R.string.moksha_website, R.string.moksha_cover) { reveal(context, false) }
-            } else surface.controls.hide()
-            presentation?.invoke(context, show)
+            surface.settled()
+            if (show) surface.stage.site(SheetStyle(), wait = false) else surface.stage.cover()
+        }
+
+        private fun Surface.settled() {
+            if (!offline) return
+            offline = false
+            controls.hide()
+        }
+
+        private fun style(sheet: WebsiteSheet?, context: String? = null): SheetStyle {
+            if (sheet == null) return SheetStyle()
+            val base = startUrls[context]?.takeIf { sheet.until.startsWith("/") }
+            val until = if (base == null) "" else "https://" + base.rawAuthority.orEmpty() + sheet.until
+            return SheetStyle(sheet.title, sheet.detail, sheet.color, sheet.accent, until)
+        }
+
+        /** Bring the site to the front once the document it is loading has painted. */
+        fun show(context: String, sheet: WebsiteSheet?, done: (Boolean) -> Unit) {
+            check(Looper.myLooper() == Looper.getMainLooper())
+            val surface = checkNotNull(layers[context])
+            check(surface.layer.available)
+            // Account work stops when the person asks for the site, not only when it arrives.
+            bridge.lockAccounts(context)
+            // An unreachable site keeps its notice and retry in view.
+            if (!surface.offline || surface.layer.load?.failed != true) surface.settled()
+            surface.stage.site(style(sheet, context), wait = true, done)
+        }
+
+        /** Open any web page over the applet, apart from the applet's own site and session. */
+        fun openLink(context: String, url: String, sheet: WebsiteSheet?, done: (Boolean) -> Unit) {
+            check(Looper.myLooper() == Looper.getMainLooper())
+            val surface = checkNotNull(layers[context])
+            if (!surface.stage.link(url, style(sheet), done)) done(false)
         }
 
         /** Keep the foreground usable. The host supplies a fresh read, never a replay of a pending write. */
         fun offline(context: String, retryRead: Runnable) {
-            reveal(context, false)
             val surface = checkNotNull(layers[context])
+            // A link that is open does not depend on the site.
+            if (surface.stage.siteShown) surface.stage.cover()
             surface.offline = true
             browserEvent(context, DebugStage.ERROR)
             surface.controls.show(R.string.moksha_offline, R.string.moksha_retry) {
@@ -352,6 +424,7 @@ class EmbeddedRuntime @JvmOverloads constructor(
             val current = owner ?: return
             owner = null
             presentation = null
+            placement = null
             signal = null
             cookies = null
             files.close()
