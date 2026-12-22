@@ -22,6 +22,6 @@ A successful open means the page is in front. It proves nothing about sign-in. H
 
 **NAV-06** Clear pending feedback on every exit. An open can return `false` after Back, a load failure or a request for another address in the same context. Stay on the originating screen without showing an error. The platform offers Close and Retry for failed outside links. In Flutter and React Native it also draws offline and recovery notices above the toolkit view. Never duplicate these controls or retry automatically.
 
-Handle session errors separately. Cancel obsolete opens where supported and ignore stale completions. Cancelling a wait cannot close a page already shown. Use the stack page's hide call for that.
+Handle session errors separately. When a new site or link visit starts, cancel the previous pending visit even across contexts. In Flutter and React Native, await the hide call on the previous context. After each wait, continue only if this is still the latest request. To close a page already shown, use the stack page's hide call.
 
 When the host dispatches Android Back to Moksha, it cancels an opening page or dismisses the top layer first, such as fullscreen or a file offer. Back on the page closes it directly, regardless of website history. Let the platform handle it before applet history.

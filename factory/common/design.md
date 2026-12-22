@@ -4,7 +4,11 @@
 
 **UI-02** Give each control a name, role, state and at least 48 by 48 dp of touch space. Aim for 4.5 to 1 contrast for normal text and 3 to 1 for large text and controls. Pair color with a visible cue. Let titles wrap and rows grow. Keep Back and the main action inside safe insets. Scroll focused fields above the keyboard. On a writing screen, focus the empty field after the transition, show a hint and keep focus through formatting.
 
-**UI-03** Show known, safe content immediately. For example, carry the selected title into the detail header while its body loads. Build skeletons with the real row's padding, line heights, thumbnail bounds and dividers. Replace only missing parts so the page stays still. Announce loading once and hide decorative bars from accessibility. Avoid a spinner on an empty screen. Keep known fields separate from the new response. Follow [data ownership](data.md) before reusing any value.
+**UI-03** Show known, safe content immediately. For example, carry the selected title into the detail header while its body loads. Build skeletons with the real row's padding, line heights, thumbnail bounds and dividers. Replace only missing parts so the page stays still. Hide decorative bars from accessibility. Announce loading once when the screen becomes accessible. Avoid a spinner on an empty screen. Keep known fields separate from the new response. Follow [data ownership](data.md) before reusing any value.
+
+**UI-06** On a cold start with no saved state to restore, show the skeleton at full opacity on the first frame. On later loads, delay placeholders briefly to avoid a flash.
+
+In Kotlin and Java, add the first screen to the primary container in `onCreate` before opening the session. Cover it with a full-size clickable view, block descendant focus and hide the screen and its children from accessibility until mounting. Just before mounting, empty the container and restore the focus and accessibility settings. Pass the same screen view to `mount` to preserve its state.
 
 **UI-04** Reserve a filled accent button for the main action while it still needs doing. Make every apparent control perform its own action. Keep decoration visually distinct. Stop animations when idle. Show press feedback on contact and clear it on release or cancellation. Distinguish selected, disabled and pending states. A row's long press or swipe must cancel the nested tap. Provide a visible alternative to gestures. Move floating controls out of the way so the last row remains reachable.
 
