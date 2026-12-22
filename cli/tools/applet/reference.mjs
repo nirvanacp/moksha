@@ -22,7 +22,7 @@ export function generateReference(root) {
   };
   const renderer = pick('sdk/applet/shared/core/dist/renderer.d.ts', /^export interface Renderer(?:Watch)?\s*\{[^]*?^}/gm);
   const rn = [
-    ...pick('sdk/applet/react-native/src/index.ts', /^export (?:interface NativeRenderer[^]*?^}|(?:async )?function (?:openNative|onAttachment).*?\s*\{$|\{.*\} from .*;$)/gm).map(line => line.replace(/ \{$/, '')),
+    ...pick('sdk/applet/react-native/src/index.ts', /^export (?:interface NativeRenderer[^]*?^}|interface WebsiteSheet .*}$|(?:async )?function (?:openNative|onAttachment).*?\s*\{$|\{.*\} from .*;$)/gm).map(line => line.replace(/ \{$/, '')),
     ...pick('sdk/applet/shared/react/dist/core.d.ts', /^export declare function use(?:Renderer|Row|Selection).*$/gm),
     ...pick('sdk/applet/shared/core/dist/data/projected.d.ts', /^export declare function projectedStore.*$/gm), ...renderer,
   ];
@@ -32,7 +32,7 @@ export function generateReference(root) {
     const java = target === 'java';
     const source = read(file);
     const groups = {
-      Session: 'mount observe verifyAccount perform lookup actionRevision markReviewed navigate back loadPath showWebsite diagnostic get put call onSignal close',
+      Session: 'mount observe verifyAccount perform lookup actionRevision markReviewed navigate back loadPath showWebsite openLink diagnostic get put call onSignal close',
       Subscription: 'refresh setVisibleRange close',
       ActionHandle: java ? 'cancel' : 'await cancel',
     };
@@ -59,6 +59,11 @@ export function generateReference(root) {
     const client = 'runtime/android/client/src/main/kotlin/computer/nirvana/moksha/client/NativeSession.kt';
     declarations.SessionSignal = pick(client, /^sealed interface SessionSignal[^]*?^}/gm);
     declarations.values = pick(client, /^(?:data class (?:Document|Destination)|enum class Mode|fun interface Decoder|interface Codec).*$/gm);
+    declarations.values.push(...pick('runtime/android/api/src/main/kotlin/computer/nirvana/moksha/runtime/RuntimeProvider.kt', /^data class WebsiteSheet[^]*?^\)$/gm));
+    const motion = 'runtime/android/client/src/main/kotlin/computer/nirvana/moksha/client/Pages.kt';
+    declarations.Pages = [
+      ...pick(motion, /^(?:enum class PageMove[^]*?^}|class Pages\(.*?\))/gm), ...pick(motion, /^    fun turn\(.*?\)/gm),
+    ];
     if (java) {
       declarations.values.push(...pick(file, /^(?:data class (?:Item|TypedValue).*|class Rows<T>[^]*?\)\s*$)/gm));
     } else {
@@ -68,7 +73,8 @@ export function generateReference(root) {
     return { [pkg]: { entry, language: 'Kotlin SDK declarations', declarations } };
   }
   const dart = pick('sdk/applet/flutter/lib/moksha.dart',
-    /^  (?:static )?(?:Future<[^ \n]+>|FeedSubscription<T>|ActionHandle) (?:open|observe<T>|verifyAccount|perform|lookup|actionRevision|markReviewed|navigate|back|loadPath|showWebsite|diagnostic|get|put|close)\([^]*?\)(?= (?:async|=>|\{))/gm);
+    /^  (?:static )?(?:Future<[^ \n]+>|FeedSubscription<T>|ActionHandle) (?:open|observe<T>|verifyAccount|perform|lookup|actionRevision|markReviewed|navigate|back|loadPath|showWebsite|openLink|diagnostic|get|put|close)\([^]*?\)(?= (?:async|=>|\{))/gm);
+  dart.push(...pick('sdk/applet/flutter/lib/moksha.dart', /^  const WebsiteSheet\([^;]*\);$/gm));
   const entry = (manifest, sdk) => ({ manifest, sdk: { '@moksha/page': page, ...sdk } });
   return {
     'react-native': entry(embedded, { '@moksha/react-native': rn }),
