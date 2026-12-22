@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- The launcher icon background: Cardinal in the production app, cream in Moksha Dev (see values/launcher.xml). -->
+<!-- The launcher icon background: Cardinal in the production app, cream in Moksha (Dev) (see values/launcher.xml). -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp"
     android:height="108dp"

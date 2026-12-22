@@ -8,12 +8,12 @@ import java.io.File
 import java.security.MessageDigest
 import java.security.SecureRandom
 
-/** Moksha hosts the shared renderer: Moksha Dev for developer builds, Moksha for releases.
+/** Moksha hosts the shared renderer: Moksha (Dev) for developer builds, Moksha for releases.
  * The build specifies a public signing certificate digest. Never trust an
  * installed package merely because it occupies the expected package name. */
 class RuntimeTarget(private val developer: Boolean, private val signer: String) {
     val name = "computer.nirvana.moksha" + if (developer) ".dev" else ""
-    val label = if (developer) "Moksha Dev" else "Moksha"
+    val label = if (developer) "Moksha (Dev)" else "Moksha"
 
     init { require(signer.matches(Regex("[a-f0-9]{64}"))) }
 

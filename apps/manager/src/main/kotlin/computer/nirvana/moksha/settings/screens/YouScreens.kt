@@ -2131,7 +2131,7 @@ object YouScreens {
         page.add(
             Kit.footer(
                 ctx.context,
-                "Only Moksha Dev (computer.nirvana.moksha.dev) accepts development installs."
+                "Only Moksha (Dev), computer.nirvana.moksha.dev, accepts development installs."
             )
         )
 

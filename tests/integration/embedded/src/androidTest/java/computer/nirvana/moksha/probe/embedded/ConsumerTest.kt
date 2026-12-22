@@ -118,7 +118,7 @@ class ConsumerTest {
             val lite = "$base.lite.dev"
             shell("am force-stop $lite")
             launchSample(lite)
-            screen(lite, "Install Moksha Dev to use this app. If you already have it, update it.")
+            screen(lite, "Install Moksha (Dev) to use this app. If you already have it, update it.")
             screen(lite, "Cancel", true)
             screen(lite, "Reconnect")
             val standalone = "$base.dev"

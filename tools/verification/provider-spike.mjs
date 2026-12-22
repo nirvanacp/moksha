@@ -9,7 +9,7 @@ const project = resolve(root, 'tests/integration/provider');
 const { ANDROID_HOME: sdk, ANDROID_SERIAL: serial } = process.env;
 const [, , device, application] = process.argv;
 if (!sdk || !/^emulator-\d+$/.test(device) || serial !== device || application !== 'computer.nirvana.moksha.dev')
-  throw Error('Expected assigned emulator and Moksha Dev');
+  throw Error('Expected assigned emulator and Moksha (Dev)');
 
 const adb = (...args) => execFileSync(resolve(sdk, 'platform-tools/adb'), ['-s', device, ...args],
   { encoding: 'utf8', timeout: 90000 }).trim();

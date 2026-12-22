@@ -2398,7 +2398,7 @@ internal class Shell(
         ) showNotificationSettings(entry.optString("name"))
     }
 
-    /** The launcher label (Moksha, or Moksha Dev), as Android's own settings show it. */
+    /** The launcher label (Moksha, or Moksha (Dev)), as Android's own settings show it. */
     private fun appName(): String {
         return activity.getString(R.string.app_name)
     }
