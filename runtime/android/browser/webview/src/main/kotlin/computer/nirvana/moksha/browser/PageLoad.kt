@@ -34,6 +34,9 @@ class PageLoad internal constructor(private val view: WebView, private val chang
         }
     private var serial = 0L
     private var closed = false
+    /** Changes when the applet asks for another page, never for a redirect. */
+    internal var turn = 0L
+        private set
 
     val busy get() = state == State.REQUESTED || state == State.STARTED || state == State.COMMITTED
     val failed get() = state == State.FAILED
@@ -47,7 +50,10 @@ class PageLoad internal constructor(private val view: WebView, private val chang
         serial++
         target = address
         state = State.REQUESTED
-        if (replaced) resolve(Outcome.REPLACED)
+        if (replaced) {
+            turn++
+            resolve(Outcome.REPLACED)
+        }
     }
 
     internal fun started() {

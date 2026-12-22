@@ -182,21 +182,34 @@ class NativeSession private constructor(
 
     /**
      * Shows the site once its current document has painted, so a caller can follow loadPath with this
-     * and never flash the page before it. False means that the page could not load in time or that
-     * the person went back first. Hiding the site answers once the applet covers it again, so an
+     * and never flash the page before it. Wait for loadPath to finish first. False means that the
+     * page could not load in time, that the applet opened another one since or that the person went
+     * back first. Hiding the site answers once the applet covers it again, so an
      * account check can follow at once.
      */
     fun showWebsite(context: String, visible: Boolean): CompletableFuture<Boolean> =
         if (visible) reveal(context, null) else onSurface { result ->
-            window.cover(context) { result.complete(true) }
+            window.cover(context) {
+                if (window.closed) result.completeExceptionally(ClientFailure(FailureCode.contextReplaced))
+                else result.complete(true)
+            }
             null
         }
 
     /** Names what the person was reading in the applet's header while the page is in front. */
     fun showWebsite(context: String, sheet: WebsiteSheet): CompletableFuture<Boolean> = reveal(context, sheet)
 
-    private fun reveal(context: String, sheet: WebsiteSheet?) =
-        onSurface { window.show(context, sheet, { !it.isDone }, it::complete) }
+    private fun reveal(context: String, sheet: WebsiteSheet?): CompletableFuture<Boolean> {
+        // Another load can already be queued ahead of this. Its page is not the one meant here.
+        val page = window.asked(context)
+        return onSurface {
+            if (window.asked(context) == page) window.show(context, sheet, { !it.isDone }, it::complete)
+            else {
+                it.complete(false)
+                null
+            }
+        }
+    }
 
     /**
      * Opens any http or https address over the applet in a browser that shares nothing with the

@@ -358,9 +358,13 @@ class EmbeddedRuntime @JvmOverloads constructor(
 
         /** Every address goes through here, so that nobody mistakes the document before it for the new one. */
         internal fun load(context: String, page: WebView, url: String) {
+            asked[context] = url
             layers[context]?.layer?.takeIf { it.available && it.page === page }?.load?.requested(url)
             page.loadUrl(url)
         }
+
+        private val asked = java.util.concurrent.ConcurrentHashMap<String, String>()
+        fun asked(context: String): String? = asked[context]
 
         /** The site covers the applet or still shows behind its returning sheet. */
         internal fun inSight(context: String) = layers[context]?.stage?.siteVisible == true
@@ -382,7 +386,7 @@ class EmbeddedRuntime @JvmOverloads constructor(
             surface.stage.cover(done = done)
         }
 
-        /** Hands the page controls to a toolkit whose own views cover the panel they live in. */
+        /** Hands the page controls and the notice to a toolkit whose own views cover the panel they live in. */
         fun controls(context: String): View = checkNotNull(layers[context]).controls.release()
 
         private fun Surface.settled() {

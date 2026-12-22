@@ -71,6 +71,8 @@ internal class AppletSheet(context: Context, private val foreground: View, @Colo
         setBackground(ColorDrawable(background))
         isClickable = true
         isFocusableInTouchMode = true
+        // The sheet only parks focus. The default highlight would tint the whole applet grey.
+        defaultFocusHighlightEnabled = false
         addView(foreground, -1, -1)
         outlineProvider = object : ViewOutlineProvider() {
             override fun getOutline(view: View, outline: Outline) {

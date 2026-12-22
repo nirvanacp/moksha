@@ -28,6 +28,9 @@ class BrowserControls(context: Context) : FrameLayout(context) {
     private val message = TextView(context)
     private val action = Button(context)
     private var generation = 0L
+    private var noticed = false
+    private var floating = false
+    private var covered = false
 
     init {
         column.orientation = LinearLayout.VERTICAL
@@ -120,14 +123,33 @@ class BrowserControls(context: Context) : FrameLayout(context) {
         if (message.paddingEnd != width) message.setPaddingRelative(0, 0, width, 0)
     }
 
-    /** A toolkit draws over this view, so it places the page controls above its own views instead. */
+    /**
+     * A toolkit draws over this view, so it places the notice and the page controls above its own
+     * views instead. The notice floats there, because it cannot push those views down.
+     */
     fun release(): View {
+        column.removeView(bar)
         removeView(chrome)
-        return chrome
+        floating = true
+        // A press beside the button must not reach what the notice covers.
+        bar.isClickable = true
+        return FrameLayout(context).apply {
+            addView(bar, LayoutParams(-1, -2, Gravity.TOP))
+            addView(chrome, LayoutParams(-1, -1))
+        }
+    }
+
+    private fun notice() {
+        bar.visibility = if (!noticed) GONE else if (floating && covered) INVISIBLE else VISIBLE
+        positionBar()
     }
 
     /** The recording control keeps its place in the applet, but a page's own header needs that corner. */
     internal fun lift(website: Boolean) {
+        if (covered != website) {
+            covered = website
+            notice()
+        }
         val button = diagnostic ?: return
         val target = if (!website) 0f else (rootView.height - chrome.clearance - button.height - button.top).toFloat()
         if (button.translationY != target) button.translationY = target
@@ -143,13 +165,14 @@ class BrowserControls(context: Context) : FrameLayout(context) {
                 clicked()
             }
         }
-        bar.visibility = VISIBLE
-        positionBar()
+        noticed = true
+        notice()
     }
 
     fun hide() {
         generation++
         action.setOnClickListener(null)
-        bar.visibility = GONE
+        noticed = false
+        notice()
     }
 }

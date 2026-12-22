@@ -198,25 +198,34 @@ class WebsiteStage(private val activity: Activity, private val controls: Browser
         }
     }
 
-    private fun begin(visit: Visit) {
+    /** [again] says so at once, because the person has just pressed the control that this replaces. */
+    private fun begin(visit: Visit, again: Boolean = false) {
         val load = checkNotNull(visit.load)
         opening = visit
         host.engaged(true)
+        follow(visit, load, load.turn)
+        if (opening !== visit) return
+        refresh()
+        if (again) announce(visit) else controls.postDelayed({ announce(visit) }, 350)
+    }
+
+    private fun announce(visit: Visit) {
+        if (opening === visit) chrome.show(WebsiteChrome.Mode.OPENING, name(visit.address)
+            .ifEmpty { activity.getString(R.string.moksha_page) }, look(visit.style), actions(visit))
+        arrange()
+    }
+
+    private fun follow(visit: Visit, load: PageLoad, turn: Long) {
         load.await { outcome ->
             when {
                 opening !== visit -> Unit
-                outcome == PageLoad.Outcome.REPLACED || !visit.wanted -> cancel()
-                outcome == PageLoad.Outcome.SHOWN && visit.page != null -> present(visit)
-                else -> fail(visit)
+                outcome == PageLoad.Outcome.REPLACED || load.turn != turn || !visit.wanted -> cancel()
+                outcome != PageLoad.Outcome.SHOWN || visit.page == null -> fail(visit)
+                // The applet is still on its way back. Let it arrive, then look at the page again.
+                leaving != null -> returning.add { if (opening === visit) follow(visit, load, turn) }
+                else -> present(visit)
             }
         }
-        if (opening !== visit) return
-        refresh()
-        controls.postDelayed({
-            if (opening === visit) chrome.show(WebsiteChrome.Mode.OPENING, name(visit.address.ifEmpty { "" })
-                .ifEmpty { activity.getString(R.string.moksha_page) }, look(visit.style), actions(visit))
-            arrange()
-        }, 350)
     }
 
     private fun fail(visit: Visit) {
@@ -268,9 +277,16 @@ class WebsiteStage(private val activity: Activity, private val controls: Browser
     private fun present(visit: Visit) {
         opening = null
         dismiss()
+        // Whoever waits for the applet hears about it only while the applet covers everything.
+        if (leaving != null) {
+            sheet.reset()
+            settleBack()
+        }
         val previous = shown
-        if (previous != null) release(previous)
-        settleBack()
+        if (previous != null) {
+            release(previous)
+            settleBack()
+        }
         val page = checkNotNull(visit.page)
         shown = visit
         if (visit.link != null) {
@@ -506,7 +522,10 @@ class WebsiteStage(private val activity: Activity, private val controls: Browser
                         page.reload()
                     }
                 }
-                begin(visit)
+                // The first caller has its answer. This time the person asks.
+                val next = Visit(visit.link, visit.style)
+                next.waiting.add(Caller({ true }, {}))
+                begin(next, again = true)
             } else page.reload()
         }
 

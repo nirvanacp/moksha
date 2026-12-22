@@ -188,10 +188,15 @@ internal class WebsiteChrome(context: Context) : FrameLayout(context) {
     }
 
     private var source: (() -> Int?)? = null
+    private var last = 0
+    private var still = 0
     private val poll = object : Runnable {
         override fun run() {
             val value = source?.invoke()
-            if (value == null) return progress(null)
+            // A load that stopped moving may never end. The line goes, and returns with the next news.
+            still = if (value == last) still + 1 else 0
+            if (value == null || still > 15_000 / 120) return progress(null)
+            last = value
             val target = (value / 100f).coerceIn(0.08f, 1f)
             if (target > line.scaleX) line.animate().scaleX(target).setDuration(180).start()
             postDelayed(this, 120)
@@ -202,6 +207,7 @@ internal class WebsiteChrome(context: Context) : FrameLayout(context) {
     fun progress(next: (() -> Int?)?) {
         val running = source != null
         source = next
+        still = 0
         if (next != null) {
             line.setBackgroundColor(look.accent)
             if (running) return
