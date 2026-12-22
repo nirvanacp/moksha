@@ -26,15 +26,15 @@ for (const name of modules) {
   }
   const entries = execFileSync('unzip', ['-Z1', artifact + '.aar'], { encoding: 'utf8' });
   if (/^jni\/|\.so$/m.test(entries)) throw Error('Native code in ' + name);
-  const source = join(root, 'android', name, 'src/main');
+  const source = join(root, name.startsWith('sdk-') ? 'sdk/applet/' + name.slice(4) : 'android/' + name, 'src/main');
   for (const path of readdirSync(source, { recursive: true })) {
     if (!/\.(kt|java)$/.test(path)) continue;
     if (/\b(Embedded[A-Z]\w*|RendererBridge|NativeBridge|System\.loadLibrary)\b/.test(readFileSync(join(source, path), 'utf8')))
       throw Error('Implementation reference in ' + name + '/' + path);
   }
 }
-for (const folder of ['packages/cli/templates/native', 'factory/examples', 'flutter/moksha/android/src/main',
-  'packages/react-native/android/src/main']) {
+for (const folder of ['packages/cli/templates/native', 'factory/examples', 'sdk/applet/flutter/android/src/main',
+  'sdk/applet/react-native/android/src/main']) {
   const base = join(root, folder);
   for (const path of readdirSync(base, { recursive: true })) {
     if (!/\.(kt|java|gradle|kts)$/.test(path)) continue;

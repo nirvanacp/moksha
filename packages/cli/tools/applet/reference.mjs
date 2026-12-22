@@ -12,23 +12,23 @@ export function generateReference(root) {
     return found.map(compact);
   }
   const page = [
-    ...pick('packages/page/dist/module.d.ts', /^export declare function .*$/gm),
-    ...pick('packages/page/dist/module.d.ts', /^export interface (?:PageRuntime|PageModuleDefinition|CommandContext|FeedHandle)\b[^]*?^}/gm),
-    ...pick('packages/page/dist/agent.d.ts', /^export declare function startAgent.*$/gm),
+    ...pick('sdk/applet/page/dist/module.d.ts', /^export declare function .*$/gm),
+    ...pick('sdk/applet/page/dist/module.d.ts', /^export interface (?:PageRuntime|PageModuleDefinition|CommandContext|FeedHandle)\b[^]*?^}/gm),
+    ...pick('sdk/applet/page/dist/agent.d.ts', /^export declare function startAgent.*$/gm),
   ];
   const embedded = {
     mode: 'embedded', file: 'moksha.json', schema: 'definitions.Applet',
     layout: 'Use the selected Android target only. The CLI also validates reader.js, nonempty routes, declared HTTPS origins and a single account reader per context for commands and private feeds.',
   };
-  const renderer = pick('packages/core/dist/renderer.d.ts', /^export interface Renderer(?:Watch)?\s*\{[^]*?^}/gm);
+  const renderer = pick('sdk/applet/shared/core/dist/renderer.d.ts', /^export interface Renderer(?:Watch)?\s*\{[^]*?^}/gm);
   const rn = [
-    ...pick('packages/react-native/src/index.ts', /^export (?:interface NativeRenderer[^]*?^}|(?:async )?function (?:openNative|onAttachment).*?\s*\{$|\{.*\} from .*;$)/gm).map(line => line.replace(/ \{$/, '')),
-    ...pick('packages/react/dist/core.d.ts', /^export declare function use(?:Renderer|Row|Selection).*$/gm),
-    ...pick('packages/core/dist/data/projected.d.ts', /^export declare function projectedStore.*$/gm), ...renderer,
+    ...pick('sdk/applet/react-native/src/index.ts', /^export (?:interface NativeRenderer[^]*?^}|(?:async )?function (?:openNative|onAttachment).*?\s*\{$|\{.*\} from .*;$)/gm).map(line => line.replace(/ \{$/, '')),
+    ...pick('sdk/applet/shared/react/dist/core.d.ts', /^export declare function use(?:Renderer|Row|Selection).*$/gm),
+    ...pick('sdk/applet/shared/core/dist/data/projected.d.ts', /^export declare function projectedStore.*$/gm), ...renderer,
   ];
   function android(target, suffix) {
     const pkg = 'computer.nirvana.moksha.' + suffix;
-    const file = 'android/sdk-' + target + '/src/main/kotlin/' + pkg.replaceAll('.', '/') + '/Session.kt';
+    const file = 'sdk/applet/' + target + '/src/main/kotlin/' + pkg.replaceAll('.', '/') + '/Session.kt';
     const java = target === 'java';
     const source = read(file);
     const groups = {
@@ -67,7 +67,7 @@ export function generateReference(root) {
     const entry = java ? 'Session.Builder.open' : 'Session.open';
     return { [pkg]: { entry, language: 'Kotlin SDK declarations', declarations } };
   }
-  const dart = pick('flutter/moksha/lib/moksha.dart',
+  const dart = pick('sdk/applet/flutter/lib/moksha.dart',
     /^  (?:static )?(?:Future<[^ \n]+>|FeedSubscription<T>|ActionHandle) (?:open|observe<T>|verifyAccount|perform|lookup|actionRevision|markReviewed|navigate|back|loadPath|showWebsite|diagnostic|get|put|close)\([^]*?\)(?= (?:async|=>|\{))/gm);
   const entry = (manifest, sdk) => ({ manifest, sdk: { '@moksha/page': page, ...sdk } });
   return {

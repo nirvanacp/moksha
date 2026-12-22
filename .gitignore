@@ -53,6 +53,6 @@ build/
 !/contracts/
 !/go/
 !/factory/
-!/flutter/
+!/sdk/
 !/licenses/
 !/tsconfig.base.json

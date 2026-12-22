@@ -103,7 +103,7 @@ function generate(out) {
     'object DocumentErrors {\n    val codes = mapOf(\n' +
     lines(documentErrors, (key, code) => '        "' + key + '" to FailureCode.' + code + ',') + '\n    )\n}\n' +
     'data class Present<T>(val value: T)\n\n' + modelCode('kt'));
-  for (const file of ['contracts/generated/dart/runtime_models.dart', 'flutter/moksha/lib/src/runtime_models.dart']) emit(file,
+  for (const file of ['contracts/generated/dart/runtime_models.dart', 'sdk/applet/flutter/lib/src/runtime_models.dart']) emit(file,
     lines(numbers, (name,n) => 'const int ' + name + ' = ' + n + ';') + '\n' +
     'enum Operation { ' + names.join(', ') + ' }\nenum FailureCode { ' + failures.join(', ') + ' }\n' +
     'const documentErrors = <String, FailureCode>{\n' +

@@ -14,15 +14,15 @@ rmSync(path.join(output, 'moksha-web-' + JSON.parse(readFileSync(path.join(root,
 // Keep the generated native SDK independent of the platform checkout.
 const native = path.join(output, 'native');
 rmSync(native, { recursive: true, force: true });
-for (const item of ['android/gradle/libs.versions.toml', 'flutter/moksha/pubspec.yaml', 'flutter/moksha/lib',
-  'flutter/moksha/android/build.gradle', 'flutter/moksha/android/src/main']) {
+for (const item of ['android/gradle/libs.versions.toml', 'sdk/applet/flutter/pubspec.yaml', 'sdk/applet/flutter/lib',
+  'sdk/applet/flutter/android/build.gradle', 'sdk/applet/flutter/android/src/main']) {
   cpSync(path.join(root, item), path.join(native, item), { recursive: true });
 }
 const { api, contents, targets } = await import('../packages/cli/tools/applet/kit.mjs');
 const packages = [];
 const version = JSON.parse(readFileSync(path.join(root, 'package.json'))).version;
 const sha = data => createHash('sha256').update(data).digest('hex');
-for (const directory of ['contracts', 'packages/core', 'packages/page', 'packages/react', 'packages/react-native', 'packages/cli']) {
+for (const directory of ['contracts', 'sdk/applet/shared/core', 'sdk/applet/page', 'sdk/applet/shared/react', 'sdk/applet/react-native', 'packages/cli']) {
   const source = path.join(root, directory);
   const cli = directory === 'packages/cli';
   const cwd = cli ? mkdtempSync(path.join(output, 'cli-')) : source;

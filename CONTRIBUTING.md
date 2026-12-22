@@ -39,7 +39,7 @@ Run `npm run check:sdks` from Moksha to build all four standalone sample apps in
 ANDROID_SERIAL="$serial" npm run verify:android -- --suite sdks --device "$serial" --application computer.nirvana.moksha.dev
 ```
 
-For targeted Kotlin and Java tests, use the instructions below. The [Java SDK notes](android/sdk-java/README.md) explain callback threading and cancellation.
+For targeted Kotlin and Java tests, use the instructions below. The [Java SDK notes](sdk/applet/java/README.md) explain callback threading and cancellation.
 
 The full `--suite embedded` run expects empty Kotlin and Java sample slots. It builds, installs and removes its own copies. To run only the lower-level `consumers` check manually, follow these steps.
 

@@ -30,3 +30,5 @@ rootProject.name = "Moksha"
 include(":app", ":client", ":sdk-kotlin", ":sdk-java", ":runtime-api", ":diagnostics", ":runtime", ":provider-embedded", ":browser", ":browser-gecko")
 include(":runtime-service")
 include(":runtime-ipc", ":provider-shared")
+project(":sdk-java").projectDir = file("../sdk/applet/java")
+project(":sdk-kotlin").projectDir = file("../sdk/applet/kotlin")

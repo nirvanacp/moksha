@@ -138,8 +138,8 @@ androidComponents {
                 exclude("**/node_modules/**", "**/target/**")
             })
             inputs.files(fileTree(workspaceRoot) {
-                include("contracts/**", "go/**", "packages/**", "package.json", "package-lock.json", "tsconfig.base.json")
-                exclude("**/node_modules/**", "**/dist/**")
+                include("contracts/**", "sdk/**", "go/**", "packages/**", "package.json", "package-lock.json", "tsconfig.base.json")
+                exclude("**/node_modules/**", "**/dist/**", "**/build/**")
             })
             assetsDirectory.set(layout.buildDirectory.dir("generated/moksha/${variant.name}/assets"))
             resDirectory.set(layout.buildDirectory.dir("generated/moksha/${variant.name}/res"))

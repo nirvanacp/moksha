@@ -6,7 +6,10 @@ import { CHECKOUT } from './checkout.mjs';
 // Hash build inputs separately from archive bytes so source edits invalidate local consumers.
 export async function contentHash(home, target) {
   const hash = createHash('sha256');
-  const dir = target === 'contracts' ? target : 'packages/' + target;
+  const dir = {
+    contracts: 'contracts', cli: 'packages/cli', core: 'sdk/applet/shared/core',
+    page: 'sdk/applet/page', react: 'sdk/applet/shared/react', 'react-native': 'sdk/applet/react-native',
+  }[target];
   async function add(file) {
     const data = await readFile(path.join(home, file));
     hash.update(JSON.stringify([file, data.length])).update(data);
@@ -20,8 +23,8 @@ export async function contentHash(home, target) {
   }
   for (const file of ['package-lock.json', 'tsconfig.base.json', 'tools/build-local.mjs', dir + '/package.json', dir + '/LICENSE']) await add(file);
   if (target === 'cli') {
-    for (const sub of ['contracts/src', 'packages/core/src', 'packages/page/src', 'packages/react/src',
-      'packages/react-native/src', 'flutter/moksha/lib']) await tree(sub);
+    for (const sub of ['contracts/src', 'sdk/applet/shared/core/src', 'sdk/applet/page/src', 'sdk/applet/shared/react/src',
+      'sdk/applet/react-native/src', 'sdk/applet/flutter/lib']) await tree(sub);
     for (const input of ['android/build.gradle.kts', 'android/settings.gradle.kts', 'android/gradle/libs.versions.toml',
       'android/runtime-api/consumer-rules.pro', 'android/runtime/consumer-rules.pro', 'android/provider-embedded/consumer-rules.pro'])
       await add(input);
@@ -29,8 +32,9 @@ export async function contentHash(home, target) {
     for (const sub of ['android/provider-common/src/main', 'android/native/src', 'android/native-local/src']) await tree(sub);
     for (const file of ['Cargo.lock', 'Cargo.toml', 'android/native/Cargo.toml', 'android/native-local/Cargo.toml', 'android/tools/build.mjs']) await add(file);
     for (const module of ['runtime-api', 'diagnostics', 'runtime', 'provider-embedded', 'provider-shared', 'runtime-ipc', 'browser', 'client', 'sdk-java', 'sdk-kotlin']) {
-      await tree('android/' + module + '/src/main');
-      await add('android/' + module + '/build.gradle.kts');
+      const source = module.startsWith('sdk-') ? 'sdk/applet/' + module.slice(4) : 'android/' + module;
+      await tree(source + '/src/main');
+      await add(source + '/build.gradle.kts');
     }
     for (const sub of ['packages/cli/bin', 'packages/cli/tools', 'packages/cli/templates', 'go/servelet', 'factory']) await tree(sub);
   } else if (target === 'react-native') {

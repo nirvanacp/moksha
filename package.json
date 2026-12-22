@@ -31,7 +31,11 @@
   },
   "workspaces": [
     "contracts",
-    "packages/*"
+    "packages/cli",
+    "sdk/applet/react-native",
+    "sdk/applet/shared/react",
+    "sdk/applet/shared/core",
+    "sdk/applet/page"
   ],
   "devDependencies": {
     "@types/react": "19.3.0",
