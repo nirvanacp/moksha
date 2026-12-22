@@ -1,0 +1,144 @@
+name: SDK release
+on:
+  workflow_dispatch:
+    inputs:
+      target:
+        type: choice
+        description: Choose one verified registry step
+        options: [preview, maven, moksha, cli]
+        default: preview
+        required: true
+      revision:
+        description: Full reviewed commit SHA required for publication
+        type: string
+permissions:
+  contents: read
+concurrency:
+  group: moksha-sdk-release
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    outputs:
+      digest: ${{ steps.hash.outputs.digest }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Check release source
+        if: inputs.target != 'preview'
+        env:
+          REVIEWED: ${{ inputs.revision }}
+        run: test "$GITHUB_REF" = refs/heads/main && test "$REVIEWED" = "$GITHUB_SHA"
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: 24.15.0
+          package-manager-cache: false
+      - uses: actions/setup-java@77dd5b2ce225ea11469928ac317850245a74ae78
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: actions/setup-go@44694675825211faa026b3c33043df3e48a5fa00
+        with:
+          go-version: '1.26.2'
+          cache: false
+      - name: Rebuild and verify
+        run: |
+          npm install -g npm@11.14.1
+          rustup toolchain install
+          npm ci
+          npm run app:version -- check
+          npm run build:local
+          npm test
+          npm run check:packages
+          npm run factory:check
+          npm run check:contracts
+          cargo test --workspace --locked
+          cargo clippy --workspace --locked -- -D warnings
+          cargo install cargo-ndk --version 4.1.2 --locked
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37.0" "build-tools;36.0.0" "ndk;28.2.13676358"
+          android/gradlew -p android -PmokshaCentral=true exportAndroidSdk
+          python3 tools/release/maven.py
+      - name: Stage SDKs only
+        id: hash
+        run: |
+          out=$(node tools/release/npm.mjs)
+          consumer=$(mktemp -d)
+          (
+            cd "$consumer"
+            echo '{"private":true,"type":"module"}' > package.json
+            npm install --ignore-scripts --no-audit --no-fund --cache "$consumer/cache" "$out"/*.tgz
+            node_modules/.bin/moksha doctor
+            node --input-type=module -e "for(const sub of ['','/core','/contracts','/page'])await import('@nirvanacp/moksha'+sub)"
+          )
+          mkdir stage
+          cp "$out"/*.tgz "$out/manifest.json" target/release/preview.{json,zip} stage/
+          cd stage
+          sha256sum *.tgz *.json *.zip > SHA256SUMS
+          echo "digest=$(sha256sum SHA256SUMS | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: sdk-preview
+          path: stage/
+          retention-days: 3
+          if-no-files-found: error
+
+  publish:
+    needs: build
+    if: github.ref == 'refs/heads/main' && inputs.revision == github.sha && inputs.target != 'preview'
+    runs-on: ubuntu-24.04
+    environment: ${{ inputs.target == 'maven' && 'maven' || 'npm' }}
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: 24.15.0
+          package-manager-cache: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: sdk-preview
+          path: stage
+      - name: Verify reviewed inputs and registry state
+        env:
+          DIGEST: ${{ needs.build.outputs.digest }}
+          TARGET: ${{ inputs.target }}
+        run: |
+          (cd stage && echo "$DIGEST  SHA256SUMS" | sha256sum -c - && sha256sum -c SHA256SUMS)
+          node tools/release/registries.mjs preflight "$TARGET"
+      - name: Sign Maven artifacts
+        if: inputs.target == 'maven'
+        env:
+          MAVEN_GPG_PRIVATE_KEY: ${{ secrets.MAVEN_GPG_PRIVATE_KEY }}
+          MAVEN_GPG_PASSPHRASE: ${{ secrets.MAVEN_GPG_PASSPHRASE }}
+        run: |
+          export GNUPGHOME
+          GNUPGHOME=$(mktemp -d)
+          trap 'rm -rf "$GNUPGHOME"' EXIT
+          printf '%s' "$MAVEN_GPG_PRIVATE_KEY" | gpg --batch --import
+          mkdir -p target/release/maven
+          unzip -q stage/preview.zip -d target/release/maven
+          python3 tools/release/maven.py --sign
+          diff <(jq -S .files stage/preview.json) <(jq -S .files target/release/central.json)
+      - name: Upload to Central
+        if: inputs.target == 'maven'
+        env:
+          CENTRAL_USERNAME: ${{ secrets.CENTRAL_USERNAME }}
+          CENTRAL_PASSWORD: ${{ secrets.CENTRAL_PASSWORD }}
+        run: node tools/release/registries.mjs upload
+      - name: Publish the selected npm tarball
+        if: inputs.target == 'moksha' || inputs.target == 'cli'
+        env:
+          TARGET: ${{ inputs.target }}
+        run: |
+          npm install -g npm@11.14.1 --ignore-scripts
+          version=$(node -p "require('./package.json').version")
+          file="stage/nirvanacp-$TARGET-$version.tgz"
+          npm publish "$file" --access public --provenance --ignore-scripts
+          expected="sha512-$(openssl dgst -sha512 -binary "$file" | openssl base64 -A)"
+          test "$(npm view "@nirvanacp/$TARGET@$version" dist.integrity)" = "$expected"
