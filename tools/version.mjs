@@ -1,7 +1,7 @@
 // The Moksha version, kept in one place per build system: versionName and versionCode in
 // android/app/build.gradle.kts, the [workspace.package] version of the crates in Cargo.toml and
-// Cargo.lock, npm workspaces and their lock. app-release.yml releases versionName from main as
-// the tag v<versionName>; main is the source of truth, and only a merge to main releases.
+// Cargo.lock, npm workspaces and their lock.
+// Android builds are distributed privately.
 //
 //   npm run app:version                      shows every version and whether they agree
 //   npm run app:version -- check             checks Android, crates, SDKs and lockfiles

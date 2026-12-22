@@ -84,7 +84,7 @@ See the [verification procedure](.agents/skills/moksha-verify-platform/SKILL.md)
 - Pull requests go to `develop` in each repository.
 - Leave versions alone. The maintainers choose the app, crate, package and contract versions.
 - Rulesets on GitHub protect the integration branches, and only users with the Maintain or Admin role can change them. `main` accepts changes only through a pull request merged by a maintainer; nobody pushes to it directly. `develop` takes merged pull requests and direct pushes from maintainers only. Nobody force pushes or deletes either.
-- Only maintainers merge, and only maintainers release. A merge to `main` releases the app (see [docs/building.md](docs/building.md#releases)).
+- Only maintainers merge, and only maintainers release. Android builds stay private (see [docs/building.md](docs/building.md#releases)).
 
 ## Testing on a device
 
