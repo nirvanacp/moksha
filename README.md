@@ -41,7 +41,7 @@ The build prints the path to a development APK and its Android application ID. I
 
 Start with three parts of the generated project.
 
-1. **`moksha.json`** declares the websites the app can open, its browser tabs and the data and actions available to the UI.
+1. **`moksha.json`** declares the site origins, browser contexts, data and actions the app uses. Outside links open with `openLink` in a separate browser page without the site's session or adapter.
 2. **`page.ts`** runs inside the website. Define how to read the page and recognize the result of an interaction.
 3. **The screen** subscribes to that data and sends commands in response to user gestures. In Kotlin, start in `src/main/java/applet/`.
 
