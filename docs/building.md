@@ -57,7 +57,7 @@ Merging to `main` does not publish Android apps. The manual Check workflow build
 
 The developer runs setup and signing personally in Terminal. A coding agent can run the unsigned check. A release here creates a local archive. It never installs apps, publishes packages, creates tags or pushes commits.
 
-This workflow pairs the manager and Runtime with one independent Android applet. Use the checkout containing the intended local SDK and the applet's reviewed source. Install the dependencies in each checkout first. The applet needs an Android project under `android/`, a matching package version, `npm run verify:source` and a build script accepting `--release --runtime all`. Its own build handles any required services. Set MOKSHA_SERVELETS_DIR for a nonstandard service checkout.
+This workflow pairs Moksha with one independent Android applet. Use the checkout containing the intended local SDK and the applet's reviewed source. Install the dependencies in each checkout first. The applet needs an Android project under `android/`, a matching package version, `npm run verify:source` and a build script accepting `--release --runtime all`. Its own build handles any required services. Set MOKSHA_SERVELETS_DIR for a nonstandard service checkout.
 
 Start with a trusted folder of signed reference APKs. It needs `Moksha.apk` and `LABEL-Standalone.apk`, or an archive created by this command. The applet must use a different certificate from Moksha. The first enrollment assumes you have independently confirmed these identities against your original signing keys. Use the existing keys for updates. Keep encrypted backups and recovery details outside Git.
 
