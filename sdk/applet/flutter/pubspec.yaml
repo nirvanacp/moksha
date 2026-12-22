@@ -1,8 +1,10 @@
 name: moksha
-description: Embedded Moksha sessions for Flutter on Android.
+description: Build native Android applets with Flutter, read website feeds and track actions through a Moksha session.
 version: 0.8.0
-publish_to: none
+repository: https://github.com/nirvanacp/moksha
+topics: [android, webview, moksha]
 environment:
+  flutter: '>=3.27.0'
   sdk: '>=3.6.0 <4.0.0'
 dependencies:
   flutter:
