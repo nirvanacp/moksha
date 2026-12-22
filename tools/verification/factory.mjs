@@ -3,13 +3,14 @@ import { renameSync, symlinkSync, existsSync, mkdtempSync, rmSync, readFileSync,
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import assert from 'node:assert/strict';
-import { localArtifacts } from '../../packages/cli/tools/artifacts.mjs';
+import { installPackedTools } from './packed-tools.mjs';
 
 const root = resolve(import.meta.dirname, '../..');
 const dir = mkdtempSync(join(tmpdir(), 'factory-exercises-'));
 const cli = join(root, 'packages/cli/bin/moksha.mjs');
+const offline = { ...process.env, MOKSHA_HOME: root, npm_config_offline: 'true', GOPROXY: 'off' };
 const run = (cwd, command, args) => execFileSync(command, args, {
-  cwd, encoding: 'utf8', env: { ...process.env, MOKSHA_HOME: root }, stdio: ['ignore', 'pipe', 'inherit'],
+  cwd, encoding: 'utf8', env: offline, stdio: ['ignore', 'pipe', 'inherit'],
 });
 const moksha = (cwd, ...args) => JSON.parse(run(cwd, process.execPath, [cli, ...args, '--json'])).result;
 
@@ -34,17 +35,13 @@ try {
   ]) {
     const attempt = [cli, noun, 'create', join(redirect, name), ...args, '--json'];
     assert.throws(() => execFileSync(process.execPath, attempt, {
-      cwd: dir, env: { ...process.env, MOKSHA_HOME: root }, stdio: 'pipe',
+      cwd: dir, env: offline, stdio: 'pipe',
     }), error => (error.stdout + error.stderr).includes('ordinary Factory directory'));
     assert(!existsSync(join(dir, name)), 'Redirect left a partial project');
   }
   const shared = join(dir, 'factory');
   moksha(dir, 'applet', 'kit', 'export', '--target', 'kotlin', '--out', shared);
-  const version = JSON.parse(readFileSync(join(root, 'package.json'))).version;
-  const artifacts = await localArtifacts(version, false);
-  await artifacts.stage(dir);
-  writeFileSync(join(dir, 'package.json'), JSON.stringify({ private: true, dependencies: artifacts.dependencies }));
-  run(dir, 'npm', ['install', '--offline', '--no-audit', '--no-fund']);
+  await installPackedTools(dir);
   const packed = join(dir, 'node_modules/.bin/moksha');
   for (const target of ['kotlin', 'java', 'flutter', 'react-native']) {
     const base = join(dir, target);
