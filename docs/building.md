@@ -43,9 +43,9 @@ Without all four, `release` is unsigned and `developer` is signed with the debug
 
 ## Native distributions
 
-Lite uses the renderer inside Moksha. Build Moksha Dev with `android/gradlew -p android :app:assembleDeveloper`. Lite verifies the Moksha package and its signing certificate before binding. Release applets must pin the production certificate installed on users’ phones. For Play distribution this can differ from the upload certificate. Standalone contains its own renderer and does not need Moksha. Install each variant separately. Changing distribution does not migrate data.
+Lite uses the renderer inside Moksha. Build Moksha (Dev) with `android/gradlew -p android :app:assembleDeveloper`. Lite verifies the Moksha package and its signing certificate before binding. Release applets must pin the production certificate installed on users’ phones. For Play distribution this can differ from the upload certificate. Standalone contains its own renderer and does not need Moksha. Install each variant separately. Changing distribution does not migrate data.
 
-Both variants use the name you give the applet. The Lite icon carries a small Moksha badge at the bottom right. See [the distribution guide](../factory/common/distribution.md) for the icon files.
+Both variants use the name you give the applet, and developer builds add "(Dev)". The Lite icon carries a small Moksha badge in its bottom right corner. The badge has a maroon background in production and a white one in developer builds. See [the distribution guide](../factory/common/distribution.md) for the icon files.
 
 ## Releases
 

@@ -5,7 +5,7 @@ Build Android apps that use an existing website through its browser interface. D
 ## Choose a build
 
 - **Standalone** includes its renderer. Install the applet APK and launch it directly.
-- **Lite** uses the renderer in the Moksha app. Install Moksha and the Lite APK. Open the applet and review the access request. Revoke access in Moksha under Settings, then Runtime. A small Moksha badge marks the Lite icon.
+- **Lite** uses the renderer in the Moksha app. Install Moksha and the Lite APK. Open the applet and review the access request. Revoke access in Moksha under Settings, then Runtime. A small Moksha badge marks the Lite icon. You can hide the badge for each applet there.
 
 Both versions keep the browser and private data in the applet. They have different Android package IDs. Installing both creates two independent profiles. They do not share logins, bookmarks or drafts.
 

@@ -6,7 +6,7 @@ Choose an APK from a developer you trust. Like any Android app, an applet can us
 
 **Standalone** runs on its own. Install the APK, open it from the app drawer and sign in on the original website when prompted.
 
-**Lite** needs the Moksha app. Install Moksha first, then the Lite APK. Both builds have the same name. The Lite icon has a small Moksha badge at the bottom right. When you start the applet, review the access request. The browser runs in the applet. Moksha processes its renderer requests. Each applet keeps its own sign-in and files. To review or revoke access, open Moksha and go to Settings, then Runtime.
+**Lite** needs the Moksha app. Install Moksha first, then the Lite APK. Both builds have the same name. The Lite icon has a small Moksha badge in its bottom right corner. When you start the applet, review the access request. The browser runs in the applet. Moksha processes its renderer requests. Each applet keeps its own sign-in and files. To review or revoke access, open Moksha and go to Settings, then Runtime, then Applets that use Moksha. Turn off Show Moksha badge on icon there to hide the badge in your launcher. Android's App info still shows it. Your launcher may remove the applet from your home screen when you change it. You can add it again from the app drawer.
 
 Standalone and Lite have separate app identities. Switching builds means a new sign-in. Keep the previous installation until you have saved any data you need.
 

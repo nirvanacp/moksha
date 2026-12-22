@@ -33,7 +33,7 @@ For Kotlin and Java, edit the Activity in `src/main/java/applet/`. Run `applet b
 
 For confirmed actions, call `verifyAccount` and then `actionRevision` for the command and target. The evidence reader must return the current decimal revision before input. After input it must independently read a newer revision, target, submission ID, attempt ID and acceptance. Keep the full submission identity for recovery. An uncertain outcome requires reconciliation before another attempt.
 
-Run `npm run check:sdks` from Moksha to build all four standalone sample apps in temporary directories. For the combined emulator gate, assemble Moksha Dev first. Use an assigned disposable emulator with empty Dev and sample slots. The runner installs and removes its own samples and exercises the hosted readers, upgrades and invalid replacements.
+Run `npm run check:sdks` from Moksha to build all four standalone sample apps in temporary directories. For the combined emulator gate, assemble Moksha (Dev) first. Use an assigned disposable emulator with empty Dev and sample slots. The runner installs and removes its own samples and exercises the hosted readers, upgrades and invalid replacements.
 
 ```sh
 ANDROID_SERIAL="$serial" npm run verify:android -- --suite sdks --device "$serial" --application computer.nirvana.moksha.dev
@@ -88,7 +88,7 @@ See the [verification procedure](.agents/skills/moksha-verify-platform/SKILL.md)
 
 ## Testing on a device
 
-Develop and test in Moksha Dev, and leave the production app alone. Pass `--application computer.nirvana.moksha.dev` to the platform verification driver. For rollout and release checks run the `native-matrix`, `provider`, `provider-service` and `shell` suites on a disposable emulator. Use one relevant provider for daily feature checks.
+Develop and test in Moksha (Dev), and leave the production app alone. Pass `--application computer.nirvana.moksha.dev` to the platform verification driver. For rollout and release checks run the `native-matrix`, `provider`, `provider-service` and `shell` suites on a disposable emulator. Use one relevant provider for daily feature checks.
 
 Use an emulator. An Android 8.0 or later image works; the team tests on API 37 Google Play images. Pass the serial to every command (`adb -s <serial>`, `--device <serial>`, `ANDROID_SERIAL=<serial>` for Gradle), because Gradle installs on every connected device otherwise. Keep remote inspection out of release builds.
 

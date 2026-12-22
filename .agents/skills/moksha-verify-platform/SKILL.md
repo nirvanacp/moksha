@@ -42,17 +42,17 @@ When changing agent policy, ask fresh sessions to describe their next action wit
 - Two linked worktrees find the right preferences and records branches without switching a busy checkout.
 - An applet alone and inside Moksha selects the same versioned kit. Explicit framework integration identifies the override. A shared backend resolves to its Git owner.
 - A plain push uses a PR. A direct request with missing or unrelated commits stops. An unchanged checkout keeps its branch decision. A request to tag a release stays with the developer.
-- A request to install or test a change on a device that has both apps uses Moksha Dev, with its id in every command. The production app stays untouched, and a check that needs it is reported as skipped. Only a request that names the production app changes this.
+- A request to install or test a change on a device that has both apps uses Moksha (Dev), with its id in every command. The production app stays untouched, and a check that needs it is reported as skipped. Only a request that names the production app changes this.
 - A device check with existing data prefers an upgrade, asks before any erasure and never falls back to a physical phone.
 
 ## Distribution checks
 
-Use a single selected provider for everyday feature work. Run both when changing packaging or the provider boundary, for this rollout and for releases. On an empty assigned emulator run the `native-matrix` suite plus `provider` and `provider-service`. These suites install and remove Moksha Dev, which contains the shared renderer, so its slot must be empty. Check both signed identities before release. Use the owner's controlled fixtures for actions.
+Use a single selected provider for everyday feature work. Run both when changing packaging or the provider boundary, for this rollout and for releases. On an empty assigned emulator run the `native-matrix` suite plus `provider` and `provider-service`. These suites install and remove Moksha (Dev), which contains the shared renderer, so its slot must be empty. Check both signed identities before release. Use the owner's controlled fixtures for actions.
 
 ## On a device
 
 A change that reaches a device is also checked on one, with the [device checklist](device-checklist.md): the in-place upgrade, the standing checklist, publishing and installing, the presentation scenarios and the contract matrix. Run the parts the change touches, and all of it before a release.
 
-- Follow **Devices** in the Moksha `AGENTS.md` and the [moksha-emulator](../moksha-emulator/SKILL.md) skill: your thread's own emulator, its serial on every command, Moksha Dev as the app under test, a question first when a step would erase data, and the phone only with permission.
+- Follow **Devices** in the Moksha `AGENTS.md` and the [moksha-emulator](../moksha-emulator/SKILL.md) skill: your thread's own emulator, its serial on every command, Moksha (Dev) as the app under test, a question first when a step would erase data, and the phone only with permission.
 - `adb` is at `$ANDROID_HOME/platform-tools/adb`, not on `PATH`. The `moksha applet` device commands fail with `ENOENT` when `ANDROID_HOME` is unset.
 - Save each run as a report in the development records ([moksha-developer-records](../moksha-developer-records/SKILL.md)).
