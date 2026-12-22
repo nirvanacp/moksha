@@ -1,12 +1,12 @@
 # Building Moksha
 
-How to build the APK from source, how the build types differ, how signing and releases work, and how the workspace finds the framework and the applets. [CONTRIBUTING.md](../CONTRIBUTING.md) covers the first-time setup and the day-to-day checks.
+This guide covers building the Moksha app from source, choosing a build type, resolving local SDKs and preparing private Android releases. [CONTRIBUTING.md](../CONTRIBUTING.md) covers the first-time setup and the day-to-day checks.
 
 ## Requirements
 
 - Node 24.15.0 and npm 11.14.1 (`.nvmrc` names the Node version)
 - Rust 1.94.0 (`rust-toolchain.toml` installs the toolchain and Android targets) and `cargo-ndk` 4.1.2
-- The Android SDK with NDK 28.2.13676358, and `ANDROID_HOME` set
+- JDK 17 and the Android SDK with platform 37, NDK 28.2.13676358, and `ANDROID_HOME` set
 - Go 1.24 or later, for local servelet builds
 
 `android/tools/build.mjs` checks each version and prints the install command for a missing one.

@@ -1,14 +1,14 @@
 # servelet (Go)
 
-The Go library for Moksha servelets. Module path: `github.com/nirvanacp/moksha/sdk/servelet/go`. Existing consumers should change their imports from the previous module ending in `go/servelet` and rebuild their Wasm modules. It needs Go 1.24 or later.
+The Go library for Moksha servelets. Module path: `github.com/nirvanacp/moksha/sdk/servelet/go`. It needs Go 1.24 or later.
 
-A servelet is a small backend that the Moksha Android app runs on the phone beside an applet. You write an ordinary Go `http.Handler`. `moksha servelet build` compiles it to a WebAssembly module (`GOOS=wasip1 GOARCH=wasm`). Moksha then:
+A servelet is an optional local service that runs inside the Android app you build. You write an ordinary Go `http.Handler`. `moksha servelet build` compiles it to a WebAssembly module (`GOOS=wasip1 GOARCH=wasm`). Moksha then:
 
 - loads the module;
 - calls it with one request at a time;
 - gives it a SQLite database.
 
-An applet calls it as a local service, with `client.services.request`.
+Declare the service in `moksha.json` and call its `request` operation through the applet SDK. In Kotlin, use `Session.call`.
 
 The library connects your handler to Moksha, provides the database through `database/sql`, and names the applet that sent each request.
 
@@ -89,7 +89,7 @@ Register everything in `init` and keep `main` empty. Moksha initializes the modu
 | Name | Meaning |
 | --- | --- |
 | `Serve(h http.Handler)` | Registers the handler that answers every request. Call it once, from `init` |
-| `Caller(r *http.Request) string` | The id of the applet that sent the request, such as `hn-bookmarks`. Moksha sets it, and an applet cannot choose it. It is empty when no applet sent the request, as with `moksha servelet check` and `run` |
+| `Caller(r *http.Request) string` | The id of the applet that sent the request. Moksha sets it, and an applet cannot choose it. It is empty when no applet sent the request, as with `moksha servelet check` and `run` |
 | `OnErase(fn func(caller string) error)` | Registers the function that deletes everything that belongs to one applet. Call it once, from `init` |
 | `DB() *sql.DB` | The servelet's SQLite database |
 | `Migrate(steps ...string) error` | Brings the schema up to date |
@@ -121,24 +121,15 @@ The reply is the status and the body. A body that is valid JSON passes through; 
 | The request is malformed | 400 `INVALID_REQUEST` |
 | `Serve` was never called | 503 `NO_HANDLER` |
 
-The applet receives `{ status, body }` from `client.services.request`.
+The packaged service returns `{ status, body }` to the SDK.
 
-## The caller and shared data
+## Caller identity and storage
 
-Moksha keeps one database per servelet id. The first applet that uses it, and every applet that bundles the module (the same SHA-256) one of those runs now, talk to the same database, and each keeps it across its own newer builds; an applet with another build of the same id gets a database of its own. So use `Caller(r)` whenever data must stay with one applet: store it with each row, and filter on it. An applet cannot send another applet's id.
+On Android, the applet loads a packaged module from its own APK and checks the module digest. The database lives in that installation's private directory. Its filename depends on the applet ID and service name. Reusing a module in another Android app does not give it access to the same database.
 
-A servelet may also share data between applets on purpose. One way is a namespace that records the applet that created it as its owner:
+`Caller(r)` identifies the calling applet. It cannot identify the person signed in to a website. If a service stores account-specific data, establish ownership separately and enforce it on every read and write.
 
-- other applets get 404 for it;
-- a request that would take another applet's namespace gets 409;
-- a namespace without an owner goes to the first applet that writes to it.
-
-`OnErase` is how a shared servelet forgets one applet. Moksha sends it, with the applet's id as the caller, when the user:
-
-- clears that applet's data while the servelet is also bundled by another applet;
-- removes that applet while another installed applet still bundles the servelet.
-
-When the servelet belongs to only one applet, Moksha deletes the whole database instead.
+`OnErase` registers a handler for an explicit host erase request. Do not rely on that callback when Android removes an app or clears its data.
 
 | `OnErase` result | Reply | Effect |
 | --- | --- | --- |
