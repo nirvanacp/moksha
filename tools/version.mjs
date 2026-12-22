@@ -23,7 +23,7 @@ const GRADLE = 'apps/manager/build.gradle.kts';
 const CARGO = 'Cargo.toml';
 const LOCK = 'Cargo.lock';
 const PACKAGE = 'package.json';
-const WORKSPACES = ['', 'contracts/typescript', 'sdk/applet/shared/core', 'sdk/applet/page', 'packages/cli', 'sdk/applet/shared/react', 'sdk/applet/react-native'];
+const WORKSPACES = ['', 'contracts/typescript', 'sdk/applet/shared/core', 'sdk/applet/page', 'cli', 'sdk/applet/shared/react', 'sdk/applet/react-native'];
 const FLUTTER = 'sdk/applet/flutter/pubspec.yaml';
 const NPM_LOCK = 'package-lock.json';
 const manifest = dir => path.join(dir, PACKAGE);

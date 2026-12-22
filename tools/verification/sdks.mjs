@@ -1,13 +1,13 @@
 import { createHash } from 'node:crypto';
 import { addVectors } from './fixtures/toolkits.mjs';
 import { execFileSync } from 'node:child_process';
-import { checkProvider } from '../../packages/cli/tools/applet/provider.mjs';
+import { checkProvider } from '../../cli/tools/applet/provider.mjs';
 import { readFileSync, writeFileSync, copyFileSync, appendFileSync, mkdtempSync, rmSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { resolve, join } from 'node:path';
 
 const root = resolve(import.meta.dirname, '../..');
-const cli = join(root, 'packages/cli/bin/moksha.mjs');
+const cli = join(root, 'cli/bin/moksha.mjs');
 if (!process.env.ANDROID_HOME) throw Error('Set ANDROID_HOME to build Android consumers');
 const [, , device, application, subset] = process.argv;
 const timing = subset === 'timing';

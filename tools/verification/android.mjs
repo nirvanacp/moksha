@@ -212,8 +212,8 @@ try {
     });
   }
   if (suite === 'client') {
-    const { createServelet } = await import('../../packages/cli/tools/servelet/create.mjs');
-    const { buildServelet } = await import('../../packages/cli/tools/servelet/build.mjs');
+    const { createServelet } = await import('../../cli/tools/servelet/create.mjs');
+    const { buildServelet } = await import('../../cli/tools/servelet/build.mjs');
     const { mkdtemp, rm } = await import('node:fs/promises');
     const base = await mkdtemp(resolve(root, 'target/embedded-service-'));
     try {
@@ -401,7 +401,7 @@ try {
     const reports = readdirSync(output, { recursive: true }).filter(name => name.endsWith('/synthetic-run.zip'))
       .map(name => resolve(output, name)).filter(path => statSync(path).mtimeMs >= started);
     if (reports.length !== 1) throw Error('Missing synthetic Android debug archive');
-    const { readReport } = await import('../../packages/cli/tools/report.mjs');
+    const { readReport } = await import('../../cli/tools/report.mjs');
     const result = readReport(reports[0]);
     const rotated = readReport(resolve(reports[0], '../rotated-run.zip'));
     if (rotated.events < 30000 || !rotated.missing || rotated.interrupted)

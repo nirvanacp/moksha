@@ -3,7 +3,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { checkLayout, root } from './workspace.mjs';
 
-import { requireValue } from '../packages/cli/tools/applet/manifest.mjs';
+import { requireValue } from '../cli/tools/applet/manifest.mjs';
 const COMPAT_SOURCE = 'contracts/typescript/src/compat.ts';
 
 /** `COMPAT` as written in the framework's `contracts/typescript/src/compat.ts`. */

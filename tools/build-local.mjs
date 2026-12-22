@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto';
 import { cpSync, mkdtempSync, rmSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
-import { contentHash } from '../packages/cli/tools/artifacts.mjs';
+import { contentHash } from '../cli/tools/artifacts.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 execFileSync(process.execPath, ['tools/codegen/generate.mjs', '--check'], { cwd: root, stdio: 'inherit' });
@@ -18,13 +18,13 @@ for (const item of ['android/gradle/libs.versions.toml', 'sdk/applet/flutter/pub
   'sdk/applet/flutter/android/build.gradle', 'sdk/applet/flutter/android/src/main']) {
   cpSync(path.join(root, item), path.join(native, item), { recursive: true });
 }
-const { api, contents, targets } = await import('../packages/cli/tools/applet/kit.mjs');
+const { api, contents, targets } = await import('../cli/tools/applet/kit.mjs');
 const packages = [];
 const version = JSON.parse(readFileSync(path.join(root, 'package.json'))).version;
 const sha = data => createHash('sha256').update(data).digest('hex');
-for (const directory of ['contracts/typescript', 'sdk/applet/shared/core', 'sdk/applet/page', 'sdk/applet/shared/react', 'sdk/applet/react-native', 'packages/cli']) {
+for (const directory of ['contracts/typescript', 'sdk/applet/shared/core', 'sdk/applet/page', 'sdk/applet/shared/react', 'sdk/applet/react-native', 'cli']) {
   const source = path.join(root, directory);
-  const cli = directory === 'packages/cli';
+  const cli = directory === 'cli';
   const cwd = cli ? mkdtempSync(path.join(output, 'cli-')) : source;
   let pkg;
   try {

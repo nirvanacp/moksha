@@ -7,7 +7,7 @@ import { CHECKOUT } from './checkout.mjs';
 export async function contentHash(home, target) {
   const hash = createHash('sha256');
   const dir = {
-    contracts: 'contracts/typescript', cli: 'packages/cli', core: 'sdk/applet/shared/core',
+    contracts: 'contracts/typescript', cli: 'cli', core: 'sdk/applet/shared/core',
     page: 'sdk/applet/page', react: 'sdk/applet/shared/react', 'react-native': 'sdk/applet/react-native',
   }[target];
   async function add(file) {
@@ -36,14 +36,14 @@ export async function contentHash(home, target) {
       await tree(source + '/src/main');
       await add(source + '/build.gradle.kts');
     }
-    for (const sub of ['packages/cli/bin', 'packages/cli/tools', 'packages/cli/templates', 'sdk/servelet/go', 'factory']) await tree(sub);
+    for (const sub of ['cli/bin', 'cli/tools', 'cli/templates', 'sdk/servelet/go', 'factory']) await tree(sub);
   } else if (target === 'react-native') {
     await tree(dir + '/src');
     await tree(dir + '/android/src/main');
     await add(dir + '/android/build.gradle');
   } else {
     await add(dir + '/tsconfig.json');
-    await add('packages/cli/build.mjs');
+    await add('cli/build.mjs');
     await tree(dir + '/src');
     if (target === 'contracts') await tree('contracts/schema');
   }

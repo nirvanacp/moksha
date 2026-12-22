@@ -3,7 +3,7 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { after, describe, test } from "node:test";
-import { findApplets } from "../../../../tools/workspace.mjs";
+import { findApplets } from "../../../tools/workspace.mjs";
 import { realpath } from "node:fs/promises";
 
 const { cases } = JSON.parse(await readFile(new URL("./layouts.json", import.meta.url), "utf8"));

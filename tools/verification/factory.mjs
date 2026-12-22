@@ -7,7 +7,7 @@ import { installPackedTools } from './packed-tools.mjs';
 
 const root = resolve(import.meta.dirname, '../..');
 const dir = mkdtempSync(join(tmpdir(), 'factory-exercises-'));
-const cli = join(root, 'packages/cli/bin/moksha.mjs');
+const cli = join(root, 'cli/bin/moksha.mjs');
 const offline = { ...process.env, MOKSHA_HOME: root, npm_config_offline: 'true', GOPROXY: 'off' };
 const run = (cwd, command, args) => execFileSync(command, args, {
   cwd, encoding: 'utf8', env: offline, stdio: ['ignore', 'pipe', 'inherit'],
@@ -15,7 +15,7 @@ const run = (cwd, command, args) => execFileSync(command, args, {
 const moksha = (cwd, ...args) => JSON.parse(run(cwd, process.execPath, [cli, ...args, '--json'])).result;
 
 try {
-  console.log(run(root, process.execPath, ['--test', 'packages/cli/test/tools/factory.test.mjs']));
+  console.log(run(root, process.execPath, ['--test', 'cli/test/tools/factory.test.mjs']));
   for (const args of [
     ['create', 'hosted', '--target', 'web', '--mode', 'hosted'],
     ['create', 'hosted', '--target', 'react-web', '--mode', 'hosted'],

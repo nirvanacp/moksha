@@ -302,7 +302,7 @@ mod tests {
     /// Share discovery fixtures with the CLI.
     #[test]
     fn finds_applets_like_the_cli() {
-        let file = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../packages/cli/test/tools/layouts.json");
+        let file = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../cli/test/tools/layouts.json");
         let text = std::fs::read_to_string(&file).unwrap_or_else(|e| panic!("{}: {e}. Run npm run setup.", file.display()));
         let cases: Value = serde_json::from_str(&text).expect("layouts.json");
         for case in cases["cases"].as_array().expect("cases") {

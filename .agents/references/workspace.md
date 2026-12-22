@@ -11,7 +11,7 @@ Paths are relative to the [Moksha root](../../AGENTS.md).
 | `runtime/android/diagnostics/` | Local debug controls, redacted events and report sharing | Platform |
 | `runtime/android/providers/embedded/` and `runtime/android/session/` | Standalone provider, browser sessions and native host | Platform |
 | `sdk/applet/kotlin/` and `sdk/applet/java/` | Coroutine and Java SDKs for standalone applets | Platform |
-| `packages/cli/templates/native/` | Compose and View starter projects | Platform |
+| `cli/templates/native/` | Compose and View starter projects | Platform |
 | `apps/manager/` | Optional Kotlin manager, account access, settings and archived records | Platform |
 | `runtime/android/bindings/host/` | Rust crate `moksha-host-android`: the JNI binding that builds `libmoksha_host.so`, with the Android event sink and logger | Platform |
 | `android/tools/` | Android build stages and historical benchmark | Platform |
@@ -24,7 +24,7 @@ Paths are relative to the [Moksha root](../../AGENTS.md).
 | `runtime/android/providers/shared/`, `runtime/android/ipc/`, `apps/runtime/` | Lite client, Binder negotiation, consent and shared renderer | Platform |
 | `contracts/typescript/src/` | Browser protocol, manifest and bundle validation. Compare compatibility with Rust. | Platform |
 | `sdk/applet/shared/core/`, `sdk/applet/page/`, `sdk/applet/shared/react/`, `sdk/applet/react-native/` | Transport, website adapter and native React bindings | Platform |
-| `packages/cli/` | Local applet and servelet commands | Platform |
+| `cli/` | Local applet and servelet commands | Platform |
 | `factory/`, `sdk/servelet/go/` | Builder templates and Go library | Platform |
 | `tools/verification/` | Generated native consumers, release matrix and adapter fixtures | Platform |
 | `applets/<owner>/<repository>/` | One independently owned repository per checkout | Applets |

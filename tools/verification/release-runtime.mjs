@@ -1,7 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { developerCertificate } from '../../packages/cli/tools/applet/provider.mjs';
+import { developerCertificate } from '../../cli/tools/applet/provider.mjs';
 
 const [runtime, manager] = process.argv.slice(2);
 const sdk = process.env.ANDROID_HOME;

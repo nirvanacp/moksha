@@ -51,7 +51,7 @@ build/
 .build-lock
 .build-stamp
 
-!/packages/
+!/cli/
 !/contracts/
 !/factory/
 !/sdk/

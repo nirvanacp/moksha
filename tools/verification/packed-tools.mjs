@@ -1,7 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import { localArtifacts } from '../../packages/cli/tools/artifacts.mjs';
+import { localArtifacts } from '../../cli/tools/artifacts.mjs';
 
 export async function installPackedTools(dir) {
   const home = resolve(import.meta.dirname, '../..');

@@ -50,7 +50,7 @@ async function check() {
   for (const dependency of ["typescript", "esbuild"]) {
     await requireFile(path.join(root, "node_modules", dependency, "package.json"), `Missing the framework's npm dependencies. Run npm ci in ${root}.`);
   }
-  run(process.execPath, [path.join(root, "packages/cli/build.mjs")]);
+  run(process.execPath, [path.join(root, "cli/build.mjs")]);
 }
 
 // Older builds generated launcher aliases and hosted bundles here. Never package stale output.

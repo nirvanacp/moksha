@@ -50,7 +50,7 @@ jobs:
           rustup show
       - run: npm ci --no-audit --no-fund
       - run: npm run build:local
-      - run: node packages/cli/bin/moksha.mjs doctor
+      - run: node cli/bin/moksha.mjs doctor
       - run: npm run workspace -- check
       - run: npm run check:contracts
       - run: npm test
