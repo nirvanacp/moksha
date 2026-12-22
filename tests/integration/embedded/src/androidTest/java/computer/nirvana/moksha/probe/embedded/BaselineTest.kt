@@ -50,7 +50,7 @@ class BaselineTest {
         val until = SystemClock.elapsedRealtime() + 30000
         while (SystemClock.elapsedRealtime() < until) {
             find(label)?.let { return it }
-            if (label.startsWith("Factory ") || label == "The applet includes its runtime. You can use it independently." || label == "Runtime baseline" || label.startsWith("Notes ")) find("Skip")?.performAction(AccessibilityNodeInfo.ACTION_CLICK)
+            if (label.startsWith("Factory ") || label == "These include everything they need and work without Moksha." || label == "Runtime baseline" || label.startsWith("Notes ")) find("Skip")?.performAction(AccessibilityNodeInfo.ACTION_CLICK)
             SystemClock.sleep(50)
         }
         error("Dev did not display $label")
@@ -112,12 +112,12 @@ class BaselineTest {
     @Test fun managerIntentsAndAppearance() {
         val manager = "$dev/computer.nirvana.moksha.MainActivity"
         shell("am start -W -n $manager")
-        await("The applet includes its runtime. You can use it independently.")
+        await("These include everything they need and work without Moksha.")
         shell("am start -W -n $manager -a android.intent.action.SEND -t application/json --es android.intent.extra.TEXT sample")
-        await("Hosted bundles are retired. Install a Standalone or Lite APK from the developer. Your earlier data stays on this device.")
+        await("Hosted bundles are retired. Install the applet's Android app from its developer. Your earlier data stays on this device.")
         click("Close")
         ui.waitForIdle(500, 5000)
-        await("The applet includes its runtime. You can use it independently.")
+        await("These include everything they need and work without Moksha.")
         val settings = "Settings, tab, 5 of 5"
         val tabs = listOf("Data, tab, 2 of 5", "Factory, tab, 3 of 5", "Assistant, tab, 4 of 5")
         for (tab in tabs) {
@@ -141,7 +141,7 @@ class BaselineTest {
         check(selected.performAction(home.id))
         await("No account needed. Your settings stay on this phone.")
         click("Applets, tab, 1 of 5")
-        await("The applet includes its runtime. You can use it independently.")
+        await("These include everything they need and work without Moksha.")
         val themes = listOf("Light theme. Crisp white", "Dimmed theme. Soft dark slate",
             "Dark theme. True black for OLED", "Solarized theme. Warm cream, Cardinal red")
         for (theme in themes) {
@@ -157,7 +157,7 @@ class BaselineTest {
             shell("input keyevent KEYCODE_BACK")
             await("No account needed. Your settings stay on this phone.")
             click("Applets, tab, 1 of 5")
-            await("The applet includes its runtime. You can use it independently.")
+            await("These include everything they need and work without Moksha.")
             click("Search")
             await("Search by applet, setting, servelet or repository name.")
             ui.waitForIdle(300, 5000)
@@ -176,7 +176,7 @@ class BaselineTest {
             click("Clear search")
             await("Search by applet, setting, servelet or repository name.")
             click("Back to Applets")
-            await("The applet includes its runtime. You can use it independently.")
+            await("These include everything they need and work without Moksha.")
         }
     }
 

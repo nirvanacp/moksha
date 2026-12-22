@@ -340,7 +340,9 @@ try {
   const measured = process.env.MOKSHA_MEASURE_WORK === '1' && suite === 'baseline';
   const run = spawnSync(resolve(root, 'android/gradlew'), [
     '--max-workers=2', ...(direct
-      ? ['-p', resolve(root, 'android'), ':app:connectedDeveloperAndroidTest', ':app:lintDeveloper']
+      ? ['-p', resolve(root, 'android'), ':app:connectedDeveloperAndroidTest', ':app:lintDeveloper',
+        // The provider-service suite runs these.
+        '-Pandroid.testInstrumentationRunnerArguments.notPackage=computer.nirvana.moksha.service']
       : ['-p', project, ':connectedDebugAndroidTest', 'lintDebug',
     ...(suite === 'isolation' && ['standalone', 'coexist', 'survivor'].includes(process.env.MOKSHA_ISOLATION)
       ? ['-Pandroid.testInstrumentationRunnerArguments.isolation=' + process.env.MOKSHA_ISOLATION] : []),
