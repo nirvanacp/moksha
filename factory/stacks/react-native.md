@@ -6,6 +6,6 @@ Use moksha.json, the page module and the generated bindings. Run `moksha applet 
 
 Run [project checks](../common/verification.md) before installation.
 
-Subscribe with client.on('account', callback) and check ownerEpoch and verified. Invoke the returned unsubscribe function when the component unmounts. On proof loss or epoch change, clear private UI and invalidate pending reads. Also track document replacement independently. Check both generations after verifyAccount returns, before applying the result. See [DATA-03](../common/data.md).
+Subscribe with client.on('account', callback) and check ownerEpoch and verified. Invoke the returned unsubscribe function when the component unmounts. Follow [DATA-03](../common/data.md) for proof loss and delayed results.
 
-Use loadPath(context, path) for a validated root-relative GET on the configured origin. A true result means navigation started. Wait for the matching feed before showing data. Recheck account proof on return from the website, even when no row changed.
+Use the `NativeRenderer` returned by `openNative` for [website handoff](../common/navigation.md). Call `client.showWebsite(context, { sheet })` for the site and `client.openLink(context, url, sheet)` for an outside link. Await `client.showWebsite(context, { visible: false })` to hide. Subscribe with `client.onWebsite(callback)` and unsubscribe on unmount. Dropping the Promise does not cancel the open.

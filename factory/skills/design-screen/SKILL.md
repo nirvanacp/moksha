@@ -7,10 +7,8 @@ description: Build a screen or revise its appearance. Excludes changing write se
 
 Inputs include screen goal, density preference and supported states.
 
-1. Sketch the primary action, content order and spacing. Use the selected stack's local state for gestures.
-2. Implement state variants and restoration. Compare light, dark, large text, narrow width and keyboard screenshots. Check traversal order.
-3. Run `moksha applet check .`. Build with `moksha applet build .` and verify on the assigned emulator. Compare the rendered screen at default and large font scales, test keyboard and screen reader focus and check for clipping.
+1. Sketch the main task. Choose or extend the [shared controls](../../common/design.md) on the selected stack.
+2. Build the real row and its state variants. Implement [navigation and return](../../common/navigation.md). Keep [gestures local](../../common/performance.md).
+3. Run `moksha applet check .` and `moksha applet build .`. Follow the [visual review](../../common/verification.md) on the assigned emulator.
 
-Consult [design](../../common/design.md), [navigation](../../common/navigation.md), [performance](../../common/performance.md) as needed.
-
-Return state matrix, visual checks and unresolved accessibility issues.
+Return the states inspected, defects fixed and remaining gaps.
