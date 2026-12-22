@@ -44,19 +44,23 @@ class WebsiteStage(private val activity: Activity, private val controls: Browser
         fun explained(): Boolean
     }
 
+    /** Someone who asked for a page. [wanted] turns false as soon as they cancel, on any thread. */
+    private class Caller(val wanted: () -> Boolean, val done: (Boolean) -> Unit)
+
     private inner class Visit(val link: LinkPage?, var style: SheetStyle) {
-        val waiting = mutableListOf<(Boolean) -> Unit>()
+        val waiting = mutableListOf<Caller>()
+        val wanted get() = waiting.any { it.wanted() }
         val page: WebView? get() = link?.view ?: if (layer.available) layer.page else null
         val load: PageLoad? get() = if (link != null) link.load else layer.load
         val address: String get() = link?.location ?: page?.url.orEmpty()
         /** The caller no longer wants the page. One that is already in front stays there. */
-        fun abandon(done: (Boolean) -> Unit) {
-            if (waiting.remove(done) && waiting.isEmpty() && opening === this) cancel()
+        fun abandon(caller: Caller) {
+            if (waiting.remove(caller) && waiting.isEmpty() && opening === this) cancel()
         }
         fun finish(shown: Boolean) {
             val current = waiting.toList()
             waiting.clear()
-            current.forEach { it(shown) }
+            current.forEach { it.done(shown) }
         }
     }
 
@@ -68,6 +72,8 @@ class WebsiteStage(private val activity: Activity, private val controls: Browser
     private var leaving: Visit? = null
     private var failed: Visit? = null
     private var fullscreen: Pair<View, (() -> Unit)?>? = null
+    /** Told once the applet covers everything again. */
+    private val returning = mutableListOf<() -> Unit>()
     private var closed = false
     private var top = 0
 
@@ -98,31 +104,32 @@ class WebsiteStage(private val activity: Activity, private val controls: Browser
      * Bring the site to the front. Without [wait] it comes as it is, even while it loads. The result
      * gives up on a page that is still opening.
      */
-    fun site(style: SheetStyle, wait: Boolean, done: (Boolean) -> Unit = {}): () -> Unit {
+    fun site(style: SheetStyle, wait: Boolean, wanted: () -> Boolean = { true }, done: (Boolean) -> Unit = {}): () -> Unit {
         check(!closed && layer.available)
         if (siteShown) {
             done(true)
             return {}
         }
+        val caller = Caller(wanted, done)
         val same = opening?.takeIf { it.link == null }
         if (same != null && wait) {
             if (style != SheetStyle()) same.style = style
-            same.waiting.add(done)
-            return { same.abandon(done) }
+            same.waiting.add(caller)
+            return { same.abandon(caller) }
         }
         val visit = Visit(null, style)
         same?.let {
             visit.waiting.addAll(it.waiting)
             it.waiting.clear()
         }
-        visit.waiting.add(done)
+        visit.waiting.add(caller)
         cancel()
         if (wait) begin(visit) else present(visit)
-        return { visit.abandon(done) }
+        return { visit.abandon(caller) }
     }
 
     /** Answers false for anything but a web address. The result gives up on a page that is still opening. */
-    fun link(url: String, style: SheetStyle, done: (Boolean) -> Unit): () -> Unit {
+    fun link(url: String, style: SheetStyle, wanted: () -> Boolean = { true }, done: (Boolean) -> Unit): () -> Unit {
         check(!closed)
         val address = LinkPage.address(url)
         if (address == null || profile == null) {
@@ -138,10 +145,11 @@ class WebsiteStage(private val activity: Activity, private val controls: Browser
         // Behind everything, so an earlier page keeps its place until the sheet has covered it.
         layer.root.addView(page.frame, 0, FrameLayout.LayoutParams(-1, -1))
         val visit = Visit(page, style)
-        visit.waiting.add(done)
+        val caller = Caller(wanted, done)
+        visit.waiting.add(caller)
         page.start()
         begin(visit)
-        return { visit.abandon(done) }
+        return { visit.abandon(caller) }
     }
 
     private val links = object : LinkPage.Owner {
@@ -161,6 +169,7 @@ class WebsiteStage(private val activity: Activity, private val controls: Browser
             }
             fullscreen = view to done
             controls.addView(view, FrameLayout.LayoutParams(-1, -1))
+            arrange()
         }
     }
 
@@ -168,6 +177,7 @@ class WebsiteStage(private val activity: Activity, private val controls: Browser
         val current = fullscreen ?: return false
         fullscreen = null
         controls.removeView(current.first)
+        arrange()
         current.second?.invoke()
         return true
     }
@@ -177,8 +187,7 @@ class WebsiteStage(private val activity: Activity, private val controls: Browser
         when (visit) {
             opening -> {
                 opening = null
-                chrome.show(WebsiteChrome.Mode.HIDDEN, "", look(visit.style), null)
-                chrome.progress(null)
+                clear(visit)
                 visit.finish(false)
                 page.close()
                 host.engaged(active)
@@ -193,9 +202,13 @@ class WebsiteStage(private val activity: Activity, private val controls: Browser
         val load = checkNotNull(visit.load)
         opening = visit
         host.engaged(true)
-        load.await { ready ->
-            if (opening !== visit) return@await
-            if (ready && visit.page != null) present(visit) else fail(visit)
+        load.await { outcome ->
+            when {
+                opening !== visit -> Unit
+                outcome == PageLoad.Outcome.REPLACED || !visit.wanted -> cancel()
+                outcome == PageLoad.Outcome.SHOWN && visit.page != null -> present(visit)
+                else -> fail(visit)
+            }
         }
         if (opening !== visit) return
         refresh()
@@ -215,9 +228,16 @@ class WebsiteStage(private val activity: Activity, private val controls: Browser
                 name(visit.address), look(visit.style), actions(visit))
             arrange()
             controls.postDelayed({ if (failed === visit) dismiss() }, 8000)
-        } else chrome.show(WebsiteChrome.Mode.HIDDEN, "", look(visit.style), null)
+        } else clear(visit)
         host.engaged(active)
         visit.finish(false)
+    }
+
+    /** Whatever [visit] had to say is over. A page that was already in front gets its own controls back. */
+    private fun clear(visit: Visit) {
+        chrome.progress(null)
+        if (shown != null) refresh() else chrome.show(WebsiteChrome.Mode.HIDDEN, "", look(visit.style), null)
+        arrange()
     }
 
     /** Remove the notice about a link that did not open. */
@@ -225,7 +245,7 @@ class WebsiteStage(private val activity: Activity, private val controls: Browser
         val visit = failed ?: return
         failed = null
         visit.link?.close()
-        if (opening == null && shown == null) chrome.show(WebsiteChrome.Mode.HIDDEN, "", look(visit.style), null)
+        if (opening == null) clear(visit)
         host.engaged(active)
     }
 
@@ -233,8 +253,7 @@ class WebsiteStage(private val activity: Activity, private val controls: Browser
         dismiss()
         val visit = opening ?: return
         opening = null
-        chrome.show(WebsiteChrome.Mode.HIDDEN, "", look(visit.style), null)
-        chrome.progress(null)
+        clear(visit)
         visit.link?.close()
         host.engaged(active)
         visit.finish(false)
@@ -322,11 +341,12 @@ class WebsiteStage(private val activity: Activity, private val controls: Browser
         leaving = visit
     }
 
-    /** Return to the applet. A page still opening is given up. */
-    fun cover(animate: Boolean = true) {
+    /** Return to the applet. A page still opening is given up. [done] runs once nothing of a page can be seen. */
+    fun cover(animate: Boolean = true, done: (() -> Unit)? = null) {
         cancel()
         val visit = shown
         if (visit == null) {
+            if (done != null) if (leaving != null) returning.add(done) else done()
             if (!animate && leaving != null) {
                 sheet.reset()
                 settleBack()
@@ -339,6 +359,7 @@ class WebsiteStage(private val activity: Activity, private val controls: Browser
         }
         settleBack()
         release(visit)
+        done?.let(returning::add)
         chrome.progress(null)
         chrome.show(WebsiteChrome.Mode.HIDDEN, "", look(visit.style), null)
         controls.lift(false)
@@ -354,12 +375,16 @@ class WebsiteStage(private val activity: Activity, private val controls: Browser
     private fun settleBack() {
         val visit = leaving ?: return
         leaving = null
-        if (visit.link != null) return visit.link.close()
-        if (layer.available) {
-            layer.page.setOnTouchListener(null)
-            place(layer.page, 0, 0)
+        if (visit.link != null) visit.link.close() else {
+            if (layer.available) {
+                layer.page.setOnTouchListener(null)
+                place(layer.page, 0, 0)
+            }
+            host.site(false)
         }
-        host.site(false)
+        val current = returning.toList()
+        returning.clear()
+        current.forEach { it() }
     }
 
     /** Nothing arrives or moves in a window that is out of sight. */
@@ -382,13 +407,18 @@ class WebsiteStage(private val activity: Activity, private val controls: Browser
     /** Back closes what is on top, as the close control does. Returns false when nothing here can use it. */
     fun back(): Boolean {
         if (leaveFullscreen()) return true
-        if (opening != null || shown == null && failed != null) {
+        if (opening != null || failed != null) {
             cancel()
             return true
         }
-        if (shown == null) return false
-        cover()
+        val visit = shown ?: return false
+        if (visit.link?.file != null) decline(visit.link) else cover()
         return true
+    }
+
+    private fun decline(link: LinkPage) {
+        link.file = null
+        refresh()
     }
 
     private fun refresh() {
@@ -399,7 +429,8 @@ class WebsiteStage(private val activity: Activity, private val controls: Browser
         chrome.progress(if (load?.busy != true) null else ({
             visit.page?.takeIf { (shown === visit || opening === visit) && load.busy }?.progress
         }))
-        if (shown === visit) {
+        // Another page that is opening or has failed has the controls for now.
+        if (shown === visit && opening == null && failed == null) {
             chrome.show(if (visit.link?.file == null) WebsiteChrome.Mode.PAGE else WebsiteChrome.Mode.FILE,
                 name(visit.address), look, actions(visit))
             chrome.follow(sheet.position)
@@ -439,7 +470,7 @@ class WebsiteStage(private val activity: Activity, private val controls: Browser
         val visit = shown
         if (visit != null) {
             sheet.tucked = typing
-            chrome.visibility = if (typing) View.INVISIBLE else View.VISIBLE
+            chrome.visibility = if (typing || fullscreen != null) View.INVISIBLE else View.VISIBLE
             visit.page?.let {
                 place(it, top, if (typing) (keyboard - below).coerceAtLeast(navigation) else sheet.peek - sheet.overlap)
             }
@@ -454,20 +485,26 @@ class WebsiteStage(private val activity: Activity, private val controls: Browser
 
     private fun actions(visit: Visit) = object : WebsiteChrome.Actions {
         override fun close() {
-            if (shown === visit && visit.link?.file != null) {
-                visit.link.file = null
-                refresh()
-            } else if (shown === visit) cover() else if (opening === visit) cancel() else if (failed === visit) dismiss()
+            if (shown === visit && visit.link?.file != null) decline(visit.link) else if (shown === visit) cover() else if (opening === visit) cancel() else if (failed === visit) dismiss()
         }
 
         override fun reload() {
             val page = visit.page ?: return
             if (failed === visit) {
                 failed = null
-                // A slow page may still arrive. Only one that failed needs another request.
-                if (visit.link != null) visit.link.start() else if (visit.load?.busy != true) {
-                    visit.load?.requested()
-                    page.reload()
+                // Ask again even if the old request never ended. A page that has not painted has no
+                // address of its own to reload yet.
+                val target = visit.load?.target
+                when {
+                    visit.link != null -> visit.link.start()
+                    target != null -> {
+                        visit.load?.requested(target)
+                        page.loadUrl(target)
+                    }
+                    else -> page.url?.let {
+                        visit.load?.requested(it)
+                        page.reload()
+                    }
                 }
                 begin(visit)
             } else page.reload()

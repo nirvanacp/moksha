@@ -145,7 +145,7 @@ internal class LinkPage(private val activity: Activity, profile: String, private
 
     fun start() {
         file = null
-        load.requested()
+        load.requested(address)
         view.loadUrl(address)
     }
 

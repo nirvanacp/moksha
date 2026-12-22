@@ -79,11 +79,15 @@ interface RuntimeWindow {
     var placement: ((String, Float, Placement) -> Unit)?
     /**
      * Answers once the page has painted and is in front, or false when it could not be shown. Calling
-     * the result gives up on a page that is still opening.
+     * the result gives up on a page that is still opening, and nothing opens once [wanted] is false.
      */
-    fun show(context: String, sheet: WebsiteSheet?, done: (Boolean) -> Unit): () -> Unit
-    fun openLink(context: String, url: String, sheet: WebsiteSheet?, done: (Boolean) -> Unit): () -> Unit
-    fun cover(context: String)
+    fun show(context: String, sheet: WebsiteSheet?, wanted: () -> Boolean, done: (Boolean) -> Unit): () -> Unit
+    fun openLink(context: String, url: String, sheet: WebsiteSheet?, wanted: () -> Boolean,
+                 done: (Boolean) -> Unit): () -> Unit
+    /** Answers once the applet covers the page and account checks work again. */
+    fun cover(context: String, done: () -> Unit)
+    /** The page controls, for a toolkit that keeps them above its own views. */
+    fun controls(context: String): View
     fun verifyAccount(context: String, done: (Boolean) -> Unit)
     fun revision(context: String, command: String, target: String, done: (String?) -> Unit)
     fun action(identity: Submission, arguments: String?, consume: Boolean, done: (String?, String?) -> Unit)

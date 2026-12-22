@@ -120,6 +120,12 @@ class BrowserControls(context: Context) : FrameLayout(context) {
         if (message.paddingEnd != width) message.setPaddingRelative(0, 0, width, 0)
     }
 
+    /** A toolkit draws over this view, so it places the page controls above its own views instead. */
+    fun release(): View {
+        removeView(chrome)
+        return chrome
+    }
+
     /** The recording control keeps its place in the applet, but a page's own header needs that corner. */
     internal fun lift(website: Boolean) {
         val button = diagnostic ?: return

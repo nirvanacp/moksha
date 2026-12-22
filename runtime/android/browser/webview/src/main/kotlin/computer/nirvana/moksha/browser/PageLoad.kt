@@ -9,6 +9,8 @@ import android.webkit.WebView
  * for, already painted, and never the page that was there before.
  */
 class PageLoad internal constructor(private val view: WebView, private val changed: () -> Unit) {
+    /** What became of the page somebody waited for. REPLACED means that the applet asked for another one. */
+    internal enum class Outcome { SHOWN, FAILED, REPLACED }
     private enum class State { IDLE, REQUESTED, STARTED, COMMITTED, READY, FAILED }
 
     private companion object {
@@ -21,7 +23,10 @@ class PageLoad internal constructor(private val view: WebView, private val chang
     }
 
     private val main = Handler(Looper.getMainLooper())
-    private val waiting = mutableListOf<(Boolean) -> Unit>()
+    private val waiting = mutableListOf<(Outcome) -> Unit>()
+    /** The address the applet asked for, until it has painted. */
+    internal var target: String? = null
+        private set
     private var state = State.IDLE
         set(value) {
             field = value
@@ -33,24 +38,30 @@ class PageLoad internal constructor(private val view: WebView, private val chang
     val busy get() = state == State.REQUESTED || state == State.STARTED || state == State.COMMITTED
     val failed get() = state == State.FAILED
 
-    /** Call before loadUrl. The previous document can still report progress until the next one starts. */
-    fun requested() {
+    /**
+     * Call before loadUrl. The previous document can still report progress until the next one starts.
+     * Whoever waits for another address hears that it will not come. Redirects do not pass here.
+     */
+    fun requested(address: String) {
+        val replaced = state != State.IDLE && address != target
         serial++
+        target = address
         state = State.REQUESTED
+        if (replaced) resolve(Outcome.REPLACED)
     }
 
     internal fun started() {
         serial++
         state = State.STARTED
-        follow(serial, false)
+        follow(serial, false, LIMIT / PROGRESS)
     }
 
     /** Progress also tells that a document is complete, in case its finish is never reported. */
-    private fun follow(current: Long, full: Boolean) {
+    private fun follow(current: Long, full: Boolean, left: Long) {
         main.postDelayed({
-            if (current != serial || state != State.STARTED) return@postDelayed
+            if (left == 0L || current != serial || state != State.STARTED) return@postDelayed
             val complete = view.progress == 100
-            if (full && complete) picture(current) else follow(current, complete)
+            if (full && complete) picture(current) else follow(current, complete, left - 1)
         }, PROGRESS)
     }
 
@@ -67,7 +78,7 @@ class PageLoad internal constructor(private val view: WebView, private val chang
     internal fun failed() {
         serial++
         state = State.FAILED
-        resolve(false)
+        resolve(Outcome.FAILED)
     }
 
     private fun settle(delay: Long) {
@@ -80,29 +91,31 @@ class PageLoad internal constructor(private val view: WebView, private val chang
         view.postVisualStateCallback(current, object : WebView.VisualStateCallback() {
             override fun onComplete(requestId: Long) {
                 if (closed || current != serial || !busy) return
+                target = null
                 state = State.READY
-                resolve(true)
+                resolve(Outcome.SHOWN)
             }
         })
     }
 
-    /** Runs at once for a page that has painted or failed. False means there is no new page to show. */
-    fun await(done: (Boolean) -> Unit) {
-        if (state == State.READY || state == State.FAILED) return done(state == State.READY)
+    /** Runs at once for a page that has painted or failed. */
+    internal fun await(done: (Outcome) -> Unit) {
+        if (state == State.READY) return done(Outcome.SHOWN)
+        if (state == State.FAILED) return done(Outcome.FAILED)
         waiting.add(done)
-        main.postDelayed({ if (waiting.remove(done)) done(false) }, LIMIT)
+        main.postDelayed({ if (waiting.remove(done)) done(Outcome.FAILED) }, LIMIT)
     }
 
-    private fun resolve(shown: Boolean) {
+    private fun resolve(outcome: Outcome) {
         val current = waiting.toList()
         waiting.clear()
-        current.forEach { it(shown) }
+        current.forEach { it(outcome) }
     }
 
     internal fun close() {
         if (closed) return
         closed = true
         serial++
-        resolve(false)
+        resolve(Outcome.FAILED)
     }
 }

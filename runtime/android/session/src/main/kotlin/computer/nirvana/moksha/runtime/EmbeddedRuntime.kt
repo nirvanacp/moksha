@@ -358,7 +358,7 @@ class EmbeddedRuntime @JvmOverloads constructor(
 
         /** Every address goes through here, so that nobody mistakes the document before it for the new one. */
         internal fun load(context: String, page: WebView, url: String) {
-            layers[context]?.layer?.takeIf { it.available && it.page === page }?.load?.requested()
+            layers[context]?.layer?.takeIf { it.available && it.page === page }?.load?.requested(url)
             page.loadUrl(url)
         }
 
@@ -368,10 +368,22 @@ class EmbeddedRuntime @JvmOverloads constructor(
         /** Change what is in front now, whatever the document has reached. */
         fun reveal(context: String, show: Boolean) {
             check(Looper.myLooper() == Looper.getMainLooper())
+            if (!show) return cover(context)
             val surface = checkNotNull(layers[context])
             surface.settled()
-            if (show) surface.stage.site(SheetStyle(), wait = false) else surface.stage.cover()
+            surface.stage.site(SheetStyle(), wait = false)
         }
+
+        /** Return to the applet. Account checks work again by the time [done] runs. */
+        fun cover(context: String, done: (() -> Unit)? = null) {
+            check(Looper.myLooper() == Looper.getMainLooper())
+            val surface = checkNotNull(layers[context])
+            surface.settled()
+            surface.stage.cover(done = done)
+        }
+
+        /** Hands the page controls to a toolkit whose own views cover the panel they live in. */
+        fun controls(context: String): View = checkNotNull(layers[context]).controls.release()
 
         private fun Surface.settled() {
             if (!offline) return
@@ -387,7 +399,8 @@ class EmbeddedRuntime @JvmOverloads constructor(
         }
 
         /** Bring the site to the front once the document it is loading has painted. The result gives up on it. */
-        fun show(context: String, sheet: WebsiteSheet?, done: (Boolean) -> Unit): () -> Unit {
+        fun show(context: String, sheet: WebsiteSheet?, wanted: () -> Boolean = { true },
+                 done: (Boolean) -> Unit): () -> Unit {
             check(Looper.myLooper() == Looper.getMainLooper())
             val surface = checkNotNull(layers[context])
             check(surface.layer.available)
@@ -395,13 +408,14 @@ class EmbeddedRuntime @JvmOverloads constructor(
             bridge.lockAccounts(context)
             // An unreachable site keeps its notice and retry in view.
             if (!surface.offline || surface.layer.load?.failed != true) surface.settled()
-            return surface.stage.site(style(sheet, context), wait = true, done)
+            return surface.stage.site(style(sheet, context), wait = true, wanted, done)
         }
 
         /** Open any web page over the applet, apart from the applet's own site and session. */
-        fun openLink(context: String, url: String, sheet: WebsiteSheet?, done: (Boolean) -> Unit): () -> Unit {
+        fun openLink(context: String, url: String, sheet: WebsiteSheet?, wanted: () -> Boolean = { true },
+                     done: (Boolean) -> Unit): () -> Unit {
             check(Looper.myLooper() == Looper.getMainLooper())
-            return checkNotNull(layers[context]).stage.link(url, style(sheet), done)
+            return checkNotNull(layers[context]).stage.link(url, style(sheet), wanted, done)
         }
 
         /** Keep the foreground usable. The host supplies a fresh read, never a replay of a pending write. */

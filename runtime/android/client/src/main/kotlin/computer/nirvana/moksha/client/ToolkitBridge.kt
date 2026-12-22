@@ -30,6 +30,8 @@ class ToolkitBridge(private val activity: Activity, private val host: ToolkitHos
     private val main = Handler(Looper.getMainLooper())
     private val lifecycle = (activity as LifecycleOwner).lifecycle
     private val panels = mutableMapOf<String, FrameLayout>()
+    /** The page controls of every panel. They stay above the toolkit, which hides the panels. */
+    private val controls = FrameLayout(activity)
     private val pending = mutableSetOf<CompletableFuture<String>>()
     private val actions = mutableMapOf<Submission, Action>()
     private val watches = mutableMapOf<String, FeedClient.Watch>()
@@ -52,16 +54,28 @@ class ToolkitBridge(private val activity: Activity, private val host: ToolkitHos
         for (panel in panels.values) {
             if (panel.parent == null) content.addView(panel, 0)
         }
+        order()
         val front = panels[shown] ?: return
         views.keys.removeIf { it.parent !== content }
         for (i in 0 until content.childCount) {
             val child = content.getChildAt(i)
-            if (child !in panels.values && views.putIfAbsent(child, child.visibility) == null) {
+            if (foreground(child) && views.putIfAbsent(child, child.visibility) == null) {
                 // A root that appears while a page is in front has nothing to slide away.
                 child.visibility = View.INVISIBLE
             }
         }
-        if (spot == Placement.AWAY && content.getChildAt(content.childCount - 1) !== front) front.bringToFront()
+        if (spot == Placement.AWAY && content.getChildAt(content.childCount - 2) !== front) {
+            front.bringToFront()
+            controls.bringToFront()
+        }
+    }
+
+    private fun foreground(child: View) = child !== controls && child !in panels.values
+
+    private fun order() {
+        if (panels.isEmpty()) return
+        if (controls.parent == null) content.addView(controls, FrameLayout.LayoutParams(-1, -1))
+        else if (content.getChildAt(content.childCount - 1) !== controls) controls.bringToFront()
     }
 
     /** The toolkit's views ride on the applet's surface, which the panel moves underneath them. */
@@ -76,7 +90,7 @@ class ToolkitBridge(private val activity: Activity, private val host: ToolkitHos
             shown = context
             for (i in 0 until content.childCount) {
                 val child = content.getChildAt(i)
-                if (child !in panels.values) views.putIfAbsent(child, child.visibility)
+                if (foreground(child)) views.putIfAbsent(child, child.visibility)
             }
         }
         if (shown != context) return
@@ -96,9 +110,12 @@ class ToolkitBridge(private val activity: Activity, private val host: ToolkitHos
         if (next == Placement.COVERING) settle()
     }
 
-    private fun restore() = views.forEach { (view, visibility) ->
-        view.visibility = visibility
-        view.bringToFront()
+    private fun restore() {
+        for ((view, visibility) in views) {
+            view.visibility = visibility
+            view.bringToFront()
+        }
+        order()
     }
 
     private fun settle() {
@@ -143,6 +160,8 @@ class ToolkitBridge(private val activity: Activity, private val host: ToolkitHos
             client.mount(context, panel, View(activity), Color.WHITE) { code ->
                 emit("browser", JSONObject().put("context", context).put("code", code))
             }
+            controls.addView(client.controls(context), FrameLayout.LayoutParams(-1, -1))
+            order()
         } catch (failure: Exception) {
             content.removeView(panel)
             panels.remove(context)
@@ -464,6 +483,7 @@ class ToolkitBridge(private val activity: Activity, private val host: ToolkitHos
         session?.close()
         session = null
         panels.values.forEach { content.removeView(it) }
+        content.removeView(controls)
         panels.clear()
     }
 }
