@@ -10,6 +10,7 @@ import computer.nirvana.moksha.runtime.ProviderFailure
 import computer.nirvana.moksha.runtime.LocalService
 import computer.nirvana.moksha.runtime.Submission
 import computer.nirvana.moksha.runtime.FileGrant
+import computer.nirvana.moksha.runtime.WebsiteSheet
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
 import java.io.Closeable
@@ -107,7 +108,12 @@ class Session private constructor(private val client: NativeSession, val failure
     suspend fun diagnostic(category: String, elapsedMs: Int): Unit = client.diagnostic(category, elapsedMs).awaitResult()
     suspend fun back(): Boolean = client.back().awaitResult()
     suspend fun loadPath(context: String, path: String): Boolean = client.loadPath(context, path).awaitResult()
-    suspend fun showWebsite(context: String, visible: Boolean = true): Boolean = client.showWebsite(context, visible).awaitResult()
+    /** Returns true once the page has painted and is in front. Call it right after [loadPath]. */
+    suspend fun showWebsite(context: String, visible: Boolean = true, sheet: WebsiteSheet? = null): Boolean =
+        client.showWebsite(context, visible, sheet).awaitResult()
+    /** Opens any web address over the applet, in a browser that shares no session with its site. */
+    suspend fun openLink(context: String, url: String, sheet: WebsiteSheet? = null): Boolean =
+        client.openLink(context, url, sheet).awaitResult()
 
     suspend fun <T> get(collection: String, key: String, decoder: Decoder<T>): Document<T>? =
         client.get(collection, key, decoder).awaitResult()
