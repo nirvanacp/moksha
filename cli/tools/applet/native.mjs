@@ -281,7 +281,11 @@ export async function buildNative(directory, { runtime, release = false } = {}) 
     const lite = mode === 'shared';
     const flavor = lite ? 'lite' : 'standalone';
     const variant = (lite ? 'Lite' : 'Standalone') + (release ? 'Release' : 'Developer');
-    run(wrapper, ['-p', project, ...flags, prefix + 'assemble' + variant, prefix + 'lint' + variant]);
+    // The CLI writes the trust asset outside Gradle, under its ignored build directory.
+    // Force the Lite asset merge when switching from a fixture to a release signer.
+    const merge = lite && release ? [prefix + 'merge' + variant + 'Assets', '--rerun'] : [];
+    run(wrapper, ['-p', project, ...flags, ...merge,
+      prefix + 'assemble' + variant, prefix + 'lint' + variant]);
     if (release || modes.length > 1) {
       for (const scope of ['compile', 'runtime']) {
         const name = flavor + (release ? 'Release' : 'Developer') + (scope === 'compile' ? 'Compile' : 'Runtime') + 'Classpath';
