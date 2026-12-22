@@ -52,6 +52,8 @@ class WebsiteStage(private val activity: Activity, private val controls: Browser
         val wanted get() = waiting.any { it.wanted() }
         val page: WebView? get() = link?.view ?: if (layer.available) layer.page else null
         val load: PageLoad? get() = if (link != null) link.load else layer.load
+        /** Which of the applet's requests this visit is for. */
+        var turn = 0L
         val address: String get() = link?.location ?: page?.url.orEmpty()
         /** The caller no longer wants the page. One that is already in front stays there. */
         fun abandon(caller: Caller) {
@@ -80,6 +82,8 @@ class WebsiteStage(private val activity: Activity, private val controls: Browser
     val siteShown get() = shown?.let { it.link == null } == true
     /** Some of the site can still be seen, also while the applet returns over it. */
     val siteVisible get() = siteShown || leaving?.let { it.link == null } == true
+    /** A page is in front, or on its way there. */
+    val uncovered get() = sheet.open
     val active get() = opening != null || shown != null || failed != null
 
     init {
@@ -88,7 +92,11 @@ class WebsiteStage(private val activity: Activity, private val controls: Browser
             report()
         }
         sheet.returned = { cover() }
-        layer.loading = { if (shown?.link == null && opening?.link == null) refresh() }
+        layer.loading = {
+            // Retry would bring up whatever the applet has asked for since.
+            if (failed?.let { it.link == null && it.turn != layer.load?.turn } == true) dismiss()
+            if (shown?.link == null && opening?.link == null) refresh()
+        }
         layer.lost = { lostSite() }
         layer.arrived = { address -> if (siteShown && shown?.style?.until == address) cover() }
         controls.edges = { arrange() }
@@ -111,7 +119,8 @@ class WebsiteStage(private val activity: Activity, private val controls: Browser
             return {}
         }
         val caller = Caller(wanted, done)
-        val same = opening?.takeIf { it.link == null }
+        // One that waits for the applet to return can be about a page that has been replaced since.
+        val same = opening?.takeIf { it.link == null && it.turn == layer.load?.turn }
         if (same != null && wait) {
             if (style != SheetStyle()) same.style = style
             same.waiting.add(caller)
@@ -202,8 +211,9 @@ class WebsiteStage(private val activity: Activity, private val controls: Browser
     private fun begin(visit: Visit, again: Boolean = false) {
         val load = checkNotNull(visit.load)
         opening = visit
+        visit.turn = load.turn
         host.engaged(true)
-        follow(visit, load, load.turn)
+        follow(visit, load)
         if (opening !== visit) return
         refresh()
         if (again) announce(visit) else controls.postDelayed({ announce(visit) }, 350)
@@ -215,14 +225,14 @@ class WebsiteStage(private val activity: Activity, private val controls: Browser
         arrange()
     }
 
-    private fun follow(visit: Visit, load: PageLoad, turn: Long) {
+    private fun follow(visit: Visit, load: PageLoad) {
         load.await { outcome ->
             when {
                 opening !== visit -> Unit
-                outcome == PageLoad.Outcome.REPLACED || load.turn != turn || !visit.wanted -> cancel()
+                outcome == PageLoad.Outcome.REPLACED || load.turn != visit.turn || !visit.wanted -> cancel()
                 outcome != PageLoad.Outcome.SHOWN || visit.page == null -> fail(visit)
                 // The applet is still on its way back. Let it arrive, then look at the page again.
-                leaving != null -> returning.add { if (opening === visit) follow(visit, load, turn) }
+                leaving != null -> returning.add { if (opening === visit) follow(visit, load) }
                 else -> present(visit)
             }
         }

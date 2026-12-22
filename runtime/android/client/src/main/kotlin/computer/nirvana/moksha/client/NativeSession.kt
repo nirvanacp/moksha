@@ -201,9 +201,9 @@ class NativeSession private constructor(
 
     private fun reveal(context: String, sheet: WebsiteSheet?): CompletableFuture<Boolean> {
         // Another load can already be queued ahead of this. Its page is not the one meant here.
-        val page = window.asked(context)
+        val asked = window.asked(context)
         return onSurface {
-            if (window.asked(context) == page) window.show(context, sheet, { !it.isDone }, it::complete)
+            if (window.asked(context) == asked) window.show(context, sheet, { !it.isDone }, it::complete)
             else {
                 it.complete(false)
                 null

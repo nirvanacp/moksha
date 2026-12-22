@@ -127,7 +127,11 @@ class BrowserLayer private constructor(
                 }
             }
             root.addView(next, 0, FrameLayout.LayoutParams(-1, -1))
-            reveal(false)
+            next.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
+            next.isFocusable = false
+            next.isFocusableInTouchMode = false
+            // A page of its own can still be in front or on its way out. The sheet belongs to that one.
+            if (!sheet.open && !sheet.hasFocus()) sheet.requestFocus()
             if (!lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) next.onPause()
         } catch (error: Throwable) {
             if (active === next) detach(next, lost = false)

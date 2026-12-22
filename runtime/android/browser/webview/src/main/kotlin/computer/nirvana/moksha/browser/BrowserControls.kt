@@ -31,6 +31,7 @@ class BrowserControls(context: Context) : FrameLayout(context) {
     private var noticed = false
     private var floating = false
     private var covered = false
+    private var beneath = false
 
     init {
         column.orientation = LinearLayout.VERTICAL
@@ -140,8 +141,15 @@ class BrowserControls(context: Context) : FrameLayout(context) {
     }
 
     private fun notice() {
-        bar.visibility = if (!noticed) GONE else if (floating && covered) INVISIBLE else VISIBLE
+        bar.visibility = if (!noticed) GONE else if (floating && (covered || beneath)) INVISIBLE else VISIBLE
         positionBar()
+    }
+
+    /** Another browser's page is in front of the applet, and a floating notice would lie over it. */
+    fun behind(other: Boolean) {
+        if (beneath == other) return
+        beneath = other
+        notice()
     }
 
     /** The recording control keeps its place in the applet, but a page's own header needs that corner. */

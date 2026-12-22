@@ -49,11 +49,9 @@ class PageLoad internal constructor(private val view: WebView, private val chang
         val replaced = state != State.IDLE && address != target
         serial++
         target = address
+        if (replaced) turn++
         state = State.REQUESTED
-        if (replaced) {
-            turn++
-            resolve(Outcome.REPLACED)
-        }
+        if (replaced) resolve(Outcome.REPLACED)
     }
 
     internal fun started() {

@@ -151,6 +151,8 @@ class EmbeddedRuntime @JvmOverloads constructor(
                     moving -> Placement.RETURNING
                     else -> Placement.COVERING
                 })
+                // A toolkit keeps every context's notice above its own views, so another context's page would be under it.
+                for (surface in layers.values) surface.controls.behind(layers.values.any { it !== surface && it.stage.uncovered })
             }
 
             /** Registered last while a page is in front, so it is asked before the applet's own handlers. */
@@ -358,13 +360,14 @@ class EmbeddedRuntime @JvmOverloads constructor(
 
         /** Every address goes through here, so that nobody mistakes the document before it for the new one. */
         internal fun load(context: String, page: WebView, url: String) {
-            asked[context] = url
+            asked.merge(context, 1L, Long::plus)
             layers[context]?.layer?.takeIf { it.available && it.page === page }?.load?.requested(url)
             page.loadUrl(url)
         }
 
-        private val asked = java.util.concurrent.ConcurrentHashMap<String, String>()
-        fun asked(context: String): String? = asked[context]
+        private val asked = java.util.concurrent.ConcurrentHashMap<String, Long>()
+        /** Counts the pages asked for, because the same address can be asked for twice. */
+        fun asked(context: String): Long = asked[context] ?: 0L
 
         /** The site covers the applet or still shows behind its returning sheet. */
         internal fun inSight(context: String) = layers[context]?.stage?.siteVisible == true

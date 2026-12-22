@@ -84,8 +84,8 @@ interface RuntimeWindow {
     fun show(context: String, sheet: WebsiteSheet?, wanted: () -> Boolean, done: (Boolean) -> Unit): () -> Unit
     fun openLink(context: String, url: String, sheet: WebsiteSheet?, wanted: () -> Boolean,
                  done: (Boolean) -> Unit): () -> Unit
-    /** The address the applet last opened here. Any thread may read it. */
-    fun asked(context: String): String?
+    /** How many pages the applet has asked for here. Any thread may read it. */
+    fun asked(context: String): Long
     /** Answers once the applet covers the page and account checks work again. */
     fun cover(context: String, done: () -> Unit)
     /** The page controls and the notice, for a toolkit that keeps them above its own views. */
