@@ -3,4 +3,16 @@
         <package android:name="computer.nirvana.moksha" />
         <package android:name="computer.nirvana.moksha.dev" />
     </queries>
+    <application>
+        <!-- Moksha calls this to show or hide the badge on this applet's icon. BadgeProvider accepts only the
+             Moksha this build trusts. The filter lets Moksha see the applet on Android 11 and later. -->
+        <provider
+            android:name="computer.nirvana.moksha.runtime.BadgeProvider"
+            android:authorities="${applicationId}.moksha.badge"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="computer.nirvana.moksha.action.BADGE" />
+            </intent-filter>
+        </provider>
+    </application>
 </manifest>

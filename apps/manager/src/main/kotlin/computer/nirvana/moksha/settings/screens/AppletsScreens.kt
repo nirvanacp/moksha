@@ -62,7 +62,7 @@ object AppletsScreens {
             page.add(Kit.section(ctx.context, "Applets that run on their own"))
             page.add(Kit.intro(ctx.context, "These include everything they need and work without Moksha."))
             page.add(Kit.section(ctx.context, "Applets that use Moksha"))
-            page.add(Kit.intro(ctx.context, "These are smaller downloads with a small Moksha badge on their icon. Keep Moksha installed to use them. Manage their access in Settings › Runtime."))
+            page.add(Kit.intro(ctx.context, "These are smaller downloads with a small Moksha badge on their icon. Keep Moksha installed to use them. Manage their access and badge in Settings › Runtime."))
             return page.root
         }
 

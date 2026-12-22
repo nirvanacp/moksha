@@ -15,6 +15,7 @@ android {
         applicationId '__APP__'
         minSdk 26
         targetSdk 37
+        manifestPlaceholders.labelSuffix = ''
         // Both 64-bit targets use Clang's built-in atomics. Some slim NDKs omit libatomic.
         externalNativeBuild {
             cmake { arguments '-DCMAKE_CXX_STANDARD_LIBRARIES=-lm', '-DCMAKE_C_STANDARD_LIBRARIES=-lm' }
@@ -32,6 +33,7 @@ android {
             initWith release
             signingConfig signingConfigs.debug
             applicationIdSuffix '.dev'
+            manifestPlaceholders.labelSuffix = ' (Dev)'
             matchingFallbacks = ['release']
         }
     }

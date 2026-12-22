@@ -58,10 +58,11 @@ export async function createNative(directory, options) {
   }
   await writeFile(join(dir, 'moksha.json'), JSON.stringify(app, null, 2) + '\n');
   await stageKit(dir, target);
-  // Both builds share one name. Only the Lite icon carries the Moksha badge.
-  for (const flavor of ['main', 'lite'])
-    await cp(join(templates, 'res', flavor), join(dir, target === 'react-native' ? 'android/app' : '', 'src', flavor, 'res'),
-      { recursive: true });
+  // Both builds share one name, and developer builds add (Dev). Only the Lite icon carries the Moksha badge.
+  const src = join(dir, target === 'react-native' ? 'android/app/src' : 'src');
+  for (const flavor of ['main', 'lite', 'liteDeveloper'])
+    await cp(join(templates, 'res', flavor), join(src, flavor, 'res'), { recursive: true });
+  await cp(join(templates, 'flavors'), src, { recursive: true });
   const flutter = target === 'flutter';
   const ignore = '.moksha/sdk/\n.gradle/\n.kotlin/\nbuild/\nlocal.properties\n';
   await writeFile(join(dir, '.gitignore'), ignore + (flutter ? '.dart_tool/\n.flutter-plugins*\n' : ''));
@@ -223,7 +224,7 @@ export async function buildNative(directory, { runtime, release = false } = {}) 
     if (release) {
       signer = releaseSigner;
     } else {
-      if (!service || !existsSync(service)) throw Error('Set MOKSHA_RUNTIME_APK to the matching Moksha Dev APK');
+      if (!service || !existsSync(service)) throw Error('Set MOKSHA_RUNTIME_APK to the matching Moksha (Dev) APK');
       if (!process.env.ANDROID_HOME) throw Error('Set ANDROID_HOME for Lite development builds');
       const tools = join(process.env.ANDROID_HOME, 'build-tools');
       const version = (await readdir(tools)).filter(v => /^\d+\.\d+\.\d+$/.test(v))

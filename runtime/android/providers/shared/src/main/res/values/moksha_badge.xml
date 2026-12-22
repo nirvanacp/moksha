@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The badge matches the icon of the Moksha app the applet uses: a light wheel on maroon for Moksha.
+     Developer builds use Moksha (Dev), so they swap the two: a maroon wheel on white. -->
+<resources>
+    <color name="moksha_light">#ffffff</color>
+    <color name="moksha_maroon">#5e1a14</color>
+    <color name="moksha_badge_disc">@color/moksha_maroon</color>
+    <color name="moksha_badge_wheel">@color/moksha_light</color>
+</resources>

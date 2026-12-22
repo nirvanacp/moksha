@@ -10,9 +10,7 @@ class SharedProvider : RuntimeProvider {
     override fun prepare(assets: AssetManager, configurationHash: String, moduleHash: String,
                          services: Set<String>): AppletAssets {
         val packaged = EmbeddedAssets.load(assets, configurationHash, moduleHash, services)
-        val policy = assets.open("moksha-runtime.txt").bufferedReader().use { it.readLines() }
-        require(policy.size == 2 && policy[0] in setOf("developer", "release"))
-        val target = RuntimeTarget(policy[0] == "developer", policy[1])
+        val target = trusted(assets)
         return object : WindowAssets(packaged) {
             override fun attach(activity: Activity, slot: String, restore: Set<String>,
                                 services: Map<String, LocalService>): CompletableFuture<RuntimeWindow> {
@@ -22,6 +20,15 @@ class SharedProvider : RuntimeProvider {
                     runtime.attach(activity, slot, remote)
                 }, packaged).start()
             }
+        }
+    }
+
+    companion object {
+        /** The one Moksha this build trusts, by package and signing certificate. */
+        internal fun trusted(assets: AssetManager): RuntimeTarget {
+            val policy = assets.open("moksha-runtime.txt").bufferedReader().use { it.readLines() }
+            require(policy.size == 2 && policy[0] in setOf("developer", "release"))
+            return RuntimeTarget(policy[0] == "developer", policy[1])
         }
     }
 }

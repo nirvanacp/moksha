@@ -12,6 +12,7 @@ android {
         applicationId = "__APP__"
         minSdk = 26
         targetSdk = 37
+        manifestPlaceholders["labelSuffix"] = ""
     }
     flavorDimensions += "runtime"
     productFlavors {
@@ -24,6 +25,7 @@ android {
         create("developer") {
             initWith(getByName("debug"))
             applicationIdSuffix = ".dev"
+            manifestPlaceholders["labelSuffix"] = " (Dev)"
             matchingFallbacks.add("release")
         }
     }

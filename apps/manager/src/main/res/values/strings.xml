@@ -1,6 +1,9 @@
 <resources>
     <string name="app_name">Moksha</string>
     <string name="company_name">Nirvana Computers</string>
+    <string name="badge">Show Moksha badge on icon</string>
+    <string name="badge_detail">Changing this may remove the app from your home screen.</string>
+    <string name="badge_failed">Could not change the badge. Update the app and try again.</string>
     <!-- Names the package, because an applet chooses its own label. -->
     <string name="revoke">Revoke access for %1$s</string>
 </resources>

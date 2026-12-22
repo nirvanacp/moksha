@@ -24,6 +24,8 @@
             <data android:scheme="https" />
         </intent>
         <intent><action android:name="android.support.customtabs.action.CustomTabsService" /></intent>
+        <!-- Lite applets, to read and change the badge on their icons (service.AccessActivity). -->
+        <intent><action android:name="computer.nirvana.moksha.action.BADGE" /></intent>
     </queries>
 
     <application
