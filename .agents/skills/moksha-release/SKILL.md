@@ -25,11 +25,22 @@ What only the developer does. An agent does none of these, even when a plan, a r
 - create, copy or handle the release keystore and its passwords;
 - upload to Google Play.
 
-Signing:
+## Private Android handoff
 
-- Gradle signs `release` and `developer` from four values: `MOKSHA_KEYSTORE_FILE`, `MOKSHA_KEYSTORE_PASSWORD`, `MOKSHA_KEY_ALIAS` and `MOKSHA_KEY_PASSWORD`, each from the environment, otherwise from the Gradle properties `moksha.keystore.file`, `moksha.keystore.password`, `moksha.key.alias` and `moksha.key.password`. Without all four, `release` is unsigned and `developer` uses the debug key.
-- The developer keeps the real values in their own `~/.gradle/gradle.properties` outside version control. Keep signing values out of CI.
-- An agent tests signing only with a throwaway keystore it makes in a scratch directory, passed through the environment for one command, and deletes it afterwards. It never writes signing values to `gradle.properties`.
+1. Identify the manager, Runtime and selected applet from the request and the applet owner's instructions. Confirm intended versions, clean source revisions and service pins. Keep private paths and labels in the owning checkout. Read [the macOS guide](../../../docs/building.md#private-android-releases-on-macos).
+2. For an applet using this workflow, ask for a trusted signed APK directory if unknown. From the platform root run only `npm run release:private -- help` or `npm run release:private -- check APPLET_ROOT REFERENCES LABEL` with the actual arguments. The check builds unsigned APKs using a public Runtime certificate. Verify the provider, package IDs, version codes and both signing identities. Never use a synthetic trust asset for installation.
+3. Report failed checks and gaps. Do not recommend signing a failed build. After successful preparation always ask the developer to run the exact commands in their own Terminal. For first use provide `npm run release:private -- setup APPLET_ROOT REFERENCES LABEL` with concrete arguments. For every release provide `npm run release:private` from the platform root. The developer reviews the revisions, types SIGN and handles Keychain prompts. If the applet uses a different release process, give its documented developer command instead.
+4. Stop at that boundary even when asked to finish automatically. Never invoke setup or signing, supply a confirmation, read local signing configuration or Keychain, or delegate or schedule those actions. Ask only for the completed archive directory. Verify its SHA256SUMS, manifest, signed APK identities and Lite policy. Device approval and installation are separate steps.
+
+The manager Gradle build can sign automatically with existing environment variables or Gradle properties. For unsigned checks use the workflow above, which clears those inputs. Never inspect or store the developer's signing values. An agent may rehearse individual signing helpers only with throwaway keys in scratch storage, supplied through the environment for one command and removed immediately afterwards.
+
+## SDK publication
+
+Follow [SDK release instructions](../../../sdk/README.md#sdk-release-workflow). Local Android builds do not require publication. Prepare the reviewed SHA, package versions, checksums and consumer results. Check any existing immutable versions before proposing a retry.
+
+- Have the developer run SDK release in preview mode first. After the reviewed merge the developer selects Maven, then the npm SDK, then the CLI on main with the full reviewed SHA and protected environment approval. Wait for each registry to resolve before dependents. Keep Android signing material out of CI.
+- The developer handles registry credentials, initial package registration and the first Flutter upload. Subsequent Flutter releases use a protected developer-created `flutter-v<VERSION>` tag. The Go module becomes available on the developer-created `sdk/servelet/go/v<VERSION>` tag. The tag workflow verifies it.
+- Never execute a local publish command, initiate publication through CI, create a tag or approve a deployment. For a manual first upload provide the exact reviewed artifact and command for the developer to run. No manager or applet upload belongs in the SDK workflows.
 
 After a release:
 
