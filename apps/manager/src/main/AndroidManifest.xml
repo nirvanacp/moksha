@@ -86,6 +86,7 @@
         </receiver>
         <activity
             android:name=".service.ConsentActivity"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|density|fontScale|layoutDirection|locale"
             android:excludeFromRecents="true"
             android:exported="true"
             android:taskAffinity=""
