@@ -14,7 +14,7 @@ Setup installs locked dependencies, builds local packages and installs branch ho
 
 ## Build a native Android applet
 
-Standalone is the default. Lite uses the same screen and page adapter. Its separate app ID and profile allow both builds to coexist. The CLI still uses `--mode embedded` to select native project generation. Select the renderer with `--runtime embedded` for Standalone or `--runtime shared` for Lite. For rollout and release checks use `--runtime all`. A Lite release requires the public SHA-256 fingerprint of the installed Runtime signing certificate in `MOKSHA_RUNTIME_RELEASE_SHA256`. Use lowercase hexadecimal without separators.
+Standalone is the default. Lite uses the same screen and page adapter. Its separate app ID and profile allow both builds to coexist. The CLI still uses `--mode embedded` to select native project generation. Select the renderer with `--runtime embedded` for Standalone or `--runtime shared` for Lite. For rollout and release checks use `--runtime all`. A Lite release requires the public SHA-256 fingerprint of the installed Moksha app’s signing certificate in `MOKSHA_RUNTIME_RELEASE_SHA256`. Use lowercase hexadecimal without separators.
 
 Set `ANDROID_HOME` to your Android SDK directory. Start from the prepared checkout. Choose a new target directory. Use `kotlin` for Compose, `java` for Views, `react-native` for React Native or `flutter` for Dart. Install JDK 17 and Android SDK 37. React Native uses NDK 28.2.13676358 and CMake 3.22.1. Flutter needs the `flutter` command with Dart 3.6 or later. Run `npm run build:local` before generating projects.
 

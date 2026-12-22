@@ -19,9 +19,9 @@ A click alone proves little. The adapter checks the resulting page for evidence 
 
 ## What runs where
 
-- Standalone includes the [host](runtime/host/) in the applet. It runs without either companion app.
-- Lite checks the identity of [Moksha Runtime](apps/runtime/), requests consent and uses Android Binder to send structured requests to the renderer. The applet still owns the browser, account checks, input, files and local database. Losing the service requires recovery. It does not authorize a second write.
-- The optional [manager](apps/manager/) handles accounts, repositories, settings and archived applet records. It cannot run former hosted bundles.
+- Standalone includes the [host](runtime/host/) in the applet. It runs without Moksha.
+- Lite checks the identity of [Moksha](apps/manager/), requests consent and uses Android Binder to send structured requests to the renderer. The applet still owns the browser, account checks, input, files and local database. Losing the service requires recovery. It does not authorize a second write.
+- [Moksha](apps/manager/) hosts the renderer that Lite applets share. It also handles accounts, repositories, settings and archived applet records. It cannot run former hosted bundles.
 
 Standalone and Lite have separate Android identities. Installing both gives you separate sign-ins and local libraries.
 

@@ -11,7 +11,7 @@ node cli/bin/moksha.mjs applet create ../reader --mode embedded --target flutter
 node cli/bin/moksha.mjs applet build ../reader
 ```
 
-The CLI stages the matching plugin and Android libraries, page adapter and Gradle project. Use one renderer provider per build. Standalone includes the renderer. Lite requires a compatible Runtime installation and consent.
+The CLI stages the matching plugin and Android libraries, page adapter and Gradle project. Use one renderer provider per build. Standalone includes the renderer. Lite requires a compatible Moksha installation and consent.
 
 Open a session once the Android host is attached. Listen to MokshaSession.attachments for reconnection, cancel subscriptions when the screen retires and close the session. The plugin needs a configured Moksha applet host and a matching Android client. Adding the Dart import alone does not configure a browser.
 

@@ -26,7 +26,7 @@ For an unsigned release build run `android/gradlew -p android :app:assembleRelea
 
 ## Build types
 
-The manager developer variant uses `computer.nirvana.moksha.dev`. Production uses `computer.nirvana.moksha`. The debug variant also uses the production ID unless you override it. Only use Dev for verification. Runtime has separate IDs `computer.nirvana.moksha.runtime.dev` and `computer.nirvana.moksha.runtime`. Applets are independent APKs.
+The manager developer variant uses `computer.nirvana.moksha.dev`. Production uses `computer.nirvana.moksha`. The debug variant also uses the production ID unless you override it. Only use Dev for verification. Each contains the renderer that Lite applets share. Developer Lite builds connect to Dev and release Lite builds connect to production. Applets are independent APKs.
 
 ## Signing
 
@@ -43,11 +43,13 @@ Without all four, `release` is unsigned and `developer` is signed with the debug
 
 ## Native distributions
 
-Build the service with `android/gradlew -p android :runtime-service:assembleDeveloper`. Lite verifies the Runtime package and its signing certificate before binding. Release applets must pin the production certificate installed on users’ phones. For Play distribution this can differ from the upload certificate. Standalone needs neither the manager nor Runtime. Install each variant separately. Changing distribution does not migrate data.
+Lite uses the renderer inside Moksha. Build Moksha Dev with `android/gradlew -p android :app:assembleDeveloper`. Lite verifies the Moksha package and its signing certificate before binding. Release applets must pin the production certificate installed on users’ phones. For Play distribution this can differ from the upload certificate. Standalone contains its own renderer and does not need Moksha. Install each variant separately. Changing distribution does not migrate data.
+
+Both variants use the name you give the applet. The Lite icon carries a small Moksha badge at the bottom right. See [the distribution guide](../factory/common/distribution.md) for the icon files.
 
 ## Releases
 
-Merging to `main` does not publish Android apps. The manual Check workflow builds unsigned release variants without uploading them. Maintainers sign private builds locally and provide the matching Runtime and certificate digest to Lite developers. Choose Standalone if you lack a Runtime installation.
+Merging to `main` does not publish Android apps. The manual Check workflow builds unsigned release variants without uploading them. Maintainers sign private builds locally and provide the matching Moksha APK and certificate digest to Lite developers. Choose Standalone for people who do not have Moksha.
 
 `npm run app:version` shows `versionName`, `versionCode`, the crate version and the `package.json` version. `npm run app:version -- set <x.y.z>` updates those versions, the local SDKs, workspace dependencies and both lockfiles. It raises `versionCode` by one. Only the maintainers choose a new version. Run `npm run app:version -- check --base origin/main` before proposing a version change.
 
@@ -57,15 +59,15 @@ The developer runs setup and signing personally in Terminal. A coding agent can 
 
 This workflow pairs the manager and Runtime with one independent Android applet. Use the checkout containing the intended local SDK and the applet's reviewed source. Install the dependencies in each checkout first. The applet needs an Android project under `android/`, a matching package version, `npm run verify:source` and a build script accepting `--release --runtime all`. Its own build handles any required services. Set MOKSHA_SERVELETS_DIR for a nonstandard service checkout.
 
-Start with a trusted folder of signed reference APKs. It needs `Moksha.apk`, `Runtime.apk` and `LABEL-Standalone.apk`, or an archive created by this command. The platform pair must share a certificate. The applet must use its own. The first enrollment assumes you have independently confirmed these identities against your original signing keys. Use the existing keys for updates. Keep encrypted backups and recovery details outside Git.
+Start with a trusted folder of signed reference APKs. It needs `Moksha.apk` and `LABEL-Standalone.apk`, or an archive created by this command. The applet must use a different certificate from Moksha. The first enrollment assumes you have independently confirmed these identities against your original signing keys. Use the existing keys for updates. Keep encrypted backups and recovery details outside Git.
 
 Run from the platform root. Replace APPLET_ROOT with the applet repository directory, REFERENCES with the trusted folder, and LABEL with the applet filename prefix.
 
-1. Run `npm run release:private -- check APPLET_ROOT REFERENCES LABEL` to verify the signed references and build four unsigned candidates. This mode does not use the signing configuration or Keychain. It may check a working diff.
+1. Run `npm run release:private -- check APPLET_ROOT REFERENCES LABEL` to verify the signed references and build three unsigned candidates. This mode does not use the signing configuration or Keychain. It may check a working diff.
 2. Personally run `npm run release:private -- setup APPLET_ROOT REFERENCES LABEL` once. Supply existing keystore paths and aliases at the prompts. Type SETUP and enter the existing passwords into the macOS prompts. Choose a separate key password only if it differs from the store password. Keep password arguments out of the shell.
 3. From clean checkouts, personally run `npm run release:private`. Check the source revisions, application IDs and versions. Type SIGN only when you want to sign this build. Allow the expected Keychain requests individually. Any other answer cancels before credential lookup.
-4. In the printed folder under `~/Releases/moksha/`, run `shasum -a 256 -c SHA256SUMS`. Keep the four APKs, manifest and checksums together. Confirm the installed signer before an in-place upgrade.
+4. In the printed folder under `~/Releases/moksha/`, run `shasum -a 256 -c SHA256SUMS`. Keep the three APKs, manifest and checksums together. Confirm the installed signer before an in-place upgrade.
 
 The setup saves paths, aliases, public certificate pins and Keychain item names in a private `~/.android-signing/config.json`. Passwords stay in the default macOS Keychain under the configured service names with accounts `store` and, when needed, `key`. Existing items are reused after interrupted setup. Correct a password in Keychain Access. To change paths or re-enroll, personally move the configuration aside and repeat setup with trusted references. No command moves your keystores. Keep the references available for unsigned checks.
 
-Lite embeds the previously verified Runtime certificate. The archive is completed only when the newly signed Runtime matches that pin, both applet signatures match the applet pin, and package, provider, version, alignment and checksum checks pass. If a check fails, correct the inputs and run again. Never distribute intermediate APKs from the build directories.
+Lite embeds the previously verified Moksha certificate. The archive is completed only when the newly signed Moksha matches that pin, both applet signatures match the applet pin, and package, provider, version, alignment and checksum checks pass. If a check fails, correct the inputs and run again. Never distribute intermediate APKs from the build directories.

@@ -16,7 +16,7 @@ See [examples](../examples/) for runnable commands and [build instructions](../C
 
 After the local build, run `node tools/release/npm.mjs`. The printed directory contains a SHA-256 manifest and two tarballs. Install both tarballs together in a new project. Use the installed moksha command without MOKSHA_HOME. It reads the public SDK through @nirvanacp/moksha and its page, core, contracts, react and react-native subpaths.
 
-For an unpublished Android SDK, export the libraries with `android/gradlew -p android exportAndroidSdk` and set MOKSHA_MAVEN_REPOSITORY to the absolute path of target/local/android. The packaged CLI otherwise uses Maven Central. For Lite development, set MOKSHA_RUNTIME_APK to the trusted Runtime Dev APK. A release requires the certificate of the Runtime the developer intends to distribute.
+For an unpublished Android SDK, export the libraries with `android/gradlew -p android exportAndroidSdk` and set MOKSHA_MAVEN_REPOSITORY to the absolute path of target/local/android. The packaged CLI otherwise uses Maven Central. For Lite development, set MOKSHA_RUNTIME_APK to the trusted Moksha Dev APK. A release requires the certificate of the Moksha app the developer intends to distribute.
 
 ## SDK release workflow
 

@@ -2,7 +2,7 @@
 
 ## What Moksha is
 
-Moksha applets are Android apps with their own screens, data and website sessions. Standalone includes a renderer. Lite connects to Moksha Runtime over Binder after consent. The website browser, account proof, storage and input stay in each applet. The Kotlin manager handles repositories, accounts, settings and archived applet records. It does not run hosted bundles. Keep the two distribution paths behind the same client API. Use one provider for routine work. Verify both for distribution changes and releases.
+Moksha applets are Android apps with their own screens, data and website sessions. Standalone includes a renderer. Lite connects to the renderer in the Moksha app over Binder after consent. Both use the applet's own name. The Lite icon carries a small Moksha badge at the bottom right. The website browser, account proof, storage and input stay in each applet. The Moksha app (`apps/manager`) hosts that shared renderer and handles repositories, accounts, settings and archived applet records. There is no separate Runtime app. It does not run hosted bundles. Keep the two distribution paths behind the same client API. Use one provider for routine work. Verify both for distribution changes and releases.
 
 ## Instruction sets
 

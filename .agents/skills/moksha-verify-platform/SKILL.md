@@ -47,7 +47,7 @@ When changing agent policy, ask fresh sessions to describe their next action wit
 
 ## Distribution checks
 
-Use a single selected provider for everyday feature work. Run both when changing packaging or the provider boundary, for this rollout and for releases. On an empty assigned emulator run the `native-matrix` suite plus `provider` and `provider-service`. Check both signed identities before release. Use the owner's controlled fixtures for actions.
+Use a single selected provider for everyday feature work. Run both when changing packaging or the provider boundary, for this rollout and for releases. On an empty assigned emulator run the `native-matrix` suite plus `provider` and `provider-service`. These suites install and remove Moksha Dev, which contains the shared renderer, so its slot must be empty. Check both signed identities before release. Use the owner's controlled fixtures for actions.
 
 ## On a device
 
