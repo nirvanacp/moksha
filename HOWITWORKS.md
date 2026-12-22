@@ -2,6 +2,12 @@
 
 An applet is an Android app with a native screen and a browser. Imagine a reading list that shows only titles and a Save button. The website runs in the applet's browser. The applet decides which information to show and how to lay it out.
 
+## Who builds what
+
+An applet author chooses a task, such as reading a list without the rest of a website. They define allowed origins, browser contexts and routes in `moksha.json`. The screen can use Kotlin, Java, React Native or Flutter. The JavaScript or TypeScript adapter runs in the page and describes what a row means and how to recognize success. If the site changes its markup, check that adapter first.
+
+A user installs an Android app. The site still owns authentication and decides what the account can do. The applet can show the website for sign-in or for a page it does not customize. A Git account in Moksha does not sign the user into that website.
+
 ## How a title reaches the screen
 
 1. The applet opens a session and loads the website in a browser context. A context is a window with a particular job, such as viewing a story or searching. The user can reveal the real website to sign in.
@@ -21,9 +27,21 @@ A click alone proves little. The adapter checks the resulting page for evidence 
 
 - Standalone includes the [host](runtime/host/) in the applet. It runs without Moksha.
 - Lite checks the identity of [Moksha](apps/manager/), requests consent and uses Android Binder to send structured requests to the renderer. The applet still owns the browser, account checks, input, files and local database. Losing the service requires recovery. It does not authorize a second write.
-- [Moksha](apps/manager/) hosts the renderer that Lite applets share. It also handles accounts, repositories, settings and archived applet records. It cannot run former hosted bundles.
+- [Moksha](apps/manager/) hosts the renderer that Lite applets share. It also handles accounts, repositories, settings and archived applet records. The renderer processes structured messages. The foreground toolkit draws the screen.
 
 Standalone and Lite have separate Android identities. Installing both gives you separate sign-ins and local libraries.
+
+## When the screen looks wrong
+
+| Symptom | First thing to check |
+| --- | --- |
+| A title never appears | Inspect the current document, allowed origin and adapter reader. Confirm that the screen subscribed to the right feed key. |
+| A previous visit replaces the current list | Compare document identity and feed revision. Recover missing updates with a snapshot. |
+| Private rows disappear after resuming | Verify the current account in the website. A cookie alone cannot establish which account is active. |
+| The website changed but the screen still says pending | Reconcile the receipt and current page evidence before offering another attempt. |
+| Only Lite fails | Check the installed Moksha signer, consent, compatibility and connection. Reconnecting must not repeat a write. |
+
+Use controlled fixtures for changes that affect a real account. Keep website content and session details out of diagnostics.
 
 ## Where to start
 

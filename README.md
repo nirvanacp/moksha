@@ -9,11 +9,11 @@ Build Android apps that use an existing website through its browser interface. D
 
 Both versions keep the browser and private data in the applet. They have different Android package IDs. Installing both creates two independent profiles. They do not share logins, bookmarks or drafts.
 
-Moksha also supports Git accounts, repository views and local settings. Older hosted bundles no longer run. The manager keeps existing records separate from native installations.
+Moksha also supports Git accounts, repository views and local settings. The manager keeps archived records separate from installed apps. See [using Moksha](docs/using-moksha.md) for sign-in, consent and launcher settings.
 
 ## Build an applet
 
-Start with [the workspace setup](CONTRIBUTING.md#set-up-the-workspace) and [the native applet guide](CONTRIBUTING.md#build-a-native-android-applet). The [build guide](docs/building.md) covers APKs and releases. SDKs come from this checkout. No npm publication is required.
+Start with [the workspace setup](CONTRIBUTING.md#set-up-the-workspace) and [the native applet guide](CONTRIBUTING.md#build-a-native-android-applet). The [build guide](docs/building.md) covers APKs and releases. The workspace builds local SDKs. For published packages and registry verification see [the SDK guide](sdk/README.md).
 
 ## Explore the source
 

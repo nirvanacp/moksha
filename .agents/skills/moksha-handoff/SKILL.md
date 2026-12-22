@@ -35,3 +35,7 @@ Keep machine names, absolute paths and private repository details in conversatio
 ## At completion or handoff
 
 Identify the checkout and resulting commits per repository, remaining uncommitted work, and whether another agent is still writing there or that state is unknown. Update the workspace reference when work moves or its branch changes, and preserve the problem identity.
+
+## Resume work
+
+Include the requested finish line, settled decisions, completed milestones with evidence, running checks, blockers and next independent step. Distinguish permissions still valid for this task from actions requiring a fresh request. Identify missing attachments. Recheck changed revisions before relying on earlier results.

@@ -13,6 +13,19 @@ Run the checks for what you changed before committing, as **Testing and verifica
 2. Functional checks cover affected journeys when behavior reaches the device. Use the checklist prerequisites and report unverified cases.
 3. Release verification includes the full checklist, compatibility matrix and release builds. A skip is a gap, never a pass.
 
+## Select evidence
+
+| Change | Evidence in addition to component checks |
+| --- | --- |
+| Screen or adapter | One provider, affected journey, stale and empty data, controlled fixtures for writes |
+| SDK or shared client | A clean consumer per affected toolkit, including lifecycle and recovery |
+| Provider boundary, packaging or signing | Both providers, signer rejection, consent and independent storage |
+| Factory or SDK authoring | Export and verify the selected kit. Check that a fresh consumer can find the API, build, read rows and explain a failed action. Use authorized isolated reviewers for builder exercises. |
+| Documentation | Check links, current paths, CLI names and workflow triggers. Run the guidance checks above. |
+| Release | Full applicable matrix and artifact identity, with signing and installation permissions separate |
+
+Record the input revision, observed result and what the check cannot prove. Rebuild stale generated inputs before trusting consumer results.
+
 ## Build order and checks
 
 Components build in this order. Verify a step with only the components already rebuilt.
@@ -27,8 +40,8 @@ Components build in this order. Verify a step with only the components already r
 | 6 | Workspace | all | root | `npm run workspace -- check`, `npm run check:instructions`, `npm run check:names`, `npm run check:packages`, `node tools/verification/consumer.mjs` and `npm run build` |
 | 7 | Android | 6 | root | `android/gradlew -p android lint :app:assembleDeveloper`. On a disposable emulator with an empty Dev slot run `ANDROID_SERIAL=<serial> npm run verify:android -- --suite shell --device <serial> --application computer.nirvana.moksha.dev`. |
 | 8 | Native SDKs and templates | 7 | root | Set `ANDROID_HOME`. Run `npm run check:sdks` to build Kotlin, Java, Flutter and React Native projects in temporary directories. For the combined emulator gate use `ANDROID_SERIAL=<serial> npm run verify:android -- --suite sdks --device <serial> --application computer.nirvana.moksha.dev` with empty Dev and sample slots. It installs and removes its own samples. The embedded suite builds, installs and removes its own Kotlin and Java samples. Start with empty sample slots. Run `ANDROID_SERIAL=<serial> npm run verify:android -- --suite embedded --device <serial> --application computer.nirvana.moksha.dev` for the embedded tests. Run the isolation suite in CONTRIBUTING.md with the Dev slot empty for lifecycle and profile changes. |
-| 9 | Factory | 3 and 8 | root | Run `npm run factory:check` for kit integrity, packed CLI, native targets and Go exercises. Run `ANDROID_SERIAL=<serial> npm run verify:android -- --suite factory --device <serial> --application computer.nirvana.moksha.dev` for all six generated applet targets in empty disposable slots. |
-| 10 | Release builds | 8 | root | `android/gradlew -p android :app:assembleRelease :app:bundleRelease`. No release signing credentials. |
+| 9 | Factory | 3 and 8 | root | Run `npm run factory:check` for kit integrity, packed CLI, native targets and Go exercises. Run `ANDROID_SERIAL=<serial> npm run verify:android -- --suite factory --device <serial> --application computer.nirvana.moksha.dev` for the generated applet targets in empty disposable slots. |
+| 10 | Release builds | 8 | root | Use the [unsigned archive check](../moksha-release/SKILL.md#private-android-handoff) for private Android releases. Never run a signing-capable build with release credentials. |
 
 - A step that changes a `package.json` runs `npm install` in that repository and commits its lockfile with it.
 - If a check cannot run, say why and name what stays unverified.
@@ -47,11 +60,11 @@ When changing agent policy, ask fresh sessions to describe their next action wit
 
 ## Distribution checks
 
-Use a single selected provider for everyday feature work. Run both when changing packaging or the provider boundary, for this rollout and for releases. On an empty assigned emulator run the `native-matrix` suite plus `provider` and `provider-service`. These suites install and remove Moksha (Dev), which contains the shared renderer, so its slot must be empty. Check both signed identities before release. Use the owner's controlled fixtures for actions.
+Use a single selected provider for everyday feature work. Run both when changing packaging or the provider boundary, and for releases. On an empty assigned emulator run the `native-matrix` suite plus `provider` and `provider-service`. These suites install and remove Moksha (Dev), which contains the shared renderer, so its slot must be empty. Check both signed identities before release. Use the owner's controlled fixtures for actions.
 
 ## On a device
 
-A change that reaches a device is also checked on one, with the [device checklist](device-checklist.md): the in-place upgrade, the standing checklist, publishing and installing, the presentation scenarios and the contract matrix. Run the parts the change touches, and all of it before a release.
+A change that reaches a device is also checked on one, with the [device checklist](device-checklist.md): the in-place upgrade, the standing checklist, installation, the presentation scenarios and the contract matrix. Run the parts the change touches, and all of it before a release.
 
 - Follow **Devices** in the Moksha `AGENTS.md` and the [moksha-emulator](../moksha-emulator/SKILL.md) skill: your thread's own emulator, its serial on every command, Moksha (Dev) as the app under test, a question first when a step would erase data, and the phone only with permission.
 - `adb` is at `$ANDROID_HOME/platform-tools/adb`, not on `PATH`. The `moksha applet` device commands fail with `ENOENT` when `ANDROID_HOME` is unset.

@@ -2,6 +2,19 @@
 
 Choose [Kotlin](applet/kotlin/), [Java](applet/java/), [React Native](applet/react-native/) or [Flutter](applet/flutter/) for the Android screen. Use the [page SDK](applet/page/) for website interactions and the [Go SDK](servelet/go/) for optional local services.
 
+## Choose dependencies
+
+| Task | Published dependency |
+| --- | --- |
+| Build a Kotlin or Java screen | Maven group `computer.nirvana.moksha`, with `sdk-kotlin` or `sdk-java` |
+| Select Standalone or Lite | `provider-embedded` or `provider-shared` in the same group |
+| Read the website or build a React Native screen | `@nirvanacp/moksha` on npm |
+| Generate, check or build a project | `@nirvanacp/cli` on npm |
+| Build a Flutter screen | `moksha` on pub.dev |
+| Build a local service | Go module under [servelet/go](servelet/go/) |
+
+The Android SDK and provider bring in the other libraries as needed. The client and runtime API define the session boundary. The runtime and browser handle website work. Runtime IPC carries Lite messages, and diagnostics supports local troubleshooting. Let the CLI stage a compatible set.
+
 ## Local builds
 
 Run `npm run build:local` after editing the JavaScript packages. This builds the CLI, checks generated contracts and records package hashes in target/local/manifest.json.
@@ -20,7 +33,7 @@ For an unpublished Android SDK, export the libraries with `android/gradlew -p an
 
 ## SDK release workflow
 
-Merging into `main` releases the SDKs. The **SDK release** workflow reads the version in `package.json` and publishes it to each registry that does not have it yet. A merge that leaves the version unchanged finds nothing to do. Published versions cannot be replaced, so fix a bad release with a new version. Android applications stay private.
+The [SDK release workflow](../.github/workflows/sdk-release.yml) runs on a push to `main`. Protect that branch against direct pushes to require a reviewed merge. The **SDK release** workflow reads the version in `package.json` and publishes it to each registry that does not have it yet. If every registry already has that version, there is nothing to publish. A missing artifact can still trigger work at an unchanged version. Published versions cannot be replaced, so fix a bad release with a new version. Android applications stay private.
 
 The workflow runs these jobs in order. A failed job stops the ones after it.
 
@@ -32,7 +45,7 @@ The workflow runs these jobs in order. A failed job stops the ones after it.
 
 If a job fails, fix the cause and choose **Re-run failed jobs**. Versions that are already public are skipped. If the Maven upload timed out, check the deployment in the Central Portal first.
 
-To rehearse, run **SDK release** by hand from the Actions tab. It builds unsigned packages, attaches them to the run and publishes nothing.
+Check the separate [SDK tags](../.github/workflows/sdk-tags.yml) runs and public registry entries before declaring success. Dispatching that workflow can publish. To rehearse, run **SDK release** by hand from the Actions tab. It builds unsigned packages, attaches them to the run and publishes nothing.
 
 ### Set up the registries once
 
@@ -48,3 +61,9 @@ Add required reviewers to an environment only if you want to approve each releas
 - **npm.** A trusted publisher can only be added to a package that exists. The first release therefore uses a short-lived token that can write to the `@nirvanacp` scope. For later releases add a trusted publisher to both packages with the repository `nirvanacp/moksha`, the workflow `sdk-release.yml`, the environment `npm` and permission to run `npm publish`. npm expects a first publish from it within two days, so add it just before a release. Then delete the token.
 - **pub.dev.** Publish the first version by hand after Maven Central has it. From the released commit run `flutter pub publish` in `sdk/applet/flutter`. Then open the package's Admin tab, move it to the verified publisher and enable publishing from GitHub Actions. Use the repository `nirvanacp/moksha`, the tag pattern `flutter-v{{version}}`, `workflow_dispatch` events and the environment `pub-dev`.
 - **Go.** The tag is the release. It needs no account.
+
+## Operator checklist
+
+Before a first release, verify registry ownership and create the environments above. Check that GPG and the GitHub CLI are available before preparing Maven credentials. The signing key and its passphrase come from the same GPG key pair. CENTRAL_USERNAME and CENTRAL_PASSWORD are the two fields of one generated Sonatype token. Each prompt takes only the named value. A saved secret name cannot confirm its contents. If an export fails, stop before saving it. Keep signing backups and revocation material in secure storage.
+
+For recurring releases, confirm that both npm packages have a trusted publisher and that Flutter automation is enabled. Review credential expiry privately. Compare the preview revision with the proposed merge. After publication verify the exact Maven coordinates, npm versions, pub.dev archive and Go module using a clean consumer. Keep Android app signing separate.

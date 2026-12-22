@@ -37,3 +37,7 @@ Use this only when the developer explicitly asks, in the current request, to pus
 2. Push in the dependency order of step 3 above with `git -C <path> push origin develop`, never with force. Use step 4 only for an SSH authentication failure before a push reaches the remote. Never retry a rejected update.
 3. If a push is refused, because a ruleset protects the branch or `origin/develop` has commits the local branch lacks, stop the publication sequence and report the refusal. Do not rebase, merge or force.
 4. Report each repository's pushed commit range, or why it was not pushed. No pull request is opened.
+
+## Report readiness
+
+Distinguish push order from merge dependencies. For each PR give the base, head, checks, unresolved blockers and consequences of merging. Identify independent PRs. Lead with any reason to wait before giving the merge order. Check the reviewed revision against the preview. A push to main can publish missing SDK versions. See [release preparation](../moksha-release/SKILL.md). Never recommend bypassing branch protections.

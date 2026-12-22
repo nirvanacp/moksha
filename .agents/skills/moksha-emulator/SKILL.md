@@ -7,13 +7,17 @@ description: Get an Android emulator for this thread, find its adb serial, insta
 
 The rules in **Devices** of the Moksha `AGENTS.md` always apply: one emulator per thread, never another thread's emulator, a serial on every command, the physical phone only when the user asks in the current task, and Moksha (Dev) for all work, never the production app unless the developer explicitly names it. This skill is the procedure.
 
+## Before the first change
+
+Within authorized scope identify the assigned device, installed variants, version codes, intended changes and final inventory. Distinguish production, Dev, Standalone and Lite by package ID. Do not inspect production without explicit permission. Ask separately for each phone operation and before any data loss under the root rules. Keep temporary checks identifiable. At completion compare the authorized inventory to the intended state, remove temporary installs within permissions and report retained apps and any outstanding cleanup.
+
 ## 1. Run the cleanup when it is due
 
-Each emulator takes several gigabytes, so the verification AVDs expire on a 3-day cycle: every 3 days the two most recently used ones stay and the rest are deleted. The cycle covers only `Moksha_Verify_API_37_<n>` and the AVDs made before the app was renamed, `Hacklet_Verify_API_37` and `Hacklet_Verify_API_37_<n>`; never delete any other AVD, such as `Medium_Phone`.
+Each emulator takes several gigabytes, so the verification AVDs expire on a 3-day cycle: every 3 days the two most recently used ones stay and the rest are deleted. The cycle covers only `Moksha_Verify_API_37_<n>`; never delete any other AVD, such as `Medium_Phone`.
 
 1. Check the marker file `~/.android/avd/.moksha-avd-cleanup`. When it exists and is less than 3 days old (`find ~/.android/avd/.moksha-avd-cleanup -mtime -3` prints it), skip the cleanup.
-2. Otherwise rank those AVDs by last use, newest first: `find ~/.android/avd -maxdepth 2 -name userdata-qemu.img.qcow2 \( -path "*/Moksha_Verify_API_37*" -o -path "*/Hacklet_Verify_API_37*" \) -exec ls -t {} +`. The emulator writes this file while it runs; an AVD that has never booted has none and counts as the oldest.
-3. Keep the first two. Delete each other one with `"$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" delete avd -n <name>`, unless it is booted: an AVD that `adb -s <serial> emu avd name` reports for a serial in `adb devices` belongs to a running thread and stays until the next cycle.
+2. Otherwise rank those AVDs by last use, newest first: `find ~/.android/avd -maxdepth 2 -name userdata-qemu.img.qcow2 -path "*/Moksha_Verify_API_37_*.avd/*" -exec ls -t {} +`. The emulator writes this file while it runs; an AVD that has never booted has none and counts as the oldest.
+3. Exclude any name that does not match `^Moksha_Verify_API_37_[0-9]+$` exactly. Keep the first two. Delete each other one with `"$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" delete avd -n <name>`, unless it is booted: an AVD that `adb -s <serial> emu avd name` reports for a serial in `adb devices` belongs to a running thread and stays until the next cycle.
 4. `touch ~/.android/avd/.moksha-avd-cleanup` to start the next 3-day cycle, and name the deleted AVDs in the response.
 
 A deleted AVD loses its installs and signed-in sessions.
