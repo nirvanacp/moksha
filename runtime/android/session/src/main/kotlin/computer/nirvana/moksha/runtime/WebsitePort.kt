@@ -100,6 +100,8 @@ internal class WebsitePort(
     internal val activeWatches: Int get() = watches.size
     private val watches = mutableMapOf<String, Watch>()
     private var reply: JavaScriptReplyProxy? = null
+    /** A document of this generation has spoken, though its handshake may still be on its way. */
+    private var heard = false
     private var closed = false
     private var verified: OwnerGate.Proof? = null
     private var revocation: Closeable? = null
@@ -125,6 +127,7 @@ internal class WebsitePort(
         try {
             WebViewCompat.addWebMessageListener(page, name, setOf(origin)) { _, msg, source, main, channel ->
                 if (!closed && main && source.toString() == origin && msg.type == WebMessageCompat.TYPE_STRING) {
+                    heard = true
                     val raw = msg.data ?: return@addWebMessageListener
                     if (raw.length > Versions.MAX_BYTES || raw.toByteArray().size > Versions.MAX_BYTES) {
                         failure("overload")
@@ -691,12 +694,15 @@ internal class WebsitePort(
 
     /** Invalidate the old channel before trusting a hello from the next document. */
     fun navigating(nextGeneration: Long) {
-        if (closed || reply == null) return
+        // An unanswered hello counts too: reusing its generation would have the next page refused.
+        if (closed || !heard) return
         require(nextGeneration > generation)
         lockAccount()
         launches.toList().forEach { it.close() }
-        bridge.signal(context, """{"kind":"lost","generation":$generation}""")
+        // The renderer may not know a document whose handshake is unfinished, and refuses its loss.
+        if (reply != null) bridge.signal(context, """{"kind":"lost","generation":$generation}""")
         reply = null
+        heard = false
         active = null
         turn = 0L
         generation = nextGeneration
