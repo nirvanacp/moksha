@@ -256,26 +256,26 @@ class _LogoState extends State<_Logo> with SingleTickerProviderStateMixin {
       );
 }
 
-/// Draws the logo: a rim, a hub and eight spokes on a 60 by 60 grid.
+/// The outlined Moksha logo, for sizes above 48 pixels. The numbers come from
+/// brand/chakra/ in github.com/nirvanacp/moksha, on a 720 by 720 grid.
 class _Wheel extends CustomPainter {
   const _Wheel(this.color);
   final Color color;
 
   @override
   void paint(Canvas canvas, Size size) {
-    canvas.scale(size.width / 60);
-    canvas.translate(30, 30);
-    final fill = Paint()..color = color;
-    Paint line(double width) => Paint()
+    canvas.scale(size.width / 720);
+    canvas.translate(360, 360);
+    final line = Paint()
       ..color = color
       ..style = PaintingStyle.stroke
-      ..strokeCap = StrokeCap.round
-      ..strokeWidth = width;
-    canvas.drawCircle(Offset.zero, 19, line(5));
-    canvas.drawCircle(Offset.zero, 6.5, fill);
+      ..strokeWidth = 32;
+    for (final radius in [256.0, 200.0, 56.0]) {
+      canvas.drawCircle(Offset.zero, radius, line);
+    }
     for (var spoke = 0; spoke < 8; spoke++) {
-      canvas.drawLine(const Offset(0, 5), const Offset(0, 18), line(3.6));
-      canvas.drawCircle(const Offset(0, 25.5), 3.6, fill);
+      canvas.drawLine(const Offset(0, -56), const Offset(0, -200), line);
+      canvas.drawCircle(const Offset(0, -312), 32, line);
       canvas.rotate(pi / 4);
     }
   }

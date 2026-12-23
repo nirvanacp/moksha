@@ -66,9 +66,12 @@ function Button({ label, onPress, disabled }) {
   </Pressable>;
 }
 
-/** The Moksha logo, turning once every 12 seconds: a rim, a hub and eight spokes on a 60 by 60 grid. Put your own image here. */
+/**
+ * The outlined Moksha logo, turning once every 12 seconds. Put your own image here.
+ * The numbers come from brand/chakra/ in github.com/nirvanacp/moksha, on a 720 by 720 grid.
+ */
 function Logo({ size }) {
-  const { accent, paper } = useColors();
+  const { accent } = useColors();
   const turn = useRef(new Animated.Value(0)).current;
   useEffect(() => {
     const spin = Animated.loop(Animated.timing(turn, { toValue: 1, duration: 12000, easing: Easing.linear, useNativeDriver: true }));
@@ -79,17 +82,20 @@ function Logo({ size }) {
     const changes = AccessibilityInfo.addEventListener('reduceMotionChanged', follow);
     return () => { current = false; changes.remove(); spin.stop(); };
   }, [turn]);
-  const box = (left, top, width, height, style) => <View style={{ position: 'absolute', left: left * size / 60, top: top * size / 60,
-    width: width * size / 60, height: height * size / 60, borderRadius: size, backgroundColor: accent, ...style }} />;
+  const unit = size / 720;
+  // A circle with a line 32 wide, centred on its radius.
+  const ring = (radius, centre = 360) => <View style={{ position: 'absolute', left: (344 - radius) * unit, top: (centre - radius - 16) * unit,
+    width: (2 * radius + 32) * unit, height: (2 * radius + 32) * unit, borderRadius: size, borderWidth: 32 * unit, borderColor: accent }} />;
   const rotate = turn.interpolate({ inputRange: [0, 1], outputRange: ['0deg', '360deg'] });
   return <Animated.View style={{ width: size, height: size, transform: [{ rotate }] }}>
-    {box(8.5, 8.5, 43, 43, { backgroundColor: paper, borderWidth: 5 * size / 60, borderColor: accent })}
+    {ring(256)}
+    {ring(200)}
+    {ring(56)}
     {[0, 45, 90, 135, 180, 225, 270, 315].map(angle =>
       <View key={angle} style={{ position: 'absolute', width: size, height: size, transform: [{ rotate: angle + 'deg' }] }}>
-        {box(26.4, 0.9, 7.2, 7.2)}
-        {box(28.2, 12, 3.6, 13)}
+        {ring(32, 48)}
+        <View style={{ position: 'absolute', left: 344 * unit, top: 160 * unit, width: 32 * unit, height: 144 * unit, backgroundColor: accent }} />
       </View>)}
-    {box(23.5, 23.5, 13, 13)}
   </Animated.View>;
 }
 

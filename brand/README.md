@@ -34,6 +34,10 @@ Maroon is `#5e1a14` and beige is `#f7f1e6`. Use beige, not white, as the light c
 | `apps/manager/src/main/res/drawable/ic_moksha_mark.xml` | Solid, tinted |
 | `apps/manager/src/main/res/drawable/ic_launcher_foreground.xml` | Solid, colored by `values/launcher.xml` |
 | `apps/manager/src/main/res/drawable/ic_stat_moksha.xml` | Solid, white |
+| `cli/templates/starter/res/main/drawable/moksha_logo.xml` | Outlined, tinted |
+| `cli/templates/starter/res/main/drawable/launcher_foreground.xml` | Solid, beige |
 | `runtime/android/providers/shared/src/main/res/drawable/moksha_badge.xml` | Solid, colored by `values/moksha_badge.xml` |
 
-When the logo changes, update the SVGs first and then every copy in this table.
+The starter also draws the outlined logo in code, in `cli/templates/starter/flutter/main.dart` and `cli/templates/starter/react-native/index.js`.
+
+When the logo changes, update the SVGs first and then every copy listed here.
