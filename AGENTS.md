@@ -47,6 +47,10 @@ Answer questions, diagnoses and opinions with read-only investigation. Clarify a
 
 State the outcome and ordered steps for substantial work. Keep a short checklist of finished, active and remaining work. Report blockers and developer actions when they change. Continue independent work. Explain decisions plainly. Use workspace unslop for substantive writing. Prefer simple, readable code consistent with the architecture.
 
+## Chakra logo
+
+Whenever a task mentions, uses or creates a chakra logo, the wheel or the Moksha mark, read [the logo reference](brand/README.md) and use its four SVGs in `brand/chakra/`. Never draw a new one. The outlined (hollow) logo is for large sizes and the solid (filled) logo is for very small sizes. Convert the SVG when a platform needs another format.
+
 ## Skills
 
 Read the matching `.agents/skills/<name>/SKILL.md` when triggered. Resolve its references from its own directory.
