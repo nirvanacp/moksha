@@ -50,7 +50,7 @@ function uninstall(id) {
 }
 function sample(lang, id) {
   const dir = join(temp, lang);
-  const cli = 'cli/bin/moksha.mjs';
+  const cli = 'cli/moksha/bin/moksha.mjs';
   run(cli, ['applet', 'create', dir, '--target', lang, '--mode', 'embedded', '--origin',
     'https://example.invalid', '--id', 'test.isolation.' + lang]);
   const source = join(dir, 'src/main/java/applet');
@@ -72,7 +72,7 @@ try {
   if (packagesOnDevice().includes('package:' + manager)) throw Error('Isolation needs an empty Dev slot');
   for (const [lang, id] of Object.entries(packages)) sample(lang, id);
   probe('standalone');
-  install(manager, join(root, 'apps/manager/build/outputs/apk/developer/app-developer.apk'));
+  install(manager, join(root, 'apps/moksha/build/outputs/apk/developer/app-developer.apk'));
   probe('coexist');
   uninstall(manager);
   uninstall(packages.kotlin);

@@ -9,7 +9,7 @@ This guide covers building the Moksha app from source, choosing a build type, re
 - JDK 17 and the Android SDK with platform 37, NDK 28.2.13676358, and `ANDROID_HOME` set
 - Go 1.24 or later, for local servelet builds
 
-`android/tools/build.mjs` checks each version and prints the install command for a missing one.
+`tools/build/android.mjs` checks each version and prints the install command for a missing one.
 
 ## Build from a clean checkout
 
@@ -26,7 +26,7 @@ For an unsigned release build run `android/gradlew -p android :app:assembleRelea
 
 ## Build types
 
-The manager developer variant uses `computer.nirvana.moksha.dev`. Production uses `computer.nirvana.moksha`. The debug variant also uses the production ID unless you override it. Only use Dev for verification. Each contains the renderer that Lite applets share. Developer Lite builds connect to Dev and release Lite builds connect to production. Applets are independent APKs.
+The developer variant of the Moksha app uses `computer.nirvana.moksha.dev`. Production uses `computer.nirvana.moksha`. The debug variant also uses the production ID unless you override it. Only use Dev for verification. Each contains the renderer that Lite applets share. Developer Lite builds connect to Dev and release Lite builds connect to production. Applets are independent APKs.
 
 ## Signing
 
@@ -45,7 +45,7 @@ Without all four, `release` is unsigned and `developer` is signed with the debug
 
 Lite uses the renderer inside Moksha. Build Moksha (Dev) with `android/gradlew -p android :app:assembleDeveloper`. Lite verifies the Moksha package and its signing certificate before binding. Release applets must pin the production certificate installed on users’ phones. For Play distribution this can differ from the upload certificate. Standalone contains its own renderer and does not need Moksha. Install each variant separately. Changing distribution does not migrate data.
 
-Both variants use the name you give the applet, and developer builds add "(Dev)". The Lite icon carries a small Moksha badge in its bottom right corner. The badge has a maroon background in production and a white one in developer builds. See [the distribution guide](../factory/common/distribution.md) for the icon files.
+Both variants use the name you give the applet, and developer builds add "(Dev)". The Lite icon carries a small Moksha badge in its bottom right corner. The badge has a maroon background in production and a white one in developer builds. See [the CLI templates](../cli/moksha/templates/native/) for the icon files.
 
 ## Releases
 

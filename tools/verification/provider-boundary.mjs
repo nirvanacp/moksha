@@ -1,5 +1,5 @@
 // Check the published graph consumed by external builds, including runtime-only edges.
-import { androidSource } from '../../cli/tools/artifacts.mjs';
+import { androidSource } from '../../cli/moksha/src/artifacts.mjs';
 import { readFileSync, readdirSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { execFileSync } from 'node:child_process';
@@ -8,7 +8,7 @@ const root = resolve(import.meta.dirname, '../..');
 const { version } = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'));
 const group = 'computer.nirvana.moksha';
 const wire = readFileSync(join(root, 'runtime/android/ipc/src/main/kotlin/computer/nirvana/moksha/ipc/Wire.kt'), 'utf8');
-const cli = readFileSync(join(root, 'cli/tools/applet/native.mjs'), 'utf8');
+const cli = readFileSync(join(root, 'cli/moksha/src/applet/native.mjs'), 'utf8');
 const required = wire.match(/val required = setOf\(([^)]+)\)/)?.[1];
 const advertised = cli.match(/requiredFeatures: lite \? \[([^\]]+)\]/)?.[1];
 if (!required || !advertised || required !== advertised.replaceAll("'", '"'))
@@ -34,8 +34,8 @@ for (const name of modules) {
       throw Error('Implementation reference in ' + name + '/' + path);
   }
 }
-for (const folder of ['cli/templates/native', 'factory/examples', 'sdk/applet/flutter/android/src/main',
-  'sdk/applet/react-native/android/src/main']) {
+for (const folder of ['cli/moksha/templates/native', 'cli/moksha/templates/examples', 'sdk/flutter/android/src/main',
+  'sdk/react-native/android/src/main']) {
   const base = join(root, folder);
   for (const path of readdirSync(base, { recursive: true })) {
     if (!/\.(kt|java|gradle|kts)$/.test(path)) continue;

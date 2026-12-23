@@ -1,7 +1,7 @@
 //! GitHub: repository input, request URLs, the few response fields the host reads, and the ETag
 //! cache. Responses are read with `serde_json::Value` lookups, so unknown fields never break them.
 use crate::{applets::write_atomic, imports, remote::Repository, semver::Version};
-use moksha_contracts::Provider;
+use moksha_contracts::{Provider, legacy::KIT_FOLDERS};
 use serde_json::{Value, json};
 use std::{fs, path::PathBuf};
 
@@ -180,8 +180,8 @@ pub fn parse_commit(sha: &str) -> Result<String, String> {
 }
 
 /// Folders the applet search never enters, as in `moksha applet applets`: dependencies, build
-/// output, kit copies, servelets and kept history.
-const SKIPPED_FOLDERS: [&str; 10] = ["node_modules", "dist", "build", "published", "hacklet", "let", "factory", "legacy", "servelets", "target"];
+/// output, guidance, servelets and kept history. `KIT_FOLDERS` are skipped too.
+const SKIPPED_FOLDERS: [&str; 8] = ["node_modules", "dist", "build", "published", "mstack", "legacy", "servelets", "target"];
 /// How many folders below the repository root an applet directory may be.
 pub const MAX_APPLET_DEPTH: usize = 6;
 
@@ -197,7 +197,7 @@ pub fn applet_directories(paths: &[&str]) -> Vec<String> {
         .filter_map(|p| p.strip_suffix("/applet.json"))
         .filter(|directory| {
             let parts: Vec<&str> = directory.split('/').collect();
-            parts.len() <= MAX_APPLET_DEPTH && parts.iter().all(|part| !part.starts_with('.') && !SKIPPED_FOLDERS.contains(part))
+            parts.len() <= MAX_APPLET_DEPTH && parts.iter().all(|part| !part.starts_with('.') && !SKIPPED_FOLDERS.contains(part) && !KIT_FOLDERS.contains(part))
         })
         .collect();
     found.sort_unstable();
@@ -249,7 +249,7 @@ pub fn tree_truncated(body: &Value) -> bool {
     body.get("truncated").and_then(Value::as_bool) == Some(true)
 }
 
-/// API responses by URL, with their ETags, in `files/hacklet/github-cache/`.
+/// API responses by URL, with their ETags, in `files/moksha/github-cache/`.
 pub struct Cache {
     pub directory: PathBuf,
 }
@@ -302,7 +302,7 @@ mod tests {
     /// Share discovery fixtures with the CLI.
     #[test]
     fn finds_applets_like_the_cli() {
-        let file = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../cli/test/tools/layouts.json");
+        let file = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/fixtures/layouts.json");
         let text = std::fs::read_to_string(&file).unwrap_or_else(|e| panic!("{}: {e}. Run npm run setup.", file.display()));
         let cases: Value = serde_json::from_str(&text).expect("layouts.json");
         for case in cases["cases"].as_array().expect("cases") {

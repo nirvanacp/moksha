@@ -71,7 +71,7 @@ jobs:
           npm run build:local
           npm test
           npm run check:packages
-          npm run factory:check
+          npm run kit:check
           npm run check:contracts
           cargo test --workspace --locked
           cargo clippy --workspace --locked -- -D warnings

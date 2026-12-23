@@ -1473,7 +1473,7 @@ mod tests {
     }
 
     #[test]
-    fn pages_learn_that_this_hacklet_routes_inside_the_page() {
+    fn pages_learn_that_this_applet_routes_inside_the_page() {
         let limits = serde_json::to_value(Limits::default()).expect("limits");
         assert_eq!(limits["inPageNavigation"], json!(true));
     }

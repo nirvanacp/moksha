@@ -1,13 +1,13 @@
 import { createHash } from 'node:crypto';
 import { addVectors } from './fixtures/toolkits.mjs';
 import { execFileSync } from 'node:child_process';
-import { checkProvider } from '../../cli/tools/applet/provider.mjs';
+import { checkProvider } from '../../cli/moksha/src/applet/provider.mjs';
 import { readFileSync, writeFileSync, copyFileSync, appendFileSync, mkdtempSync, rmSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { resolve, join } from 'node:path';
 
 const root = resolve(import.meta.dirname, '../..');
-const cli = join(root, 'cli/bin/moksha.mjs');
+const cli = join(root, 'cli/moksha/bin/moksha.mjs');
 if (!process.env.ANDROID_HOME) throw Error('Set ANDROID_HOME to build Android consumers');
 const [, , device, application, subset] = process.argv;
 const timing = subset === 'timing';
@@ -57,7 +57,7 @@ try {
     requireEmpty(service);
     execFileSync(join(root, 'android/gradlew'), ['-p', join(root, 'android'), '--max-workers=2',
       ':app:assembleDeveloper'], { stdio: 'inherit' });
-    const apk = join(root, 'apps/manager/build/outputs/apk/developer/app-developer.apk');
+    const apk = join(root, 'apps/moksha/build/outputs/apk/developer/app-developer.apk');
     install(service, apk);
   }
   const ids = new Set();
@@ -113,13 +113,13 @@ try {
       writeFileSync(file, probe);
     }
     if (device && ['flutter', 'react-native'].includes(target)) addVectors(base, target);
-    applet('kit', 'verify', join(base, 'factory'), '--target', target);
     const ext = { kotlin: 'kt', java: 'java', flutter: 'dart', 'react-native': 'js' }[target];
-    const example = join(base, 'factory/examples', target + '.' + ext);
+    const example = join(root, 'cli/moksha/templates/examples', target + '.' + ext);
     if (target === 'flutter') {
       copyFileSync(example, join(base, 'lib/settings.dart'));
     } else if (target === 'react-native') {
-      appendFileSync(join(base, 'index.js'), "\nimport './factory/examples/react-native.js';\n");
+      copyFileSync(example, join(base, 'settings-example.js'));
+      appendFileSync(join(base, 'index.js'), "\nimport './settings-example.js';\n");
     } else {
       copyFileSync(example, join(base, 'src/main/java/applet/Settings.' + ext));
     }
@@ -172,7 +172,7 @@ try {
     const suites = timing ? ['native-timing'] : faults ? ['missing-runtime', 'lost-runtime', 'removed-runtime'] : toolkit ? [subset] : lite ? ['lite-restore'] : consumersOnly ? ['consumers'] : ['consumers', 'toolkits', 'react-sdk', 'adapter'];
     for (const suite of suites) {
       if (faults && suite === 'lost-runtime') install('computer.nirvana.moksha.dev',
-        join(root, 'apps/manager/build/outputs/apk/developer/app-developer.apk'));
+        join(root, 'apps/moksha/build/outputs/apk/developer/app-developer.apk'));
       if (faults && suite === 'removed-runtime') {
         const service = 'computer.nirvana.moksha.dev';
         if (installed.at(-1) !== service || !adb('uninstall', service).endsWith('Success')) throw Error('Runtime removal failed');

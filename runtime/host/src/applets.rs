@@ -11,7 +11,7 @@ use crate::{
 };
 use moksha_contracts::{
     AppletStatus, Bundle, BundleHeader, Channel, Compatibility, Direction, LauncherEntry, Manifest, Mismatch, ReleaseCapabilities,
-    foreground_origin,
+    foreground_origin, legacy::SCREENS_PATH,
 };
 use serde::{Deserialize, Serialize};
 use std::{
@@ -287,7 +287,7 @@ impl Applets {
     }
 
     pub fn foreground_url(&self, applet_id: &str, revision: u64, entry: &str) -> String {
-        format!("{}/hacklet/{applet_id}/{revision}/{entry}", foreground_origin(applet_id))
+        format!("{}/{SCREENS_PATH}/{applet_id}/{revision}/{entry}", foreground_origin(applet_id))
     }
 
     /// The revision's `page.js`, from memory after the first read.

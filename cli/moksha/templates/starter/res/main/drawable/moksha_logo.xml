@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The outlined Moksha logo, for sizes above 48 dp. Converted from brand/chakra/ in github.com/nirvanacp/moksha. The screen tints it with the accent colour. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="60dp"
+    android:height="60dp"
+    android:viewportWidth="736"
+    android:viewportHeight="736">
+    <group
+        android:translateX="368"
+        android:translateY="368">
+        <path
+            android:fillColor="#00000000"
+            android:strokeColor="#FF000000"
+            android:strokeWidth="32"
+            android:pathData="M-256,0a256,256 0 1,0 512,0a256,256 0 1,0 -512,0zM-200,0a200,200 0 1,0 400,0a200,200 0 1,0 -400,0zM-56,0a56,56 0 1,0 112,0a56,56 0 1,0 -112,0zM0,-56L0,-200M39.6,-39.6L141.42,-141.42M56,0L200,0M39.6,39.6L141.42,141.42M0,56L0,200M-39.6,39.6L-141.42,141.42M-56,0L-200,0M-39.6,-39.6L-141.42,-141.42M-32,-320a32,32 0 1,0 64,0a32,32 0 1,0 -64,0zM194.27,-226.27a32,32 0 1,0 64,0a32,32 0 1,0 -64,0zM288,0a32,32 0 1,0 64,0a32,32 0 1,0 -64,0zM194.27,226.27a32,32 0 1,0 64,0a32,32 0 1,0 -64,0zM-32,320a32,32 0 1,0 64,0a32,32 0 1,0 -64,0zM-258.27,226.27a32,32 0 1,0 64,0a32,32 0 1,0 -64,0zM-352,0a32,32 0 1,0 64,0a32,32 0 1,0 -64,0zM-258.27,-226.27a32,32 0 1,0 64,0a32,32 0 1,0 -64,0z" />
+    </group>
+</vector>

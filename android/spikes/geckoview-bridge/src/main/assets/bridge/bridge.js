@@ -1,7 +1,7 @@
 // Document-start stub. Runs in the content-script world before any website script.
 (() => {
   if (window.top !== window) return;
-  const port = browser.runtime.connectNative("hacklet");
+  const port = browser.runtime.connectNative("moksha");
   const listeners = [];
   const queue = [];
   // Page-world history hook, installed synchronously: forwards the website's calls to the
@@ -13,7 +13,7 @@
       return history[name](...args);
     }, page);
   }
-  window.__hackletBridge = {
+  window.__mokshaBridge = {
     postMessage(text) { port.postMessage({ type: "message", data: String(text) }); },
     addEventListener(type, listener) { if (type === "message") listeners.push(listener); },
   };

@@ -1,5 +1,5 @@
 // The Moksha version, kept in one place per build system: versionName and versionCode in
-// apps/manager/build.gradle.kts, the [workspace.package] version of the crates in Cargo.toml and
+// apps/moksha/build.gradle.kts, the [workspace.package] version of the crates in Cargo.toml and
 // Cargo.lock, npm workspaces and their lock.
 // Android builds are distributed privately.
 //
@@ -19,12 +19,12 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const GRADLE = 'apps/manager/build.gradle.kts';
+const GRADLE = 'apps/moksha/build.gradle.kts';
 const CARGO = 'Cargo.toml';
 const LOCK = 'Cargo.lock';
 const PACKAGE = 'package.json';
-const WORKSPACES = ['', 'contracts/typescript', 'sdk/applet/shared/core', 'sdk/applet/page', 'cli', 'create-moksha-app', 'sdk/applet/shared/react', 'sdk/applet/react-native'];
-const FLUTTER = 'sdk/applet/flutter/pubspec.yaml';
+const WORKSPACES = ['', 'contracts/typescript', 'sdk/core', 'sdk/page', 'cli/moksha', 'cli/create-moksha-app', 'sdk/react', 'sdk/react-native'];
+const FLUTTER = 'sdk/flutter/pubspec.yaml';
 const NPM_LOCK = 'package-lock.json';
 const manifest = dir => path.join(dir, PACKAGE);
 

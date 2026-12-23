@@ -5,7 +5,7 @@ description: Explain a Moksha user journey or compare architecture choices befor
 
 # Architecture decisions
 
-Start with one person and a concrete action. For a question, answer at the requested depth and stay read-only. Trace a real example through [the data path](../../../HOWITWORKS.md) and [source map](../../references/workspace.md). Verify the current implementation before quoting a path. Explain an unfamiliar term at first use. Offer the component detail after the short explanation.
+Start with one person and a concrete action. For a question, answer at the requested depth and stay read-only. Trace a real example through [the data path](../../../README.md#how-it-works) and [source map](../../references/workspace.md). Verify the current implementation before quoting a path. Explain an unfamiliar term at first use. Offer the component detail after the short explanation.
 
 ## Compare designs
 

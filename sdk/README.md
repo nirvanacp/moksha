@@ -1,6 +1,6 @@
 # Build with Moksha
 
-Choose [Kotlin](applet/kotlin/), [Java](applet/java/), [React Native](applet/react-native/) or [Flutter](applet/flutter/) for the Android screen. Use the [page SDK](applet/page/) for website interactions and the [Go SDK](servelet/go/) for optional local services.
+Choose [Kotlin](kotlin/), [Java](java/), [React Native](react-native/) or [Flutter](flutter/) for the Android screen. Use the [page SDK](page/) for website interactions and the [Go SDK](servelet/go/) for optional local services.
 
 ## Choose dependencies
 
@@ -9,7 +9,7 @@ Choose [Kotlin](applet/kotlin/), [Java](applet/java/), [React Native](applet/rea
 | Build a Kotlin or Java screen | Maven group `computer.nirvana.moksha`, with `sdk-kotlin` or `sdk-java` |
 | Select Standalone or Lite | `provider-embedded` or `provider-shared` in the same group |
 | Read the website or build a React Native screen | `@nirvanacp/moksha` on npm |
-| Start a project | `npm create moksha-app@latest`, the package [create-moksha-app](../create-moksha-app/) on npm |
+| Start a project | `npm create moksha-app@latest`, the package [create-moksha-app](../cli/create-moksha-app/) on npm |
 | Generate, check or build a project | `@nirvanacp/cli` on npm |
 | Build a Flutter screen | `moksha` on pub.dev |
 | Build a local service | Go module under [servelet/go](servelet/go/) |
@@ -24,7 +24,7 @@ When you build an applet with the workspace CLI, it runs exportEmbeddedSdk or ex
 
 A local build can therefore use a change before publication. Rebuild the applet to pick up the change. An installed APK retains the libraries it was built with.
 
-See [examples](../examples/) for runnable commands and [build instructions](../CONTRIBUTING.md#build-a-native-android-applet) for Lite signing requirements.
+See [examples](../docs/examples.md) for runnable commands and [build instructions](../CONTRIBUTING.md#build-a-native-android-applet) for Lite signing requirements.
 
 ## Rehearse the npm release
 
@@ -64,8 +64,8 @@ Add required reviewers to an environment only if you want to approve each releas
 
 - **Maven Central.** Verify the namespace that belongs to the domain `nirvana.computer` and create a user token. Use a PGP key made for publishing, never an Android signing key, and send its public half to a key server.
 - **npm.** A trusted publisher can only be added to a package that exists. The first release therefore uses a short-lived token that can write to the `@nirvanacp` scope. For later releases add a trusted publisher to all three packages with the repository `nirvanacp/moksha`, the workflow `sdk-release.yml`, the environment `npm` and permission to run `npm publish`. npm expects a first publish from it within two days, so add it just before a release. Then delete the token.
-- **create-moksha-app.** This package has no scope, because `npm create moksha-app` looks for exactly that name. Publish its first version by hand once `@nirvanacp/cli` has the same version. Download `sdk-preview` from the release run, check it against `SHA256SUMS` and run `npm publish ./create-moksha-app-<VERSION>.tgz --access public --ignore-scripts`. Then add the trusted publisher. Never publish the `create-moksha-app` folder itself, whose dependency has a workspace-only name.
-- **pub.dev.** Publish the first version by hand after Maven Central has it. From the released commit run `flutter pub publish` in `sdk/applet/flutter`. Then open the package's Admin tab, move it to the verified publisher and enable publishing from GitHub Actions. Use the repository `nirvanacp/moksha`, the tag pattern `flutter-v{{version}}`, `workflow_dispatch` events and the environment `pub-dev`.
+- **create-moksha-app.** This package has no scope, because `npm create moksha-app` looks for exactly that name. Publish its first version by hand once `@nirvanacp/cli` has the same version. Download `sdk-preview` from the release run, check it against `SHA256SUMS` and run `npm publish ./create-moksha-app-<VERSION>.tgz --access public --ignore-scripts`. Then add the trusted publisher. Never publish the `cli/create-moksha-app` folder itself, whose dependency has a workspace-only name.
+- **pub.dev.** Publish the first version by hand after Maven Central has it. From the released commit run `flutter pub publish` in `sdk/flutter`. Then open the package's Admin tab, move it to the verified publisher and enable publishing from GitHub Actions. Use the repository `nirvanacp/moksha`, the tag pattern `flutter-v{{version}}`, `workflow_dispatch` events and the environment `pub-dev`.
 - **Go.** The tag is the release. It needs no account.
 
 ## Operator checklist

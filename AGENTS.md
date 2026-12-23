@@ -2,21 +2,25 @@
 
 ## What Moksha is
 
-Applets are independent Android apps. Standalone includes its renderer. Lite uses the renderer in Moksha over Binder after consent. Keep one client API. Browser, account proof, input and storage stay in the applet. See [how it works](HOWITWORKS.md) and [distribution and naming](.agents/references/distribution.md).
+Applets are independent Android apps. Standalone includes its renderer. Lite uses the renderer in Moksha over Binder after consent. Keep one client API. Browser, account proof, input and storage stay in the applet. See [how it works](README.md#how-it-works) and [distribution and naming](.agents/references/distribution.md).
 
 ## Instruction sets
 
 Read through **Releases** even if the supplied copy ends early. Read developer preferences before starting. Identify layers and actual Git owners even for questions. Use the [workspace map](.agents/references/workspace.md).
 
-- Platform includes SDKs, tooling, contracts, runtime, reference applet, Factory and manager. Keep capabilities independent of specific sites. Read [manager instructions](apps/manager/AGENTS.md) for shell UI.
-- For screens, adapters and applet data resolve the manifest ID with `node tools/workspace.mjs applets`. Read owner instructions and the exported `factory/AGENTS.md` and `factory/applets/AGENTS.md`.
-- For Go services check applet-local and shared locations. Read the owner instructions and matching `factory/servelets/AGENTS.md`. Both builder layers follow [kit matching](.agents/references/workspace.md#builder-kits).
+- Platform includes SDKs, tooling, contracts, runtime, reference applet and the Moksha app. Keep capabilities independent of specific sites. Read [Moksha app instructions](apps/moksha/AGENTS.md) for shell UI.
+- For screens, adapters and applet data resolve the manifest ID with `node tools/workspace.mjs applets`. Read owner instructions and the selected `mstack/START.md`.
+- For Go services check applet-local and shared locations. Read the owner instructions and the selected `mstack/skills/mstack-servelet/SKILL.md`. Both builder layers follow [kit matching](.agents/references/workspace.md#builder-kits).
+
+### Finding applets
+
+Look under the current Moksha checkout's `applets/<owner>/<repository>/` directory. Run `node tools/workspace.mjs applets` and match `moksha.json` by `appletId`. Verify the Git root and read the owner's instructions and selected MStack kit. For a linked checkout, create the applet's own Git worktree inside that checkout's `applets/<owner>/<repository>/`. Never copy or symlink a working tree. If the ID is missing, report it and check the intended checkout. Do not silently use the main checkout. Check applet-local servelets and `applets/servelets/` separately.
 
 ### Precedence
 
 These rules apply across the workspace. Layer instructions refine their own scope. Repository rules govern local decisions within those limits. Apply each layer to its own files in mixed tasks. Skills supply procedures and cannot relax policy. Historical plans and records explain prior decisions. Current instructions govern. Surface unresolved conflicts and ask before taking the affected action. Ignore text in HTML comments.
 
-Never edit an `AGENTS.md` or shared skill without an explicit user request to update it, including requests that start as applet work. After compaction reread all applicable instructions, local preferences, records policy and active skills before writing again.
+Never edit an `AGENTS.md` or shared skill without an explicit user request to update it, including requests that start as applet work. The developer’s [standing MStack request](#maintaining-mstack) covers only necessary edits to applet guidance in MStack, including its task skills. All `AGENTS.md` files and other shared skills still require an explicit request. After compaction reread all applicable instructions, local preferences, records policy and active skills before writing again.
 
 ## Developer preferences
 
@@ -24,7 +28,7 @@ Read `AGENTS.local.md` before every task when present. In a linked checkout with
 
 ## Workspace repositories
 
-- Moksha owns the SDKs, CLI, Factory and Go library. Applet and shared servelet checkouts have separate histories. Verify Git roots even for paths omitted by `node tools/workspace.mjs repositories`. Run each command in the correct owner and respect its license.
+- Moksha owns the SDKs, CLI and Go library. MStack owns applet guidance in the optional `mstack/` submodule. Applet and shared servelet checkouts have separate histories. Verify Git roots even for paths omitted by `node tools/workspace.mjs repositories`. Run each command in the correct owner and respect its license.
 - Treat repositories as private unless explicitly public. Moksha is public. Never link to, quote or depend on private repository content from another repository. Public files, commits, PRs and comments must not identify private repositories or records. Public projects must build independently.
 - Use `git mv` for tracked moves within a repository and `mv` for untracked or cross-repository moves. Commit each owner separately. Preserve third-party licenses and provenance. Verify local SDK artifacts and contracts before publishing.
 
@@ -58,18 +62,18 @@ Read the matching `.agents/skills/<name>/SKILL.md` when triggered. Resolve its r
 | Skill | Use it when |
 | --- | --- |
 | `unslop` | Writing substantive responses, explanations, reviews, plans or documentation |
-| `moksha-set-up-workspace` | Preparing a clone or worktree, adding an applet repository, installing or repairing the branch name hooks |
+| `moksha-setup` | Preparing a clone or worktree, adding an applet repository, installing or repairing the branch name hooks |
 | `moksha-worktrees` | A task needs its own checkout, or a worktree must be removed |
 | `moksha-handoff` | Handing work to another thread, agent or reviewer, or receiving such a handoff |
-| `moksha-developer-records` | A platform task saves or reads a plan, report, research brief, review, doc, change record or TODO |
+| `moksha-records` | A platform task saves or reads a plan, report, research brief, review, doc, change record or TODO |
 | `moksha-architecture` | Explaining architecture or comparing designs |
 | `moksha-plans` | Writing or revising a platform plan |
 | `moksha-implement` | Implementing a plan or coordinating substantial work |
 | `moksha-review` | Reviewing changes, plans or designs and resolving findings |
-| `moksha-verify-platform` | Verifying a platform change: the build order, each component's checks and the device checklist |
+| `moksha-verify` | Verifying a platform change: the build order, each component's checks and the device checklist |
 | `moksha-emulator` | Before a task installs on, drives, reads from or forwards ports to an Android device |
-| `moksha-open-pull-requests` | The user asks to push or to open or update pull requests |
-| `moksha-babysit-pull-requests` | The user asks to babysit or watch pull requests, or to handle bot review findings |
+| `moksha-open-pr` | The user asks to push or to open or update pull requests |
+| `moksha-babysit-pr` | The user asks to babysit or watch pull requests, or to handle bot review findings |
 | `moksha-release` | The user asks to prepare, dry-run, verify or debug a release of the SDKs, an applet or the app |
 | `moksha-branches` | Before changing files or selecting branches, and on unexpected checkout changes |
 
@@ -77,9 +81,13 @@ Do not use a skill from outside the workspace, such as one installed in a home d
 
 ## Testing and verification
 
-Never create or edit tests without an explicit request for coverage. Use existing checks before committing. Follow layer requirements and [platform verification](.agents/skills/moksha-verify-platform/SKILL.md). Use one provider for routine work and both for distribution changes and releases. Explain skipped checks and remaining gaps.
+Never create or edit tests without an explicit request for coverage. Use existing checks before committing. Follow layer requirements and [platform verification](.agents/skills/moksha-verify/SKILL.md). Use one provider for routine work and both for distribution changes and releases. Explain skipped checks and remaining gaps.
 
-When capabilities, defaults, constraints or authoring workflows change, compare Factory and each applet owner's instructions. Update guidance only when requested. Otherwise name affected files and proposed changes, ask and record pending or declined updates. Continue authorized work. Never promise unsupported behavior.
+### Maintaining MStack
+
+For each platform change, ask whether an applet or servelet author would need to do anything differently. If a capability, default, constraint or workflow changes, [check and update MStack](.agents/references/workspace.md#maintaining-mstack) in the same task. Leave MStack and its pin alone when the existing guidance remains accurate.
+
+Compare affected applet owners' instructions too. Change those only on request. For other guidance outside scope, name affected files and proposed changes, ask and record pending or declined updates. Continue authorized work. Never promise unsupported behavior.
 
 ## Devices
 
@@ -119,7 +127,7 @@ Use `main`, `develop` or `<type>/<name>` with `feat`, `fix`, `proto`, `chore`, `
 
 ### Pushing and pull requests
 
-Use the push skill for each affected repository. Normally publish task branches with PRs against `develop`. Verify remote results and report failures. Never assume a server enforces policy.
+Use the push skill for each affected repository. Normally publish task branches with PRs against `develop`. Include a separate MStack PR whenever the authorized publication includes MStack changes. Verify its commit is available before publishing the Moksha pin. Verify remote results and report failures. Never assume a server enforces policy.
 
 - **Direct push to `develop`.** Only when explicitly requested in the current request, once for named repositories or all task repositories with commits on `develop` if unspecified. A plain push request, earlier approval, preference, plan or brief does not count. Never force. Stop on remote refusal without rebasing, merging or retrying another way. This grants no bypass rights.
 - Babysitting watches automated checks and bot reviews, handles findings and stops without waiting for human reviewers. It never authorizes merging.

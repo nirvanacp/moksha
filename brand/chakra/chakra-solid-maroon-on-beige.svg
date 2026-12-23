@@ -15,13 +15,13 @@
   </g>
   <g fill="#5e1a14">
     <circle r="80"/>
-    <circle cy="-312" r="48"/>
-    <circle cy="-312" r="48" transform="rotate(45)"/>
-    <circle cy="-312" r="48" transform="rotate(90)"/>
-    <circle cy="-312" r="48" transform="rotate(135)"/>
-    <circle cy="-312" r="48" transform="rotate(180)"/>
-    <circle cy="-312" r="48" transform="rotate(225)"/>
-    <circle cy="-312" r="48" transform="rotate(270)"/>
-    <circle cy="-312" r="48" transform="rotate(315)"/>
+    <circle cy="-320" r="48"/>
+    <circle cy="-320" r="48" transform="rotate(45)"/>
+    <circle cy="-320" r="48" transform="rotate(90)"/>
+    <circle cy="-320" r="48" transform="rotate(135)"/>
+    <circle cy="-320" r="48" transform="rotate(180)"/>
+    <circle cy="-320" r="48" transform="rotate(225)"/>
+    <circle cy="-320" r="48" transform="rotate(270)"/>
+    <circle cy="-320" r="48" transform="rotate(315)"/>
   </g>
 </svg>

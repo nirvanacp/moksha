@@ -4,7 +4,7 @@ import { existsSync, mkdirSync, readFileSync, realpathSync, statSync, writeFileS
 import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { createInterface } from 'node:readline/promises';
-import { checkProvider } from '../../cli/tools/applet/provider.mjs';
+import { checkProvider } from '../../cli/moksha/src/applet/provider.mjs';
 import { archive, capture, inspect, json, sha, signWithPasswords } from './private-apks.mjs';
 
 const root = resolve(import.meta.dirname, '../..');
@@ -78,7 +78,7 @@ function prepare({ applet, label, id, platform, app }) {
       signer: provider ? app : platform, digest: sha(readFileSync(input)) });
     console.log(name, pkg, version, 'code', code);
   }
-  add('Moksha', join(root, 'apps/manager/build/outputs/apk/release'), manager);
+  add('Moksha', join(root, 'apps/moksha/build/outputs/apk/release'), manager);
   const apk = join(applet, 'android/build/outputs/apk');
   add(label + '-Standalone', join(apk, 'standalone/release'), id, 'embedded');
   add(label + '-Lite', join(apk, 'lite/release'), id + '.lite', 'shared');

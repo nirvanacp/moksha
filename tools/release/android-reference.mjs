@@ -1,6 +1,6 @@
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import { generateReference } from '../../cli/tools/applet/reference.mjs';
+import { generateReference } from '../../cli/moksha/src/applet/reference.mjs';
 
 const root = resolve(import.meta.dirname, '../..');
 const [target, output] = process.argv.slice(2);
@@ -10,7 +10,7 @@ const [name, api] = Object.entries(sdk).find(([key]) => key.startsWith('computer
 const escape = text => text.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
 const sections = Object.entries(api.declarations).map(([type, signatures]) =>
   '<h2>' + escape(type) + '</h2><pre>' + escape(signatures.join('\n')) + '</pre>');
-const example = readFileSync(join(root, 'factory/examples', target === 'java' ? 'java.java' : 'kotlin.kt'), 'utf8');
+const example = readFileSync(join(root, 'cli/moksha/templates/examples', target === 'java' ? 'java.java' : 'kotlin.kt'), 'utf8');
 mkdirSync(output, {recursive: true});
 writeFileSync(join(output, 'index.html'), [
   '<!doctype html><meta charset="utf-8"><title>Moksha ' + target + ' SDK</title>',

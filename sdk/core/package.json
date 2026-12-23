@@ -1,0 +1,22 @@
+{
+  "name": "@moksha/core",
+  "version": "0.11.0",
+  "type": "module",
+  "private": true,
+  "license": "MIT",
+  "files": [
+    "dist"
+  ],
+  "exports": {
+    ".": "./dist/index.js",
+    "./renderer": "./dist/renderer.js",
+    "./bridge": "./dist/bridge.js",
+    "./legacy": "./dist/legacy.js",
+    "./debug": "./dist/debug.js",
+    "./data/*": "./dist/data/*.js",
+    "./package.json": "./package.json"
+  },
+  "dependencies": {
+    "@moksha/contracts": "0.11.0"
+  }
+}

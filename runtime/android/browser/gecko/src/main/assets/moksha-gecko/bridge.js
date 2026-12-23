@@ -1,13 +1,13 @@
 // The Moksha bridge for a website document in GeckoView. It runs in the content-script world of
 // every top-level http(s) document, at document start, and connects a native port to the shell.
 // The shell answers with `start` only on the context's declared origins; only then does the page
-// agent (`page.js`) run, here, with `window.__hackletBridge` as WebView gives it. Website scripts
+// agent (`page.js`) run, here, with `window.__mokshaBridge` as WebView gives it. Website scripts
 // never see the bridge or the agent, which live in this world.
 //
-// The agent also gets `window.__hackletNet`, here and only here, set just before it runs. Its
+// The agent also gets `window.__mokshaNet`, here and only here, set just before it runs. Its
 // contract is the same as the one WebView's document-start script gives:
 //
-//   window.__hackletNet = {
+//   window.__mokshaNet = {
 //     tap(patterns: string[], handler: (r: { url: string, method: string, status: number, body: string }) => void): () => void,
 //     holdMedia(on: boolean): void,  // Pause audio and video only while covered.
 //     block(rule: { types?: ("image" | "media" | "font")[], urls?: string[] }): void,
@@ -58,11 +58,11 @@
       case "start":
         if (started) { net.setShown(message.revealed === true); return; }
         started = true;
-        window.__hackletBridge = {
+        window.__mokshaBridge = {
           postMessage(text) { port.postMessage({ type: "message", data: String(text) }); },
           addEventListener(type, listener) { if (type === "message") listeners.push(listener); },
         };
-        window.__hackletNet = net.api;
+        window.__mokshaNet = net.api;
         net.setShown(message.revealed === true);
         // page.js is the applet's built agent; the shell sends it only for the declared origins.
         try {
@@ -168,7 +168,7 @@
     }
   }
 
-  // The network tap and blocking behind `window.__hackletNet` (contract at the top of this file).
+  // The network tap and blocking behind `window.__mokshaNet` (contract at the top of this file).
   // The copies are taken in the page world: its XMLHttpRequest and fetch are wrapped now, at
   // document start, before website scripts hold references to them. The background only cancels
   // the requests the block rule names. Logs (GeckoConsole in a debuggable build) carry counts and

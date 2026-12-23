@@ -25,7 +25,7 @@ import org.mozilla.geckoview.GeckoView;
 import org.mozilla.geckoview.WebExtension;
 
 /**
- * Spike: can GeckoView give a Hacklet page script the environment WebView gives it? Two sessions
+ * Spike: can GeckoView give a Moksha page script the environment WebView gives it? Two sessions
  * (A, visible; B, covered by a view that swallows touches) load the same origin. A built-in
  * extension's document-start content script installs the bridge, connects a native port, and runs
  * the session's own script when Java sends it. Everything is reported to logcat under BridgeSpike.
@@ -81,7 +81,7 @@ public final class MainActivity extends Activity {
                     Log.i(TAG, "background: " + message);
                     return null;
                 }
-            }, "hacklet");
+            }, "moksha");
             sessionA = session("A", viewA, start);
             sessionB = session("B", viewB, start);
         }, error -> Log.e(TAG, "extension failed", error));
@@ -101,7 +101,7 @@ public final class MainActivity extends Activity {
                 Log.i(TAG, name + " message: " + message);
                 return null;
             }
-        }, "hacklet");
+        }, "moksha");
         session.setProgressDelegate(new GeckoSession.ProgressDelegate() {
             @Override public void onPageStart(GeckoSession s, String u) { Log.i(TAG, name + " pageStart " + safe(u)); }
         });

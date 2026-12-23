@@ -4,8 +4,8 @@
 #   sh tools/git-hooks/install.sh
 #
 # reference-transaction and pre-push, with the branch name rule they share, go into the Moksha
-# repository, and every git repository in the applets folder, as moksha.workspace.json names
-# them (node tools/workspace.mjs repositories). Worktrees share their repository's hooks, so they
+# repository, and every git repository in this checkout's applets folder
+# (node tools/workspace.mjs repositories). Worktrees share their repository's hooks, so they
 # need no install of their own. Existing hooks of the same name are replaced.
 
 hooks=$(cd "$(dirname "$0")" && pwd)

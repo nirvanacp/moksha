@@ -7,6 +7,7 @@ import androidx.webkit.JavaScriptReplyProxy
 import androidx.webkit.WebMessageCompat
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
+import computer.nirvana.moksha.PageBridge
 import computer.nirvana.moksha.contracts.FailureCode
 import computer.nirvana.moksha.contracts.Versions
 import java.io.Closeable
@@ -94,7 +95,7 @@ internal class WebsitePort(
     private fun bindDocument() = JSONObject(bridge.reportBrowser(context, """{"kind":"binding"}"""))
     private var binding = if (bridge.remote == null) bindDocument() else JSONObject()
     private var document = binding.optString("documentId")
-    private val name = "__hackletBridge"
+    private val name = PageBridge.of(script).name
     private val main = android.os.Handler(android.os.Looper.getMainLooper())
     internal val acceptsInput get() = !closed && hidden()
     internal val activeWatches: Int get() = watches.size

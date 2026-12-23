@@ -5,7 +5,9 @@ description: Select and verify branches before edits, commits or worktree creati
 
 # Branch selection
 
-Run from the Moksha root. Include the Git owner of every affected path, including shared servelets, and the resolved records path only when its instructions opt into version control. Check `git -C <directory> rev-parse --show-toplevel` even when the workspace listing omits a repository. For a linked checkout resolve records policy first, then create any required paired worktree on the selected branch before writing. Never switch a checkout another thread uses.
+Run from the Moksha root. For MStack updates explicitly include `mstack/` in the same branch decision. The workspace repository listing omits it. Confirm `git -C mstack rev-parse --show-toplevel` resolves to the submodule itself. Compare its HEAD and status with `git ls-tree HEAD -- mstack`. A fresh submodule can have a detached HEAD. Resolve unexpected differences before editing or staging a pin. Reading unchanged guidance alone requires no branch switch.
+
+Include the Git owner of every affected path, including shared servelets, and the resolved records path only when its instructions opt into version control. Check `git -C <directory> rev-parse --show-toplevel` even when the workspace listing omits a repository. For a linked checkout resolve records policy first, then create any required paired worktree on the selected branch before writing. Never switch a checkout another thread uses.
 
 ### Branches
 

@@ -3,14 +3,13 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 export const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const CONFIG = 'moksha.workspace.json';
-const DEFAULTS = { applets: 'applets' };
 // The development records directory: local to each developer and ignored by Moksha.
 const RECORDS = '.developer';
-// Folders the applet finder never enters: they hold dependencies, build output, kit copies
-// (hacklet/, and let/ in applets not yet moved to the hacklet package), servelets or kept history,
-// never an applet of their own.
-const SKIP = new Set(['node_modules', 'dist', 'build', 'published', 'hacklet', 'let', 'factory', 'legacy', 'servelets', 'target']);
+// Folders the applet finder never enters: they hold dependencies, build output, guidance
+// (mstack/), servelets or kept history, never an applet of their own.
+// Kit copies of retired builders, which applets on earlier SDKs still carry.
+const LEGACY_KIT_FOLDERS = ['hacklet', 'let', 'factory'];
+const SKIP = new Set(['node_modules', 'dist', 'build', 'published', 'mstack', 'legacy', 'servelets', 'target', ...LEGACY_KIT_FOLDERS]);
 const DEPTH = 6;
 const help = 'Usage: npm run workspace -- path [applets] | applets | repositories | records | check';
 
@@ -33,28 +32,9 @@ function mainCheckout() {
   return match ? path.resolve(root, match[1]) : null;
 }
 
-/** Whether `directory` holds a git repository at any depth up to ${DEPTH}. */
-function holdsRepository(directory) {
-  return appletRepositories(directory).length > 0;
-}
-
-/**
- * Resolve applets relative to this checkout. Linked worktrees use the main
- * checkout's applets folder when its own holds no repository.
- */
+/** Applets always live in this checkout's own applets folder, in a linked worktree too. */
 export function readWorkspace() {
-  const config = existsSync(path.join(root, CONFIG)) ? JSON.parse(readFileSync(path.join(root, CONFIG), 'utf8')) : {};
-  const directories = {};
-  for (const name of Object.keys(DEFAULTS)) {
-    const { directory = DEFAULTS[name] } = config[name] ?? {};
-    requireValue(typeof directory === 'string' && directory.trim(), `${CONFIG}: ${name}.directory must be a relative or absolute path`);
-    directories[name] = path.resolve(root, directory);
-  }
-  const main = mainCheckout();
-  if (main && directories.applets === path.resolve(root, DEFAULTS.applets) && !holdsRepository(directories.applets)) {
-    directories.applets = path.resolve(main, DEFAULTS.applets);
-  }
-  return { appletsDirectory: directories.applets };
+  return { appletsDirectory: path.join(root, 'applets') };
 }
 
 /**
@@ -126,10 +106,10 @@ export function repositories() {
 export function checkLayout({ requireApplets = true } = {}) {
   const workspace = readWorkspace();
   const { appletsDirectory } = workspace;
-  for (const dir of ['contracts/typescript', 'sdk/applet/shared/core', 'sdk/applet/page', 'sdk/applet/shared/react', 'sdk/applet/react-native', 'cli', 'create-moksha-app']) {
+  for (const dir of ['contracts/typescript', 'sdk/core', 'sdk/page', 'sdk/react', 'sdk/react-native', 'cli/moksha', 'cli/create-moksha-app']) {
     requireValue(existsSync(path.join(root, dir, 'package.json')), 'Missing local workspace ' + dir);
   }
-  requireValue(!requireApplets || existsSync(appletsDirectory), `Missing the applets folder ${appletsDirectory}. Run npm run setup and clone applet repositories into it as <owner>/<repository>, or set applets.directory in ${CONFIG}.`);
+  requireValue(!requireApplets || existsSync(appletsDirectory), `Missing the applets folder ${appletsDirectory}. Run npm run setup and clone applet repositories into it as <owner>/<repository>.`);
   return { ...workspace, applets: findApplets(appletsDirectory) };
 }
 
@@ -147,7 +127,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
     else if (command === 'records') console.log(recordsDirectory());
     else if (command === 'check') {
       const { appletsDirectory, applets } = checkLayout();
-      console.log(`Workspace matches ${CONFIG}: ${applets.size} applets in ${appletsDirectory} (${[...applets.keys()].sort().join(', ') || 'none'}).`);
+      console.log(`Workspace check passed: ${applets.size} applets in ${appletsDirectory} (${[...applets.keys()].sort().join(', ') || 'none'}).`);
     }
     else { console.log(help); if (command !== '--help') process.exitCode = 1; }
   } catch (error) {

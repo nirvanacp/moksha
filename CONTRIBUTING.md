@@ -7,10 +7,10 @@ Install the [build prerequisites](docs/building.md#requirements) and JDK 17. Run
 ```sh
 npm run setup
 npm run workspace -- check
-node cli/bin/moksha.mjs doctor
+node cli/moksha/bin/moksha.mjs doctor
 ```
 
-Setup installs locked dependencies, builds local packages and installs branch hooks. The [workspace map](.agents/references/workspace.md) describes each directory. Moksha owns the browser packages, CLI, Go library, Factory templates, Rust runtime and Android shell. The neutral example builds without external repositories. Applet and shared service repositories under `applets/` keep their own history.
+Setup installs locked dependencies, builds local packages and installs branch hooks. The [workspace map](.agents/references/workspace.md) describes each directory. Moksha owns the SDKs, CLI, project templates, runtime, contracts and the Moksha app. The [examples](docs/examples.md) build without external repositories. Applet and shared service repositories under `applets/` keep their own history.
 
 ## Build a native Android applet
 
@@ -20,12 +20,12 @@ Set `ANDROID_HOME` to your Android SDK directory. Start from the prepared checko
 
 ```sh
 export MOKSHA_HOME="$PWD"
-node cli/bin/moksha.mjs applet create ../my-app --target kotlin --mode embedded
-node cli/bin/moksha.mjs applet check ../my-app
-node cli/bin/moksha.mjs applet build ../my-app
+node cli/moksha/bin/moksha.mjs applet create ../my-app --target kotlin --mode embedded
+node cli/moksha/bin/moksha.mjs applet check ../my-app
+node cli/moksha/bin/moksha.mjs applet build ../my-app
 ```
 
-The build prints the developer APK path and application ID. It links the Android modules from this checkout and requires an Android System WebView with isolated profiles. The manager can be absent. Each APK owns its cookies and receives runtime fixes when rebuilt.
+The build prints the developer APK path and application ID. It links the Android modules from this checkout and requires an Android System WebView with isolated profiles. The Moksha app can be absent. Each APK owns its cookies and receives runtime fixes when rebuilt.
 
 Edit `moksha.json` and `page.ts` in every project. Run the CLI build after a change. The React Native reader uses `index.js` and bundles its JavaScript in the APK. Flutter uses `lib/main.dart` and a local path plugin. The developer APK uses ahead-of-time Dart compilation with the release engine for both 64-bit architectures and the Android debug signer. Both read local Android artifacts exported during the build and use a list with stable IDs. Regenerate the staged packages when adopting a new SDK. The samples use embedded WebView sessions and support arm64 and x86-64.
 
@@ -39,7 +39,7 @@ Run `npm run check:sdks` from Moksha to build all four standalone sample apps in
 ANDROID_SERIAL="$serial" npm run verify:android -- --suite sdks --device "$serial" --application computer.nirvana.moksha.dev
 ```
 
-For targeted Kotlin and Java tests, use the instructions below. The [Java SDK notes](sdk/applet/java/README.md) explain callback threading and cancellation.
+For targeted Kotlin and Java tests, use the instructions below. The [Java SDK notes](sdk/java/README.md) explain callback threading and cancellation.
 
 The full `--suite embedded` run expects empty Kotlin and Java sample slots. It builds, installs and removes its own copies. To run only the lower-level `consumers` check manually, follow these steps.
 
@@ -53,7 +53,7 @@ For Kotlin and Java, run `applet build` first and then use `android/gradlew -p <
 
 ### Standalone session isolation
 
-Build the manager developer APK first. On the assigned API 37 emulator, leave the Dev slot empty. The isolation suite builds two disposable apps and uses a local HTML page to set a synthetic session in one profile. It checks the other profile before and after installing the manager, rotates the display, opens split screen and checks that one app keeps working after the others are removed. The runner removes its own installs. No packager or website login is needed.
+Build the Moksha (Dev) APK first. On the assigned API 37 emulator, leave the Dev slot empty. The isolation suite builds two disposable apps and uses a local HTML page to set a synthetic session in one profile. It checks the other profile before and after installing the Moksha app, rotates the display, opens split screen and checks that one app keeps working after the others are removed. The runner removes its own installs. No packager or website login is needed.
 
 ```sh
 ANDROID_SERIAL="$serial" npm run verify:android -- --suite isolation --device "$serial" --application computer.nirvana.moksha.dev
@@ -67,6 +67,7 @@ cargo clippy --workspace --locked -- -D warnings
 cargo test --workspace --locked
 npm run build:local
 npm test
+npm run check:contracts
 npm run check:packages
 npm run check:instructions
 npm run check:names
@@ -75,7 +76,7 @@ npm run build
 android/gradlew -p android lint :app:assembleDeveloper
 ```
 
-See the [verification procedure](.agents/skills/moksha-verify-platform/SKILL.md) for device checks. Compare changes to builder workflows with Factory guidance and follow the permission rules in [AGENTS.md](AGENTS.md).
+Unit tests stay beside the code they cover. See [integration checks](tests/README.md) for the tests that span components and [contracts](contracts/README.md) for generated types. See the [verification procedure](.agents/skills/moksha-verify/SKILL.md) for device checks. For applet guidance initialize the optional MStack submodule with `git submodule update --init -- mstack` and read `mstack/START.md`. Compare changes to builder workflows with MStack guidance and follow the permission rules in [AGENTS.md](AGENTS.md).
 
 ## Branches, commits and pull requests
 

@@ -10,7 +10,6 @@
 !/Cargo.lock
 !/Cargo.toml
 !/CONTRIBUTING.md
-!/HOWITWORKS.md
 !/LICENSE
 !/README.md
 !/android/
@@ -19,8 +18,6 @@
 !/tests/
 !/runtime/
 !/docs/
-!/moksha.packages.json
-!/moksha.workspace.json
 !/package-lock.json
 !/package.json
 !/rust-toolchain.toml
@@ -43,6 +40,8 @@
 # Build output anywhere in the repository
 dist/
 build/
+# tools/build/ is source: the build commands.
+!/tools/build/
 .gradle/
 .cxx/
 .kotlin/
@@ -54,10 +53,7 @@ build/
 
 !/cli/
 !/contracts/
-!/create-moksha-app/
-!/factory/
+!/mstack/
+!/.gitmodules
 !/sdk/
-!/licenses/
 !/tsconfig.base.json
-
-!/examples/

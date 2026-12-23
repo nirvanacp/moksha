@@ -56,7 +56,7 @@ pub struct Host {
     pub out: Vec<ShellCommand>,
     /// Writes resume files off this thread.
     pub writer: crate::writer::Writer,
-    /// A debuggable APK accepts development builds from `hacklet-import/`.
+    /// A debuggable APK accepts development builds from the legacy import folder.
     pub debuggable: bool,
     /// The running add, review or update flow.
     pub flow: Option<Flow>,

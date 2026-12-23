@@ -27,7 +27,7 @@ jobs:
           version=$(jq -er .version package.json)
           case "$GITHUB_REF_NAME" in
             "sdk/servelet/go/v$version") grep -Fx 'module github.com/nirvanacp/moksha/sdk/servelet/go' sdk/servelet/go/go.mod ;;
-            "flutter-v$version") grep -Fx "version: $version" sdk/applet/flutter/pubspec.yaml ;;
+            "flutter-v$version") grep -Fx "version: $version" sdk/flutter/pubspec.yaml ;;
             *) exit 1 ;;
           esac
 
@@ -78,7 +78,7 @@ jobs:
       - name: Check dependencies and publish
         run: |
           node tools/release/registries.mjs preflight flutter
-          cd sdk/applet/flutter
+          cd sdk/flutter
           flutter pub get
           flutter analyze
           flutter pub publish --dry-run

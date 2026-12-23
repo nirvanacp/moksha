@@ -49,7 +49,7 @@ Find your emulator's adb serial, such as `emulator-5556`, from `adb devices` and
 | Open the app | `adb -s <serial> shell am start -n computer.nirvana.moksha.dev/computer.nirvana.moksha.MainActivity`. Name the activity: each app has several launcher entries, so opening by package alone can show Android's app chooser |
 | Secret entry | `enter-secret.mjs --device <serial>`, where a test accounts skill provides it |
 
-Use the developer variant for manager checks. Never install the debug variant without overriding its production ID. Native applets install independently. A Lite developer build also needs Moksha (Dev) on the same device, because Moksha contains its renderer. Confirm the APK ID and signer before any upgrade.
+Use the developer variant for Moksha app checks. Never install the debug variant without overriding its production ID. Native applets install independently. A Lite developer build also needs Moksha (Dev) on the same device, because Moksha contains its renderer. Confirm the APK ID and signer before any upgrade.
 
 Java class names and the `debug.moksha.*` properties start the same way in both apps. Only the application id differs.
 
