@@ -65,7 +65,7 @@ public final class MainActivity extends ComponentActivity {
     private View screen(String action) {
         LinearLayout body = kit.column();
         spin = kit.logo(body, 200);
-        kit.heading(body, "Build yourself something personal", 28);
+        kit.heading(body, "Build Yourself\nSomething Personal", 28);
         credit = kit.link(body, "Built with ", MOKSHA);
         button = kit.button(body, action);
         return kit.scroll(body);

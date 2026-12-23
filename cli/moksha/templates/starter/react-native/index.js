@@ -45,7 +45,7 @@ function Screen({ client, reconnect }) {
       paddingHorizontal: 24, paddingTop: 24 + top, paddingBottom: 48 }}>
       <Logo size={200} />
       <Text accessibilityRole="header" style={{ marginTop: 32, fontSize: 28, lineHeight: 38, fontWeight: '700',
-        textAlign: 'center', color: c.ink }}>Build yourself something personal</Text>
+        textAlign: 'center', color: c.ink }}>{'Build Yourself\nSomething Personal'}</Text>
       <Pressable accessibilityRole="link" disabled={!client} onPress={showMoksha}
         style={{ minHeight: 48, marginTop: 4, justifyContent: 'center' }}>
         <Text style={{ fontSize: 16, textAlign: 'center', color: c.muted }}>

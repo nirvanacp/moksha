@@ -164,7 +164,7 @@ class _HomeState extends State<Home> {
                 Semantics(
                   header: true,
                   child: const Text(
-                    'Build yourself something personal',
+                    'Build Yourself\nSomething Personal',
                     textAlign: TextAlign.center,
                     style: TextStyle(
                       fontSize: 28,

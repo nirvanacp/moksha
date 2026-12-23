@@ -99,7 +99,7 @@ class MainActivity : ComponentActivity() {
         Box(Modifier.fillMaxSize().background(paper).safeDrawingPadding(), Alignment.Center) {
             Column(Modifier.verticalScroll(rememberScrollState()).padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 Logo()
-                Label("Build yourself something personal", Modifier.padding(top = 32.dp).semantics { heading() }, 28,
+                Label("Build Yourself\nSomething Personal", Modifier.padding(top = 32.dp).semantics { heading() }, 28,
                     weight = FontWeight.Bold, align = TextAlign.Center)
                 // GitHub is another website, so it opens in a browser over the app without this site's session.
                 Credit { request { openLink("main", "https://github.com/nirvanacp/moksha", WebsiteSheet(MOKSHA)) } }
