@@ -50,7 +50,7 @@ class BaselineTest {
         val until = SystemClock.elapsedRealtime() + 30000
         while (SystemClock.elapsedRealtime() < until) {
             find(label)?.let { return it }
-            if (label.startsWith("Factory ") || label == "These include everything they need and work without Moksha." || label == "Runtime baseline" || label.startsWith("Notes ")) find("Skip")?.performAction(AccessibilityNodeInfo.ACTION_CLICK)
+            if (label.startsWith("Projects ") || label == "These include everything they need and work without Moksha." || label == "Runtime baseline" || label.startsWith("Notes ")) find("Skip")?.performAction(AccessibilityNodeInfo.ACTION_CLICK)
             SystemClock.sleep(50)
         }
         error("Dev did not display $label")
@@ -119,7 +119,7 @@ class BaselineTest {
         ui.waitForIdle(500, 5000)
         await("These include everything they need and work without Moksha.")
         val settings = "Settings, tab, 5 of 5"
-        val tabs = listOf("Data, tab, 2 of 5", "Factory, tab, 3 of 5", "Assistant, tab, 4 of 5")
+        val tabs = listOf("Data, tab, 2 of 5", "Projects, tab, 3 of 5", "Assistant, tab, 4 of 5")
         for (tab in tabs) {
             click(tab)
             ui.waitForIdle(500, 5000)
