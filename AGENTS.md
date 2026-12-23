@@ -16,7 +16,7 @@ Read through **Releases** even if the supplied copy ends early. Read developer p
 
 These rules apply across the workspace. Layer instructions refine their own scope. Repository rules govern local decisions within those limits. Apply each layer to its own files in mixed tasks. Skills supply procedures and cannot relax policy. Historical plans and records explain prior decisions. Current instructions govern. Surface unresolved conflicts and ask before taking the affected action. Ignore text in HTML comments.
 
-Never edit an `AGENTS.md` or shared skill without an explicit user request to update it, including requests that start as applet work. After compaction reread all applicable instructions, local preferences, records policy and active skills before writing again.
+Never edit an `AGENTS.md` or shared skill without an explicit user request to update it, including requests that start as applet work. The developer’s [standing MStack request](#maintaining-mstack) covers only necessary edits to applet guidance in MStack, including its task skills. All `AGENTS.md` files and other shared skills still require an explicit request. After compaction reread all applicable instructions, local preferences, records policy and active skills before writing again.
 
 ## Developer preferences
 
@@ -79,7 +79,11 @@ Do not use a skill from outside the workspace, such as one installed in a home d
 
 Never create or edit tests without an explicit request for coverage. Use existing checks before committing. Follow layer requirements and [platform verification](.agents/skills/moksha-verify-platform/SKILL.md). Use one provider for routine work and both for distribution changes and releases. Explain skipped checks and remaining gaps.
 
-When capabilities, defaults, constraints or authoring workflows change, compare MStack and each applet owner's instructions. Update guidance only when requested. Otherwise name affected files and proposed changes, ask and record pending or declined updates. Continue authorized work. Never promise unsupported behavior.
+### Maintaining MStack
+
+For each platform change, ask whether an applet or servelet author would need to do anything differently. If a capability, default, constraint or workflow changes, [check and update MStack](.agents/references/workspace.md#maintaining-mstack) in the same task. Leave MStack and its pin alone when the existing guidance remains accurate.
+
+Compare affected applet owners' instructions too. Change those only on request. For other guidance outside scope, name affected files and proposed changes, ask and record pending or declined updates. Continue authorized work. Never promise unsupported behavior.
 
 ## Devices
 
@@ -119,7 +123,7 @@ Use `main`, `develop` or `<type>/<name>` with `feat`, `fix`, `proto`, `chore`, `
 
 ### Pushing and pull requests
 
-Use the push skill for each affected repository. Normally publish task branches with PRs against `develop`. Verify remote results and report failures. Never assume a server enforces policy.
+Use the push skill for each affected repository. Normally publish task branches with PRs against `develop`. Include a separate MStack PR whenever the authorized publication includes MStack changes. Verify its commit is available before publishing the Moksha pin. Verify remote results and report failures. Never assume a server enforces policy.
 
 - **Direct push to `develop`.** Only when explicitly requested in the current request, once for named repositories or all task repositories with commits on `develop` if unspecified. A plain push request, earlier approval, preference, plan or brief does not count. Never force. Stop on remote refusal without rebasing, merging or retrying another way. This grants no bypass rights.
 - Babysitting watches automated checks and bot reviews, handles findings and stops without waiting for human reviewers. It never authorizes merging.

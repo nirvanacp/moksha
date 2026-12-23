@@ -20,7 +20,8 @@ Run the checks for what you changed before committing, as **Testing and verifica
 | Screen or adapter | One provider, affected journey, stale and empty data, controlled fixtures for writes |
 | SDK or shared client | A clean consumer per affected toolkit, including lifecycle and recovery |
 | Provider boundary, packaging or signing | Both providers, signer rejection, consent and independent storage |
-| MStack or SDK authoring | Export and verify the selected kit. Check that a fresh consumer can find the API, build, read rows and explain a failed action. Use authorized isolated reviewers for builder exercises. |
+| MStack guidance | With the submodule initialized, run the guidance checks above. Follow its CONTRIBUTING.md checks and replay the affected route from START.md and by direct skill invocation. Compare examples with the actual CLI or SDK. Confirm the staged pin matches the tested MStack commit. |
+| SDK authoring | Export and verify the selected kit. Check that a fresh consumer can find the API, build, read rows and explain a failed action. Use authorized isolated reviewers for builder exercises. |
 | Documentation | Check links, current paths, CLI names and workflow triggers. Run the guidance checks above. |
 | Release | Full applicable matrix and artifact identity, with signing and installation permissions separate |
 
