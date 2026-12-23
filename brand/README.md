@@ -4,9 +4,9 @@ The files in [chakra](chakra) are the only source for the Moksha chakra logo, al
 
 | File | Drawing | Colors |
 | --- | --- | --- |
-| [chakra-outline-beige-on-maroon.svg](chakra/chakra-outline-beige-on-maroon.svg) | Outlined | Main |
+| [chakra-outline-white-on-maroon.svg](chakra/chakra-outline-white-on-maroon.svg) | Outlined | Main |
 | [chakra-outline-maroon-on-beige.svg](chakra/chakra-outline-maroon-on-beige.svg) | Outlined | Inverted |
-| [chakra-solid-beige-on-maroon.svg](chakra/chakra-solid-beige-on-maroon.svg) | Solid | Main |
+| [chakra-solid-white-on-maroon.svg](chakra/chakra-solid-white-on-maroon.svg) | Solid | Main |
 | [chakra-solid-maroon-on-beige.svg](chakra/chakra-solid-maroon-on-beige.svg) | Solid | Inverted |
 
 ## Choose by size
@@ -18,15 +18,18 @@ Judge by the size on screen, not the size of the file.
 
 ## Colors
 
-Maroon is `#5e1a14` and beige is `#f7f1e6`. Use beige, not white, as the light color. A single-color wheel may take the color of its surroundings, as tinted app icons do. Android notification icons must be white on transparent.
+Maroon is `#5e1a14`, white is `#ffffff` and beige is `#f7f1e6`. On a maroon background the wheel is white. On a light background the wheel is maroon and the background is beige. A single-color wheel may take the color of its surroundings, as tinted app icons do. Android notification icons must be white on transparent.
 
 ## Convert
 
-- For a transparent logo remove the `<rect>` background. Crop the `viewBox` to `-360 -360 720 720` when the wheel should fill the canvas.
+- For a transparent logo remove the `<rect>` background. Crop the `viewBox` to `-368 -368 736 736` when the wheel should fill the canvas.
+- The eight small circles touch the rim at a single point. They never overlap it or leave a gap.
 - Keep the shapes and stroke widths in proportion. Scale the whole wheel, never one part.
 - Name `brand/README.md` or `brand/chakra/` in a comment in the converted file.
 
 ## Android copies
+
+These copies still show the previous version, with small circles that overlap the rim and beige as the light color. Convert them from the current SVGs when they are next updated.
 
 | Resource | Drawing |
 | --- | --- |
