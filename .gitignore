@@ -19,8 +19,6 @@
 !/tests/
 !/runtime/
 !/docs/
-!/moksha.packages.json
-!/moksha.workspace.json
 !/package-lock.json
 !/package.json
 !/rust-toolchain.toml

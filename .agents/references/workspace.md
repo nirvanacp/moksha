@@ -20,7 +20,6 @@ Paths are relative to the [Moksha root](../../AGENTS.md).
 | `contracts/rust/` | `moksha-contracts`: shell events and commands, document messages, manifest and bundle types, limits, error codes | Platform |
 | `tools/` | The setup (`setup.mjs`), the workspace finder (`workspace.mjs`, which also finds the development records directory), the package index check, the name check (`check-names.mjs`), local package assembly (`build-local.mjs`), the version tool (`version.mjs`) and the git hooks | Platform |
 | `.agents/skills/` | The shared platform skills, tracked in Moksha (see **Skills**) | Platform |
-| `moksha.workspace.json` | Applet discovery directory. Local packages build in the root npm workspaces. | Platform |
 | `runtime/android/providers/shared/`, `runtime/android/ipc/` | Lite client, Binder negotiation and the icon badge | Platform |
 | `contracts/typescript/src/` | Browser protocol, manifest and bundle validation. Compare compatibility with Rust. | Platform |
 | `sdk/applet/shared/core/`, `sdk/applet/page/`, `sdk/applet/shared/react/`, `sdk/applet/react-native/` | Transport, website adapter and native React bindings | Platform |
@@ -29,7 +28,7 @@ Paths are relative to the [Moksha root](../../AGENTS.md).
 | `mstack/` | Optional Git submodule with applet and servelet guidance | MStack |
 | `cli/templates/`, `sdk/servelet/go/` | Builder templates and Go library | Platform |
 | `tools/verification/` | Generated native consumers, release matrix and adapter fixtures | Platform |
-| `applets/<owner>/<repository>/` | One independently owned repository per checkout | Applets |
+| `applets/<owner>/<repository>/` | One independently owned repository per checkout. Each Moksha checkout, linked worktrees included, finds only the applets in its own `applets/` folder | Applets |
 | `applets/<owner>/<repository>/<applet directory>/servelets/<id>/` | An applet's servelet, beside its `moksha.json`; the applet directory is the repository root for a single-applet repository | Servelets |
 | `applets/servelets/` | A shared repository can hold multiple servelets | Servelets |
 | `.developer/` | The development records directory, local to each developer and ignored by Moksha: the plans, research, reports, reviews and change records of platform work (see **Development records**) | Platform |
@@ -48,6 +47,6 @@ Each repository carries its own `LICENSE`.
 
 ## Builder kits
 
-Discovery stops six levels below the configured applets directory, including owner and repository.
+Discovery stops six levels below this checkout's `applets/` directory, including owner and repository.
 
 Read the owner’s instructions and its pinned `mstack/START.md` first. Otherwise use the workspace copy for applet and servelet tasks. In a fresh checkout initialize it with `git submodule update --init -- mstack`. Check the installed API with `moksha applet kit api --target <target> --json`. For SDK snapshot checks use the CLI. Run `npm run kit:export -- --target <target> --out <empty-directory>` and `npm run kit:verify -- <directory> --target <target>` with the selected stack or servelet. If unavailable, locate the corresponding version before relying on version-specific instructions. For explicit integration use the selected Moksha workspace and identify any mismatch. Keep project choices outside generated files.

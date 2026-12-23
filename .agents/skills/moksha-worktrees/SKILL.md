@@ -5,18 +5,19 @@ description: Create, pair and remove git worktrees in the Moksha workspace, wher
 
 # Worktrees
 
-A git worktree belongs to one repository. The workspace finder takes the applets folder of the main checkout when the worktree's own `applets/` holds no repository. Branch names follow **Branch names** in the Moksha `AGENTS.md`; use the same name in every repository of one task.
+A git worktree belongs to one repository. The workspace finder reads only the current checkout's `applets/` folder, so a new Moksha worktree starts with no applets. Branch names follow **Branch names** in the Moksha `AGENTS.md`; use the same name in every repository of one task.
 
 ## Moksha
 
 - Make a Moksha worktree with `git worktree add -b <branch> <path>`, then run `npm run setup` inside it, which installs the local npm workspaces and branch hooks.
-- Applets and ordinary records default to the main checkout. Run `node tools/workspace.mjs records` and read the returned directory's instructions. Only pair a records worktree if that policy requires it. Resolve again and check its path and branch before writes. Remove any paired records worktree before removing Moksha. Use the main checkout's personal preferences when the worktree has none.
+- Ordinary records default to the main checkout. Applets do not. Run `node tools/workspace.mjs records` and read the returned directory's instructions. Only pair a records worktree if that policy requires it. Resolve again and check its path and branch before writes. Remove any paired records worktree before removing Moksha. Use the main checkout's personal preferences when the worktree has none.
 - The branch name hooks are installed once per clone (`npm run setup`, or `sh tools/git-hooks/install.sh`). Every worktree of a repository uses that repository's hooks.
 
 ## Applets
 
-- Make a worktree of the applet repository with `git -C applets/<owner>/<repository> worktree add -b <branch> <path>`.
-- To build it with a Moksha worktree, point that worktree's uncommitted `moksha.workspace.json` at a folder that holds the applet worktree, with an absolute `applets.directory`.
+- Make a worktree of the applet repository inside the Moksha worktree that uses it. From the main checkout run `git -C applets/<owner>/<repository> worktree add -b <branch> <moksha worktree>/applets/<owner>/<repository>`.
+- In the Moksha worktree run `node tools/workspace.mjs applets` and confirm the applet ID and path. If the ID is missing, report it. Do not use the main checkout's copy instead.
+- Remove the applet worktree before the Moksha worktree that holds it.
 - Never symlink or copy a repository's working tree in place of a worktree; that shares one working tree between agents or splits its history.
 
 ## Committing and removing

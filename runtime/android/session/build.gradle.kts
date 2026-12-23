@@ -66,7 +66,7 @@ androidComponents.onVariants { variant ->
                 ?: providers.environmentVariable("ANDROID_SDK_ROOT").orNull ?: "")
             inputs.files(fileTree(root) {
                 include("Cargo.toml", "Cargo.lock", "rust-toolchain.toml", "contracts/rust/**", "runtime/host/**", "runtime/servelet/**", "runtime/android/bindings/host/**", "runtime/android/bindings/local/**",
-                    "android/tools/build.mjs", "tools/workspace.mjs", "moksha.workspace.json", "contracts/generated/**")
+                    "android/tools/build.mjs", "tools/workspace.mjs", "contracts/generated/**")
                 exclude("**/target/**")
             })
             libraries.set(root.dir("runtime/android/$module/build/generated/moksha/${variant.name}/jniLibs"))

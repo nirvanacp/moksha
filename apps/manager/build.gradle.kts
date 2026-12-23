@@ -134,7 +134,7 @@ androidComponents {
             nodeExecutable.set(configuredNode)
             workspace.set(workspaceRoot)
             inputs.files(fileTree(workspaceRoot) {
-                include(".nvmrc", "tools/**", "android/tools/**", "moksha.workspace.json")
+                include(".nvmrc", "tools/**", "android/tools/**")
                 exclude("**/node_modules/**", "**/target/**")
             })
             inputs.files(fileTree(workspaceRoot) {
