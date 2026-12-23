@@ -6,7 +6,7 @@ Paths are relative to the [Moksha root](../../AGENTS.md).
 
 | Path | What it is | Layer |
 | --- | --- | --- |
-| `runtime/android/browser/webview/` and `runtime/android/browser/gecko/` | Android browser layers, profile isolation, input and recovery | Platform |
+| `runtime/android/browser/webview/` and `runtime/android/browser/gecko/` | Android browser layers, profile isolation, input and recovery (see [runtime](../../runtime/README.md)) | Platform |
 | `runtime/android/api/` and `runtime/android/client/` | Provider interface, session lifecycle, requests and feed delivery | Platform |
 | `runtime/android/diagnostics/` | Local debug controls, redacted events and report sharing | Platform |
 | `runtime/android/providers/embedded/` and `runtime/android/session/` | Standalone provider, browser sessions and native host | Platform |
@@ -24,10 +24,14 @@ Paths are relative to the [Moksha root](../../AGENTS.md).
 | `contracts/typescript/src/` | Browser protocol, manifest and bundle validation. Compare compatibility with Rust. | Platform |
 | `sdk/core/`, `sdk/page/`, `sdk/react/`, `sdk/react-native/` | Transport, website adapter and native React bindings | Platform |
 | `sdk/flutter/` | Flutter plugin for Android applets | Platform |
-| `cli/` | Local applet and servelet commands | Platform |
+| `cli/moksha/`, `cli/create-moksha-app/` | The `moksha` command for applets and servelets, and the public project generator | Platform |
+| `android/` | The Gradle build, wrapper and version catalog. `android/settings.gradle.kts` maps each module to its source folder. `android/spikes/` holds experiments | Platform |
+| `contracts/schema/`, `contracts/generated/` | The message definitions and the files generated from them (see [contracts](../../contracts/README.md)) | Platform |
+| `tests/` | Android integration projects and fixtures shared across languages (see [tests](../../tests/README.md)). Unit tests stay beside their component | Platform |
+| `docs/` | Public guides, screenshots, third-party attribution and archived documents | Platform |
 | `mstack/` | Optional Git submodule with applet and servelet guidance | MStack |
 | `cli/moksha/templates/`, `sdk/servelet/go/` | Builder templates and Go library | Platform |
-| `tools/checks/` | Package, guidance, name and syntax checks | Platform |
+| `tools/checks/`, `tools/test/` | Package, guidance, name and syntax checks, and the tests of the maintainer scripts | Platform |
 | `tools/verification/` | Generated native consumers, release matrix, adapter fixtures and the historical benchmark | Platform |
 | `applets/<owner>/<repository>/` | One independently owned repository per checkout. Each Moksha checkout, linked worktrees included, finds only the applets in its own `applets/` folder | Applets |
 | `applets/<owner>/<repository>/<applet directory>/servelets/<id>/` | An applet's servelet, beside its `moksha.json`; the applet directory is the repository root for a single-applet repository | Servelets |

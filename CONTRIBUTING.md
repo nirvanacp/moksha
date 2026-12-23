@@ -10,7 +10,7 @@ npm run workspace -- check
 node cli/moksha/bin/moksha.mjs doctor
 ```
 
-Setup installs locked dependencies, builds local packages and installs branch hooks. The [workspace map](.agents/references/workspace.md) describes each directory. Moksha owns the browser packages, CLI, Go library, project templates, Rust runtime and Android shell. The neutral example builds without external repositories. Applet and shared service repositories under `applets/` keep their own history.
+Setup installs locked dependencies, builds local packages and installs branch hooks. The [workspace map](.agents/references/workspace.md) describes each directory. Moksha owns the SDKs, CLI, project templates, runtime, contracts and the Moksha app. The [examples](docs/examples.md) build without external repositories. Applet and shared service repositories under `applets/` keep their own history.
 
 ## Build a native Android applet
 
@@ -67,6 +67,7 @@ cargo clippy --workspace --locked -- -D warnings
 cargo test --workspace --locked
 npm run build:local
 npm test
+npm run check:contracts
 npm run check:packages
 npm run check:instructions
 npm run check:names
@@ -75,7 +76,7 @@ npm run build
 android/gradlew -p android lint :app:assembleDeveloper
 ```
 
-See the [verification procedure](.agents/skills/moksha-verify-platform/SKILL.md) for device checks. For applet guidance initialize the optional MStack submodule with `git submodule update --init -- mstack` and read `mstack/START.md`. Compare changes to builder workflows with MStack guidance and follow the permission rules in [AGENTS.md](AGENTS.md).
+Unit tests stay beside the code they cover. See [integration checks](tests/README.md) for the tests that span components and [contracts](contracts/README.md) for generated types. See the [verification procedure](.agents/skills/moksha-verify-platform/SKILL.md) for device checks. For applet guidance initialize the optional MStack submodule with `git submodule update --init -- mstack` and read `mstack/START.md`. Compare changes to builder workflows with MStack guidance and follow the permission rules in [AGENTS.md](AGENTS.md).
 
 ## Branches, commits and pull requests
 

@@ -14,7 +14,7 @@ const PATTERN = 'genesis|nirvana';
 const ALLOWED = [/nirvanacp/gi, /nirvana-applets/gi, /nirvana\.computer/gi, /computer[./_]nirvana[./_]moksha/gi, /\bgenesisCommit\b/g];
 // Allowed only in these files.
 const ALLOWED_IN = [
-  [/^licenses\/framework-MIT\.txt$/, /Nirvana Computers/g],
+  [/^docs\/attribution\/framework-MIT\.txt$/, /Nirvana Computers/g],
   [/(^|\/)LICENSE$/, /Nirvana Computers/g],
   [/^apps\/moksha\/src\/main\/res\/values\/strings\.xml$/, /Nirvana Computers/g],
 ];

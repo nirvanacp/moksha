@@ -1,6 +1,6 @@
 # Distribution and identity
 
-Choose the distribution at build time. Use one screen implementation and client API. [How it works](../../HOWITWORKS.md) explains where the renderer runs.
+Choose the distribution at build time. Use one screen implementation and client API. [How it works](../../README.md#how-it-works) explains where the renderer runs.
 
 - **Names and icons.** Every Dev build adds "(Dev)" to its app name, as in Moksha (Dev). Production builds use the plain name. The Moksha icon and the Lite badge are a beige wheel on maroon in production and a maroon wheel on beige in Dev, drawn from the [chakra logo](../../brand/README.md). Keep this for every new applet and never add "Lite" or "Standalone" to a name.
 

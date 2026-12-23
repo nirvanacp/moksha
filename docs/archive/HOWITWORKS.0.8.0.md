@@ -1,6 +1,6 @@
 # How Moksha works in 0.8.0
 
-Start with [the illustrated overview](../HOWITWORKS.md) if you are new to browser-backed Android apps. This guide follows the [0.8.0 source](https://github.com/nirvanacp/moksha/tree/757d06e988eaddd2cf60909f2ffb9b1adbca10bc). The code links stay on that revision as development continues.
+Start with [the overview](../../README.md#how-it-works) if you are new to browser-backed Android apps. This guide follows the [0.8.0 source](https://github.com/nirvanacp/moksha/tree/757d06e988eaddd2cf60909f2ffb9b1adbca10bc). The code links stay on that revision as development continues.
 
 ## 1. Find the boundary between the app and the website
 
@@ -57,4 +57,4 @@ The renderer processes structured requests. It does not draw the Android screen 
 - **Change the layout** in the app's foreground toolkit. The website can remain unchanged.
 - **Repair missing data** by checking the live page, adapter reader and query in that order.
 - **Investigate stale state** by comparing the current document, watch lifetime and revision before changing the UI.
-- **Change shared behavior** only after reproducing the problem with a minimal consumer. Follow the [contributor checks](../CONTRIBUTING.md#checks) for the affected layer.
+- **Change shared behavior** only after reproducing the problem with a minimal consumer. Follow the [contributor checks](../../CONTRIBUTING.md#checks) for the affected layer.

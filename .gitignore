@@ -10,7 +10,6 @@
 !/Cargo.lock
 !/Cargo.toml
 !/CONTRIBUTING.md
-!/HOWITWORKS.md
 !/LICENSE
 !/README.md
 !/android/
@@ -57,7 +56,4 @@ build/
 !/mstack/
 !/.gitmodules
 !/sdk/
-!/licenses/
 !/tsconfig.base.json
-
-!/examples/

@@ -2,7 +2,7 @@
 
 ## What Moksha is
 
-Applets are independent Android apps. Standalone includes its renderer. Lite uses the renderer in Moksha over Binder after consent. Keep one client API. Browser, account proof, input and storage stay in the applet. See [how it works](HOWITWORKS.md) and [distribution and naming](.agents/references/distribution.md).
+Applets are independent Android apps. Standalone includes its renderer. Lite uses the renderer in Moksha over Binder after consent. Keep one client API. Browser, account proof, input and storage stay in the applet. See [how it works](README.md#how-it-works) and [distribution and naming](.agents/references/distribution.md).
 
 ## Instruction sets
 

@@ -24,7 +24,7 @@ When you build an applet with the workspace CLI, it runs exportEmbeddedSdk or ex
 
 A local build can therefore use a change before publication. Rebuild the applet to pick up the change. An installed APK retains the libraries it was built with.
 
-See [examples](../examples/) for runnable commands and [build instructions](../CONTRIBUTING.md#build-a-native-android-applet) for Lite signing requirements.
+See [examples](../docs/examples.md) for runnable commands and [build instructions](../CONTRIBUTING.md#build-a-native-android-applet) for Lite signing requirements.
 
 ## Rehearse the npm release
 
