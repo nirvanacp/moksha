@@ -11,6 +11,6 @@ Inputs include gesture, destination, permissions and evidence.
 2. Prevent duplicate dispatch. Exercise refusal, changed document, cancellation and unknown outcome on a fixture. Retire pending proof on navigation. Inspect evidence before offering another attempt.
 3. Run `moksha applet check .`. Resolve failures before reporting success. A passing command covers only its own checks.
 
-Consult [actions](../../common/actions.md), [data](../../common/data.md), [media](../../common/media.md) as needed.
+Consult [actions](../../common/actions.md), [website handoff](../../common/navigation.md), [data](../../common/data.md), [media](../../common/media.md) as needed.
 
 Return gesture, outcome table and recovery evidence.

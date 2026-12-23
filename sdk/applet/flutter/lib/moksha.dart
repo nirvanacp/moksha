@@ -174,6 +174,22 @@ Route _route(_Map data) => Route(
     name: data['name'],
     parameters: Map.unmodifiable(data['parameters'] as Map));
 
+/// The applet's header while a page is in front of it. Colours are ARGB values
+/// from the applet's theme.
+final class WebsiteSheet {
+  final String title;
+  final String detail;
+  final int? color;
+  final int? accent;
+
+  /// The path that ends the visit, such as where the site goes after sign-in.
+  final String until;
+  const WebsiteSheet(this.title,
+      {this.detail = '', this.color, this.accent, this.until = ''});
+  Map<String, Object?> get _json =>
+      {'title': title, 'detail': detail, 'color': color, 'accent': accent, 'until': until};
+}
+
 sealed class SessionEvent {
   const SessionEvent();
 }
@@ -327,9 +343,26 @@ final class MokshaSession {
   Future<bool> back() async => (await _call('back', {}))['handled'];
   Future<bool> loadPath(String context, String path) async =>
       (await _call('loadPath', {'context': context, 'path': path}))['handled'];
-  Future<bool> showWebsite(String context, {bool visible = true}) async =>
-      (await _call(
-          'showWebsite', {'context': context, 'visible': visible}))['handled'];
+
+  /// Completes with true once the page has painted and is in front. Call it
+  /// right after [loadPath].
+  Future<bool> showWebsite(String context,
+          {bool visible = true, WebsiteSheet? sheet}) async =>
+      (await _call('showWebsite', {
+        'context': context,
+        'visible': visible,
+        if (sheet != null) 'sheet': sheet._json
+      }))['handled'];
+
+  /// Opens any web address over the applet, in a browser that shares no
+  /// session with its site.
+  Future<bool> openLink(String context, String url,
+          {WebsiteSheet? sheet}) async =>
+      (await _call('openLink', {
+        'context': context,
+        'url': url,
+        if (sheet != null) 'sheet': sheet._json
+      }))['handled'];
   Future<bool> verifyAccount(String context) async =>
       (await _call('verifyAccount', {'context': context}))['verified'];
   Future<String> actionRevision(

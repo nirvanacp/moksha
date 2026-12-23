@@ -6,8 +6,6 @@ Use moksha.json, the page module and the generated bindings. Run `moksha applet 
 
 Run [project checks](../common/verification.md) before installation.
 
-Keep the Closeable returned by session.onSignal. For SessionSignal.Account inspect getContext(), getEpoch() and getVerified() on the main thread. Close it on teardown. On proof loss or epoch change, clear private UI and invalidate pending reads. Also track document replacement independently. Check both generations after verifyAccount returns, before applying the result. See [DATA-03](../common/data.md).
+Keep the Closeable returned by session.onSignal. For SessionSignal.Account inspect getContext(), getEpoch() and getVerified() on the main thread. Close it on teardown. Follow [DATA-03](../common/data.md) for proof loss and delayed results.
 
-Use Session.loadPath(context, path) for a safe GET such as /items?page=2 on the mounted context's start origin. Validate the route and parameters first. Never pass a site action link. Absolute URLs, fragments, backslashes and network paths are rejected. True means the request started. Wait for a matching page observation before showing results. Session.navigate changes the applet route independently.
-
-Handle SessionSignal.Website in the session listener. Clear private UI when visible is true. On return, verify the account again before resuming private reads, even if the session feed has not changed. Treat a changed route or account as a new generation.
+Follow [Pages and website handoff](../common/navigation.md). Construct `new Pages(activity, 0)` for a transparent shade. Import `computer.nirvana.moksha.runtime.WebsiteSheet`. Use `session.showWebsite(context, sheet)` for the site and `session.openLink(context, url, sheet)` for an outside link. To hide, handle completion of `session.showWebsite(context, false)` without blocking. Observe `SessionSignal.Website` through `onSignal`. Cancel the original `CompletableFuture<Boolean>` to abandon a pending open. Cancelling a dependent stage alone leaves the request running.

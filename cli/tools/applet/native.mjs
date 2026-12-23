@@ -95,6 +95,7 @@ export async function createNative(directory, options) {
   await template(prefix + 'AndroidManifest.xml', 'src/main/AndroidManifest.xml');
   const activity = 'MainActivity.' + (target === 'java' ? 'java' : 'kt');
   await template(prefix + activity, 'src/main/java/applet/' + activity);
+  if (target === 'kotlin') await template('Kit.kt', 'src/main/java/applet/Kit.kt');
   if (flutter) {
     await template('flutter/pubspec.yaml', 'pubspec.yaml');
     await template('flutter/main.dart', 'lib/main.dart');

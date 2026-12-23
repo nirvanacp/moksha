@@ -98,16 +98,17 @@ try {
         }
         override fun onCreate(savedInstanceState: Bundle?) {
             startedAt = android.os.SystemClock.uptimeMillis()`)
-        .replace('for (line in lines)', `if (firstRows && "Fixture empty" in lines) SideEffect {
-                firstRows = false
-                frame("rows", startedAt)
-            }
-            for (line in lines)`)
+        .replace('val rows = lines\n', `val rows = lines
+        if (firstRows && rows != null && "Fixture empty" in rows) SideEffect {
+            firstRows = false
+            frame("rows", startedAt)
+        }
+`)
         .replace('session.get("notes"', 'Fixture.load(root)\n                session.get("notes"')
-        .replace('Button("View website")', 'var count by remember { mutableStateOf(0) }\n            LaunchedEffect(count) { if (count > 0) frame("tap" + count, pressedAt) }\n            BasicText("Tap " + count, Modifier.clickable { count++ }.padding(16.dp))\n            Button("View website")')
-        .replace('notes = navigate(Destination("notes")).name == "notes"\n            }',
-          'notes = navigate(Destination("notes")).name == "notes"\n            }\n            repeat(32) { BasicText("Sample row " + it, Modifier.padding(12.dp)) }');
-      if (!probe.includes('Fixture.load') || !probe.includes('Sample row') || !probe.includes('Tap '))
+        .replace('Button("View website")', 'var count by remember { mutableStateOf(0) }\n            LaunchedEffect(count) { if (count > 0) frame("tap" + count, pressedAt) }\n            Label("Tap " + count, Modifier.clickable { count++ }.padding(16.dp))\n            Button("View website")')
+        .replace('Button("Toggle bookmark")',
+          'repeat(32) { Label("Sample row " + it, Modifier.padding(12.dp)) }\n        Button("Toggle bookmark")');
+      if (!probe.includes('Fixture.load') || !probe.includes('Sample row') || !probe.includes('Tap ') || !probe.includes('frame("rows"'))
         throw Error('Native timing template changed');
       writeFileSync(file, probe);
     }

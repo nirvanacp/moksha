@@ -110,7 +110,7 @@ class EmbeddedAssets private constructor(
                 window.online(context)
                 val target = Uri.parse(url)
                 if (target.scheme != "https" || target.encodedAuthority != uri.encodedAuthority)
-                    window.reveal(context, true)
+                    window.show(context, null) {}
             }
 
             override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
@@ -119,7 +119,7 @@ class EmbeddedAssets private constructor(
                     val failed = request.url
                     val retry = if (request.method == "GET" && failed.scheme == "https" &&
                         failed.userInfo == null && failed.encodedAuthority != null) failed.toString() else url
-                    window.offline(context) { view.loadUrl(retry) }
+                    window.offline(context) { window.load(context, view, retry) }
                     failure("unavailable")
                 }
             }
@@ -142,7 +142,7 @@ class EmbeddedAssets private constructor(
             }
             val port = WebsitePort(page, window.bridge, context, ++site.generation, origin,
                 module, window::deliver, failure, gate, profile, commands.keys,
-                hidden = { window.visible && !page.isFocusable && page.isAttachedToWindow && page.isShown },
+                hidden = { window.visible && !page.isFocusable && !window.inSight(context) && page.isAttachedToWindow && page.isShown },
                 dispatchInput = if (commands.isEmpty()) null else { events ->
                     computer.nirvana.moksha.Input.dispatch(page, events)
                 })
@@ -162,7 +162,8 @@ class EmbeddedAssets private constructor(
             window.actions.remove(context)?.close()
             site.port?.close()
             site.port = null
-        }, onLost = { failure("contextReplaced") }, recover = { it.loadUrl(url) }, navigation = navigation)
+        }, onLost = { failure("contextReplaced") }, recover = { window.load(context, it, url) }, navigation = navigation,
+            links = "$profile-links")
         return site
     }
 }
@@ -173,6 +174,6 @@ class EmbeddedSite internal constructor(
     internal var generation = 0L
     internal var port: WebsitePort? = null
     internal lateinit var layer: computer.nirvana.moksha.browser.BrowserLayer
-    fun start() = layer.page.loadUrl(url)
+    fun start() = window.load(context, layer.page, url)
     fun reveal(show: Boolean) = window.reveal(context, show)
 }

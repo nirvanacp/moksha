@@ -51,6 +51,21 @@ interface AppletAssets {
                services: Map<String, LocalService>): CompletableFuture<RuntimeWindow>
 }
 
+/**
+ * The applet's header while a page is in front of it. Name what the person was reading, so they can
+ * see where closing the page returns them. Colours follow the applet's theme.
+ *
+ * [until] is a path on the applet's own site, with its query. The applet comes back by itself when the
+ * site moves on to that path, such as after sign-in. Links ignore it.
+ */
+data class WebsiteSheet @JvmOverloads constructor(
+    val title: String, val detail: String = "", val color: Int? = null, val accent: Int? = null,
+    val until: String = ""
+)
+
+/** The applet's surface slides away from a page and back over it. */
+enum class Placement { COVERING, LEAVING, AWAY, RETURNING }
+
 /** Activity-local operations. Closing the transport retires this window and its file grants. */
 interface RuntimeWindow {
     val transport: Transport
@@ -60,7 +75,21 @@ interface RuntimeWindow {
     var presentation: ((String, Boolean) -> Unit)?
     fun mount(context: String, container: FrameLayout, foreground: View, color: Int, error: (String) -> Unit)
     fun loadPath(context: String, path: String): Boolean
-    fun reveal(context: String, visible: Boolean)
+    /** Where a toolkit's own foreground belongs while a page is in front, in pixels down from its place. */
+    var placement: ((String, Float, Placement) -> Unit)?
+    /**
+     * Answers once the page has painted and is in front, or false when it could not be shown. Calling
+     * the result gives up on a page that is still opening, and nothing opens once [wanted] is false.
+     */
+    fun show(context: String, sheet: WebsiteSheet?, wanted: () -> Boolean, done: (Boolean) -> Unit): () -> Unit
+    fun openLink(context: String, url: String, sheet: WebsiteSheet?, wanted: () -> Boolean,
+                 done: (Boolean) -> Unit): () -> Unit
+    /** How many pages the applet has asked for here. Any thread may read it. */
+    fun asked(context: String): Long
+    /** Answers once the applet covers the page and account checks work again. */
+    fun cover(context: String, done: () -> Unit)
+    /** The page controls and the notice, for a toolkit that keeps them above its own views. */
+    fun controls(context: String): View
     fun verifyAccount(context: String, done: (Boolean) -> Unit)
     fun revision(context: String, command: String, target: String, done: (String?) -> Unit)
     fun action(identity: Submission, arguments: String?, consume: Boolean, done: (String?, String?) -> Unit)

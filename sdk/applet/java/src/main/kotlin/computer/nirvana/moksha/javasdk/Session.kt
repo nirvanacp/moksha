@@ -12,6 +12,7 @@ import computer.nirvana.moksha.runtime.ProviderFailure
 import computer.nirvana.moksha.runtime.LocalService
 import computer.nirvana.moksha.runtime.Submission
 import computer.nirvana.moksha.runtime.FileGrant
+import computer.nirvana.moksha.runtime.WebsiteSheet
 import java.io.Closeable
 import java.util.Collections
 import java.util.Optional
@@ -74,7 +75,13 @@ class Session private constructor(private val client: NativeSession, private val
     fun mount(context: String, container: FrameLayout, foreground: View, color: Int, error: Consumer<String>): Unit =
         client.mount(context, container, foreground, color, error::accept)
     fun loadPath(context: String, path: String): CompletableFuture<Boolean> = client.loadPath(context, path)
+    /** Completes with true once the page has painted and is in front. Call it right after [loadPath]. */
     fun showWebsite(context: String, visible: Boolean): CompletableFuture<Boolean> = client.showWebsite(context, visible)
+    /** The same, with the applet's header naming what the person was reading. */
+    fun showWebsite(context: String, sheet: WebsiteSheet): CompletableFuture<Boolean> = client.showWebsite(context, sheet)
+    /** Opens any web address over the applet, in a browser that shares no session with its site. */
+    @JvmOverloads fun openLink(context: String, url: String, sheet: WebsiteSheet? = null): CompletableFuture<Boolean> =
+        client.openLink(context, url, sheet)
     fun navigate(destination: Destination, mode: Mode): CompletableFuture<Destination> = client.navigate(destination, mode)
     fun diagnostic(category: String, elapsedMs: Int): CompletableFuture<Void> = client.diagnostic(category, elapsedMs).thenAccept {}
     fun back(): CompletableFuture<Boolean> = client.back()
