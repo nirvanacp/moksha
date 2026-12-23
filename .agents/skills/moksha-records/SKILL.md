@@ -1,5 +1,5 @@
 ---
-name: moksha-developer-records
+name: moksha-records
 description: Save and read the development records of platform work in the .developer/ directory of the Moksha workspace - plans, research, reports, reviews, docs, change records and the TODO list - with their layout, file names and formats. Use when a platform task asks for a plan, report, research brief, review or doc, when it changes platform code, configuration or guidance (which needs a change record), when it adds or finishes a TODO, or when it needs earlier decisions and history.
 ---
 

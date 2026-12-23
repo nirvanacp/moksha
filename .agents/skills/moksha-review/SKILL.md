@@ -5,7 +5,7 @@ description: Review a design, implementation or plan and verify the disposition 
 
 # Review a change
 
-Confirm the question, base and head, owners, scope and applicable instructions. A review authorizes the review document only. Follow [records](../moksha-developer-records/SKILL.md) for platform reviews. Preserve earlier reviews and link follow-ups.
+Confirm the question, base and head, owners, scope and applicable instructions. A review authorizes the review document only. Follow [records](../moksha-records/SKILL.md) for platform reviews. Preserve earlier reviews and link follow-ups.
 
 1. Trace a user journey and the affected contracts before reading the author's conclusions. Compare the actual diff with acceptance criteria. Check fresh installs, upgrades, lost callbacks, stale documents, account changes and duplicate writes where applicable.
 2. For plans check prerequisites, failure recovery, migration, ownership and whether the proposed verification can detect the failure. For SDK or MStack changes use a clean consumer when appropriate. A successful build alone cannot establish usability.

@@ -1,5 +1,5 @@
 ---
-name: moksha-set-up-workspace
+name: moksha-setup
 description: Prepare a Moksha clone or worktree, add an applet repository to the workspace, and install or repair the branch name hooks. Use for a fresh clone, after cloning another applet repository, when `npm run workspace -- check` fails, or when two applets share one id.
 ---
 

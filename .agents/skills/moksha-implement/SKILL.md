@@ -13,7 +13,7 @@ Identify the requested finish line. Local implementation ends with verified comm
 - Show one checklist at the start and refresh it when a milestone, dependency or blocker changes. For a slow check report the last result, what is running and the next checkpoint. Give a time estimate only when evidence supports it.
 - If code conflicts with an approved design, establish the intended behavior first. Ask when a decision belongs to the developer. Record deviations and their reasons in the authorized plan and change record. Preserve scope during side questions.
 - Before finalizing a platform change, check [MStack impact](../../references/workspace.md#maintaining-mstack). Include any required guide and pin commits in the milestone. Report a blocked update explicitly.
-- Apply [verification](../moksha-verify-platform/SKILL.md) before each component commit. Resolve findings and recheck affected consumers. Finish each logical change record after its commits. Refresh the expected HEAD before proceeding.
+- Apply [verification](../moksha-verify/SKILL.md) before each component commit. Resolve findings and recheck affected consumers. Finish each logical change record after its commits. Refresh the expected HEAD before proceeding.
 
 Example progress update
 

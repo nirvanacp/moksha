@@ -1,5 +1,5 @@
 ---
-name: moksha-open-pull-requests
+name: moksha-open-pr
 description: Push authorized task branches and open pull requests across Moksha, MStack and independent applet, servelet and records repositories.
 ---
 
@@ -37,7 +37,7 @@ For an explicitly authorized direct push, apply the same pin checks and follow t
 8. **Report.** In the final response, give the pull request URL for each repository, or say that a repository had nothing to publish. If a push or pull request fails in one repository, report which one failed and why, and do not claim the others cover it.
 
 
-To watch the pull requests afterwards, the user asks for babysitting: see [moksha-babysit-pull-requests](../moksha-babysit-pull-requests/SKILL.md).
+To watch the pull requests afterwards, the user asks for babysitting: see [moksha-babysit-pr](../moksha-babysit-pr/SKILL.md).
 
 ## Direct push to `develop`
 

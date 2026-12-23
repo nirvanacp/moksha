@@ -11,8 +11,8 @@ Build SDKs from local workspaces with `npm run build:local` and verify the artif
 
 What an agent prepares, when asked:
 
-- The checks of the [moksha-verify-platform](../moksha-verify-platform/SKILL.md) skill on the reviewed commit, including the release-type builds.
-- A draft of the release notes, in the response or as a document in the development records ([moksha-developer-records](../moksha-developer-records/SKILL.md)).
+- The checks of the [moksha-verify](../moksha-verify/SKILL.md) skill on the reviewed commit, including the release-type builds.
+- A draft of the release notes, in the response or as a document in the development records ([moksha-records](../moksha-records/SKILL.md)).
 - Verify each applet release against the expected provider, ID, version and signing policy. Lite binds only to the expected Moksha signer. Standalone needs no service. Lite shows the Moksha badge on its icon and Standalone does not. Both use the same name.
 - Verify unsigned builds locally. Never publish Android applications through CI.
 - The version numbers follow **Versions** in the Moksha `AGENTS.md`: the developer states each new version, and the agent changes none on its own. Applet versions follow the applet instructions.

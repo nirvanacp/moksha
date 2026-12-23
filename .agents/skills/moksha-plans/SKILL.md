@@ -5,7 +5,7 @@ description: Write or revise a platform plan that another agent can implement wi
 
 # Plans
 
-A plan is saved in the development records as [moksha-developer-records](../moksha-developer-records/SKILL.md) describes. Writing a plan does not authorize code changes; implementing one follows **Version control** in the Moksha `AGENTS.md`.
+A plan is saved in the development records as [moksha-records](../moksha-records/SKILL.md) describes. Writing a plan does not authorize code changes; implementing one follows **Version control** in the Moksha `AGENTS.md`.
 
 ## Writing a plan
 
@@ -15,7 +15,7 @@ Write the plan so a lightweight coding agent can implement it without the planni
 2. **State the frame.** Give the project, the problem, the outcome, the scope, the exclusions, the constraints and observable acceptance criteria.
 3. **Keep the user's decisions.** Preserve their decisions and corrections. Separate confirmed requirements from assumptions and from open questions. Resolve every blocking question before calling the plan ready.
 4. **Order the work.** Write dependency-aware steps by component. Each step names its files, interfaces and exact behavior, with data shapes, control flow, error handling and edge cases.
-5. **Make each step checkable.** Give each step its verification commands, their working directory, the expected results and its commit boundary. The [moksha-verify-platform](../moksha-verify-platform/SKILL.md) skill has the build order and the checks.
+5. **Make each step checkable.** Give each step its verification commands, their working directory, the expected results and its commit boundary. The [moksha-verify](../moksha-verify/SKILL.md) skill has the build order and the checks.
 6. **Tests.** Do not prescribe new tests unless the user asked for coverage.
 7. **Changes later.** When a decision changes during authorized plan work, update the plan and record the reason in the change record.
 

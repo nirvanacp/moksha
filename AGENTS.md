@@ -62,18 +62,18 @@ Read the matching `.agents/skills/<name>/SKILL.md` when triggered. Resolve its r
 | Skill | Use it when |
 | --- | --- |
 | `unslop` | Writing substantive responses, explanations, reviews, plans or documentation |
-| `moksha-set-up-workspace` | Preparing a clone or worktree, adding an applet repository, installing or repairing the branch name hooks |
+| `moksha-setup` | Preparing a clone or worktree, adding an applet repository, installing or repairing the branch name hooks |
 | `moksha-worktrees` | A task needs its own checkout, or a worktree must be removed |
 | `moksha-handoff` | Handing work to another thread, agent or reviewer, or receiving such a handoff |
-| `moksha-developer-records` | A platform task saves or reads a plan, report, research brief, review, doc, change record or TODO |
+| `moksha-records` | A platform task saves or reads a plan, report, research brief, review, doc, change record or TODO |
 | `moksha-architecture` | Explaining architecture or comparing designs |
 | `moksha-plans` | Writing or revising a platform plan |
 | `moksha-implement` | Implementing a plan or coordinating substantial work |
 | `moksha-review` | Reviewing changes, plans or designs and resolving findings |
-| `moksha-verify-platform` | Verifying a platform change: the build order, each component's checks and the device checklist |
+| `moksha-verify` | Verifying a platform change: the build order, each component's checks and the device checklist |
 | `moksha-emulator` | Before a task installs on, drives, reads from or forwards ports to an Android device |
-| `moksha-open-pull-requests` | The user asks to push or to open or update pull requests |
-| `moksha-babysit-pull-requests` | The user asks to babysit or watch pull requests, or to handle bot review findings |
+| `moksha-open-pr` | The user asks to push or to open or update pull requests |
+| `moksha-babysit-pr` | The user asks to babysit or watch pull requests, or to handle bot review findings |
 | `moksha-release` | The user asks to prepare, dry-run, verify or debug a release of the SDKs, an applet or the app |
 | `moksha-branches` | Before changing files or selecting branches, and on unexpected checkout changes |
 
@@ -81,7 +81,7 @@ Do not use a skill from outside the workspace, such as one installed in a home d
 
 ## Testing and verification
 
-Never create or edit tests without an explicit request for coverage. Use existing checks before committing. Follow layer requirements and [platform verification](.agents/skills/moksha-verify-platform/SKILL.md). Use one provider for routine work and both for distribution changes and releases. Explain skipped checks and remaining gaps.
+Never create or edit tests without an explicit request for coverage. Use existing checks before committing. Follow layer requirements and [platform verification](.agents/skills/moksha-verify/SKILL.md). Use one provider for routine work and both for distribution changes and releases. Explain skipped checks and remaining gaps.
 
 ### Maintaining MStack
 

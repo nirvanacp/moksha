@@ -1,5 +1,5 @@
 ---
-name: moksha-babysit-pull-requests
+name: moksha-babysit-pr
 description: Watch the open pull requests of the current task until their automated checks and bot reviews (Greptile) are settled, fixing and answering what they find. Use when the user asks to babysit, watch or monitor pull requests, or to handle bot review findings on them.
 ---
 

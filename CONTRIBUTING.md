@@ -76,7 +76,7 @@ npm run build
 android/gradlew -p android lint :app:assembleDeveloper
 ```
 
-Unit tests stay beside the code they cover. See [integration checks](tests/README.md) for the tests that span components and [contracts](contracts/README.md) for generated types. See the [verification procedure](.agents/skills/moksha-verify-platform/SKILL.md) for device checks. For applet guidance initialize the optional MStack submodule with `git submodule update --init -- mstack` and read `mstack/START.md`. Compare changes to builder workflows with MStack guidance and follow the permission rules in [AGENTS.md](AGENTS.md).
+Unit tests stay beside the code they cover. See [integration checks](tests/README.md) for the tests that span components and [contracts](contracts/README.md) for generated types. See the [verification procedure](.agents/skills/moksha-verify/SKILL.md) for device checks. For applet guidance initialize the optional MStack submodule with `git submodule update --init -- mstack` and read `mstack/START.md`. Compare changes to builder workflows with MStack guidance and follow the permission rules in [AGENTS.md](AGENTS.md).
 
 ## Branches, commits and pull requests
 

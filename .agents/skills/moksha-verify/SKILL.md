@@ -1,5 +1,5 @@
 ---
-name: moksha-verify-platform
+name: moksha-verify
 description: Verify a platform change in the Moksha workspace - the order the components build in, the check commands of each, the release-type builds and the standing device checklist. Use after changing the Rust crates, the Android shell, the SDKs or the workspace tooling, when planning the verification of such a change, or before a release.
 ---
 
@@ -69,4 +69,4 @@ A change that reaches a device is also checked on one, with the [device checklis
 
 - Follow **Devices** in the Moksha `AGENTS.md` and the [moksha-emulator](../moksha-emulator/SKILL.md) skill: your thread's own emulator, its serial on every command, Moksha (Dev) as the app under test, a question first when a step would erase data, and the phone only with permission.
 - `adb` is at `$ANDROID_HOME/platform-tools/adb`, not on `PATH`. The `moksha applet` device commands fail with `ENOENT` when `ANDROID_HOME` is unset.
-- Save each run as a report in the development records ([moksha-developer-records](../moksha-developer-records/SKILL.md)).
+- Save each run as a report in the development records ([moksha-records](../moksha-records/SKILL.md)).

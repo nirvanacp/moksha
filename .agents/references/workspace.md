@@ -47,8 +47,8 @@ Each repository carries its own `LICENSE`.
 
 1. If the submodule is absent, initialize it as described under [Builder kits](#builder-kits). Trace the affected author task through `mstack/START.md`. Check SDK calls, CLI commands, scaffold defaults, account and storage rules, service contracts and build instructions where relevant. A changed CLI flag can require a guide edit. An internal refactor with the same public behavior usually needs none.
 2. Check the [branch and owner](../skills/moksha-branches/SKILL.md) before editing. Read `mstack/AGENTS.md` and `mstack/CONTRIBUTING.md`. Edit the authoritative reference and only the skills, workflows or templates that depend on it. Keep site choices and platform maintenance policy out of MStack.
-3. [Verify the guidance](../skills/moksha-verify-platform/SKILL.md) and commit inside MStack first. In Moksha stage only the intended submodule revision with `git add -- mstack`. Inspect `git diff --cached --submodule=log -- mstack` before committing the pin. Leave independent applet pins alone.
-4. Record the MStack revision and Moksha pin commit in the platform change record. If guidance is blocked, record the affected path, missing update and reason. For authorized publication follow the [MStack PR procedure](../skills/moksha-open-pull-requests/SKILL.md#mstack).
+3. [Verify the guidance](../skills/moksha-verify/SKILL.md) and commit inside MStack first. In Moksha stage only the intended submodule revision with `git add -- mstack`. Inspect `git diff --cached --submodule=log -- mstack` before committing the pin. Leave independent applet pins alone.
+4. Record the MStack revision and Moksha pin commit in the platform change record. If guidance is blocked, record the affected path, missing update and reason. For authorized publication follow the [MStack PR procedure](../skills/moksha-open-pr/SKILL.md#mstack).
 
 ## Builder kits
 
