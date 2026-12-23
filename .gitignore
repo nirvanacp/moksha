@@ -54,6 +54,7 @@ build/
 
 !/cli/
 !/contracts/
+!/create-moksha-app/
 !/factory/
 !/sdk/
 !/licenses/

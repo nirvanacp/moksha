@@ -25,7 +25,17 @@ A Moksha app, called an *applet* in the SDK, is an Android application with its 
 
 ## Quick start
 
-To build from this repository, install the [toolchain prerequisites](docs/building.md#requirements), including JDK 17 and Android SDK 37. Set `ANDROID_HOME` to the Android SDK directory in your shell. A generated project outside the checkout cannot use the SDK path in this repository's `local.properties`.
+You need Node.js 24.15 or later, JDK 17 and Android SDK 37, with `ANDROID_HOME` set to the SDK directory.
+
+```sh
+npm create moksha-app@latest
+```
+
+It asks for a folder, a name, a website, a stack and how the app should run. Press Enter through the questions for a Standalone app in Java, connected to [example.com](https://example.com). Then connect a device or start an emulator, and run `npm start` in the new folder. `npx create-moksha-app@latest` runs the same command. See [create-moksha-app](create-moksha-app/README.md) for options that skip the questions.
+
+### Build from this repository
+
+To use the SDKs in this checkout, install the [toolchain prerequisites](docs/building.md#requirements), including JDK 17 and Android SDK 37. Set `ANDROID_HOME` to the Android SDK directory in your shell. A generated project outside the checkout cannot use the SDK path in this repository's `local.properties`.
 
 Run these commands at the repository root. Choose an unused project directory.
 
@@ -39,7 +49,7 @@ node cli/bin/moksha.mjs applet build ../my-app
 
 The build prints the path to a development APK and its Android application ID. It does not install the app. For another toolkit, replace `kotlin` with `java`, `react-native` or `flutter`. See [toolkit requirements](CONTRIBUTING.md#build-a-native-android-applet) and [runnable examples](examples/README.md).
 
-Start with three parts of the generated project.
+Start with three parts of a generated project.
 
 1. **`moksha.json`** declares the site origins, browser contexts, data and actions the app uses. Outside links open with `openLink` in a separate browser page without the site's session or adapter.
 2. **`page.ts`** runs inside the website. Define how to read the page and recognize the result of an interaction.

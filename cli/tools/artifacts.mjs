@@ -9,6 +9,7 @@ export async function contentHash(home, target) {
   const dir = {
     contracts: 'contracts/typescript', cli: 'cli', core: 'sdk/applet/shared/core',
     page: 'sdk/applet/page', react: 'sdk/applet/shared/react', 'react-native': 'sdk/applet/react-native',
+    'create-moksha-app': 'create-moksha-app',
   }[target];
   async function add(file) {
     const data = await readFile(path.join(home, file));
@@ -41,6 +42,9 @@ export async function contentHash(home, target) {
     await tree(dir + '/src');
     await tree(dir + '/android/src/main');
     await add(dir + '/android/build.gradle');
+  } else if (target === 'create-moksha-app') {
+    for (const sub of ['bin', 'src']) await tree(dir + '/' + sub);
+    await add(dir + '/README.md');
   } else {
     await add(dir + '/tsconfig.json');
     await add('cli/build.mjs');

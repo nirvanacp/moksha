@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The background Android shows before the app draws, and behind Moksha's own messages. Dark mode uses values-night. -->
+    <style name="AppTheme" parent="__THEME__.Light.NoActionBar">
+        <item name="android:colorBackground">#fbf7ef</item>
+        <item name="android:windowBackground">#fbf7ef</item>
+    </style>
+</resources>
