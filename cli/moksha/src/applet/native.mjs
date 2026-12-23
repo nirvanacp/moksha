@@ -33,12 +33,10 @@ export async function isNative(directory) {
 }
 
 export async function createNative(directory, options) {
-  const { target, origin = 'https://example.com', template: kind = 'reader', runtime = 'embedded' } = options;
+  const { target, origin = 'https://example.com', template: kind = 'reader' } = options;
   if (!native.includes(target)) throw Error('Use kotlin, java, flutter or react-native with --mode embedded');
   if (!['reader', 'starter'].includes(kind)) throw Error('Use reader or starter with --template');
-  if (!['embedded', 'shared'].includes(runtime)) throw Error('Use embedded or shared with --runtime');
   const starter = kind === 'starter';
-  if (!starter && options.runtime) throw Error('Use --runtime with --template starter, or choose it at build time');
   const { name = starter ? 'My app' : 'Reading room', id = `example.${kind}.${target}` } = options;
   if (!/^[a-z][a-z0-9_.-]{2,99}$/.test(id) || !name.trim() || name.length > 80 || /[<>&@?%\\'"\x00-\x1f]/.test(name))
     throw Error('Choose a lowercase applet ID and a plain display name');
@@ -58,7 +56,7 @@ export async function createNative(directory, options) {
     feeds: { page: { context: 'main', fields: { title: 'string', body: 'string', link: 'string', linkLabel: 'string' } } },
   });
   const applicationId = 'app.moksha.a' + hash(id).slice(0, 20);
-  const created = { directory: dir, target, appletId: id, mode: 'embedded', ...starter && { template: kind, runtime } };
+  const created = { directory: dir, target, appletId: id, mode: 'embedded', ...starter && { template: kind } };
   async function template(source, destination = source) {
     const path = join(dir, destination);
     await mkdir(dirname(path), { recursive: true });
@@ -77,7 +75,7 @@ export async function createNative(directory, options) {
   }
   await writeFile(join(dir, 'moksha.json'), JSON.stringify(app, null, 2) + '\n');
   await stageProject(dir, target);
-  const project = starter ? starterProject(dir, { target, name, origin, runtime, applicationId,
+  const project = starter ? starterProject(dir, { target, name, origin, applicationId,
     showData: (await readFile(join(starterFiles, `show-data/${target}.md`), 'utf8')).trim() }) : null;
   if (project) await writeFile(join(dir, 'README.md'), project.readme);
   // Both builds share one name, and developer builds add (Dev). Only the Lite icon carries the Moksha badge.
@@ -143,21 +141,17 @@ export async function createNative(directory, options) {
   return created;
 }
 
-/** The starter's README and the npm scripts that remember whether the author chose Standalone or Lite. */
-function starterProject(dir, { target, name, origin, runtime, applicationId, showData }) {
-  const lite = runtime === 'shared', reactNative = target === 'react-native';
+/** The starter's README and npm scripts, which build the Standalone app. */
+function starterProject(dir, { target, name, origin, applicationId, showData }) {
+  const reactNative = target === 'react-native';
   const cli = DISTRIBUTION ? `npx --yes @nirvanacp/cli@${TOOLS_VERSION}` : `node ${JSON.stringify(join(packageRoot, 'bin/moksha.mjs'))}`;
-  const flavor = lite ? 'lite' : 'standalone';
-  const other = lite ? ['build:standalone', 'embedded'] : ['build:lite', 'shared'];
-  const apk = `${reactNative ? 'android/app/' : ''}build/outputs/apk/${flavor}/developer/${reactNative ? 'app' : 'applet'}-${flavor}-developer.apk`;
-  const installed = applicationId + (lite ? '.lite' : '') + '.dev';
+  const apk = `${reactNative ? 'android/app/' : ''}build/outputs/apk/standalone/developer/${reactNative ? 'app' : 'applet'}-standalone-developer.apk`;
   const slug = basename(dir).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'moksha-app';
   const pkg = {
     name: slug, version: '0.0.1', private: true,
     scripts: {
-      start: `npm run build && adb install -r ${apk} && adb shell am start -n ${installed}/applet.MainActivity`,
-      build: `${cli} applet build . --runtime ${runtime}`,
-      [other[0]]: `${cli} applet build . --runtime ${other[1]}`,
+      start: `npm run build && adb install -r ${apk} && adb shell am start -n ${applicationId}.dev/applet.MainActivity`,
+      build: `${cli} applet build . --runtime embedded`,
       check: `${cli} applet check .`,
     },
   };
@@ -166,8 +160,7 @@ function starterProject(dir, { target, name, origin, runtime, applicationId, sho
   const style = { java: 'src/main/java/applet/Kit.java', kotlin: 'src/main/java/applet/Kit.kt' }[target];
   const needs = ['JDK 17', 'Android SDK 37, with `ANDROID_HOME` set to its directory',
     ...target === 'flutter' ? ['the `flutter` command with Dart 3.6 or later'] : [],
-    ...reactNative ? ['Android NDK 28.2.13676358 and CMake 3.22.1'] : [],
-    ...lite ? ['the Moksha (Dev) app on your device, and `MOKSHA_RUNTIME_APK` set to the path of the same APK'] : []];
+    ...reactNative ? ['Android NDK 28.2.13676358 and CMake 3.22.1'] : []];
   const readme = `# ${name}
 
 An Android app with its own screen on top of ${origin}, built with [Moksha](https://github.com/nirvanacp/moksha).
@@ -208,13 +201,6 @@ Start with \`AGENTS.md\` and \`mstack/START.md\`. Keep your app's decisions in \
 If \`.gitmodules\` lists MStack, run \`git submodule update --init -- mstack\` after cloning this app.
 For a missing local copy, see the [MStack installation guide](https://github.com/nirvanacp/mstack).
 The app builds without MStack.
-
-## Standalone and Lite
-
-${lite ? `This project builds Lite. The app is small and uses the Moksha app on the same device. \`npm run build:standalone\` builds an app that needs nothing else installed.`
-    : `This project builds Standalone, which needs nothing else installed. \`npm run build:lite\` builds a smaller app that uses the Moksha app on the same device. For that, set \`MOKSHA_RUNTIME_APK\` to the path of a Moksha (Dev) APK.`}
-
-Android treats the two as different apps, so they can be installed together and do not share data. To change which one \`npm start\` uses, edit \`scripts\` in \`package.json\`.
 `;
   return { pkg, readme };
 }
