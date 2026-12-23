@@ -1,6 +1,6 @@
 import { spawnSync } from 'node:child_process';
-import { existsSync, readFileSync, rmSync } from 'node:fs';
-import { dirname, join, relative, resolve } from 'node:path';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync } from 'node:fs';
+import { basename, dirname, join, relative, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { builds, checkDirectory, checkId, checkName, checkSite, cleanSite, defaults, idFrom, nameFrom, stacks } from './answers.mjs';
 import { answered, Cancelled, cancelled, during, intro, openPrompts, outro, paint, section, warn } from './terminal.mjs';
@@ -112,15 +112,22 @@ function missing({ stack, build }) {
 /** Writes the project. Returns false if only the git repository could not be started. */
 async function create({ directory, name, site, stack, build, git, id }) {
   const target = resolve(directory);
-  const existed = existsSync(target);
   // Loaded here so that --help and the first question appear at once.
   const { createNative } = await import('@moksha/cli/tools/applet/native.mjs');
-  try {
-    await createNative(target, { target: stack, name, id, origin: site, template: 'starter',
-      runtime: builds.find(choice => choice.value === build).runtime });
-  } catch (error) {
-    if (!existed) rmSync(target, { recursive: true, force: true });
-    throw error;
+  const write = folder => createNative(folder, { target: stack, name, id, origin: site, template: 'starter',
+    runtime: builds.find(choice => choice.value === build).runtime });
+  if (existsSync(target)) await write(target);
+  else {
+    // Another run may choose the same folder. Each writes its own copy, and only a finished one moves into
+    // place, so a failure removes nothing but this run's files.
+    mkdirSync(dirname(target), { recursive: true });
+    const own = mkdtempSync(join(dirname(target), '.create-moksha-app-'));
+    try {
+      const copy = join(own, basename(target));
+      await write(copy);
+      try { renameSync(copy, target); }
+      catch (error) { throw new Error(checkDirectory(directory) ?? error.message); }
+    } finally { rmSync(own, { recursive: true, force: true }); }
   }
   return !git || works('git', ['init', '--quiet'], { cwd: target }) !== null;
 }
