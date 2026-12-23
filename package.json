@@ -33,6 +33,7 @@
   "workspaces": [
     "contracts/typescript",
     "cli",
+    "create-moksha-app",
     "sdk/applet/react-native",
     "sdk/applet/shared/react",
     "sdk/applet/shared/core",
