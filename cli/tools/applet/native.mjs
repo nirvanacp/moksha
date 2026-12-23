@@ -6,7 +6,7 @@ import { build } from 'esbuild';
 import { createHash } from 'node:crypto';
 import { readFile, readdir, writeFile, mkdir, access, cp, lstat, rm } from 'node:fs/promises';
 import { spawnSync } from 'node:child_process';
-import { dirname, resolve, join } from 'node:path';
+import { basename, dirname, resolve, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { decodeApplet } from '@moksha/contracts';
 import { emptyDirectory, stageKit, projectKit } from './kit.mjs';
@@ -14,6 +14,8 @@ import { existsSync } from 'node:fs';
 import { CHECKOUT, DISTRIBUTION } from '../checkout.mjs';
 
 const templates = fileURLToPath(new URL('../../templates/native/', import.meta.url));
+// The starter reuses the reader's Gradle files and icons. A file here replaces the reader's file.
+const starterFiles = fileURLToPath(new URL('../../templates/starter/', import.meta.url));
 const hash = value => createHash('sha256').update(value).digest('hex');
 const native = ['kotlin', 'java', 'flutter', 'react-native'];
 const validName = /^[A-Za-z][A-Za-z0-9_]{0,79}$/;
@@ -31,8 +33,13 @@ export async function isNative(directory) {
 }
 
 export async function createNative(directory, options) {
-  const { target, origin = 'https://example.com', name = 'Reading room', id = 'example.reader.' + target } = options;
+  const { target, origin = 'https://example.com', template: kind = 'reader', runtime = 'embedded' } = options;
   if (!native.includes(target)) throw Error('Use kotlin, java, flutter or react-native with --mode embedded');
+  if (!['reader', 'starter'].includes(kind)) throw Error('Use reader or starter with --template');
+  if (!['embedded', 'shared'].includes(runtime)) throw Error('Use embedded or shared with --runtime');
+  const starter = kind === 'starter';
+  if (!starter && options.runtime) throw Error('Use --runtime with --template starter, or choose it at build time');
+  const { name = starter ? 'My app' : 'Reading room', id = `example.${kind}.${target}` } = options;
   if (!/^[a-z][a-z0-9_.-]{2,99}$/.test(id) || !name.trim() || name.length > 80 || /[<>&@?%\\'"\x00-\x1f]/.test(name))
     throw Error('Choose a lowercase applet ID and a plain display name');
   const url = new URL(origin);
@@ -46,22 +53,42 @@ export async function createNative(directory, options) {
     commands: { select: { context: 'main', actionClass: 'once', accountReader: 'principal', evidenceReader: 'receipt' } },
     services: ['summary'], classification: 'memory',
   };
+  if (starter) Object.assign(app, {
+    routes: ['home'], capabilities: ['diagnostics'], commands: {}, services: [],
+    feeds: { page: { context: 'main', fields: { title: 'string', body: 'string', link: 'string', linkLabel: 'string' } } },
+  });
+  const applicationId = 'app.moksha.a' + hash(id).slice(0, 20);
+  const created = { directory: dir, target, appletId: id, mode: 'embedded', ...starter && { template: kind, runtime } };
   async function template(source, destination = source) {
     const path = join(dir, destination);
     await mkdir(dirname(path), { recursive: true });
-    const content = await readFile(join(templates, source), 'utf8');
-    await writeFile(path, content.replaceAll('__VERSION__', TOOLS_VERSION).replaceAll('__TARGET__', target).replaceAll('__LABEL__', () => name)
-      .replaceAll('__APP__', 'app.moksha.a' + hash(id).slice(0, 20))
+    const own = join(starterFiles, source);
+    let content = await readFile(starter && existsSync(own) ? own : join(templates, source), 'utf8');
+    if (starter && source.endsWith('AndroidManifest.xml')) content = content.replace(/android:theme="[^"]*"/, 'android:theme="@style/AppTheme"');
+    // Kotlin and Dart read $ in a string as the start of a variable.
+    const label = /\.(kt|dart)$/.test(destination) ? name.replaceAll('$', '\\$') : name;
+    await writeFile(path, content.replaceAll('__VERSION__', TOOLS_VERSION).replaceAll('__TARGET__', target).replaceAll('__LABEL__', () => label)
+      .replaceAll('__HOST__', url.host)
+      .replaceAll('__THEME__', target === 'react-native' ? 'Theme.AppCompat' : 'android:Theme.Material')
+      .replaceAll('__APP__', applicationId)
       .replaceAll('__TARGET_IS_KOTLIN__', String(target === 'kotlin'))
       .replaceAll('__COMPOSE__', target === 'kotlin' ? 'alias(libs.plugins.compose)' : '')
       .replaceAll('__FOUNDATION__', target === 'kotlin' ? 'implementation(libs.compose.foundation)' : ''));
   }
   await writeFile(join(dir, 'moksha.json'), JSON.stringify(app, null, 2) + '\n');
   await stageKit(dir, target);
+  const project = starter ? starterProject(dir, { target, name, origin, runtime, applicationId,
+    showData: (await readFile(join(starterFiles, `show-data/${target}.md`), 'utf8')).trim() }) : null;
+  if (project) await writeFile(join(dir, 'README.md'), project.readme);
   // Both builds share one name, and developer builds add (Dev). Only the Lite icon carries the Moksha badge.
   const src = join(dir, target === 'react-native' ? 'android/app/src' : 'src');
   for (const flavor of ['main', 'lite', 'liteDeveloper'])
     await cp(join(templates, 'res', flavor), join(src, flavor, 'res'), { recursive: true });
+  if (starter) {
+    await cp(join(starterFiles, 'res/main'), join(src, 'main/res'), { recursive: true });
+    const res = target === 'react-native' ? 'android/app/src/main/res' : 'src/main/res';
+    for (const night of ['', '-night']) await template(`theme${night}.xml`, `${res}/values${night}/theme.xml`);
+  }
   await cp(join(templates, 'flavors'), src, { recursive: true });
   const flutter = target === 'flutter';
   const ignore = '.moksha/sdk/\n.gradle/\n.kotlin/\nbuild/\nlocal.properties\n';
@@ -71,6 +98,7 @@ export async function createNative(directory, options) {
     await sdk?.stage(dir);
     await writeFile(join(dir, '.gitignore'), ignore + 'node_modules/\n.cxx/\n');
     const pkg = JSON.parse(await readFile(join(templates, 'react-native/package.json'), 'utf8'));
+    if (project) Object.assign(pkg, project.pkg);
     Object.assign(pkg.dependencies, sdk?.dependencies ?? { '@nirvanacp/moksha': TOOLS_VERSION });
     await writeFile(join(dir, 'package.json'), JSON.stringify(pkg, null, 2) + '\n');
     for (const file of [
@@ -87,8 +115,9 @@ export async function createNative(directory, options) {
     await writeFile(join(dir, properties), config
       .replace(/gradle-[\d.]+-bin\.zip/, 'gradle-9.6.0-bin.zip')
       .replace(/distributionSha256Sum=.*/, 'distributionSha256Sum=bbaeb2fef8710818cf0e261201dab964c572f92b942812df0c3620d62a529a01'));
-    return { directory: dir, target, appletId: id, mode: 'embedded' };
+    return created;
   }
+  if (project) await writeFile(join(dir, 'package.json'), JSON.stringify(project.pkg, null, 2) + '\n');
   const prefix = flutter ? 'flutter/' : '';
   for (const file of ['build.gradle.kts', 'settings.gradle.kts']) await template(prefix + file, file);
   for (const file of ['gradle.properties', 'page.ts']) await template(file);
@@ -96,6 +125,7 @@ export async function createNative(directory, options) {
   const activity = 'MainActivity.' + (target === 'java' ? 'java' : 'kt');
   await template(prefix + activity, 'src/main/java/applet/' + activity);
   if (target === 'kotlin') await template('Kit.kt', 'src/main/java/applet/Kit.kt');
+  if (starter && target === 'java') await template('Kit.java', 'src/main/java/applet/Kit.java');
   if (flutter) {
     await template('flutter/pubspec.yaml', 'pubspec.yaml');
     await template('flutter/main.dart', 'lib/main.dart');
@@ -110,7 +140,78 @@ export async function createNative(directory, options) {
     }
     await cp(join(root(), 'LICENSE'), join(vendor, 'LICENSE'));
   }
-  return { directory: dir, target, appletId: id, mode: 'embedded' };
+  return created;
+}
+
+/** The starter's README and the npm scripts that remember whether the author chose Standalone or Lite. */
+function starterProject(dir, { target, name, origin, runtime, applicationId, showData }) {
+  const lite = runtime === 'shared', reactNative = target === 'react-native';
+  const cli = DISTRIBUTION ? `npx --yes @nirvanacp/cli@${TOOLS_VERSION}` : `node ${JSON.stringify(join(packageRoot, 'bin/moksha.mjs'))}`;
+  const flavor = lite ? 'lite' : 'standalone';
+  const other = lite ? ['build:standalone', 'embedded'] : ['build:lite', 'shared'];
+  const apk = `${reactNative ? 'android/app/' : ''}build/outputs/apk/${flavor}/developer/${reactNative ? 'app' : 'applet'}-${flavor}-developer.apk`;
+  const installed = applicationId + (lite ? '.lite' : '') + '.dev';
+  const slug = basename(dir).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'moksha-app';
+  const pkg = {
+    name: slug, version: '0.0.1', private: true,
+    scripts: {
+      start: `npm run build && adb install -r ${apk} && adb shell am start -n ${installed}/applet.MainActivity`,
+      build: `${cli} applet build . --runtime ${runtime}`,
+      [other[0]]: `${cli} applet build . --runtime ${other[1]}`,
+      check: `${cli} applet check .`,
+    },
+  };
+  const screen = { java: 'src/main/java/applet/MainActivity.java', kotlin: 'src/main/java/applet/MainActivity.kt',
+    flutter: 'lib/main.dart', 'react-native': 'index.js' }[target];
+  const style = { java: 'src/main/java/applet/Kit.java', kotlin: 'src/main/java/applet/Kit.kt' }[target];
+  const needs = ['JDK 17', 'Android SDK 37, with `ANDROID_HOME` set to its directory',
+    ...target === 'flutter' ? ['the `flutter` command with Dart 3.6 or later'] : [],
+    ...reactNative ? ['Android NDK 28.2.13676358 and CMake 3.22.1'] : [],
+    ...lite ? ['the Moksha (Dev) app on your device, and `MOKSHA_RUNTIME_APK` set to the path of the same APK'] : []];
+  const readme = `# ${name}
+
+An Android app with its own screen on top of ${origin}, built with [Moksha](https://github.com/nirvanacp/moksha).
+
+## Run it
+
+You need:
+
+${needs.map(need => `- ${need}`).join('\n')}
+
+Connect a device or start an emulator, then run:
+
+\`\`\`sh
+npm start
+\`\`\`
+
+It builds the app, installs it with \`adb\` and opens it. To build without a device, run \`npm run build\`. The app is written to \`${apk}\`.
+
+## Make it yours
+
+| File | What it does |
+| --- | --- |
+| \`page.ts\` | Runs inside the website and turns the page into data |
+| \`${screen}\` | Draws the screen |
+${style ? `| \`${style}\` | ${target === 'java' ? 'Colours, text and buttons' : 'Text, buttons and other controls'} |\n` : ''}| \`moksha.json\` | Names the website and declares each field \`page.ts\` returns |
+
+### Show something from the website
+
+\`page.ts\` already reads the page's title, first paragraph and first link. The screen does not show them yet.
+
+${showData}
+
+To read something else, add it in \`page.ts\`, declare the field in \`moksha.json\`, then add its name next to \`linkLabel\` above. Run \`npm run check\` to check \`page.ts\` and \`moksha.json\` without a full build.
+
+The \`factory\` folder has guides for you and for coding agents. Start with \`factory/AGENTS.md\`.
+
+## Standalone and Lite
+
+${lite ? `This project builds Lite. The app is small and uses the Moksha app on the same device. \`npm run build:standalone\` builds an app that needs nothing else installed.`
+    : `This project builds Standalone, which needs nothing else installed. \`npm run build:lite\` builds a smaller app that uses the Moksha app on the same device. For that, set \`MOKSHA_RUNTIME_APK\` to the path of a Moksha (Dev) APK.`}
+
+Android treats the two as different apps, so they can be installed together and do not share data. To change which one \`npm start\` uses, edit \`scripts\` in \`package.json\`.
+`;
+  return { pkg, readme };
 }
 
 function validate(app) {
