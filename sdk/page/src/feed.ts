@@ -199,7 +199,7 @@ function withoutLarge(label: string, records: PageRecord[]): PageRecord[] {
     large.push(record.key);
     return false;
   });
-  if (large.length) console.warn(`Hacklet: the feed ${label} dropped ${large.length} records larger than ${FEED_RECORD_BYTES_MAX} bytes: ${large.join(", ")}`);
+  if (large.length) console.warn(`Moksha: the feed ${label} dropped ${large.length} records larger than ${FEED_RECORD_BYTES_MAX} bytes: ${large.join(", ")}`);
   return kept;
 }
 
@@ -271,7 +271,7 @@ export function createNet(native: NativeNet | undefined): PageRuntime["net"] {
         try {
           handler(response);
         } catch (error) {
-          console.error("Hacklet: a net.tap handler failed", error);
+          console.error("Moksha: a net.tap handler failed", error);
         }
       }, { requestBody });
     },

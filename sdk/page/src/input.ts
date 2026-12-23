@@ -176,7 +176,7 @@ export async function prepare(step: Step, context: InputContext): Promise<Prepar
 }
 
 export function refuseProtected(element: Element) {
-  if (isProtected(element)) throw new PageError("PROTECTED_FIELD", "Hacklet does not enter text into password, one-time code or card fields");
+  if (isProtected(element)) throw new PageError("PROTECTED_FIELD", "Moksha does not enter text into password, one-time code or card fields");
 }
 
 // ---- Files -------------------------------------------------------------------------------------

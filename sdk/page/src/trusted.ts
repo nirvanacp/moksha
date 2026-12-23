@@ -95,7 +95,7 @@ function frameOf(doc: Document): Element | null {
 
 /**
  * The element a key sent to `start` reaches: the deepest focused element through open shadow roots
- * and same-origin frames. A frame Hacklet cannot read, such as another website's, could hold a
+ * and same-origin frames. A frame Moksha cannot read, such as another website's, could hold a
  * protected field, so it is refused.
  */
 function focusedFrom(start: Element): Element {
@@ -108,7 +108,7 @@ function focusedFrom(start: Element): Element {
     }
     if (element.tagName === "IFRAME" || element.tagName === "FRAME") {
       const inner = (element as HTMLIFrameElement).contentDocument;
-      if (!inner) throw new PageError("PROTECTED_FIELD", "Hacklet cannot check the focused field inside another website's frame, so it does not send the key");
+      if (!inner) throw new PageError("PROTECTED_FIELD", "Moksha cannot check the focused field inside another website's frame, so it does not send the key");
       const focused = inner.activeElement ?? inner.body;
       if (!focused || focused === element) return element;
       element = focused;

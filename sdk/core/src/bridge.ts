@@ -10,17 +10,22 @@ export interface BridgeObject {
 }
 
 /** An error the host or the SDK reports, with one of the shared error codes. */
-export class HackletError extends Error {
+export class MokshaError extends Error {
   readonly code: ErrorCode;
   /** For a page call: how far the call got before it failed. */
   readonly details?: CallDetails;
   constructor(code: ErrorCode, message: string, details?: CallDetails) {
     super(message);
-    this.name = "HackletError";
+    this.name = "MokshaError";
     this.code = code;
     if (details) this.details = details;
   }
 }
+
+/** @deprecated The former name of `MokshaError`, kept so existing imports still work. */
+export const HackletError = MokshaError;
+/** @deprecated Use `MokshaError`. */
+export type HackletError = MokshaError;
 
 export interface Connection {
   readonly bound: Bound;
@@ -41,7 +46,7 @@ const DEADLINE_GRACE_MS = 2000;
 
 interface Pending {
   resolve(value: unknown): void;
-  reject(error: HackletError): void;
+  reject(error: MokshaError): void;
   timer: ReturnType<typeof setTimeout>;
 }
 
@@ -63,12 +68,12 @@ export function connect(bridge: BridgeObject, url: string): Promise<Connection> 
       get bound() { return bound!; },
       get retired() { return retired; },
       request<T>(method: Method, params: unknown = {}) {
-        if (retired) return Promise.reject(new HackletError("RETIRED", "This page was closed"));
+        if (retired) return Promise.reject(new MokshaError("RETIRED", "This page was closed"));
         const requestId = nextRequestId++;
         return new Promise<T>((resolve, reject) => {
           const timer = setTimeout(() => {
             pending.delete(requestId);
-            reject(new HackletError("DEADLINE", `${method} did not answer in time`));
+            reject(new MokshaError("DEADLINE", `${method} did not answer in time`));
           }, bound!.limits.rpcDeadlineMs + DEADLINE_GRACE_MS);
           pending.set(requestId, { resolve: resolve as (value: unknown) => void, reject, timer });
           bridge.postMessage(JSON.stringify({ type: "request", documentId: bound!.documentId, requestId, method, params }));
@@ -86,14 +91,14 @@ export function connect(bridge: BridgeObject, url: string): Promise<Connection> 
       retired = true;
       for (const entry of pending.values()) {
         clearTimeout(entry.timer);
-        entry.reject(new HackletError("RETIRED", "This page was closed"));
+        entry.reject(new MokshaError("RETIRED", "This page was closed"));
       }
       pending.clear();
     }
 
     function emit(name: string, data: unknown) {
       for (const handler of [...(handlers.get(name) ?? [])]) {
-        try { handler(data); } catch (error) { console.error(`Hacklet ${name} handler failed`, error); }
+        try { handler(data); } catch (error) { console.error(`Moksha ${name} handler failed`, error); }
       }
     }
 
@@ -104,7 +109,7 @@ export function connect(bridge: BridgeObject, url: string): Promise<Connection> 
       try { message = JSON.parse(event.data); } catch { return; }
       if (message?.type === "refused" && !bound) {
         retired = true;
-        rejectBound(new HackletError(message.error?.code ?? "PROTOCOL_MISMATCH", message.error?.message ?? "The host refused this page"));
+        rejectBound(new MokshaError(message.error?.code ?? "PROTOCOL_MISMATCH", message.error?.message ?? "The host refused this page"));
         return;
       }
       if (message?.type === "bound") {
@@ -119,7 +124,7 @@ export function connect(bridge: BridgeObject, url: string): Promise<Connection> 
         if (!entry) return;
         pending.delete(message.requestId);
         clearTimeout(entry.timer);
-        if (message.error) entry.reject(new HackletError(message.error.code, message.error.message, message.error.details));
+        if (message.error) entry.reject(new MokshaError(message.error.code, message.error.message, message.error.details));
         else entry.resolve(message.result ?? null);
       } else if (message.type === "event") {
         if (message.name === "retired") {

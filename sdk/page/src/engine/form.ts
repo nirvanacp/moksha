@@ -1,4 +1,4 @@
-import { HackletError } from "@moksha/core/bridge";
+import { MokshaError } from "@moksha/core/bridge";
 import { isInput, isTextField } from "../read.js";
 
 /**
@@ -8,7 +8,7 @@ import { isInput, isTextField } from "../read.js";
  */
 export function submitEffect(target: Element, what: string): () => void {
   const form = (target.localName === "form" ? target : target.closest("form")) as HTMLFormElement | null;
-  if (!form) throw new HackletError("NOT_FOUND", `${what} is not in a form`);
+  if (!form) throw new MokshaError("NOT_FOUND", `${what} is not in a form`);
   const submitter = isSubmitButton(target) ? target : undefined;
   return () => form.requestSubmit(submitter);
 }
@@ -21,7 +21,7 @@ function isSubmitButton(element: Element): element is HTMLButtonElement | HTMLIn
 
 /** Sets a field's value the way typing does, so frameworks that track input see it. */
 export function fill(target: Element, value: string) {
-  if (!isTextField(target)) throw new HackletError("INVALID_STEPS", "fill needs an input or textarea");
+  if (!isTextField(target)) throw new MokshaError("INVALID_STEPS", "fill needs an input or textarea");
   setValue(target, value);
   target.dispatchEvent(new Event("input", { bubbles: true }));
   target.dispatchEvent(new Event("change", { bubbles: true }));

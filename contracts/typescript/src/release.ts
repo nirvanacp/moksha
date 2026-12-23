@@ -31,9 +31,9 @@ export interface ReleaseToolchain {
   genesisCommit?: string;
   /** `process.versions.node` of the build. */
   node: string;
-  /** The `hacklet` version whose tools built the bundle. */
+  /** The Moksha version whose tools built the bundle. */
   tools: string;
-  /** The `hacklet` version whose SDK the bundle was built against; the same package as `tools`. */
+  /** The Moksha version whose SDK the bundle was built against; the same package as `tools`. */
   sdk: string;
 }
 

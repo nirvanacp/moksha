@@ -9,7 +9,7 @@ export interface BundleCompat {
   bundleFormat: number;
   protocol: number;
   adapterApi: number;
-  /** The `hacklet` versions of the SDK and of the tools that built the bundle, for people; the host ignores them. */
+  /** The Moksha versions of the SDK and of the tools that built the bundle, for people; the host ignores them. */
   sdk: string;
   tools: string;
   /** ISO 8601 build time. */

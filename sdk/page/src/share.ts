@@ -1,4 +1,4 @@
-import { HackletError, type Connection } from "@moksha/core/bridge";
+import { MokshaError, type Connection } from "@moksha/core/bridge";
 
 /**
  * Gives the website `navigator.share` and `navigator.canShare` where the WebView has none, so a
@@ -28,7 +28,7 @@ export function installShare(connection: () => Connection | null): void {
     try {
       await current.request("page.share", params);
     } catch (error) {
-      const code = error instanceof HackletError ? error.code : undefined;
+      const code = error instanceof MokshaError ? error.code : undefined;
       if (code === "INVALID_ARGUMENT") throw new TypeError(error instanceof Error ? error.message : "Invalid share data");
       if (code === "USER_ACTION_REQUIRED") throw new DOMException("Sharing needs a tap on the page", "NotAllowedError");
       throw new DOMException("Sharing was cancelled", "AbortError");

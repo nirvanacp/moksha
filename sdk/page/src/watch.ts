@@ -11,7 +11,7 @@ import {
   type WatchSnapshot,
   type WatchStatus,
 } from "@moksha/contracts";
-import { HackletError } from "@moksha/core/bridge";
+import { MokshaError } from "@moksha/core/bridge";
 import { readBatch } from "./engine/readBatch.js";
 import { diffRegion, json, keepNear, mergeVirtualized, type PageRecord, type Region } from "./engine/diff.js";
 import { invalidate, touches, type Change, type Invalidation, type RegionIndex } from "./engine/invalidate.js";
@@ -487,7 +487,7 @@ export function createWatches(host: WatchHost): Watches {
       }
       if (valid()) watch.retriedSend = false;
     } catch (error) {
-      if (valid() && !(error instanceof HackletError && error.code === "RETIRED")) {
+      if (valid() && !(error instanceof MokshaError && error.code === "RETIRED")) {
         watch.snapshot = true;
         // A quiet document may never mutate again. Only retry once, and only
         // if no newer send, host resync or navigation has taken over.
@@ -520,7 +520,7 @@ export function createWatches(host: WatchHost): Watches {
       return;
     }
     send(watch, kind, data).catch((error: unknown) => {
-      const code = error instanceof HackletError ? error.code : null;
+      const code = error instanceof MokshaError ? error.code : null;
       if (code === "RETIRED" || stopped || watches.get(watch.id) !== watch) return;
       if (kind === "snapshot" && code === "PAGE_TOO_LARGE" && (data as WatchSnapshot).status !== "error") {
         watch.state = { ...watch.state, status: "error", error: { code, message: "The watch is too large to send" }, records: [], value: null };
@@ -532,7 +532,7 @@ export function createWatches(host: WatchHost): Watches {
         batch.schedule();
         return;
       }
-      console.error("Hacklet could not send a watch", error);
+      console.error("Moksha could not send a watch", error);
     });
   }
 

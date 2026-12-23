@@ -43,7 +43,7 @@ export function createScheduler(): Scheduler {
       try {
         listener();
       } catch (error) {
-        console.error("Hacklet: a store listener failed", error);
+        console.error("Moksha: a store listener failed", error);
       }
     }
   };

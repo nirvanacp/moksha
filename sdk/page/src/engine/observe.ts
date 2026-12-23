@@ -124,7 +124,7 @@ export function watchNavigation(onUrl: () => void) {
     const original = History.prototype[name];
     History.prototype[name] = function (this: History, ...args: Parameters<History["pushState"]>) {
       const result = original.apply(this, args);
-      try { onUrl(); } catch (error) { console.error("Hacklet navigation handler failed", error); }
+      try { onUrl(); } catch (error) { console.error("Moksha navigation handler failed", error); }
       return result;
     };
   }
