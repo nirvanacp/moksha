@@ -45,7 +45,11 @@ The workflow runs these jobs in order. A failed job stops the ones after it.
 
 If a job fails, fix the cause and choose **Re-run failed jobs**. Versions that are already public are skipped. If the Maven upload timed out, check the deployment in the Central Portal first.
 
-Check the separate [SDK tags](../.github/workflows/sdk-tags.yml) runs and public registry entries before declaring success. Dispatching that workflow can publish. To rehearse, run **SDK release** by hand from the Actions tab. It builds unsigned packages, attaches them to the run and publishes nothing.
+Check the separate [SDK tags](../.github/workflows/sdk-tags.yml) runs and public registry entries before declaring success. Dispatching that workflow can publish.
+
+Every pull request into `main` runs the `build` job as a preview. It appears as **Build and check**, and `main` accepts the merge only once it passes. A new commit starts it again. The preview attaches unsigned packages to the run and publishes nothing. Run **SDK release** by hand from the Actions tab to preview another branch.
+
+If the preview fails, fix the cause on `develop` and the pull request checks itself again. Use **Re-run failed jobs** for a temporary fault.
 
 ### Set up the registries once
 

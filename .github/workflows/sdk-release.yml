@@ -1,15 +1,19 @@
 name: SDK release
 # A push to main publishes every SDK version that its registry does not have yet. A merge that
-# leaves the version unchanged finds nothing to do. A manual run is a preview and publishes nothing.
+# leaves the version unchanged finds nothing to do. A pull request into main and a manual run are
+# previews: they build and check the same packages and publish nothing.
 on:
   push:
+    branches: [main]
+  pull_request:
     branches: [main]
   workflow_dispatch:
 permissions:
   contents: read
 concurrency:
-  group: moksha-sdk-release-${{ github.event_name }}
-  cancel-in-progress: false
+  group: moksha-sdk-release-${{ github.event_name }}-${{ github.event.pull_request.number }}
+  # A newer commit replaces the preview of its pull request. A release is never interrupted.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   plan:
@@ -33,9 +37,11 @@ jobs:
         run: node tools/release/registries.mjs plan
 
   build:
+    # The rule for main requires this check by name. Change both together.
+    name: Build and check
     needs: plan
     if: >-
-      !cancelled() && !failure() && (github.event_name == 'workflow_dispatch' ||
+      !cancelled() && !failure() && (github.event_name != 'push' ||
       needs.plan.outputs.maven == 'true' || needs.plan.outputs.npm == 'true')
     runs-on: ubuntu-24.04
     outputs:
