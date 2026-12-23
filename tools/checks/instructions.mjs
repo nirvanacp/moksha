@@ -38,7 +38,7 @@ function checkCommand(file, command) {
     fail(file, `device command needs a serial: ${command}`);
   }
   const script = command.match(/^node ([\w./-]+\.mjs)\b/)?.[1];
-  if (script === 'android/tools/bench.mjs' && !/--device\s+\S/.test(command)) fail(file, 'benchmark needs a device');
+  if (script === 'tools/verification/bench.mjs' && !/--device\s+\S/.test(command)) fail(file, 'benchmark needs a device');
   if (script && !existsSync(script)) fail(file, `missing script ${script}`);
 }
 

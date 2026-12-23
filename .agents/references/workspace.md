@@ -14,11 +14,11 @@ Paths are relative to the [Moksha root](../../AGENTS.md).
 | `cli/templates/native/` | Compose and View starter projects | Platform |
 | `apps/manager/` | Moksha app: shared renderer service and consent for Lite, account access, settings and archived records | Platform |
 | `runtime/android/bindings/host/` | Rust crate `moksha-host-android`: the JNI binding that builds `libmoksha_host.so`, with the Android event sink and logger | Platform |
-| `android/tools/` | Android build stages and historical benchmark | Platform |
+| `tools/build/` | Browser package compilation (`javascript.mjs`), Android build stages (`android.mjs`) and local package assembly (`local.mjs`) | Platform |
 | `runtime/host/` | Rust host crate `moksha-host`, with no Android code: applets, contexts, documents, RPC, storage, services, compatibility, imports, and the `EventSink` and `Logger` traits a binding implements | Platform |
 | `runtime/servelet/` | `moksha-servelet-runtime`: the servelet sandbox, a wasm interpreter with WASI shims and the SQLite bridge, used by the host and runnable on the computer | Platform |
 | `contracts/rust/` | `moksha-contracts`: shell events and commands, document messages, manifest and bundle types, limits, error codes | Platform |
-| `tools/` | The setup (`setup.mjs`), the workspace finder (`workspace.mjs`, which also finds the development records directory), the package index check, the name check (`check-names.mjs`), local package assembly (`build-local.mjs`), the version tool (`version.mjs`) and the git hooks | Platform |
+| `tools/` | The setup (`setup.mjs`), the workspace finder (`workspace.mjs`, which also finds the development records directory), the version tool (`version.mjs`) and the git hooks | Platform |
 | `.agents/skills/` | The shared platform skills, tracked in Moksha (see **Skills**) | Platform |
 | `runtime/android/providers/shared/`, `runtime/android/ipc/` | Lite client, Binder negotiation and the icon badge | Platform |
 | `contracts/typescript/src/` | Browser protocol, manifest and bundle validation. Compare compatibility with Rust. | Platform |
@@ -27,7 +27,8 @@ Paths are relative to the [Moksha root](../../AGENTS.md).
 | `cli/` | Local applet and servelet commands | Platform |
 | `mstack/` | Optional Git submodule with applet and servelet guidance | MStack |
 | `cli/templates/`, `sdk/servelet/go/` | Builder templates and Go library | Platform |
-| `tools/verification/` | Generated native consumers, release matrix and adapter fixtures | Platform |
+| `tools/checks/` | Package, guidance, name and syntax checks | Platform |
+| `tools/verification/` | Generated native consumers, release matrix, adapter fixtures and the historical benchmark | Platform |
 | `applets/<owner>/<repository>/` | One independently owned repository per checkout. Each Moksha checkout, linked worktrees included, finds only the applets in its own `applets/` folder | Applets |
 | `applets/<owner>/<repository>/<applet directory>/servelets/<id>/` | An applet's servelet, beside its `moksha.json`; the applet directory is the repository root for a single-applet repository | Servelets |
 | `applets/servelets/` | A shared repository can hold multiple servelets | Servelets |

@@ -55,7 +55,7 @@ abstract class MokshaBuild : DefaultTask() {
             execOperations.exec {
                 isIgnoreExitValue = true
                 workingDir(workspace.get().asFile)
-                commandLine(nodeExecutable.get(), "android/tools/build.mjs", "--stage", "assets", "--variant", variant.get(),
+                commandLine(nodeExecutable.get(), "tools/build/android.mjs", "--stage", "assets", "--variant", variant.get(),
                     "--manifest", manifestFile.get().asFile.absolutePath)
             }
         } catch (error: org.gradle.process.internal.ExecException) {
@@ -134,7 +134,7 @@ androidComponents {
             nodeExecutable.set(configuredNode)
             workspace.set(workspaceRoot)
             inputs.files(fileTree(workspaceRoot) {
-                include(".nvmrc", "tools/**", "android/tools/**")
+                include(".nvmrc", "tools/**")
                 exclude("**/node_modules/**", "**/target/**")
             })
             inputs.files(fileTree(workspaceRoot) {

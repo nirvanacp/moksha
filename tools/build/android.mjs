@@ -1,7 +1,7 @@
 import { spawnSync } from "node:child_process";
 import { access, mkdir, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
-import { checkLayout, root } from "../../tools/workspace.mjs";
+import { checkLayout, root } from "../workspace.mjs";
 
 checkLayout({ requireApplets: false });
 
@@ -50,7 +50,7 @@ async function check() {
   for (const dependency of ["typescript", "esbuild"]) {
     await requireFile(path.join(root, "node_modules", dependency, "package.json"), `Missing the framework's npm dependencies. Run npm ci in ${root}.`);
   }
-  run(process.execPath, [path.join(root, "cli/build.mjs")]);
+  run(process.execPath, [path.join(root, "tools/build/javascript.mjs")]);
 }
 
 // Older builds generated launcher aliases and hosted bundles here. Never package stale output.

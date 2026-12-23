@@ -22,7 +22,7 @@ export async function contentHash(home, target) {
       else if (entry.isFile()) await add(file);
     }
   }
-  for (const file of ['package-lock.json', 'tsconfig.base.json', 'tools/build-local.mjs', dir + '/package.json', dir + '/LICENSE']) await add(file);
+  for (const file of ['package-lock.json', 'tsconfig.base.json', 'tools/build/local.mjs', dir + '/package.json', dir + '/LICENSE']) await add(file);
   if (target === 'cli') {
     for (const sub of ['contracts/typescript/src', 'sdk/applet/shared/core/src', 'sdk/applet/page/src', 'sdk/applet/shared/react/src',
       'sdk/applet/react-native/src', 'sdk/applet/flutter/lib']) await tree(sub);
@@ -31,7 +31,7 @@ export async function contentHash(home, target) {
       await add(input);
     await add('runtime/android/providers/shared/consumer-rules.pro');
     for (const sub of ['runtime/android/providers/common/src/main', 'runtime/android/bindings/host/src', 'runtime/android/bindings/local/src']) await tree(sub);
-    for (const file of ['Cargo.lock', 'Cargo.toml', 'runtime/android/bindings/host/Cargo.toml', 'runtime/android/bindings/local/Cargo.toml', 'android/tools/build.mjs']) await add(file);
+    for (const file of ['Cargo.lock', 'Cargo.toml', 'runtime/android/bindings/host/Cargo.toml', 'runtime/android/bindings/local/Cargo.toml', 'tools/build/android.mjs']) await add(file);
     for (const module of ['runtime-api', 'diagnostics', 'runtime', 'provider-embedded', 'provider-shared', 'runtime-ipc', 'browser', 'client', 'sdk-java', 'sdk-kotlin']) {
       const source = androidSource(module);
       await tree(source + '/src/main');
@@ -47,7 +47,7 @@ export async function contentHash(home, target) {
     await add(dir + '/README.md');
   } else {
     await add(dir + '/tsconfig.json');
-    await add('cli/build.mjs');
+    await add('tools/build/javascript.mjs');
     await tree(dir + '/src');
     if (target === 'contracts') await tree('contracts/schema');
   }

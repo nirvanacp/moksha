@@ -41,6 +41,8 @@
 # Build output anywhere in the repository
 dist/
 build/
+# tools/build/ is source: the build commands.
+!/tools/build/
 .gradle/
 .cxx/
 .kotlin/

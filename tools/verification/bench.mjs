@@ -21,7 +21,7 @@ import { existsSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
-const usage = 'Usage: node android/tools/bench.mjs --device <serial> --applet <id> --scenario idle|cold|journey --seconds <n> [--label <text>] [--package <name>]';
+const usage = 'Usage: node tools/verification/bench.mjs --device <serial> --applet <id> --scenario idle|cold|journey --seconds <n> [--label <text>] [--package <name>]';
 const SCENARIOS = ['idle', 'cold', 'journey'];
 const ENTRY_ACTIVITY = 'computer.nirvana.moksha.AppletEntryActivity';
 const OPEN_APPLET = 'computer.nirvana.moksha.OPEN_APPLET';

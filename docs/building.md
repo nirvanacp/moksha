@@ -9,7 +9,7 @@ This guide covers building the Moksha app from source, choosing a build type, re
 - JDK 17 and the Android SDK with platform 37, NDK 28.2.13676358, and `ANDROID_HOME` set
 - Go 1.24 or later, for local servelet builds
 
-`android/tools/build.mjs` checks each version and prints the install command for a missing one.
+`tools/build/android.mjs` checks each version and prints the install command for a missing one.
 
 ## Build from a clean checkout
 

@@ -13,7 +13,7 @@ export function toolError(code, message) { return Object.assign(new Error(messag
  * beside the packages, or null when they run from an installed package.
  */
 export const MOKSHA_ROOT = process.env.MOKSHA_HOME || CHECKOUT;
-// build-local stages both directories in the packed CLI.
+// tools/build/local.mjs stages both directories in the packed CLI.
 const PACKAGE_ROOT = fileURLToPath(new URL('../../', import.meta.url));
 
 function repositoryOr(repository, own, marker) {

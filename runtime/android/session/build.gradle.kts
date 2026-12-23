@@ -44,7 +44,7 @@ abstract class BuildHost : DefaultTask() {
     @TaskAction fun buildHost() {
         execOperations.exec {
             workingDir(workspace.get().asFile)
-            commandLine(node.get(), "android/tools/build.mjs", "--stage", stage.get(),
+            commandLine(node.get(), "tools/build/android.mjs", "--stage", stage.get(),
                 "--variant", variant.get(), "--cargo", cargo.get(), "--sdk", sdk.get())
         }
     }
@@ -66,7 +66,7 @@ androidComponents.onVariants { variant ->
                 ?: providers.environmentVariable("ANDROID_SDK_ROOT").orNull ?: "")
             inputs.files(fileTree(root) {
                 include("Cargo.toml", "Cargo.lock", "rust-toolchain.toml", "contracts/rust/**", "runtime/host/**", "runtime/servelet/**", "runtime/android/bindings/host/**", "runtime/android/bindings/local/**",
-                    "android/tools/build.mjs", "tools/workspace.mjs", "contracts/generated/**")
+                    "tools/build/android.mjs", "tools/workspace.mjs", "contracts/generated/**")
                 exclude("**/target/**")
             })
             libraries.set(root.dir("runtime/android/$module/build/generated/moksha/${variant.name}/jniLibs"))

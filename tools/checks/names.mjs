@@ -8,7 +8,7 @@ import { spawnSync } from 'node:child_process';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const PATTERN = 'genesis|nirvana';
 // Allowed spellings, removed from each line before it is checked again.
 const ALLOWED = [/nirvanacp/gi, /nirvana-applets/gi, /nirvana\.computer/gi, /computer[./_]nirvana[./_]moksha/gi, /\bgenesisCommit\b/g];
@@ -27,7 +27,7 @@ const FORMER_REPOSITORY = /(?<![@\w])nirvanacp\/let(?![\w-])/;
 const FORMER_REPOSITORY_HISTORY = [...HISTORY, /(^|\/)published\//, /(^|\/)legacy\//, /(^|\/)package-lock\.json$/, /(^|\/)\.specs\/(?!current\.md$)/];
 
 // Older clones can still set submodule.recurse, which git grep --untracked refuses.
-const result = spawnSync('git', ['-C', root, '-c', 'submodule.recurse=false', 'grep', '--untracked', '-n', '-I', '-i', '-E', PATTERN, '--', '.', ':(exclude)tools/check-names.mjs'], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
+const result = spawnSync('git', ['-C', root, '-c', 'submodule.recurse=false', 'grep', '--untracked', '-n', '-I', '-i', '-E', PATTERN, '--', '.', ':(exclude)tools/checks/names.mjs'], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
 if (result.error || result.status > 1) {
   console.error(`git grep failed: ${result.error?.message ?? result.stderr}`);
   process.exit(2);
