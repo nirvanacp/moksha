@@ -29,8 +29,6 @@ Maroon is `#5e1a14`, white is `#ffffff` and beige is `#f7f1e6`. On a maroon back
 
 ## Android copies
 
-These copies still show the previous version, with small circles that overlap the rim and beige as the light color. Convert them from the current SVGs when they are next updated.
-
 | Resource | Drawing |
 | --- | --- |
 | `apps/moksha/src/main/res/drawable/ic_moksha_mark_large.xml` | Outlined, tinted |
@@ -38,7 +36,7 @@ These copies still show the previous version, with small circles that overlap th
 | `apps/moksha/src/main/res/drawable/ic_launcher_foreground.xml` | Solid, colored by `values/launcher.xml` |
 | `apps/moksha/src/main/res/drawable/ic_stat_moksha.xml` | Solid, white |
 | `cli/moksha/templates/starter/res/main/drawable/moksha_logo.xml` | Outlined, tinted |
-| `cli/moksha/templates/starter/res/main/drawable/launcher_foreground.xml` | Solid, beige |
+| `cli/moksha/templates/starter/res/main/drawable/launcher_foreground.xml` | Solid, white |
 | `runtime/android/providers/shared/src/main/res/drawable/moksha_badge.xml` | Solid, colored by `values/moksha_badge.xml` |
 
 The starter also draws the outlined logo in code, in `cli/moksha/templates/starter/flutter/main.dart` and `cli/moksha/templates/starter/react-native/index.js`.

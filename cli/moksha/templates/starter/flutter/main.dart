@@ -257,15 +257,15 @@ class _LogoState extends State<_Logo> with SingleTickerProviderStateMixin {
 }
 
 /// The outlined Moksha logo, for sizes above 48 pixels. The numbers come from
-/// brand/chakra/ in github.com/nirvanacp/moksha, on a 720 by 720 grid.
+/// brand/chakra/ in github.com/nirvanacp/moksha, on a 736 by 736 grid.
 class _Wheel extends CustomPainter {
   const _Wheel(this.color);
   final Color color;
 
   @override
   void paint(Canvas canvas, Size size) {
-    canvas.scale(size.width / 720);
-    canvas.translate(360, 360);
+    canvas.scale(size.width / 736);
+    canvas.translate(368, 368);
     final line = Paint()
       ..color = color
       ..style = PaintingStyle.stroke
@@ -275,7 +275,7 @@ class _Wheel extends CustomPainter {
     }
     for (var spoke = 0; spoke < 8; spoke++) {
       canvas.drawLine(const Offset(0, -56), const Offset(0, -200), line);
-      canvas.drawCircle(const Offset(0, -312), 32, line);
+      canvas.drawCircle(const Offset(0, -320), 32, line);
       canvas.rotate(pi / 4);
     }
   }

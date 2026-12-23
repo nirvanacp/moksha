@@ -68,7 +68,7 @@ function Button({ label, onPress, disabled }) {
 
 /**
  * The outlined Moksha logo, turning once every 12 seconds. Put your own image here.
- * The numbers come from brand/chakra/ in github.com/nirvanacp/moksha, on a 720 by 720 grid.
+ * The numbers come from brand/chakra/ in github.com/nirvanacp/moksha, on a 736 by 736 grid.
  */
 function Logo({ size }) {
   const { accent } = useColors();
@@ -82,9 +82,9 @@ function Logo({ size }) {
     const changes = AccessibilityInfo.addEventListener('reduceMotionChanged', follow);
     return () => { current = false; changes.remove(); spin.stop(); };
   }, [turn]);
-  const unit = size / 720;
+  const unit = size / 736;
   // A circle with a line 32 wide, centred on its radius.
-  const ring = (radius, centre = 360) => <View style={{ position: 'absolute', left: (344 - radius) * unit, top: (centre - radius - 16) * unit,
+  const ring = (radius, centre = 368) => <View style={{ position: 'absolute', left: (352 - radius) * unit, top: (centre - radius - 16) * unit,
     width: (2 * radius + 32) * unit, height: (2 * radius + 32) * unit, borderRadius: size, borderWidth: 32 * unit, borderColor: accent }} />;
   const rotate = turn.interpolate({ inputRange: [0, 1], outputRange: ['0deg', '360deg'] });
   return <Animated.View style={{ width: size, height: size, transform: [{ rotate }] }}>
@@ -94,7 +94,7 @@ function Logo({ size }) {
     {[0, 45, 90, 135, 180, 225, 270, 315].map(angle =>
       <View key={angle} style={{ position: 'absolute', width: size, height: size, transform: [{ rotate: angle + 'deg' }] }}>
         {ring(32, 48)}
-        <View style={{ position: 'absolute', left: 344 * unit, top: 160 * unit, width: 32 * unit, height: 144 * unit, backgroundColor: accent }} />
+        <View style={{ position: 'absolute', left: 352 * unit, top: 168 * unit, width: 32 * unit, height: 144 * unit, backgroundColor: accent }} />
       </View>)}
   </Animated.View>;
 }
