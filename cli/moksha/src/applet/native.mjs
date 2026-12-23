@@ -320,7 +320,7 @@ export async function buildNative(directory, { runtime, release = false } = {}) 
   const gradle = join(root(), 'android/gradlew');
   const flags = ['--max-workers=2'];
   const tasks = modes.map(mode => mode === 'shared' ? 'exportSharedSdk' : 'exportEmbeddedSdk');
-  const service = DISTRIBUTION ? process.env.MOKSHA_RUNTIME_APK : join(root(), 'apps/manager/build/outputs/apk/developer/app-developer.apk');
+  const service = DISTRIBUTION ? process.env.MOKSHA_RUNTIME_APK : join(root(), 'apps/moksha/build/outputs/apk/developer/app-developer.apk');
   let policy;
   if (modes.includes('shared') && !release) tasks.push(':app:assembleDeveloper');
   if (!DISTRIBUTION) run(gradle, ['-p', join(root(), 'android'), ...flags, ...tasks]);

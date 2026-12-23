@@ -25,7 +25,7 @@ node cli/moksha/bin/moksha.mjs applet check ../my-app
 node cli/moksha/bin/moksha.mjs applet build ../my-app
 ```
 
-The build prints the developer APK path and application ID. It links the Android modules from this checkout and requires an Android System WebView with isolated profiles. The manager can be absent. Each APK owns its cookies and receives runtime fixes when rebuilt.
+The build prints the developer APK path and application ID. It links the Android modules from this checkout and requires an Android System WebView with isolated profiles. The Moksha app can be absent. Each APK owns its cookies and receives runtime fixes when rebuilt.
 
 Edit `moksha.json` and `page.ts` in every project. Run the CLI build after a change. The React Native reader uses `index.js` and bundles its JavaScript in the APK. Flutter uses `lib/main.dart` and a local path plugin. The developer APK uses ahead-of-time Dart compilation with the release engine for both 64-bit architectures and the Android debug signer. Both read local Android artifacts exported during the build and use a list with stable IDs. Regenerate the staged packages when adopting a new SDK. The samples use embedded WebView sessions and support arm64 and x86-64.
 
@@ -53,7 +53,7 @@ For Kotlin and Java, run `applet build` first and then use `android/gradlew -p <
 
 ### Standalone session isolation
 
-Build the manager developer APK first. On the assigned API 37 emulator, leave the Dev slot empty. The isolation suite builds two disposable apps and uses a local HTML page to set a synthetic session in one profile. It checks the other profile before and after installing the manager, rotates the display, opens split screen and checks that one app keeps working after the others are removed. The runner removes its own installs. No packager or website login is needed.
+Build the Moksha (Dev) APK first. On the assigned API 37 emulator, leave the Dev slot empty. The isolation suite builds two disposable apps and uses a local HTML page to set a synthetic session in one profile. It checks the other profile before and after installing the Moksha app, rotates the display, opens split screen and checks that one app keeps working after the others are removed. The runner removes its own installs. No packager or website login is needed.
 
 ```sh
 ANDROID_SERIAL="$serial" npm run verify:android -- --suite isolation --device "$serial" --application computer.nirvana.moksha.dev

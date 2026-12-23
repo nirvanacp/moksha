@@ -38,7 +38,7 @@ function collect(folder, id, expectsHost = false) {
   if (expectsHost !== entries.includes('/libmoksha_host.so')) throw Error('Unexpected JNI placement');
   artifacts.push({ id, file, bytes: statSync(file).size });
 }
-if (enrollment) collect(resolve(root, 'apps/manager/build/outputs/apk/developer'),
+if (enrollment) collect(resolve(root, 'apps/moksha/build/outputs/apk/developer'),
   'computer.nirvana.moksha.dev', true);
 else collect(resolve(project, 'service/build/outputs/apk/debug'), prefix + 'service.dev', true);
 const flavors = enrollment ? ['untrusted'] : ['untrusted', 'control', 'first', 'second'];

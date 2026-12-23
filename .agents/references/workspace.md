@@ -12,7 +12,7 @@ Paths are relative to the [Moksha root](../../AGENTS.md).
 | `runtime/android/providers/embedded/` and `runtime/android/session/` | Standalone provider, browser sessions and native host | Platform |
 | `sdk/kotlin/` and `sdk/java/` | Kotlin and Java clients for either distribution | Platform |
 | `cli/moksha/templates/native/` | Compose and View starter projects | Platform |
-| `apps/manager/` | Moksha app: shared renderer service and consent for Lite, account access, settings and archived records | Platform |
+| `apps/moksha/` | Moksha app: shared renderer service and consent for Lite, account access, settings and archived records | Platform |
 | `runtime/android/bindings/host/` | Rust crate `moksha-host-android`: the JNI binding that builds `libmoksha_host.so`, with the Android event sink and logger | Platform |
 | `tools/build/` | Browser package compilation (`javascript.mjs`), Android build stages (`android.mjs`) and local package assembly (`local.mjs`) | Platform |
 | `runtime/host/` | Rust host crate `moksha-host`, with no Android code: applets, contexts, documents, RPC, storage, services, compatibility, imports, and the `EventSink` and `Logger` traits a binding implements | Platform |

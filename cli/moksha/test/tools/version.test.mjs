@@ -12,7 +12,7 @@ test('version set aligns both lockfiles, SDKs and consumer dependencies', t => {
   const run = (...args) => execFileSync(process.execPath, ['tools/version.mjs', ...args], { cwd });
   const source = file => readFileSync(join(root, file), 'utf8');
   const version = JSON.parse(source('package.json')).version;
-  const files = ['tools/version.mjs', 'apps/manager/build.gradle.kts', 'Cargo.lock', 'Cargo.toml',
+  const files = ['tools/version.mjs', 'apps/moksha/build.gradle.kts', 'Cargo.lock', 'Cargo.toml',
     'package.json', 'package-lock.json', 'sdk/flutter/pubspec.yaml',
     ...JSON.parse(source('package-lock.json')).packages[''].workspaces
       .flatMap(dir => dir === 'packages/*' ? ['sdk/core', 'sdk/page', 'cli/moksha', 'sdk/react', 'sdk/react-native'] : dir)

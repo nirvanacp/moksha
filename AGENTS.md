@@ -8,7 +8,7 @@ Applets are independent Android apps. Standalone includes its renderer. Lite use
 
 Read through **Releases** even if the supplied copy ends early. Read developer preferences before starting. Identify layers and actual Git owners even for questions. Use the [workspace map](.agents/references/workspace.md).
 
-- Platform includes SDKs, tooling, contracts, runtime, reference applet and manager. Keep capabilities independent of specific sites. Read [manager instructions](apps/manager/AGENTS.md) for shell UI.
+- Platform includes SDKs, tooling, contracts, runtime, reference applet and the Moksha app. Keep capabilities independent of specific sites. Read [Moksha app instructions](apps/moksha/AGENTS.md) for shell UI.
 - For screens, adapters and applet data resolve the manifest ID with `node tools/workspace.mjs applets`. Read owner instructions and the selected `mstack/START.md`.
 - For Go services check applet-local and shared locations. Read the owner instructions and the selected `mstack/skills/mstack-servelet/SKILL.md`. Both builder layers follow [kit matching](.agents/references/workspace.md#builder-kits).
 

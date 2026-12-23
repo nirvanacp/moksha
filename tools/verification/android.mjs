@@ -34,7 +34,7 @@ if (suite === 'provider-service') {
     ':runtime-ipc:lintDeveloper', ':app:lintDeveloper', ':app:connectedDeveloperAndroidTest',
     '-Pandroid.testInstrumentationRunnerArguments.package=computer.nirvana.moksha.service'],
     { cwd: root, stdio: 'inherit' });
-  const dir = resolve(root, 'apps/manager/build/outputs/androidTest-results/connected/developer');
+  const dir = resolve(root, 'apps/moksha/build/outputs/androidTest-results/connected/developer');
   const reports = readdirSync(dir).filter(name => name.startsWith('TEST-') && name.endsWith('.xml'))
     .map(name => resolve(dir, name)).filter(path => statSync(path).mtimeMs >= start);
   const expectedCases = ['registeredRenderer', 'grantIsInstallationAndManifestSpecific', 'roundTrip', 'rejectsMalformedMessages'];
@@ -163,7 +163,7 @@ const required = suites.get(suite);
 if (!required) throw new Error('Unknown suite. Choose core, shell or ' + [...suites.keys()].join(' or '));
 
 const direct = suite === 'shell-direct';
-const project = resolve(root, direct ? 'apps/manager' : 'tests/integration/embedded');
+const project = resolve(root, direct ? 'apps/moksha' : 'tests/integration/embedded');
 const variant = direct ? 'developer' : 'debug';
 const results = resolve(project, 'build/outputs/androidTest-results/connected', variant);
 // A kernel-owned lock is released even when the Node process is killed.
@@ -323,7 +323,7 @@ try {
     const sdk = process.env.ANDROID_HOME;
     const adb = (...args) => execFileSync(resolve(sdk, 'platform-tools/adb'), ['-s', device, ...args],
       { encoding: 'utf8', timeout: 120000 }).trim();
-    const apk = resolve(root, 'apps/manager/build/outputs/apk/developer/app-developer.apk');
+    const apk = resolve(root, 'apps/moksha/build/outputs/apk/developer/app-developer.apk');
     const id = execFileSync(resolve(sdk, 'cmdline-tools/latest/bin/apkanalyzer'),
       ['manifest', 'application-id', apk], { encoding: 'utf8' }).trim();
     if (id !== application) throw Error('Unexpected Dev package');

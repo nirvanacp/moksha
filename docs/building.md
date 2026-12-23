@@ -26,7 +26,7 @@ For an unsigned release build run `android/gradlew -p android :app:assembleRelea
 
 ## Build types
 
-The manager developer variant uses `computer.nirvana.moksha.dev`. Production uses `computer.nirvana.moksha`. The debug variant also uses the production ID unless you override it. Only use Dev for verification. Each contains the renderer that Lite applets share. Developer Lite builds connect to Dev and release Lite builds connect to production. Applets are independent APKs.
+The developer variant of the Moksha app uses `computer.nirvana.moksha.dev`. Production uses `computer.nirvana.moksha`. The debug variant also uses the production ID unless you override it. Only use Dev for verification. Each contains the renderer that Lite applets share. Developer Lite builds connect to Dev and release Lite builds connect to production. Applets are independent APKs.
 
 ## Signing
 

@@ -10,7 +10,7 @@ Choose an APK from a developer you trust. Like any Android app, an applet can us
 
 Standalone and Lite have separate app identities. Switching builds means a new sign-in. Keep the previous installation until you have saved any data you need.
 
-## The manager
+## The Moksha app
 
 Standalone applets do not need Moksha. Lite applets do. Use Factory to follow repositories and issues. Use Settings to manage Git accounts or change the theme. Previously installed hosted applets are archived. They cannot be launched or imported. Installing a native applet does not move local records. Uninstalling Moksha stops Lite applets until you install it again. It can also erase earlier records and sessions.
 

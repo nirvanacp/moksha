@@ -34,7 +34,7 @@ if (!["check", "assets", "native", "local", "all"].includes(stage) || !["debug",
 const published = variant !== "debug";
 const cargo = options.get("--cargo") || "cargo";
 const sdk = options.get("--sdk") || process.env.ANDROID_HOME || process.env.ANDROID_SDK_ROOT;
-const generated = path.join(root, "apps/manager/build/generated/moksha", variant);
+const generated = path.join(root, "apps/moksha/build/generated/moksha", variant);
 // The manifest overlay with the drawer aliases; Gradle passes the location AGP chose.
 const manifestOverlay = path.resolve(options.get("--manifest") ?? path.join(generated, "manifest", "AndroidManifest.xml"));
 // Release and developer builds share one optimized Cargo build.

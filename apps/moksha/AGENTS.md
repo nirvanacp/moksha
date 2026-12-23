@@ -1,6 +1,6 @@
 # AGENTS.md
 
-These rules add to the `AGENTS.md` in the Moksha root for the Kotlin shell in `apps/manager/`. They are for platform developers; applet and servelet builders never need them.
+These rules add to the `AGENTS.md` in the Moksha root for the Kotlin shell in `apps/moksha/`. They are for platform developers; applet and servelet builders never need them.
 
 ## Themes
 
