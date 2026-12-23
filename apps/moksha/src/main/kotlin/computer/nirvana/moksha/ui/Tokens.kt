@@ -612,7 +612,7 @@ class Tokens(private val context: Context) {
         val copy = iconButton(R.drawable.ic_copy, onSurfaceVariant, "Copy command")
         copy.setOnClickListener(View.OnClickListener { v: View? ->
             copy(
-                "Hacklet command",
+                "Moksha command",
                 command
             )
         })

@@ -757,10 +757,10 @@ object DemoData {
         hn.releases.add(next)
         hn.releases.add(Models.Release("v0.4.0", "Published 9 days ago · verified", true))
         val check =
-            Models.CheckRun("hacklet-check", "develop · 7d2a91c", Models.CheckStatus.PASSING)
+            Models.CheckRun("applet-check", "develop · 7d2a91c", Models.CheckStatus.PASSING)
         check.duration = "1m 48s"
         hn.checks.add(check)
-        hn.checks.add(Models.CheckRun("hacklet-release", "v0.4.0 · ok", Models.CheckStatus.PASSING))
+        hn.checks.add(Models.CheckRun("applet-release", "v0.4.0 · ok", Models.CheckStatus.PASSING))
         hn.serveletRefs.add(
             arrayOf<String?>(
                 "bookmarks",
@@ -869,7 +869,7 @@ object DemoData {
         folders.body =
             "Saved folders now live in the **bookmarks** servelet, so they sync with X.\n\n- Adds schema step 6 with a `folders` table\n- Moves existing folders on first open"
         val check = Models.CheckRun(
-            "hacklet-check",
+            "applet-check",
             "Bundle, manifest and size",
             Models.CheckStatus.PASSING
         )
@@ -925,7 +925,7 @@ object DemoData {
         ask.hasBuild = false
         ask.body = "Fixes #57's sibling: Ask HN items count comments from the wrong element."
         val failing = Models.CheckRun(
-            "hacklet-check",
+            "applet-check",
             "Snapshot test failed: ask-item",
             Models.CheckStatus.FAILING
         )
@@ -953,7 +953,7 @@ object DemoData {
             "- Saved folders sync with the bookmarks servelet\n- Three themes: Paper, Dusk and High contrast\n- Faster taps on long comment threads"
         release.checkRuns.add(
             Models.CheckRun(
-                "hacklet-release",
+                "applet-release",
                 "Signed bundle ready",
                 Models.CheckStatus.PASSING
             )
@@ -976,7 +976,7 @@ object DemoData {
         export.deletions = 8
         export.checkRuns.add(
             Models.CheckRun(
-                "hacklet-check",
+                "applet-check",
                 "Running",
                 Models.CheckStatus.RUNNING
             )
@@ -1155,7 +1155,7 @@ object DemoData {
         items.add(
             Models.FactoryItem(
                 "passed",
-                "hacklet-check passed on develop",
+                "applet-check passed on develop",
                 "hacker-news · 7d2a91c · 2 h ago",
                 "nirvana-applets/hacker-news",
                 0

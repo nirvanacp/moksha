@@ -462,7 +462,7 @@ object YouScreens {
         notify.add(
             Controls.switchRow(
                 ctx.context, R.drawable.ns_x_circle, Brand.DANGER, "Failing checks",
-                "hacklet-check or CI fails on your pull requests", true, Copy.AFTER_SIGN_IN, null
+                "A check fails on your pull requests", true, Copy.AFTER_SIGN_IN, null
             )
         )
         notify.add(
@@ -1536,7 +1536,7 @@ object YouScreens {
                     false
                 )
             )
-            compat.add(Kit.keyValueCompact(ctx.context, "Hacklet SDK", info.sdkVersion, true))
+            compat.add(Kit.keyValueCompact(ctx.context, "Moksha SDK", info.sdkVersion, true))
             compat.add(Kit.keyValueCompact(ctx.context, "Servelet ABI", info.serveletAbi, false))
             page.add(Kit.sectionPreview(ctx.context, "Limits"))
             val limits: Card = page.card()

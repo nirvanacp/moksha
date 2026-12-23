@@ -814,7 +814,7 @@ object LogScreens {
                 buttons.addView(report, Kit.margins(ctx.context, Brand.CARD_MARGIN, 0, 0))
             }
             val footer =
-                "Moksha " + info.versionName + (if (ctx.previews.on()) " · Hacklet SDK " + info.sdkVersion + " · manifest schema " + info.manifestSchema else "")
+                "Moksha " + info.versionName + (if (ctx.previews.on()) " · Moksha SDK " + info.sdkVersion + " · manifest schema " + info.manifestSchema else "")
             buttons.addView(Kit.footer(ctx.context, footer))
         })
         return page.root

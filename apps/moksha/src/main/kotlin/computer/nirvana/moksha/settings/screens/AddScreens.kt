@@ -151,7 +151,7 @@ object AddScreens {
                     command,
                     "note"
                 ) != null
-            ) command.optString("note") else "This repository has no applets built with Hacklet."
+            ) command.optString("note") else "This repository has no Moksha applets."
             step(ctx, add())
             return
         }

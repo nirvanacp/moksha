@@ -683,7 +683,7 @@ internal object GitApi {
         return issue
     }
 
-    /** Release pull requests merge develop into main (the Hacklet branch model). */
+    /** Release pull requests merge develop into main. */
     private fun finishPull(pull: Models.Pull) {
         pull.release = "develop" == pull.branch && "main" == pull.base
         pull.ago = Copy.ago(pull.updatedAt)
