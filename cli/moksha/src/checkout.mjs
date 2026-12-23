@@ -8,7 +8,7 @@ const REPOSITORY_NAME = 'moksha';
 /**
  * The root of the Moksha repository checkout these tools run from, or null when they run from an
  * installed package. Two folders above the package is a checkout only when the tools are not under
- * node_modules and its package.json is the repository's own, so a project that installs hacklet
+ * node_modules and its package.json is the repository's own, so a project that installs this CLI
  * (for example from a workspace folder of its own) is never taken for the checkout.
  */
 function findCheckout() {

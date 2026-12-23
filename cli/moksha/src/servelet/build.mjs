@@ -28,7 +28,7 @@ function requireGoVersion(directory) {
   return version;
 }
 
-/** The modules `go.mod` requires, other than the Hacklet library, which the workspace supplies. */
+/** The modules `go.mod` requires, other than the Moksha library, which the workspace supplies. */
 async function requirements(directory) {
   const text = await readFile(path.join(directory, 'go.mod'), 'utf8');
   const modules = [];
@@ -100,7 +100,7 @@ export function inspectModule(bytes) {
 
 /**
  * Builds a servelet to `<directory>/dist/servelet.wasm`. The workspace file `dist/go.work` adds the
- * Hacklet Go library, so the servelet's `go.mod` names only its own requirements.
+ * Moksha Go library, so the servelet's `go.mod` names only its own requirements.
  */
 export async function buildServelet(target, output) {
   const directory = path.resolve(target);

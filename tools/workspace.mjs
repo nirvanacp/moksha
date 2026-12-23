@@ -5,8 +5,8 @@ import { fileURLToPath } from 'node:url';
 export const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 // The development records directory: local to each developer and ignored by Moksha.
 const RECORDS = '.developer';
-// Folders the applet finder never enters: they hold dependencies, build output, kit copies
-// (hacklet/, and let/ in applets not yet moved to the hacklet package), servelets or kept history,
+// Folders the applet finder never enters: they hold dependencies, build output, guidance
+// (mstack/), kit copies that applets on earlier SDKs still carry (factory/, hacklet/, let/), servelets or kept history,
 // never an applet of their own.
 const SKIP = new Set(['node_modules', 'dist', 'build', 'published', 'hacklet', 'let', 'mstack', 'factory', 'legacy', 'servelets', 'target']);
 const DEPTH = 6;

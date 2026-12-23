@@ -64,7 +64,7 @@ async function main(args) {
   }
 }
 
-/** Runs `hacklet <noun> <args>`; the top-level `hacklet` command calls it with the arguments after the noun. */
+/** Runs `moksha <noun> <args>`; the top-level `moksha` command calls it with the arguments after the noun. */
 export async function run(args) {
   await runNoun(args, help, main);
 }
