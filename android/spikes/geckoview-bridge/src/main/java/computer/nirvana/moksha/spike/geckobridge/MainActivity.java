@@ -81,7 +81,7 @@ public final class MainActivity extends Activity {
                     Log.i(TAG, "background: " + message);
                     return null;
                 }
-            }, "hacklet");
+            }, "moksha");
             sessionA = session("A", viewA, start);
             sessionB = session("B", viewB, start);
         }, error -> Log.e(TAG, "extension failed", error));
@@ -101,7 +101,7 @@ public final class MainActivity extends Activity {
                 Log.i(TAG, name + " message: " + message);
                 return null;
             }
-        }, "hacklet");
+        }, "moksha");
         session.setProgressDelegate(new GeckoSession.ProgressDelegate() {
             @Override public void onPageStart(GeckoSession s, String u) { Log.i(TAG, name + " pageStart " + safe(u)); }
         });

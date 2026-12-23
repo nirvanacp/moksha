@@ -12,7 +12,7 @@ after(() => Promise.all(temporary.map(directory => rm(directory, { recursive: tr
 
 /** A repository directory with a moksha.json, and a package.json, in each named folder. */
 async function repository(applets) {
-  const root = await mkdtemp(path.join(os.tmpdir(), "hacklet-layouts-"));
+  const root = await mkdtemp(path.join(os.tmpdir(), "moksha-layouts-"));
   temporary.push(root);
   for (const folder of applets) {
     const directory = path.join(root, ...folder.split("/"));

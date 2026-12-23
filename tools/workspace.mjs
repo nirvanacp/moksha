@@ -6,9 +6,10 @@ export const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '
 // The development records directory: local to each developer and ignored by Moksha.
 const RECORDS = '.developer';
 // Folders the applet finder never enters: they hold dependencies, build output, guidance
-// (mstack/), kit copies that applets on earlier SDKs still carry (factory/, hacklet/, let/), servelets or kept history,
-// never an applet of their own.
-const SKIP = new Set(['node_modules', 'dist', 'build', 'published', 'hacklet', 'let', 'mstack', 'factory', 'legacy', 'servelets', 'target']);
+// (mstack/), servelets or kept history, never an applet of their own.
+// Kit copies of retired builders, which applets on earlier SDKs still carry.
+const LEGACY_KIT_FOLDERS = ['hacklet', 'let', 'factory'];
+const SKIP = new Set(['node_modules', 'dist', 'build', 'published', 'mstack', 'legacy', 'servelets', 'target', ...LEGACY_KIT_FOLDERS]);
 const DEPTH = 6;
 const help = 'Usage: npm run workspace -- path [applets] | applets | repositories | records | check';
 

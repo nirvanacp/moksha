@@ -60,8 +60,8 @@ androidComponents.onVariants { variant ->
             stage.set(if (kind == "Host") "native" else "local")
             this.variant.set(variant.name)
             workspace.set(root)
-            node.set(settings.getProperty("moksha.node", settings.getProperty("hacklet.node", "node")))
-            cargo.set(settings.getProperty("moksha.cargo", settings.getProperty("hacklet.cargo", "cargo")))
+            node.set(settings.getProperty("moksha.node", "node"))
+            cargo.set(settings.getProperty("moksha.cargo", "cargo"))
             sdk.set(settings.getProperty("sdk.dir") ?: providers.environmentVariable("ANDROID_HOME").orNull
                 ?: providers.environmentVariable("ANDROID_SDK_ROOT").orNull ?: "")
             inputs.files(fileTree(root) {

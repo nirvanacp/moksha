@@ -157,7 +157,7 @@ function activityPercent(lines, applet, start, end) {
 
 function launchApplet() {
   // The entry activity is exported in debug builds only, so a release build refuses this start.
-  const intent = `am start -a ${OPEN_APPLET} -d hacklet-applet:${options.applet} -n ${options.package}/${ENTRY_ACTIVITY}`;
+  const intent = `am start -a ${OPEN_APPLET} -d moksha-applet:${options.applet} -n ${options.package}/${ENTRY_ACTIVITY}`;
   let output;
   try {
     output = shell(`log -t MokshaBench launch; ${intent} 2>&1`);

@@ -10,10 +10,9 @@ val localSettings = Properties().apply {
     val file = rootProject.file("local.properties")
     if (file.exists()) file.inputStream().use { load(it) }
 }
-// moksha.node and moksha.cargo in android/local.properties; hacklet.node and hacklet.cargo, their names before
-// the app was renamed, still work.
+// moksha.node and moksha.cargo in android/local.properties.
 fun localSetting(name: String, default: String): String =
-    localSettings.getProperty("moksha.$name") ?: localSettings.getProperty("hacklet.$name", default)
+    localSettings.getProperty("moksha.$name", default)
 val configuredNode = localSetting("node", "node")
 
 // Release signing: each value comes from an environment variable, or else from a Gradle property
