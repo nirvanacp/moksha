@@ -1,6 +1,6 @@
 {
   "name": "@moksha/core",
-  "version": "0.8.0",
+  "version": "0.9.0",
   "type": "module",
   "private": true,
   "license": "MIT",
@@ -16,6 +16,6 @@
     "./package.json": "./package.json"
   },
   "dependencies": {
-    "@moksha/contracts": "0.8.0"
+    "@moksha/contracts": "0.9.0"
   }
 }
