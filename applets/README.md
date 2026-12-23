@@ -1,6 +1,6 @@
 # Applet workspaces
 
-Place independent native applet repositories under `<owner>/<repository>` and shared services under `servelets/`. A clean platform checkout needs no applet repository. The old example contains historical records only.
+Place independent native applet repositories under `<owner>/<repository>` and shared services under `servelets/`. A clean platform checkout needs no applet repository. Moksha tracks only this README here.
 
 ## Finding an applet
 
