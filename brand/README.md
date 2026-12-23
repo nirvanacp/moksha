@@ -41,4 +41,6 @@ Maroon is `#5e1a14`, white is `#ffffff` and beige is `#f7f1e6`. On a maroon back
 
 The starter also draws the outlined logo in code, in `cli/moksha/templates/starter/flutter/main.dart` and `cli/moksha/templates/starter/react-native/index.js`.
 
+The debug button in `runtime/android/diagnostics/src/main/kotlin/computer/nirvana/moksha/runtime/DebugControls.kt` draws the solid logo in code, white on maroon.
+
 When the logo changes, update the SVGs first and then every copy listed here.

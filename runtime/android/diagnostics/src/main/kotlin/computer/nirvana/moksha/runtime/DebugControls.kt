@@ -94,16 +94,22 @@ object DebugControls {
                 paint.textAlign = Paint.Align.CENTER
                 canvas.drawText(contentDescription.toString().substringAfterLast(' '), 0f, 10f, paint)
             } else {
+                // The solid chakra logo. The numbers come from brand/chakra/, where the canvas reaches 512 from the center.
+                canvas.scale(22f / 512f, 22f / 512f)
                 paint.style = Paint.Style.STROKE
-                paint.strokeWidth = 2.3f
-                canvas.drawCircle(0f, 0f, 9.5f, paint)
+                paint.strokeWidth = 64f
+                canvas.drawCircle(0f, 0f, 240f, paint)
+                paint.strokeWidth = 48f
                 repeat(8) {
-                    canvas.drawLine(0f, 0f, 0f, 9f, paint)
-                    canvas.drawCircle(0f, 12.75f, 1f, paint)
+                    canvas.drawLine(0f, -56f, 0f, -232f, paint)
                     canvas.rotate(45f)
                 }
                 paint.style = Paint.Style.FILL
-                canvas.drawCircle(0f, 0f, 3.25f, paint)
+                canvas.drawCircle(0f, 0f, 80f, paint)
+                repeat(8) {
+                    canvas.drawCircle(0f, -320f, 48f, paint)
+                    canvas.rotate(45f)
+                }
             }
             canvas.restore()
         }
