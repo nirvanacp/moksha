@@ -493,23 +493,23 @@ object AppletPage {
         )
         val card: Card = page.card()
         card.add(
-            Kit.Row(ctx.context).tile(R.drawable.ns_branch, Brand.TILE_FACTORY).title("Repository")
+            Kit.Row(ctx.context).tile(R.drawable.ns_branch, Brand.TILE_PROJECTS).title("Repository")
                 .subtitle(applet.repository)
                 .subtitleMono().chevron().click(Runnable {
                     ctx.open(
-                        Nav.Tab.FACTORY,
+                        Nav.Tab.PROJECTS,
                         Route.of(Route.Name.Repo).repo(applet.repository)
                     )
                 }).build()
         )
         if (counts) {
             card.add(
-                Kit.Row(ctx.context).tile(R.drawable.ns_issue, Brand.TILE_FACTORY)
+                Kit.Row(ctx.context).tile(R.drawable.ns_issue, Brand.TILE_PROJECTS)
                     .title("Open issues")
                     .value(applet.openIssues.toString()).build()
             )
             card.add(
-                Kit.Row(ctx.context).tile(R.drawable.ns_pull_request, Brand.TILE_FACTORY)
+                Kit.Row(ctx.context).tile(R.drawable.ns_pull_request, Brand.TILE_PROJECTS)
                     .title("Open pull requests")
                     .value(applet.openPulls.toString()).build()
             )
@@ -1087,7 +1087,7 @@ object AppletPage {
                 Controls.radioRow(
                     ctx.context,
                     "A branch or pull request",
-                    "Builds from Factory",
+                    "Builds from Projects",
                     false,
                     false,
                     null

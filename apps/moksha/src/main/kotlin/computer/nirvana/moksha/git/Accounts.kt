@@ -338,7 +338,7 @@ object Accounts {
                 if (!missing.isEmpty()) {
                     result.warning =
                         ("This token is missing " + java.lang.String.join(" and ", missing)
-                                + ", so some of Factory stays empty. Create a token with read_api and read_user to see everything.")
+                                + ", so some of Projects stays empty. Create a token with read_api and read_user to see everything.")
                 }
             }
             val account = Account(

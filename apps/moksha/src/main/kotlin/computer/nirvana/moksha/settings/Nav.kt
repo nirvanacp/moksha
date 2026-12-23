@@ -14,7 +14,7 @@ class Nav(private val content: FrameLayout, private val builder: Builder, privat
     enum class Tab(@JvmField val home: Route.Name, @JvmField val label: String, @JvmField val icon: Int) {
         APPLETS(Route.Name.Main, "Applets", R.drawable.ns_grid),
         DATA(Route.Name.Data, "Data", R.drawable.ns_database),
-        FACTORY(Route.Name.Factory, "Factory", R.drawable.ns_branch),
+        PROJECTS(Route.Name.Projects, "Projects", R.drawable.ns_branch),
         ASSISTANT(Route.Name.Assistant, "Assistant", R.drawable.ns_sparkle),
         YOU(Route.Name.You, "Settings", R.drawable.ns_settings)
     }

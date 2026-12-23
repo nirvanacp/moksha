@@ -14,7 +14,7 @@ import java.util.concurrent.Executors
 import java.util.concurrent.ThreadFactory
 
 /**
- * Factory's live data: reads from the signed-in [Accounts], cached in memory for the
+ * Projects' live data: reads from the signed-in [Accounts], cached in memory for the
  * process. [.get] returns what it has at once (possibly old, or null) on the main thread
  * and, when that is missing or older than its time to live, reads again on a background thread,
  * then tells the listener so the visible screen rebuilds with the answer.

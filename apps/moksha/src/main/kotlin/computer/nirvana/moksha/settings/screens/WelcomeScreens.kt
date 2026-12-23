@@ -59,7 +59,7 @@ object WelcomeScreens {
         features.add(
             Kit.Row(ctx.context).tile(R.drawable.ns_branch, Brand.TILE_SITES)
                 .title("Your code on GitHub or GitLab")
-                .subtitle("Follow repository changes and review issues in Factory.")
+                .subtitle("Follow repository changes and review issues in Projects.")
                 .subtitleLines(3).build()
         )
 

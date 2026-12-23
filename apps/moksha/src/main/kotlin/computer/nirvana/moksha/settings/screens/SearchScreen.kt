@@ -19,7 +19,7 @@ import java.util.function.Consumer
 
 /**
  * Search across Moksha: installed applets, settings pages (by name and synonyms),
- * servelets and Factory repositories. Results are grouped, each with the path that leads to it.
+ * servelets and Projects repositories. Results are grouped, each with the path that leads to it.
  */
 object SearchScreen {
     private fun settings() = arrayOf(
@@ -60,13 +60,13 @@ object SearchScreen {
             Route.Name.Diagnostics
         ),
         Entry(
-            "Factory",
-            "Factory",
-            "factory repository repo build pull request issue",
+            "Projects",
+            "Projects",
+            "projects repository repo build pull request issue",
             R.drawable.ns_branch,
-            Brand.TILE_FACTORY,
-            Nav.Tab.FACTORY,
-            Route.Name.Factory
+            Brand.TILE_PROJECTS,
+            Nav.Tab.PROJECTS,
+            Route.Name.Projects
         ),
         Entry(
             "Assistant",
@@ -333,12 +333,12 @@ object SearchScreen {
             if (!wired && !ctx.previews.on()) continue
             if (!repo.fullName.lowercase().contains(query)) continue
             if (repos == null) repos = group(ctx, results, "Repositories", false)
-            val row = Kit.Row(ctx.context).tile(R.drawable.ns_branch, Brand.TILE_FACTORY)
+            val row = Kit.Row(ctx.context).tile(R.drawable.ns_branch, Brand.TILE_PROJECTS)
                 .title(repo.fullName)
-                .subtitle("Factory › " + repo.fullName).chevron()
+                .subtitle("Projects › " + repo.fullName).chevron()
                 .click(Runnable {
                     ctx.open(
-                        Nav.Tab.FACTORY,
+                        Nav.Tab.PROJECTS,
                         of(Route.Name.Repo).repo(repo.fullName)
                     )
                 })

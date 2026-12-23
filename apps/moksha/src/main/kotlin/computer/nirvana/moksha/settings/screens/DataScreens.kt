@@ -592,7 +592,7 @@ object DataScreens {
             val repo: String? = repository
             actions.add(Kit.action(ctx.context, "Open repository", false, null, Runnable {
                 ctx.open(
-                    Nav.Tab.FACTORY, of(Route.Name.Repo).repo(repo)
+                    Nav.Tab.PROJECTS, of(Route.Name.Repo).repo(repo)
                 )
             }))
         }

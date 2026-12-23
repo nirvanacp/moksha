@@ -841,7 +841,7 @@ object AssistantScreens {
                 Controls.primary(ctx.context, "Copy and open GitHub", Runnable {
                     dialog.dismiss()
                     Kit.copy(ctx.context, "Issue report", title + "\n\n" + body)
-                    FactoryScreens.openGitHub(ctx, issueUrl(destination, title, body, CUT_COPIED))
+                    ProjectScreens.openGitHub(ctx, issueUrl(destination, title, body, CUT_COPIED))
                 }),
                 18
             )
@@ -851,7 +851,7 @@ object AssistantScreens {
                 ctx.context,
                 Controls.secondary(ctx.context, "Open without copying", Runnable {
                     dialog.dismiss()
-                    FactoryScreens.openGitHub(ctx, issueUrl(destination, title, body, CUT_PLAIN))
+                    ProjectScreens.openGitHub(ctx, issueUrl(destination, title, body, CUT_PLAIN))
                 }),
                 8
             )

@@ -735,7 +735,7 @@ object DemoData {
     }
 
     // -----------------------------------------------------------------------------------------
-    // Factory
+    // Projects
     fun repos(): MutableList<Models.Repo> {
         val list: MutableList<Models.Repo> = ArrayList<Models.Repo>()
         val hn = repo(
@@ -1118,10 +1118,10 @@ object DemoData {
         return issue
     }
 
-    fun needsYou(): MutableList<Models.FactoryItem> {
-        val items: MutableList<Models.FactoryItem> = ArrayList<Models.FactoryItem>()
+    fun needsYou(): MutableList<Models.ProjectItem> {
+        val items: MutableList<Models.ProjectItem> = ArrayList<Models.ProjectItem>()
         items.add(
-            Models.FactoryItem(
+            Models.ProjectItem(
                 "failing",
                 "Checks failing on #43",
                 "Feed: fix comment count on Ask HN",
@@ -1130,7 +1130,7 @@ object DemoData {
             )
         )
         items.add(
-            Models.FactoryItem(
+            Models.ProjectItem(
                 "review",
                 "Review xlet #18",
                 "Media paging · from dvasquez",
@@ -1139,7 +1139,7 @@ object DemoData {
             )
         )
         items.add(
-            Models.FactoryItem(
+            Models.ProjectItem(
                 "release",
                 "Release v0.5.0 is ready",
                 "hacker-news · checks passed",
@@ -1150,10 +1150,10 @@ object DemoData {
         return items
     }
 
-    fun activity(): MutableList<Models.FactoryItem> {
-        val items: MutableList<Models.FactoryItem> = ArrayList<Models.FactoryItem>()
+    fun activity(): MutableList<Models.ProjectItem> {
+        val items: MutableList<Models.ProjectItem> = ArrayList<Models.ProjectItem>()
         items.add(
-            Models.FactoryItem(
+            Models.ProjectItem(
                 "passed",
                 "applet-check passed on develop",
                 "hacker-news · 7d2a91c · 2 h ago",
@@ -1162,7 +1162,7 @@ object DemoData {
             )
         )
         items.add(
-            Models.FactoryItem(
+            Models.ProjectItem(
                 "merged",
                 "Merged #41 \"Saved: swipe to remove\"",
                 "hacker-news · 5 h ago",
@@ -1171,7 +1171,7 @@ object DemoData {
             )
         )
         items.add(
-            Models.FactoryItem(
+            Models.ProjectItem(
                 "issue",
                 "New issue #57 from Assistant",
                 "Upvote fails with NOT_FOUND on item pages",
@@ -1182,8 +1182,8 @@ object DemoData {
         return items
     }
 
-    /** Factory home stats: {number, label}. */
-    fun factoryStats(): Array<Array<String?>> {
+    /** Projects home stats: {number, label}. */
+    fun projectsStats(): Array<Array<String?>> {
         return arrayOf<Array<String?>>(
             arrayOf<String?>("4", "Pull requests"),
             arrayOf<String?>("9", "Issues"),

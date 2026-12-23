@@ -396,7 +396,7 @@ object Models {
     }
 
     // -----------------------------------------------------------------------------------------
-    // Factory
+    // Projects
     /** A repository. `fullName` is wired for installed applets' repositories and added ones; the rest is preview. */
     class Repo {
         var fullName: String = ""
@@ -411,7 +411,7 @@ object Models {
         /** Installed applet ids from this repository (wired). */
         var installedApplets: MutableList<String> = ArrayList<String>()
 
-        /** Added by the user in Factory (pref `settings:repos`). */
+        /** Added by the user in Projects (pref `settings:repos`). */
         var added: Boolean = false
 
         // Preview fields
@@ -556,8 +556,8 @@ object Models {
 
     class Comment(var author: String?, var bot: Boolean, var time: String?, var body: String?)
 
-    /** A Factory home item: Needs you and Recent activity. Preview, or live with a real account. */
-    class FactoryItem(
+    /** A Projects home item: Needs you and Recent activity. Preview, or live with a real account. */
+    class ProjectItem(
         /** "failing", "review", "release", "passed", "merged", "issue", "pull". */
         var kind: String?,
         var title: String?,
@@ -590,7 +590,7 @@ object Models {
         var primary: Boolean = false
     }
 
-    /** Why live Factory data is missing or old: the newest failure of a read. */
+    /** Why live Projects data is missing or old: the newest failure of a read. */
     class LiveProblem {
         enum class Kind {
             OFFLINE, RATE_LIMITED, TOKEN, ERROR

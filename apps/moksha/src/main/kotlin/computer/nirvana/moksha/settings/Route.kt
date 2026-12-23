@@ -24,8 +24,8 @@ data class Route private constructor(
         // Data tab
         Data("Data"), StorageOverview("Storage"), Servelets("Servelets"), ServeletDetail("Servelet"),
         Logs("Logs & diagnostics"), LogDetail("Log entry"), ExportLogs("Export logs"), Diagnostics("Diagnostics"),
-        // Factory tab
-        Factory("Factory"), FactorySignedOut("Factory"), Repo("Repository"), PullRequests("Pull requests"),
+        // Projects tab
+        Projects("Projects"), ProjectsSignedOut("Projects"), Repo("Repository"), PullRequests("Pull requests"),
         PullRequest("Pull request"), Issues("Issues"), Issue("Issue"),
         // Assistant tab
         Assistant("Assistant"), AssistantDraft("New issue"), AssistantFeature("Feature request"),

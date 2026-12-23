@@ -145,12 +145,12 @@ object YouScreens {
                 Runnable { ctx.push(Route.of(Route.Name.Permissions).filter("notifications")) })
         )
 
-        page.add(Kit.section(ctx.context, "Factory"))
+        page.add(Kit.section(ctx.context, "Projects"))
         page.card().add(
             Kit.nav(
                 ctx.context,
                 R.drawable.ns_branch,
-                Brand.TILE_FACTORY,
+                Brand.TILE_PROJECTS,
                 "Git accounts",
                 accountsValue(ctx),
                 Runnable { ctx.push(if (ctx.data.signedIn()) Route.Name.Account else Route.Name.SignIn) })
@@ -386,7 +386,7 @@ object YouScreens {
                     ctx.context,
                     R.drawable.ns_person,
                     "Not signed in",
-                    "Sign in to GitHub or GitLab to see your repositories, pull requests and issues in Factory.",
+                    "Sign in to GitHub or GitLab to see your repositories, pull requests and issues in Projects.",
                     "Sign in",
                     Runnable { ctx.push(Route.Name.SignIn) }), 24
             )
@@ -409,7 +409,7 @@ object YouScreens {
                 Kit.avatar(ctx.context, primary.initials, 72, null, null),
                 72,
                 primary.name,
-                primary.handle + " · signed in to Factory",
+                primary.handle + " · signed in to Projects",
                 Status.preview(ctx.context)
             )
         )
@@ -420,7 +420,7 @@ object YouScreens {
             val gitlab = "GitLab" == each.provider
             val row: Kit.Row = Kit.Row(ctx.context).tile(
                 if (gitlab) R.drawable.ns_merge else R.drawable.ns_branch,
-                if (gitlab) Brand.TILE_LOGS else Brand.TILE_FACTORY
+                if (gitlab) Brand.TILE_LOGS else Brand.TILE_PROJECTS
             )
                 .title(each.provider + " " + each.handle)
                 .subtitle(each.host + " · scopes " + each.scopes)
@@ -435,7 +435,7 @@ object YouScreens {
                 Runnable { ctx.push(Route.Name.SignIn) })
         )
 
-        page.add(Kit.sectionPreview(ctx.context, "Factory preferences"))
+        page.add(Kit.sectionPreview(ctx.context, "Projects preferences"))
         val prefs: Card = page.card()
         prefs.add(
             Kit.Row(ctx.context).title("Default provider for new issues").value("GitHub")
@@ -481,7 +481,7 @@ object YouScreens {
         page.inset(
             Status.note(
                 ctx.context, Status.Note.INFO, R.drawable.ns_lock, "Privacy.",
-                "Factory uses sample accounts. It cannot access your website sign-ins."
+                "Projects uses sample accounts. It cannot access your website sign-ins."
             ), 16
         )
 
@@ -498,7 +498,7 @@ object YouScreens {
         out.add(
             Kit.action(
                 ctx.context,
-                "Sign out of Factory",
+                "Sign out of Projects",
                 true,
                 null,
                 Runnable { signOutPreview(ctx, null) })
@@ -549,7 +549,7 @@ object YouScreens {
                     Status.note(
                         ctx.context, Status.Note.WARN, "Token expires soon.",
                         ("Your " + provider + " token expires " + expiry(each.expiresAt)
-                                + ". Make a new one and sign in again to keep Factory working.")
+                                + ". Make a new one and sign in again to keep Projects working.")
                     ), 12
                 )
             }
@@ -566,7 +566,7 @@ object YouScreens {
                 ))
             val row: Kit.Row = Kit.Row(ctx.context).tile(
                 if (gitlab) R.drawable.ns_merge else R.drawable.ns_branch,
-                if (gitlab) Brand.TILE_LOGS else Brand.TILE_FACTORY
+                if (gitlab) Brand.TILE_LOGS else Brand.TILE_PROJECTS
             )
                 .title(each.provider.label + " " + each.handle()).subtitle(detail)
             if (each.needsSignIn()) row.pill("Sign in again", Status.Tone.RED)
@@ -631,7 +631,7 @@ object YouScreens {
             Runnable {
                 Accounts.signOut(account.provider)
                 ctx.nav.restore(Nav.Tab.YOU)
-                ctx.nav.restore(Nav.Tab.FACTORY)
+                ctx.nav.restore(Nav.Tab.PROJECTS)
                 ctx.refresh()
                 val content: LinearLayout = Kit.vertical(ctx.context)
                 val pad: Int = Brand.dp(ctx.context, 16f)
@@ -659,7 +659,7 @@ object YouScreens {
                             R.drawable.ns_external,
                             Runnable {
                                 sheet.dismiss()
-                                FactoryScreens.openGitHub(ctx, account.revokeUrl())
+                                ProjectScreens.openGitHub(ctx, account.revokeUrl())
                             }),
                         16
                     )
@@ -679,7 +679,7 @@ object YouScreens {
     private fun signOutPreview(ctx: Screen, provider: String?) {
         Sheets.confirm(
             ctx.context,
-            if (provider == null) "Sign out of Factory?" else "Sign out of " + provider + "?",
+            if (provider == null) "Sign out of Projects?" else "Sign out of " + provider + "?",
             "You keep your applets and their data.",
             "Sign out",
             true,
@@ -807,7 +807,7 @@ object YouScreens {
             Controls.small(
                 ctx.context,
                 "Open",
-                Runnable { FactoryScreens.openGitHub(ctx, provider.newTokenUrl) }), openLayout
+                Runnable { ProjectScreens.openGitHub(ctx, provider.newTokenUrl) }), openLayout
         )
         val scopes: String = TextUtils.join(", ", provider.scopes)
         val create =
@@ -827,7 +827,7 @@ object YouScreens {
             val fineLink: View? = Controls.text(
                 ctx.context,
                 "Make a fine-grained token",
-                Runnable { FactoryScreens.openGitHub(ctx, FINE_GRAINED_URL) })
+                Runnable { ProjectScreens.openGitHub(ctx, FINE_GRAINED_URL) })
             createActions.addView(fineLink, LinearLayout.LayoutParams(-2, -2))
         }
         steps.addView(step(ctx, 1, "Create a token", create, createActions))
@@ -945,10 +945,10 @@ object YouScreens {
         else manager.setPrimaryClip(ClipData.newPlainText("", ""))
     }
 
-    /** A sign-in finished: show Factory, then say who is signed in and anything to fix. */
+    /** A sign-in finished: show Projects, then say who is signed in and anything to fix. */
     private fun signedIn(ctx: Screen, result: SignInResult) {
         ctx.nav.restore(Nav.Tab.YOU)
-        ctx.nav.restore(Nav.Tab.FACTORY)
+        ctx.nav.restore(Nav.Tab.PROJECTS)
         ctx.refresh()
         val account = result.account ?: return
         val provider = account.provider.label
@@ -1023,7 +1023,7 @@ object YouScreens {
                 ctx.context,
                 Visuals.sectionTile(
                     ctx.context, if (gitlab) R.drawable.ns_merge else R.drawable.ns_code,
-                    if (gitlab) Brand.TILE_LOGS else Brand.TILE_FACTORY, 56
+                    if (gitlab) Brand.TILE_LOGS else Brand.TILE_PROJECTS, 56
                 ),
                 56,
                 "Sign in with " + provider,
@@ -1073,7 +1073,7 @@ object YouScreens {
             Controls.small(
                 ctx.context,
                 "Open",
-                Runnable { FactoryScreens.openGitHub(ctx, url) }), openLayout
+                Runnable { ProjectScreens.openGitHub(ctx, url) }), openLayout
         )
         steps.addView(
             step(
@@ -1145,7 +1145,7 @@ object YouScreens {
                     R.drawable.ns_external,
                     Runnable {
                         Kit.copy(ctx.context, provider + " code", code)
-                        FactoryScreens.openGitHub(ctx, url)
+                        ProjectScreens.openGitHub(ctx, url)
                     })
             )
         )
@@ -1168,7 +1168,7 @@ object YouScreens {
                 ctx.context,
                 Visuals.sectionTile(
                     ctx.context, if (gitlab) R.drawable.ns_merge else R.drawable.ns_code,
-                    if (gitlab) Brand.TILE_LOGS else Brand.TILE_FACTORY, 56
+                    if (gitlab) Brand.TILE_LOGS else Brand.TILE_PROJECTS, 56
                 ),
                 56,
                 "Sign in with " + provider,
@@ -1194,7 +1194,7 @@ object YouScreens {
             R.drawable.ns_external, Runnable {
                 if (code[0] == null) return@Runnable
                 Kit.copy(ctx.context, provider + " code", code[0])
-                FactoryScreens.openGitHub(ctx, code[1])
+                ProjectScreens.openGitHub(ctx, code[1])
             })
         open.setEnabled(false)
         page.bottom(Controls.actionBar(ctx.context, open))
@@ -1309,7 +1309,7 @@ object YouScreens {
             Controls.small(
                 ctx.context,
                 "Open",
-                Runnable { FactoryScreens.openGitHub(ctx, openUrl) }), openLayout
+                Runnable { ProjectScreens.openGitHub(ctx, openUrl) }), openLayout
         )
         steps.addView(
             step(
@@ -1488,7 +1488,7 @@ object YouScreens {
             Kit.Row(ctx.context).icon(R.drawable.ns_external, Brand.ACCENT).title("Moksha releases")
                 .titleColor(Brand.ACCENT)
                 .subtitle("nirvanacp/moksha on GitHub")
-                .click(Runnable { FactoryScreens.openGitHub(ctx, RUNTIME_REPO + "/releases") })
+                .click(Runnable { ProjectScreens.openGitHub(ctx, RUNTIME_REPO + "/releases") })
                 .build()
         )
         page.add(
@@ -2187,7 +2187,7 @@ object YouScreens {
                 Controls.switchRow(
                     ctx.context,
                     R.drawable.ns_branch,
-                    Brand.TILE_FACTORY,
+                    Brand.TILE_PROJECTS,
                     "Branch and PR channels",
                     "Install an applet from a branch or pull request",
                     false,
@@ -2270,13 +2270,13 @@ object YouScreens {
             Kit.Row(ctx.context).icon(R.drawable.ns_external, Brand.ACCENT).title("Source code")
                 .titleColor(Brand.ACCENT)
                 .subtitle("github.com/nirvanacp/moksha")
-                .click(Runnable { FactoryScreens.openGitHub(ctx, RUNTIME_REPO) }).build()
+                .click(Runnable { ProjectScreens.openGitHub(ctx, RUNTIME_REPO) }).build()
         )
         build.add(
             Kit.Row(ctx.context).icon(R.drawable.ns_tag, Brand.ACCENT).title("Release notes")
                 .titleColor(Brand.ACCENT)
                 .subtitle("nirvanacp/moksha releases")
-                .click(Runnable { FactoryScreens.openGitHub(ctx, RUNTIME_REPO + "/releases") })
+                .click(Runnable { ProjectScreens.openGitHub(ctx, RUNTIME_REPO + "/releases") })
                 .build()
         )
 

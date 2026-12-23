@@ -36,7 +36,7 @@ import computer.nirvana.moksha.settings.data.DemoData
 import computer.nirvana.moksha.settings.data.Models
 import computer.nirvana.moksha.settings.data.Models.CheckRun
 import computer.nirvana.moksha.settings.data.Models.CheckStatus
-import computer.nirvana.moksha.settings.data.Models.FactoryItem
+import computer.nirvana.moksha.settings.data.Models.ProjectItem
 import computer.nirvana.moksha.settings.data.Models.Issue
 import computer.nirvana.moksha.settings.data.Models.LiveProblem
 import computer.nirvana.moksha.settings.data.Models.Pull
@@ -47,17 +47,17 @@ import java.util.function.Consumer
 import kotlin.math.abs
 
 /**
- * The Factory tab, plan 7.4. Wired: the repositories of installed applets and added ones, Add
+ * The Projects tab, plan 7.4. Wired: the repositories of installed applets and added ones, Add
  * repository, live Git branches and tags, and Open on GitHub. With a real Git account
  * (`Data.live()`) repositories, pull requests, issues, releases and checks are read from
  * GitHub or GitLab. Without one the rest is sample data from [DemoData], shown only with
  * previews on. Every write (try, comment, approve, merge) stays on the provider's website for now.
  */
-object FactoryScreens {
+object ProjectScreens {
     private fun letterColors(): IntArray {
         return intArrayOf(
             Brand.TILE_LOGS,
-            Brand.TILE_FACTORY,
+            Brand.TILE_PROJECTS,
             Brand.TILE_ASSISTANT,
             Brand.TILE_UPDATES,
             Brand.TILE_RUNTIME
@@ -98,7 +98,7 @@ object FactoryScreens {
         return if (provider == null) "GitHub" else provider.label
     }
 
-    /** The repository's provider: from Factory's list, else GitHub. */
+    /** The repository's provider: from Projects' list, else GitHub. */
     private fun providerOfRepo(ctx: Screen, fullName: String?): String? {
         val repo: Repo? = if (fullName == null) null else ctx.data.repo(fullName)
         return if (repo == null) "GitHub" else repo.provider
@@ -110,7 +110,7 @@ object FactoryScreens {
     }
 
     /**
-     * The notes at the top of Factory's live pages: a token the provider stopped accepting, no
+     * The notes at the top of Projects' live pages: a token the provider stopped accepting, no
      * connection, a rate limit or another failed read, and a token that expires within a week.
     */
     private fun liveNotes(ctx: Screen, page: Kit.Page) {
@@ -122,7 +122,7 @@ object FactoryScreens {
                     page.inset(
                         Status.note(
                             ctx.context, Status.Note.ERROR, R.drawable.ns_lock, "Sign in again.",
-                            problem.message + " Factory shows " + problem.provider + " again once you sign in with a new token."
+                            problem.message + " Projects shows " + problem.provider + " again once you sign in with a new token."
                         ), 12
                     )
                     page.inset(
@@ -326,23 +326,23 @@ object FactoryScreens {
     }
 
     // -----------------------------------------------------------------------------------------
-    // Factory home
+    // Projects home
     fun home(ctx: Screen, route: Route?): View? {
         if (!ctx.data.signedIn()) return signedOut(ctx, route)
         if (ctx.data.live()) return liveHome(ctx)
-        ctx.title("Factory")
+        ctx.title("Projects")
         val account: Models.Account? =
             if (ctx.data.accounts().isEmpty()) null else ctx.data.accounts().get(0)
         val initials: String? = if (account == null) "?" else account.initials
         val page: Kit.Page = Kit.Page(ctx.context, null)
         page.add(
             Kit.largeTitle(
-                ctx.context, "Factory",
+                ctx.context, "Projects",
                 Kit.iconButton(
                     ctx.context,
                     R.drawable.ns_inbox,
                     "Needs you",
-                    ctx.data.factoryBadge(),
+                    ctx.data.projectsBadge(),
                     Runnable { ctx.push(Route.of(Route.Name.PullRequests)) }),
                 Kit.avatar(
                     ctx.context,
@@ -361,7 +361,7 @@ object FactoryScreens {
         }
 
         page.add(Kit.sectionPreview(ctx.context, "At a glance"))
-        val numbers: Array<Array<String?>> = DemoData.factoryStats()
+        val numbers: Array<Array<String?>> = DemoData.projectsStats()
         val stats: MutableList<Stat> = ArrayList<Stat>()
         stats.add(
             Stat(
@@ -417,17 +417,17 @@ object FactoryScreens {
         return page.root
     }
 
-    /** Factory home with a real Git account: everything is read from GitHub or GitLab. */
+    /** Projects home with a real Git account: everything is read from GitHub or GitLab. */
     private fun liveHome(ctx: Screen): View? {
-        ctx.title("Factory")
+        ctx.title("Projects")
         val accounts: MutableList<Models.Account> = ctx.data.accounts()
         val account: Models.Account? = if (accounts.isEmpty()) null else accounts.get(0)
         val initials: String? = if (account == null) "?" else account.initials
-        val needsYou: MutableList<FactoryItem> = ctx.data.needsYou()
+        val needsYou: MutableList<ProjectItem> = ctx.data.needsYou()
         val page: Kit.Page = Kit.Page(ctx.context, null)
         page.add(
             Kit.largeTitle(
-                ctx.context, "Factory",
+                ctx.context, "Projects",
                 Kit.iconButton(
                     ctx.context,
                     R.drawable.ns_refresh,
@@ -466,7 +466,7 @@ object FactoryScreens {
 
         val pulls: MutableList<Pull> = ctx.data.pulls(null)
         val issues: MutableList<Issue> = ctx.data.issues(null)
-        val activity: MutableList<FactoryItem> = ctx.data.activity()
+        val activity: MutableList<ProjectItem> = ctx.data.activity()
         val waiting = ctx.data.liveLoading() && pulls.isEmpty() && issues.isEmpty()
         var failing = 0
         var review = 0
@@ -564,7 +564,7 @@ object FactoryScreens {
         return page.root
     }
 
-    private fun itemRow(ctx: Screen, item: FactoryItem): View? {
+    private fun itemRow(ctx: Screen, item: ProjectItem): View? {
         val icon: Int
         val color: Int
         val click: Runnable?
@@ -623,12 +623,12 @@ object FactoryScreens {
     }
 
     // -----------------------------------------------------------------------------------------
-    // FactorySignedOut
+    // ProjectsSignedOut
     fun signedOut(ctx: Screen, route: Route?): View? {
-        ctx.title("Factory")
+        ctx.title("Projects")
         val page: Kit.Page = Kit.Page(ctx.context, null)
         val previews: Boolean = ctx.previews.on()
-        page.add(Kit.largeTitle(ctx.context, "Factory"))
+        page.add(Kit.largeTitle(ctx.context, "Projects"))
         page.add(
             Kit.intro(
                 ctx.context,
@@ -654,7 +654,7 @@ object FactoryScreens {
             Visuals.emberBanner(
                 ctx.context,
                 R.drawable.ns_branch,
-                "Sign in to Factory",
+                "Sign in to Projects",
                 "See your repositories, review pull requests, file issues and ship releases.",
                 buttons,
                 null
@@ -783,7 +783,7 @@ object FactoryScreens {
         if (repo.added) {
             trailing.add(Kit.iconButton(ctx.context, R.drawable.ns_more, "More", 0, Runnable {
                 val items: MutableList<Sheets.Item> = ArrayList<Sheets.Item>()
-                items.add(Sheets.Item(R.drawable.ns_trash, "Remove from Factory", true, Runnable {
+                items.add(Sheets.Item(R.drawable.ns_trash, "Remove from Projects", true, Runnable {
                     Sheets.confirm(
                         ctx.context,
                         "Remove " + shown.fullName + "?",
@@ -849,7 +849,7 @@ object FactoryScreens {
             page.add(Kit.section(ctx.context, "Git"))
             page.card().add(
                 Kit.nav(
-                    ctx.context, R.drawable.ns_branch, Brand.TILE_FACTORY,
+                    ctx.context, R.drawable.ns_branch, Brand.TILE_PROJECTS,
                     "Branches and tags", null, Runnable { showRefs(ctx, shown) })
             )
         }

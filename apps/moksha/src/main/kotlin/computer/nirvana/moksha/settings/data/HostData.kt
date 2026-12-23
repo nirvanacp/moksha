@@ -394,9 +394,9 @@ class HostData(context: Context, private val ui: Ui, private val previews: Previ
     }
 
     // -----------------------------------------------------------------------------------------
-    // Factory
+    // Projects
     //
-    // Without a real account Factory shows the repositories Moksha knows (installed and added) and,
+    // Without a real account Projects shows the repositories Moksha knows (installed and added) and,
     // when signed in to the preview account, sample data. With one (live) it reads from GitHub or
     // GitLab through GitLive and shows no sample data. Live reads never block: a value that isn't
     // read yet is null or empty, and the screen rebuilds when it arrives.
@@ -674,9 +674,9 @@ class HostData(context: Context, private val ui: Ui, private val previews: Previ
         return if (read == null) ArrayList<Models.Release>() else ArrayList<Models.Release>(read)
     }
 
-    override fun needsYou(): MutableList<Models.FactoryItem> {
+    override fun needsYou(): MutableList<Models.ProjectItem> {
         if (!live()) return DemoData.needsYou()
-        val items: MutableList<Models.FactoryItem> = ArrayList<Models.FactoryItem>()
+        val items: MutableList<Models.ProjectItem> = ArrayList<Models.ProjectItem>()
         val seen: MutableSet<String?> = HashSet<String?>()
         for (overview in overviews()) {
             for (pull in overview.review) {
@@ -710,9 +710,9 @@ class HostData(context: Context, private val ui: Ui, private val previews: Previ
         return items
     }
 
-    override fun activity(): MutableList<Models.FactoryItem> {
+    override fun activity(): MutableList<Models.ProjectItem> {
         if (!live()) return DemoData.activity()
-        val items: MutableList<Models.FactoryItem> = ArrayList<Models.FactoryItem>()
+        val items: MutableList<Models.ProjectItem> = ArrayList<Models.ProjectItem>()
         for (overview in overviews()) {
             for (pull in overview.mine) {
                 val kind = if (pull.checks == Models.CheckStatus.FAILING)
@@ -758,10 +758,10 @@ class HostData(context: Context, private val ui: Ui, private val previews: Previ
             }
         }
         items.sortByDescending { it.at }
-        return if (items.size > 8) ArrayList<Models.FactoryItem>(items.subList(0, 8)) else items
+        return if (items.size > 8) ArrayList<Models.ProjectItem>(items.subList(0, 8)) else items
     }
 
-    override fun factoryBadge(): Int {
+    override fun projectsBadge(): Int {
         if (live()) return needsYou().size
         return if (previews.previewSignedIn()) DemoData.needsYou().size else 0
     }
@@ -1097,8 +1097,8 @@ class HostData(context: Context, private val ui: Ui, private val previews: Previ
             repo: String?,
             number: Int,
             at: Long
-        ): Models.FactoryItem {
-            val item = Models.FactoryItem(kind, title, detail, repo, number)
+        ): Models.ProjectItem {
+            val item = Models.ProjectItem(kind, title, detail, repo, number)
             item.at = at
             return item
         }

@@ -86,9 +86,9 @@ interface Data {
     /** Every website installed applets use, with the applets per site and their grants (wired). */
     fun sites(): MutableList<Models.Site>
 
-    // Factory
+    // Projects
     /**
-     * A real Git account is saved on this phone (one that needs sign-in again included). Factory
+     * A real Git account is saved on this phone (one that needs sign-in again included). Projects
      * then reads live data from it and shows no sample data, previews on or off.
     */
     fun live(): Boolean
@@ -116,7 +116,7 @@ interface Data {
     */
     fun ownRepos(): MutableList<Models.Repo>?
 
-    /** Adds an `owner/name` to Factory's list (pref `settings:repos`). */
+    /** Adds an `owner/name` to Projects' list (pref `settings:repos`). */
     fun addRepo(fullName: String?)
     fun removeRepo(fullName: String?)
 
@@ -131,14 +131,14 @@ interface Data {
     /** The newest releases of a live repository; the repository's own preview list otherwise. */
     fun releases(repo: String?): MutableList<Models.Release>
 
-    /** Factory's Needs you items. Preview unless live. */
-    fun needsYou(): MutableList<Models.FactoryItem>
+    /** Projects' Needs you items. Preview unless live. */
+    fun needsYou(): MutableList<Models.ProjectItem>
 
-    /** Factory's Recent activity. Preview unless live. */
-    fun activity(): MutableList<Models.FactoryItem>
+    /** Projects' Recent activity. Preview unless live. */
+    fun activity(): MutableList<Models.ProjectItem>
 
-    /** The Factory badge count, 0 when signed out. */
-    fun factoryBadge(): Int
+    /** The Projects badge count, 0 when signed out. */
+    fun projectsBadge(): Int
 
     // You and Assistant
     /** Real Git accounts when [.live], else the preview account when signed in to it. */

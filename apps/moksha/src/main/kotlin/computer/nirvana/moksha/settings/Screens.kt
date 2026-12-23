@@ -8,7 +8,7 @@ import computer.nirvana.moksha.settings.screens.AppletPage
 import computer.nirvana.moksha.settings.screens.AppletsScreens
 import computer.nirvana.moksha.settings.screens.AssistantScreens
 import computer.nirvana.moksha.settings.screens.DataScreens
-import computer.nirvana.moksha.settings.screens.FactoryScreens
+import computer.nirvana.moksha.settings.screens.ProjectScreens
 import computer.nirvana.moksha.settings.screens.LogScreens
 import computer.nirvana.moksha.settings.screens.SearchScreen
 import computer.nirvana.moksha.settings.screens.UpdateScreens
@@ -41,13 +41,13 @@ internal object Screens {
             Route.Name.LogDetail -> LogScreens.logDetail(ctx, route)
             Route.Name.ExportLogs -> LogScreens.exportLogs(ctx, route)
             Route.Name.Diagnostics -> LogScreens.diagnostics(ctx, route)
-            Route.Name.Factory -> FactoryScreens.home(ctx, route)
-            Route.Name.FactorySignedOut -> FactoryScreens.signedOut(ctx, route)
-            Route.Name.Repo -> FactoryScreens.repo(ctx, route)
-            Route.Name.PullRequests -> FactoryScreens.pullRequests(ctx, route)
-            Route.Name.PullRequest -> FactoryScreens.pullRequest(ctx, route)
-            Route.Name.Issues -> FactoryScreens.issues(ctx, route)
-            Route.Name.Issue -> FactoryScreens.issue(ctx, route)
+            Route.Name.Projects -> ProjectScreens.home(ctx, route)
+            Route.Name.ProjectsSignedOut -> ProjectScreens.signedOut(ctx, route)
+            Route.Name.Repo -> ProjectScreens.repo(ctx, route)
+            Route.Name.PullRequests -> ProjectScreens.pullRequests(ctx, route)
+            Route.Name.PullRequest -> ProjectScreens.pullRequest(ctx, route)
+            Route.Name.Issues -> ProjectScreens.issues(ctx, route)
+            Route.Name.Issue -> ProjectScreens.issue(ctx, route)
             Route.Name.Assistant -> AssistantScreens.home(ctx, route)
             Route.Name.AssistantDraft -> AssistantScreens.draft(ctx, route)
             Route.Name.AssistantFeature -> AssistantScreens.feature(ctx, route)

@@ -13,7 +13,7 @@ import java.time.OffsetDateTime
 import kotlin.math.max
 
 /**
- * Reads GitHub and GitLab for Factory, read-only, on a background thread, and turns the answers
+ * Reads GitHub and GitLab for Projects, read-only, on a background thread, and turns the answers
  * into [Models]. GitHub's overview is one GraphQL query (searches carry each pull request's
  * check state); everything else is REST. A GitLab project is addressed by its URL-encoded path.
  */
@@ -216,7 +216,7 @@ internal object GitApi {
         repo.defaultBranch = str(item, "default_branch")
         repo.visibility = if (item.optBoolean("private")) "Private" else "Public"
         repo.stars = item.optInt("stargazers_count")
-        // GitHub counts open pull requests in open_issues_count; Factory shows the exact numbers from the lists.
+        // GitHub counts open pull requests in open_issues_count; Projects shows the exact numbers from the lists.
         repo.openIssues = item.optInt("open_issues_count")
         return repo
     }
@@ -775,7 +775,7 @@ internal object GitApi {
         return (seconds / 60).toString() + " min " + (seconds % 60) + " s"
     }
 
-    /** What Factory's home shows: review requests, the user's own open pull requests and their open issues. */
+    /** What Projects' home shows: review requests, the user's own open pull requests and their open issues. */
     internal class Overview {
         val review: MutableList<Models.Pull> = ArrayList<Models.Pull>()
         val mine: MutableList<Models.Pull> = ArrayList<Models.Pull>()

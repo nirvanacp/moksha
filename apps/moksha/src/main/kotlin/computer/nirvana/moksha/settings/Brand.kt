@@ -233,7 +233,7 @@ object Brand {
     @JvmField var TILE_ABOUT: Int = 0
     @JvmField var TILE_SITES: Int = 0
     @JvmField var TILE_NOTIFICATIONS: Int = 0
-    @JvmField var TILE_FACTORY: Int = 0
+    @JvmField var TILE_PROJECTS: Int = 0
     @JvmField var TILE_ASSISTANT: Int = 0
     @JvmField var TILE_LOGS: Int = 0
     @JvmField var TILE_RUNTIME: Int = 0
@@ -352,7 +352,7 @@ object Brand {
             TILE_ABOUT = 0xFFB4AAA4.toInt()
             TILE_SITES = 0xFF6CC9A8.toInt()
             TILE_NOTIFICATIONS = 0xFFFF8A7E.toInt()
-            TILE_FACTORY = 0xFFE4DAD3.toInt()
+            TILE_PROJECTS = 0xFFE4DAD3.toInt()
             TILE_ASSISTANT = 0xFFE6A6C8.toInt()
             TILE_LOGS = 0xFFF2A07A.toInt()
             TILE_RUNTIME = 0xFFAEB5C4.toInt()
@@ -394,7 +394,7 @@ object Brand {
             TILE_ABOUT = 0xFF7A6F69.toInt()
             TILE_SITES = 0xFF175E54.toInt()
             TILE_NOTIFICATIONS = 0xFFB0372F.toInt()
-            TILE_FACTORY = 0xFF22100C.toInt()
+            TILE_PROJECTS = 0xFF22100C.toInt()
             TILE_ASSISTANT = 0xFF6E1B3F.toInt()
             TILE_LOGS = 0xFFC0562F.toInt()
             TILE_RUNTIME = 0xFF4A4F5C.toInt()
@@ -402,7 +402,7 @@ object Brand {
             if (next == Theme.LIGHT) {
                 TILE_ABOUT = 0xFF6B6B74.toInt()
                 TILE_STORAGE = TILE_ABOUT
-                TILE_FACTORY = 0xFF1C1C21.toInt()
+                TILE_PROJECTS = 0xFF1C1C21.toInt()
             }
         }
         Status.reload()

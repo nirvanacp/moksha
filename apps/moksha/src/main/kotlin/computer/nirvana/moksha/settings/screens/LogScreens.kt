@@ -859,13 +859,13 @@ object LogScreens {
             tile = Brand.TILE_UPDATES
         } else if (id == "rate") {
             icon = R.drawable.ns_pulse
-            tile = Brand.TILE_FACTORY
+            tile = Brand.TILE_PROJECTS
         } else if (id == "servelets") {
             icon = R.drawable.ns_server
             tile = Brand.TILE_SERVELETS
         } else if (id == "pending") {
             icon = R.drawable.ns_inbox
-            tile = Brand.TILE_FACTORY
+            tile = Brand.TILE_PROJECTS
         } else if (id == "crash") {
             icon = R.drawable.ns_bolt
             tile = Brand.TILE_NOTIFICATIONS
