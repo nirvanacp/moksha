@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- The Moksha mark: the Moksha wheel from the website favicon (public/logos/nc-icon.svg). Tinted at runtime. -->
+<!-- The Moksha mark for small sizes (48 dp and under): the solid chakra logo (brand/chakra/). Tinted at runtime. Larger marks use ic_moksha_mark_large. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="60dp"
     android:height="60dp"
@@ -8,21 +8,20 @@
     <group
         android:translateX="30"
         android:translateY="30"
-        android:scaleX="1"
-        android:scaleY="1">
+        android:scaleX="0.08"
+        android:scaleY="0.08">
         <path
             android:fillColor="#00000000"
             android:strokeColor="#FF000000"
-            android:strokeWidth="5"
-            android:pathData="M-19.00,0.00a19,19 0 1,0 38,0a19,19 0 1,0 -38,0z" />
+            android:strokeWidth="64"
+            android:pathData="M-240,0a240,240 0 1,0 480,0a240,240 0 1,0 -480,0z" />
         <path
             android:fillColor="#00000000"
             android:strokeColor="#FF000000"
-            android:strokeWidth="3.6"
-            android:strokeLineCap="round"
-            android:pathData="M5.00,0.00L18.00,0.00M3.54,3.54L12.73,12.73M0.00,5.00L0.00,18.00M-3.54,3.54L-12.73,12.73M-5.00,0.00L-18.00,0.00M-3.54,-3.54L-12.73,-12.73M-0.00,-5.00L-0.00,-18.00M3.54,-3.54L12.73,-12.73" />
+            android:strokeWidth="48"
+            android:pathData="M0,-56L0,-232M39.6,-39.6L164.05,-164.05M56,0L232,0M39.6,39.6L164.05,164.05M0,56L0,232M-39.6,39.6L-164.05,164.05M-56,0L-232,0M-39.6,-39.6L-164.05,-164.05" />
         <path
             android:fillColor="#FF000000"
-            android:pathData="M-6.50,0.00a6.5,6.5 0 1,0 13.0,0a6.5,6.5 0 1,0 -13.0,0zM21.90,0.00a3.6,3.6 0 1,0 7.2,0a3.6,3.6 0 1,0 -7.2,0zM14.43,18.03a3.6,3.6 0 1,0 7.2,0a3.6,3.6 0 1,0 -7.2,0zM-3.60,25.50a3.6,3.6 0 1,0 7.2,0a3.6,3.6 0 1,0 -7.2,0zM-21.63,18.03a3.6,3.6 0 1,0 7.2,0a3.6,3.6 0 1,0 -7.2,0zM-29.10,0.00a3.6,3.6 0 1,0 7.2,0a3.6,3.6 0 1,0 -7.2,0zM-21.63,-18.03a3.6,3.6 0 1,0 7.2,0a3.6,3.6 0 1,0 -7.2,0zM-3.60,-25.50a3.6,3.6 0 1,0 7.2,0a3.6,3.6 0 1,0 -7.2,0zM14.43,-18.03a3.6,3.6 0 1,0 7.2,0a3.6,3.6 0 1,0 -7.2,0z" />
+            android:pathData="M-80,0a80,80 0 1,0 160,0a80,80 0 1,0 -160,0zM-48,-312a48,48 0 1,0 96,0a48,48 0 1,0 -96,0zM172.62,-220.62a48,48 0 1,0 96,0a48,48 0 1,0 -96,0zM264,0a48,48 0 1,0 96,0a48,48 0 1,0 -96,0zM172.62,220.62a48,48 0 1,0 96,0a48,48 0 1,0 -96,0zM-48,312a48,48 0 1,0 96,0a48,48 0 1,0 -96,0zM-268.62,220.62a48,48 0 1,0 96,0a48,48 0 1,0 -96,0zM-360,0a48,48 0 1,0 96,0a48,48 0 1,0 -96,0zM-268.62,-220.62a48,48 0 1,0 96,0a48,48 0 1,0 -96,0z" />
     </group>
 </vector>

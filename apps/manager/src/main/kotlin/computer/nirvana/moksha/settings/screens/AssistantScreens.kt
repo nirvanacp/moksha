@@ -317,7 +317,7 @@ object AssistantScreens {
             applet.icon,
             Brand.TILE_ROW
         ).value(applet.name)
-        else appletRow.icon(R.drawable.ns_wheel, Brand.ACCENT).value("Moksha itself")
+        else appletRow.icon(R.drawable.ic_moksha_mark, Brand.ACCENT).value("Moksha itself")
         where.add(appletRow.build())
         val fields = Kit.vertical(ctx.context)
         val repo = Controls.field(
@@ -576,7 +576,7 @@ object AssistantScreens {
         val items: MutableList<Sheets.Item> = ArrayList<Sheets.Item>()
         items.add(
             Sheets.Item(
-                R.drawable.ns_wheel,
+                R.drawable.ic_moksha_mark,
                 "Moksha itself",
                 false,
                 Runnable { setApplet(ctx, state, null) })

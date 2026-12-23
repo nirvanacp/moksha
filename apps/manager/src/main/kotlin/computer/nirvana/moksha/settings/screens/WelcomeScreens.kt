@@ -26,7 +26,7 @@ object WelcomeScreens {
         head.setPadding(side, Brand.dp(ctx.context, 24f), side, Brand.dp(ctx.context, 24f))
         val tile = Brand.dp(ctx.context, 80f)
         head.addView(
-            Brand.icon(ctx.context, R.drawable.ns_wheel, Brand.ACCENT),
+            Brand.icon(ctx.context, R.drawable.ic_moksha_mark_large, Brand.ACCENT),
             LinearLayout.LayoutParams(tile, tile)
         )
         val title = Brand.heading(ctx.context, "Truly Personal Computing", Brand.Style.HEADLINE)
@@ -75,7 +75,7 @@ object WelcomeScreens {
         credit.setGravity(Gravity.CENTER)
         val size = Brand.dp(ctx.context, 20f)
         credit.addView(
-            Brand.icon(ctx.context, R.drawable.ns_wheel, Brand.ACCENT),
+            Brand.icon(ctx.context, R.drawable.ic_moksha_mark, Brand.ACCENT),
             LinearLayout.LayoutParams(size, size)
         )
         val company = Brand.text(
