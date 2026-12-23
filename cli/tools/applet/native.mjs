@@ -202,7 +202,12 @@ ${showData}
 
 To read something else, add it in \`page.ts\`, declare the field in \`moksha.json\`, then add its name next to \`linkLabel\` above. Run \`npm run check\` to check \`page.ts\` and \`moksha.json\` without a full build.
 
-Optional agent guidance is available in [MStack](https://github.com/nirvanacp/mstack).
+## Coding with MStack
+
+Start with \`AGENTS.md\` and \`mstack/START.md\`. Keep your app's decisions in \`.specs/current.md\`.
+If \`.gitmodules\` lists MStack, run \`git submodule update --init -- mstack\` after cloning this app.
+For a missing local copy, see the [MStack installation guide](https://github.com/nirvanacp/mstack).
+The app builds without MStack.
 
 ## Standalone and Lite
 

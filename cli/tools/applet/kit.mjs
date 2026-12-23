@@ -153,7 +153,7 @@ export async function verifyKit(directory, target) {
 
 export async function stageProject(directory, target) {
   await writeFile(path.join(directory, 'AGENTS.md'),
-    '# Project instructions\n\nFor Moksha tasks read mstack/START.md if present. This project targets ' + target + '. Keep project decisions here or in .specs.\n', { flag: 'wx' });
+    '# Project instructions\n\nFor Moksha tasks read .specs/current.md and follow mstack/START.md when installed. This project targets ' + target + '. Keep project decisions here or in .specs.\n', { flag: 'wx' });
   const specs = path.join(directory, '.specs');
   await mkdir(specs, { recursive: true });
   await writeFile(path.join(specs, 'current.md'),

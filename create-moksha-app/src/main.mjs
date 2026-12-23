@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync } from 'node:fs';
 import { basename, dirname, join, relative, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { builds, checkDirectory, checkId, checkName, checkSite, cleanSite, defaults, idFrom, nameFrom, stacks } from './answers.mjs';
@@ -21,7 +21,8 @@ Options
   --name <name>        The app's name on the phone
   --site <address>     The website the app reads (default ${defaults.site})
   --id <id>            The app's permanent ID (default: made from the folder name)
-  --git, --no-git      Whether to start a git repository
+  --git                Commit the starter with MStack as a Git submodule
+  --no-git             Skip app version control and clone MStack locally
   -y, --yes            Use the defaults instead of asking
   -h, --help           Show this help
   -v, --version        Show the version
@@ -86,9 +87,9 @@ async function ask(given) {
         label: 'Which website is it built on?', initial: defaults.site, check: checkSite, clean: cleanSite }),
       stack: given.stack ?? await prompts.select({ label: 'Which stack do you want to use?', choices: stacks }),
       build: given.build ?? await prompts.select({ label: 'How should the app run?', choices: builds }),
-      git: given.git ?? (canStartGit(directory) && await prompts.select({ label: 'Start a git repository?', choices: [
-        { value: true, title: 'Yes', hint: 'Track your changes from the start' },
-        { value: false, title: 'No', hint: 'You can run git init later' },
+      git: given.git ?? (canStartGit(directory) && await prompts.select({ label: 'Start a Git repository?', choices: [
+        { value: true, title: 'Yes', hint: 'Commit the starter and pin MStack as a submodule' },
+        { value: false, title: 'No', hint: 'Keep MStack as a local clone' },
       ] })),
     };
   } finally { prompts.close(); }
@@ -109,27 +110,54 @@ function missing({ stack, build }) {
   return found;
 }
 
-/** Writes the project. Returns false if only the git repository could not be started. */
+const mstack = 'https://github.com/nirvanacp/mstack.git';
+
+function setupGit(cwd, initialize) {
+  // A caller running inside a Git hook can export pointers to a different repository.
+  const env = { ...process.env, GIT_TERMINAL_PROMPT: '0' };
+  for (const key of ['GIT_DIR', 'GIT_WORK_TREE', 'GIT_INDEX_FILE', 'GIT_COMMON_DIR', 'GIT_OBJECT_DIRECTORY',
+    'GIT_ALTERNATE_OBJECT_DIRECTORIES', 'GIT_PREFIX']) delete env[key];
+  const git = (...args) => works('git', args, { cwd, env }) !== null;
+  const warnings = [];
+  const tracked = initialize && git('init', '--quiet');
+  if (initialize && !tracked) warnings.push('Git initialization failed. Install Git and run git init in the project.');
+  if (!tracked) {
+    appendFileSync(join(cwd, '.gitignore'), '/mstack/\n');
+    if (!git('clone', '--depth', '1', mstack, 'mstack'))
+      warnings.push(`MStack is missing. With Git and network access, run git clone ${mstack} mstack in the project.`);
+    return warnings;
+  }
+
+  const staged = git('add', '--', '.');
+  if (!git('submodule', 'add', mstack, 'mstack'))
+    warnings.push(`MStack setup failed. Check network access and run git submodule add ${mstack} mstack in the project.`);
+  if (!staged) warnings.push('Could not stage the starter. Review git status, then run git add . and git commit -m "Initial commit".');
+  else if (!git('commit', '--quiet', '-m', 'Initial commit'))
+    warnings.push('Initial commit failed. Check your Git identity and hooks, then run git commit -m "Initial commit" in the project.');
+  return warnings;
+}
+
 async function create({ directory, name, site, stack, build, git, id }) {
   const target = resolve(directory);
   // Loaded here so that --help and the first question appear at once.
   const { createNative } = await import('@moksha/cli/tools/applet/native.mjs');
-  const write = folder => createNative(folder, { target: stack, name, id, origin: site, template: 'starter',
-    runtime: builds.find(choice => choice.value === build).runtime });
-  if (existsSync(target)) await write(target);
-  else {
-    // Another run may choose the same folder. Each writes its own copy, and only a finished one moves into
-    // place, so a failure removes nothing but this run's files.
-    mkdirSync(dirname(target), { recursive: true });
-    const own = mkdtempSync(join(dirname(target), '.create-moksha-app-'));
-    try {
-      const copy = join(own, basename(target));
-      await write(copy);
-      try { renameSync(copy, target); }
-      catch (error) { throw new Error(checkDirectory(directory) ?? error.message); }
-    } finally { rmSync(own, { recursive: true, force: true }); }
-  }
-  return !git || works('git', ['init', '--quiet'], { cwd: target }) !== null;
+  const write = async folder => {
+    await createNative(folder, { target: stack, name, id, origin: site, template: 'starter',
+      runtime: builds.find(choice => choice.value === build).runtime });
+    return setupGit(folder, git);
+  };
+  if (existsSync(target)) return write(target);
+  // Another run may choose the same folder. Each writes its own copy, and only a finished one moves into
+  // place, so a failure removes nothing but this run's files.
+  mkdirSync(dirname(target), { recursive: true });
+  const own = mkdtempSync(join(dirname(target), '.create-moksha-app-'));
+  try {
+    const copy = join(own, basename(target));
+    const warnings = await write(copy);
+    try { renameSync(copy, target); }
+    catch (error) { throw new Error(checkDirectory(directory) ?? error.message); }
+    return warnings;
+  } finally { rmSync(own, { recursive: true, force: true }); }
 }
 
 async function main(args) {
@@ -151,8 +179,8 @@ async function main(args) {
     answered(answers.name, [answers.site, title(stacks, answers.stack), title(builds, answers.build)].join(', '));
   }
 
-  const tracked = await during(`Creating ${answers.name}`, () => create({ ...answers, id: given.id ?? idFrom(answers.directory) }));
-  if (!tracked) warn('Could not start a git repository. Run git init in the project.');
+  const warnings = await during(`Creating ${answers.name}`, () => create({ ...answers, id: given.id ?? idFrom(answers.directory) }));
+  for (const warning of warnings) warn(warning);
   const folder = relative(process.cwd(), resolve(answers.directory));
   const needs = missing(answers);
   if (needs.length) section('Set these up before your first build', needs, true);

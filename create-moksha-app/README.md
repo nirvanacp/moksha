@@ -15,6 +15,14 @@ It asks where to put the project, what the app is called, which website it is bu
 | Stack | **Java** with Android Views, Kotlin with Compose, React Native, Flutter |
 | How it runs | **Standalone** works on its own. Lite is smaller and needs the Moksha app on the same device. |
 
+## Version control and MStack
+
+With Git installed, choose **Yes** or pass `--git` to initialize the app repository. The generator adds [MStack](https://github.com/nirvanacp/mstack) as a submodule and commits the starter as `Initial commit` using your Git identity. After cloning the app, run `git submodule update --init -- mstack`.
+
+Choose **No** or pass `--no-git` to leave the app unversioned. The generator clones MStack into an ignored `mstack/` directory. Inside an existing repository this is the default, so the parent keeps control of versioning. Outside a repository, `--yes` enables Git when available.
+
+Start an agent with `AGENTS.md`. It points to `mstack/START.md`. Fetching the guides needs Git and access to GitHub. If setup fails, the command keeps the app and prints recovery steps. You can build without the guides.
+
 ## Requirements
 
 - Node.js 24.15 or later
