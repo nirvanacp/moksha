@@ -1,25 +1,15 @@
-import { COMPAT, type Bound, type CallDetails, type ErrorCode, type Hello, type Method } from "@moksha/contracts";
+import { COMPAT, type Bound, type Hello, type Method } from "@moksha/contracts";
+import { MokshaError } from "./errors.js";
 
 export type { Bound, Limits } from "@moksha/contracts";
+export { MokshaError } from "./errors.js";
+export * from "./legacy/errors.js";
 
 /** The object `addWebMessageListener` installs as `window.__mokshaBridge`. */
 export interface BridgeObject {
   /** Text for the host; an `ArrayBuffer` only for the shell's `moksha.*` transfers. */
   postMessage(message: string | ArrayBuffer): void;
   addEventListener(type: "message", listener: (event: { data: unknown }) => void): void;
-}
-
-/** An error the host or the SDK reports, with one of the shared error codes. */
-export class MokshaError extends Error {
-  readonly code: ErrorCode;
-  /** For a page call: how far the call got before it failed. */
-  readonly details?: CallDetails;
-  constructor(code: ErrorCode, message: string, details?: CallDetails) {
-    super(message);
-    this.name = "MokshaError";
-    this.code = code;
-    if (details) this.details = details;
-  }
 }
 
 export interface Connection {
