@@ -329,7 +329,7 @@ internal class Downloads(private val activity: Activity, private val shell: Shel
         val blob = newBlob(page, name, mime, BLOB_TIMEOUT_MS)
         try {
             page.post(
-                JSONObject().put("type", "hacklet.blob").put("token", blob.token).put("url", url)
+                JSONObject().put("type", "moksha.blob").put("token", blob.token).put("url", url)
                     .put("buffers", page.tab.postsBytes()).toString()
             )
         } catch (ignored: JSONException) { /* Unreachable for these values. */
@@ -346,7 +346,7 @@ internal class Downloads(private val activity: Activity, private val shell: Shel
         blob.from = from
         try {
             page.post(
-                JSONObject().put("type", "hacklet.blob").put("token", blob.token)
+                JSONObject().put("type", "moksha.blob").put("token", blob.token)
                     .put("url", "data:").put("nameOnly", true).toString()
             )
         } catch (ignored: JSONException) { /* Unreachable for these values. */
@@ -368,7 +368,7 @@ internal class Downloads(private val activity: Activity, private val shell: Shel
         return blob
     }
 
-    /** A `hacklet.blob` header or `hacklet.blobChunk` from the page agent. Main thread. */
+    /** A `moksha.blob` header or `moksha.blobChunk` from the page agent. Main thread. */
     fun message(page: Views.Page, payload: String) {
         val blob = blobs.get(page)
         if (blob == null) return
@@ -380,7 +380,7 @@ internal class Downloads(private val activity: Activity, private val shell: Shel
             return
         }
         if (message.optLong("token", -1) != blob.token) return
-        if ("hacklet.blob" == message.optString("type")) {
+        if ("moksha.blob" == message.optString("type")) {
             val named: String? = downloadName(message.optString("name", ""))
             if (blob.dataUrl != null) {
                 blobs.remove(page)
@@ -402,7 +402,7 @@ internal class Downloads(private val activity: Activity, private val shell: Shel
             blob.receiving = true
             UserActions.IO.execute(Runnable { open(blob) })
             if (blob.chunks == 0) finish(page, blob)
-        } else if ("hacklet.blobChunk" == message.optString("type")) {
+        } else if ("moksha.blobChunk" == message.optString("type")) {
             if (!blob.receiving || blob.chunks < 0 || message.optInt("seq", -1) != blob.received) {
                 fail(page)
                 return

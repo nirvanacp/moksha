@@ -57,6 +57,7 @@ import computer.nirvana.moksha.WebFeatures.has
 import computer.nirvana.moksha.WebsitePage.History
 import computer.nirvana.moksha.WebsiteSettings.apply
 import computer.nirvana.moksha.WebsiteSettings.configurationChanged
+import computer.nirvana.moksha.legacy.LegacyNames
 import org.json.JSONArray
 import org.json.JSONException
 import org.json.JSONObject
@@ -78,7 +79,8 @@ internal class WebViewPage private constructor(
     private val listener: Views.Listener,
     private val page: Views.Page,
     /** Serves the applet's files to the foreground; null for websites. */
-    private val assets: WebViewAssetLoader?
+    private val assets: WebViewAssetLoader?,
+    private val bridge: PageBridge = PageBridge.of(null)
 ) : WebsitePage {
     /** A website's console messages since its last debug log line, and the origin of the newest. */
     private var consoleErrors = 0
@@ -409,7 +411,7 @@ internal class WebViewPage private constructor(
 
     @SuppressLint("RequiresFeature") // MainActivity checks WEB_MESSAGE_LISTENER before creating any view.
     override fun post(message: String) {
-        if (reply != null) reply!!.postMessage(message)
+        if (reply != null) reply!!.postMessage(bridge.outgoing(message))
     }
 
     override fun channel(): Any? {
@@ -664,8 +666,8 @@ internal class WebViewPage private constructor(
         try {
             val message = JSONObject(data)
             val type = message.optString("type")
-            if ("hacklet.net.document" == type) mediaSubscriber = null
-            if ("hacklet.net.holdMedia" == type) {
+            if ("moksha.net.document" == type) mediaSubscriber = null
+            if ("moksha.net.holdMedia" == type) {
                 mediaSubscriber = if (message.optBoolean("on")) sender else null
                 notifyMedia()
                 return
@@ -694,7 +696,7 @@ internal class WebViewPage private constructor(
     @SuppressLint("RequiresFeature")
     private fun notifyMedia() {
         if (mediaSubscriber == null || rendererLost || destroyed) return
-        mediaSubscriber!!.postMessage(if (shown) "{\"type\":\"hacklet.media.shown\"}" else "{\"type\":\"hacklet.media.covered\"}")
+        mediaSubscriber!!.postMessage(if (shown) "{\"type\":\"moksha.media.shown\"}" else "{\"type\":\"moksha.media.covered\"}")
     }
 
     override fun configurationChanged() {
@@ -795,9 +797,9 @@ internal class WebViewPage private constructor(
             ) return NetBlock.empty()
             val path = url.getPath()
             if (assets == null || !page.origins.contains(Views.origin(url.toString()))) return null
-            if (path != null && path.startsWith(Views.PICKED_FILES)) return listener.pickedFile(
+            if (path != null && path.startsWith(LegacyNames.PICKED_FILES)) return listener.pickedFile(
                 path.substring(
-                    Views.PICKED_FILES.length
+                    LegacyNames.PICKED_FILES.length
                 )
             )
             val file = assets.shouldInterceptRequest(url)
@@ -1298,8 +1300,8 @@ internal class WebViewPage private constructor(
 
         companion object {
             /** The start of the network script's messages on the bridge; the page agent's messages never start so. */
-            const val MESSAGE: String = "{\"type\":\"hacklet.net."
-            const val BLOCK: String = "hacklet.net.block"
+            const val MESSAGE: String = PageBridge.MESSAGE + "net."
+            const val BLOCK: String = "moksha.net.block"
             val NONE: NetBlock = WebViewPage.NetBlock(
                 false,
                 false,
@@ -1449,7 +1451,7 @@ internal class WebViewPage private constructor(
          */
         private val ROUTE = """
         (function (target, replace) {
-          var key = Symbol.for("hacklet.route");
+          var key = Symbol.for("moksha.route");
           var changed = false;
           try {
             var url = new URL(target);
@@ -1482,7 +1484,7 @@ internal class WebViewPage private constructor(
         /** Whether the site answered the `ROUTE` step: a node changed and the document is on the target's origin. */
         private val ROUTE_ANSWER = """
         (function () {
-          var key = Symbol.for("hacklet.route");
+          var key = Symbol.for("moksha.route");
           var state = window[key];
           if (!state) return false;
           state.observer.disconnect();
@@ -1506,10 +1508,10 @@ internal class WebViewPage private constructor(
             page: Views.Page,
             startScript: String?
         ): WebViewPage {
-            val tab = WebViewPage(activity, listener, page, assets)
+            val tab = WebViewPage(activity, listener, page, assets, PageBridge.of(startScript))
             WebViewCompat.addWebMessageListener(
                 tab.web,
-                Views.BRIDGE,
+                tab.bridge.name,
                 page.origins,
                 WebMessageListener { view: WebView?, message: WebMessageCompat?, sourceOrigin: Uri?, isMainFrame: Boolean, reply: JavaScriptReplyProxy? ->
                     if (!isMainFrame) return@WebMessageListener
@@ -1521,8 +1523,7 @@ internal class WebViewPage private constructor(
                         )
                         return@WebMessageListener
                     }
-                    val data = message.getData()
-                    if (data == null) return@WebMessageListener
+                    val data = tab.bridge.incoming(message.getData() ?: return@WebMessageListener)
                     if (data.startsWith(NetBlock.MESSAGE)) {
                         tab.netMessage(data, reply)
                         return@WebMessageListener
@@ -1540,7 +1541,8 @@ internal class WebViewPage private constructor(
                 // removes it, and ends the early window, when the agent was built without the tap.
                 val tap = page.isContext() && EngineFeatures.netTap(WebViewSites.ENGINE)
                 val script =
-                    if (tap) netScript(activity) + "\n;\n" + startScript + "\n;void window.__hackletNet;" else startScript
+                    if (tap) tab.bridge.script(netScript(activity)!!) + "\n;\n" + startScript +
+                        tab.bridge.script("\n;void window.${PageBridge.NET};") else startScript
                 tab.script = WebViewCompat.addDocumentStartJavaScript(tab.web, script, page.origins)
             }
             tab.attach()

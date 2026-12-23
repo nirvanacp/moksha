@@ -2959,7 +2959,7 @@ internal class Shell(
         }
 
         private fun state(context: Context): SharedPreferences {
-            return context.getSharedPreferences("hacklet-shell", Context.MODE_PRIVATE)
+            return context.getSharedPreferences("moksha-shell", Context.MODE_PRIVATE)
         }
 
         /** Each time the switch turns on the applet gets a new profile, so an old one that is still being deleted is never reused. */

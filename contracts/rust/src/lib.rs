@@ -8,6 +8,7 @@ use serde_json::{Map, Value};
 // Versions
 
 pub mod generated;
+pub mod legacy;
 pub mod wire;
 pub mod routes;
 pub use generated::{ErrorCode, compat};
@@ -50,7 +51,7 @@ pub const IMPORT_MAX_BYTES: usize = 64 * 1024 * 1024;
 /// `.invalid` never resolves (RFC 6761), so only the shell can answer for it, and one label under
 /// the top-level name leaves no parent domain that two applets could share a cookie on.
 pub fn foreground_origin(applet_id: &str) -> String {
-    format!("https://hacklet-{applet_id}.invalid")
+    format!("https://{}{applet_id}.invalid", legacy::ORIGIN_LABEL)
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -198,7 +199,7 @@ pub enum ShellEvent {
     },
     /// `onPageStarted`: a new document committed in a view, with its post-redirect URL.
     DocumentStarted { view: ViewRef, url: String },
-    /// A string a document posted on `__hackletBridge`, forwarded unparsed.
+    /// A string a document posted on `__mokshaBridge`, forwarded unparsed.
     DocumentMessage { view: ViewRef, payload: String },
     /// `doUpdateVisitedHistory`, with the back-forward list's current item, index and size.
     /// `can_go_back` is `index > 0` and `can_go_forward` is `index < size - 1`.

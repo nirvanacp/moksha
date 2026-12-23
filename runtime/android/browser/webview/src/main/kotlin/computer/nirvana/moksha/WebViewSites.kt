@@ -11,6 +11,7 @@ import android.webkit.WebView
 import androidx.webkit.Profile
 import androidx.webkit.ProfileStore
 import androidx.webkit.WebViewFeature
+import computer.nirvana.moksha.legacy.LegacyNames
 import org.json.JSONException
 import org.json.JSONObject
 import java.text.SimpleDateFormat
@@ -28,7 +29,6 @@ class WebViewSites private constructor(
 
     companion object {
         const val ENGINE = "webview"
-        const val UI_PROFILE = "hacklet-ui"
         private const val COOKIE_ENVELOPE = 1
 
         @JvmStatic fun defaultProfile(context: Context) = WebViewSites(Profile.DEFAULT_PROFILE_NAME,
@@ -48,12 +48,12 @@ class WebViewSites private constructor(
         }
 
         @JvmStatic fun ui(context: Context, isolate: Boolean) =
-            if (isolate && profilesSupported()) profile(context, UI_PROFILE) else defaultProfile(context)
+            if (isolate && profilesSupported()) profile(context, LegacyNames.UI_PROFILE) else defaultProfile(context)
 
         /** A live view can still own this profile. Leave its grants intact until deletion succeeds. */
         @SuppressLint("RequiresFeature")
         @JvmStatic fun delete(context: Context, name: String): Boolean {
-            if (!profilesSupported() || name == UI_PROFILE) return true
+            if (!profilesSupported() || name == LegacyNames.UI_PROFILE) return true
             try {
                 ProfileStore.getInstance().deleteProfile(name)
             } catch (_: IllegalStateException) {

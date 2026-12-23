@@ -26,7 +26,7 @@ class Previews(context: Context) {
 
     companion object {
         /** The SharedPreferences file of Moksha. */
-        const val PREFS: String = "hacklet-settings"
+        const val PREFS: String = "moksha-settings"
         const val KEY_PREVIEWS: String = "settings:previews"
         const val KEY_WELCOMED: String = "settings:welcomed"
         const val KEY_REPOS: String = "settings:repos"

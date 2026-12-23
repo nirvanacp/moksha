@@ -138,13 +138,13 @@ pub fn dispatch(input: &str) -> String {
 }
 
 /// Starts the worker threads once per process, for the app's files directory `dir`: storage in
-/// `hacklet.sqlite3`, servelets under `servelets/`, the watch store under `applets/`, and the
+/// `moksha.sqlite3`, servelets under `servelets/`, the watch store under `applets/`, and the
 /// debug log's answers. A worker already running is left as it is. They answer through `sink`;
 /// servelet log lines go to `logger`.
 pub fn start(dir: &Path, sink: Arc<dyn EventSink>, logger: Arc<dyn Logger>) -> Result<(), String> {
     catch_unwind(AssertUnwindSafe(|| -> Result<(), String> {
         if !storage_worker::initialized() {
-            storage_worker::start(dir.join("hacklet.sqlite3"), sink.clone())?;
+            storage_worker::start(dir.join("moksha.sqlite3"), sink.clone())?;
         }
         if !servelets::initialized() {
             servelets::start(dir.join("servelets"), sink.clone(), logger)?;

@@ -16,6 +16,7 @@ import androidx.webkit.WebViewAssetLoader
 import androidx.webkit.WebViewAssetLoader.InternalStoragePathHandler
 import androidx.webkit.WebViewAssetLoader.PathHandler
 import org.json.JSONObject
+import computer.nirvana.moksha.legacy.LegacyNames
 import java.io.File
 import java.io.InputStream
 import java.util.Collections
@@ -33,7 +34,7 @@ internal class Views(private val activity: Activity, private val listener: Liste
         fun documentStarted(page: Page, url: String?)
         fun documentMessage(page: Page, payload: String?)
 
-        /** A `hacklet.blob` text message: the page agent's answer to the shell's blob download request. */
+        /** A `moksha.blob` text message: the page agent's answer to the shell's blob download request. */
         fun blobMessage(page: Page, payload: String)
 
         /** An `ArrayBuffer` from the page agent: the bytes of the blob download it announced. */
@@ -135,7 +136,7 @@ internal class Views(private val activity: Activity, private val listener: Liste
     )
 
         /**
-         * The applet UI loads a picked file from `/hacklet-files/<id>`. Called on WebView's request
+         * The applet UI loads a picked file from `PICKED_FILES`. Called on WebView's request
          * thread; unknown ids answer 404. The applet UI always runs in WebView.
          */
         fun pickedFile(id: String?): WebResourceResponse?
@@ -340,7 +341,7 @@ internal class Views(private val activity: Activity, private val listener: Liste
     }
 
     /**
-     * The files an applet's own screens may load: only its revision folders, at `/hacklet/<id>/`
+     * The files an applet's own screens may load: only its revision folders, at `HOSTED_FILES`
      * on its own origin, which the host names as the page's one origin. Its stored values, resume
      * file and every other applet's files stay out of reach.
      */
@@ -349,7 +350,7 @@ internal class Views(private val activity: Activity, private val listener: Liste
         if (host == null || appletId.isEmpty()) return null
         return WebViewAssetLoader.Builder()
             .setDomain(host)
-            .addPathHandler("/hacklet/" + appletId + "/", revisions(File(applets, appletId)))
+            .addPathHandler(LegacyNames.HOSTED_FILES + appletId + "/", revisions(File(applets, appletId)))
             .build()
     }
 
@@ -405,16 +406,11 @@ internal class Views(private val activity: Activity, private val listener: Liste
     }
 
     companion object {
-        const val BRIDGE: String = "__hackletBridge"
-
         /** A path inside one revision folder of an applet: `<digits>/<file>`. </file></digits> */
         private val REVISION_PATH: Pattern = Pattern.compile("[0-9]+/.+")
 
-        /** Where the applet UI previews picked files, on the applet's own origin. */
-        const val PICKED_FILES: String = "/hacklet-files/"
-
         /** The start of the page agent's blob download messages, which stay in the shell. */
-        const val BLOB_MESSAGE: String = "{\"type\":\"hacklet.blob"
+        const val BLOB_MESSAGE: String = PageBridge.MESSAGE + "blob"
 
         fun origin(url: String?): String {
             val uri = Uri.parse(url)

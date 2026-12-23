@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.util.Log
+import computer.nirvana.moksha.legacy.LegacyNames
 import computer.nirvana.moksha.ui.Ui
 import org.json.JSONArray
 import org.json.JSONObject
@@ -14,7 +15,7 @@ internal class Router(private val runtime: MokshaRuntime) {
     companion object {
         private const val TAG = "MokshaRouter"
         const val OPEN_APPLET = "computer.nirvana.moksha.OPEN_APPLET"
-        const val APPLET_SCHEME = "hacklet-applet"
+        const val APPLET_SCHEME = "moksha-applet"
 
         @JvmStatic fun appletIntent(context: Context, appletId: String): Intent =
             Intent(context, AppletActivity::class.java).setAction(OPEN_APPLET)
@@ -22,7 +23,8 @@ internal class Router(private val runtime: MokshaRuntime) {
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NEW_DOCUMENT)
 
         @JvmStatic fun appletId(intent: Intent?): String? =
-            intent?.data?.takeIf { it.scheme == APPLET_SCHEME }?.schemeSpecificPart?.takeIf { it.isNotEmpty() }
+            intent?.data?.takeIf { it.scheme == APPLET_SCHEME || it.scheme == LegacyNames.APPLET_SCHEME }
+                ?.schemeSpecificPart?.takeIf { it.isNotEmpty() }
     }
 
     private var manager: Shell? = null

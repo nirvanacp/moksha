@@ -563,7 +563,7 @@ internal class UserActions(
     /**
      * Posts picked files to the page agent through the page's bridge channel, then answers `filesSent`.
      * The bytes never pass the host. Each file is a header, then one ArrayBuffer message, or base64
-     * chunks where the engine cannot post one, and the transfer ends with `hacklet.filesEnd`.
+     * chunks where the engine cannot post one, and the transfer ends with `moksha.filesEnd`.
      * Files are read on `IO`, one piece at a time; only posting runs on the UI thread.
       */
     fun send(page: Views.Page?, token: Long, refs: JSONArray) {
@@ -594,7 +594,7 @@ internal class UserActions(
                     picked.get(index)!!,
                     buffers
                 )
-                post(page, reply, message("hacklet.filesEnd", token))
+                post(page, reply, message("moksha.filesEnd", token))
                 answer(sent(token, null, null))
             } catch (stopped: Stopped) {
                 answer(sent(token, stopped.code, stopped.message))
@@ -618,7 +618,7 @@ internal class UserActions(
                     file.name + " can no longer be read"
                 )
                 val header: JSONObject =
-                    message("hacklet.file", token).put("index", index).put("name", file.name)
+                    message("moksha.file", token).put("index", index).put("name", file.name)
                         .put("mime", file.mime).put("size", file.size)
                 if (buffers) {
                     val bytes: ByteArray = read(`in`, file.size)
@@ -636,7 +636,7 @@ internal class UserActions(
                     post(
                         page,
                         reply,
-                        message("hacklet.fileChunk", token).put("index", index).put("seq", seq)
+                        message("moksha.fileChunk", token).put("index", index).put("seq", seq)
                             .put("data", data).toString()
                     )
                 }

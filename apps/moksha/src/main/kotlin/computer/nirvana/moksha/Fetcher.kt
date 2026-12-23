@@ -319,7 +319,7 @@ class Fetcher internal constructor(context: Context, private val events: Consume
             "release-assets.githubusercontent.com",
             "gitlab.com"
         )
-        const val FETCH_DIRECTORY: String = "hacklet-fetch"
+        const val FETCH_DIRECTORY: String = "moksha-fetch"
         private const val MAX_REDIRECTS = 5
         private const val CONNECT_TIMEOUT_MS = 15000
         private const val READ_TIMEOUT_MS = 30000

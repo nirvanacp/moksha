@@ -98,7 +98,7 @@ class ManagerRuntimeTest {
         val file = java.io.File(context.filesDir, "logs/test/log-0.jsonl")
         val copy = java.io.File(context.cacheDir, "shared-logs/test.txt")
         val export = java.io.File(context.cacheDir, "shared-exports/ordinary-test.txt")
-        val state = context.getSharedPreferences("hacklet-shell", android.content.Context.MODE_PRIVATE)
+        val state = context.getSharedPreferences("moksha-shell", android.content.Context.MODE_PRIVATE)
         try {
             for (entry in listOf(file, copy, export)) {
                 entry.parentFile!!.mkdirs()

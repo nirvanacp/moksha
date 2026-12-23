@@ -18,7 +18,7 @@ import computer.nirvana.moksha.WebViewSites.Companion.profilesSupported
  * | Network tap (`netTap`) | yes: the document-start script `moksha-webview/net.js` | yes: the extension's `bridge.js` | never lacking |
  * | Resource blocking (`netBlock`) | yes: `shouldInterceptRequest` and the image switch | yes: `webRequest` in `background.js` | never lacking |
  *
- * Both engines give a context's page agent `window.__hackletNet` with the same contract (`tap`,
+ * Both engines give a context's page agent `window.__mokshaNet` with the same contract (`tap`,
  * `block`); the page agent reads it there, so an applet never has to guess its engine.
  *
  * Not detectable, so not listed: full screen from a context page (GeckoView lets only the active

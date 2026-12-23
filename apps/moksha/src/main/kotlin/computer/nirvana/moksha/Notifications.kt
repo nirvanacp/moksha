@@ -40,7 +40,7 @@ internal class Notifications(context: Context) {
 
     init {
         app = context.getApplicationContext()
-        settings = app.getSharedPreferences("hacklet-notifications", Context.MODE_PRIVATE)
+        settings = app.getSharedPreferences("moksha-notifications", Context.MODE_PRIVATE)
     }
 
     /** Whether the user turned the applet's notifications on. */

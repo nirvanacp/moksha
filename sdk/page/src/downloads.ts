@@ -7,7 +7,7 @@ export const BLOB_DOWNLOAD_LIMIT = 128 * 1024 * 1024;
 const CHUNK_BYTES = 128 * 1024;
 
 /** A download message starts with this text; the bridge client skips it without parsing. */
-const BLOB_MESSAGE_PREFIX = '{"type":"hacklet.blob';
+const BLOB_MESSAGE_PREFIX = '{"type":"moksha.blob';
 
 /** How long a clicked `data:` link's `download` name still names the download that follows. */
 const DATA_NAME_MS = 5000;
@@ -20,13 +20,13 @@ const HELD_BLOBS_MAX = 4;
 
 /**
  * Hands the website's own `blob:` downloads to the shell, which cannot read a page's blob URLs
- * itself. The shell asks with `{"type":"hacklet.blob", token, url, buffers}` after it allowed the
- * download. The agent answers on the same bridge with a header `{"type":"hacklet.blob", token,
+ * itself. The shell asks with `{"type":"moksha.blob", token, url, buffers}` after it allowed the
+ * download. The agent answers on the same bridge with a header `{"type":"moksha.blob", token,
  * mime, size, name?}` and then one `ArrayBuffer` message when `buffers`, or with `chunks` in the
- * header and `{"type":"hacklet.blobChunk", token, seq, data}` messages of base64 text; a blob it
- * cannot read or that is over `BLOB_DOWNLOAD_LIMIT` gets `{"type":"hacklet.blob", token, error}`.
+ * header and `{"type":"moksha.blobChunk", token, seq, data}` messages of base64 text; a blob it
+ * cannot read or that is over `BLOB_DOWNLOAD_LIMIT` gets `{"type":"moksha.blob", token, error}`.
  * For a `data:` download, which the shell reads itself, it asks with `nameOnly` and the agent
- * answers `{"type":"hacklet.blob", token, name?}`. `name` is the `download` attribute of the link
+ * answers `{"type":"moksha.blob", token, name?}`. `name` is the `download` attribute of the link
  * the user clicked, since Android's download callback does not carry it. A clicked `blob:` link
  * is read at the click, because pages often revoke the URL right after `click()`.
  * Returns the bridge's `message` listener.
@@ -38,12 +38,12 @@ export function createBlobSender(bridge: BridgeObject): (event: { data: unknown 
     if (typeof event.data !== "string" || !event.data.startsWith(BLOB_MESSAGE_PREFIX)) return;
     let message: any;
     try { message = JSON.parse(event.data); } catch { return; }
-    if (message?.type !== "hacklet.blob" || typeof message.token !== "number" || typeof message.url !== "string") return;
+    if (message?.type !== "moksha.blob" || typeof message.token !== "number" || typeof message.url !== "string") return;
     const token: number = message.token;
     const url: string = message.url;
     if (message.nameOnly === true) {
       const name = links.nameFor(url);
-      post(name ? { type: "hacklet.blob", token, name } : { type: "hacklet.blob", token });
+      post(name ? { type: "moksha.blob", token, name } : { type: "moksha.blob", token });
       return;
     }
     if (!url.startsWith("blob:")) return;
@@ -52,11 +52,11 @@ export function createBlobSender(bridge: BridgeObject): (event: { data: unknown 
       try {
         const blob = await links.blobFor(url);
         if (blob.size > BLOB_DOWNLOAD_LIMIT) {
-          post({ type: "hacklet.blob", token, error: "The file is too large" });
+          post({ type: "moksha.blob", token, error: "The file is too large" });
           return;
         }
         const bytes = await blob.arrayBuffer();
-        const header = { type: "hacklet.blob", token, mime: blob.type, size: blob.size, ...(name ? { name } : {}) };
+        const header = { type: "moksha.blob", token, mime: blob.type, size: blob.size, ...(name ? { name } : {}) };
         if (message.buffers === true) {
           post(header);
           bridge.postMessage(bytes);
@@ -66,10 +66,10 @@ export function createBlobSender(bridge: BridgeObject): (event: { data: unknown 
         post({ ...header, chunks });
         for (let seq = 0; seq < chunks; seq++) {
           const data = encode(new Uint8Array(bytes, seq * CHUNK_BYTES, Math.min(CHUNK_BYTES, bytes.byteLength - seq * CHUNK_BYTES)));
-          post({ type: "hacklet.blobChunk", token, seq, data });
+          post({ type: "moksha.blobChunk", token, seq, data });
         }
       } catch {
-        post({ type: "hacklet.blob", token, error: "The file could not be read" });
+        post({ type: "moksha.blob", token, error: "The file could not be read" });
       }
     })();
   };

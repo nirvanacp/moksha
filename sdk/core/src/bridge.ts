@@ -2,9 +2,9 @@ import { COMPAT, type Bound, type CallDetails, type ErrorCode, type Hello, type 
 
 export type { Bound, Limits } from "@moksha/contracts";
 
-/** The object `addWebMessageListener` installs as `window.__hackletBridge`. */
+/** The object `addWebMessageListener` installs as `window.__mokshaBridge`. */
 export interface BridgeObject {
-  /** Text for the host; an `ArrayBuffer` only for the shell's `hacklet.*` transfers. */
+  /** Text for the host; an `ArrayBuffer` only for the shell's `moksha.*` transfers. */
   postMessage(message: string | ArrayBuffer): void;
   addEventListener(type: "message", listener: (event: { data: unknown }) => void): void;
 }
@@ -22,11 +22,6 @@ export class MokshaError extends Error {
   }
 }
 
-/** @deprecated The former name of `MokshaError`, kept so existing imports still work. */
-export const HackletError = MokshaError;
-/** @deprecated Use `MokshaError`. */
-export type HackletError = MokshaError;
-
 export interface Connection {
   readonly bound: Bound;
   readonly retired: boolean;
@@ -39,7 +34,7 @@ export interface Connection {
 }
 
 /** The start of a shell transfer message: picked files (`page/files.ts`) or downloads (`page/downloads.ts`). */
-const SHELL_MESSAGE_PREFIX = '{"type":"hacklet.';
+const SHELL_MESSAGE_PREFIX = '{"type":"moksha.';
 
 /** Time the SDK waits past the host deadline before it gives up on a response itself. */
 const DEADLINE_GRACE_MS = 2000;

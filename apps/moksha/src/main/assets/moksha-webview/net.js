@@ -5,7 +5,7 @@
 //
 // Contract, the same as GeckoView's `bridge.js` gives:
 //
-//   window.__hackletNet = {
+//   window.__mokshaNet = {
 //     tap(patterns: string[], handler: (r: { url, method, status, body: string }) => void): () => void,
 //     holdMedia(on: boolean): void,  // Pause audio and video only while covered.
 //     block(rule: { types?: ("image" | "media" | "font")[], urls?: string[] }): void,
@@ -31,21 +31,21 @@
 //   `urls` as `*` globs on the whole URL). The rule replaces the last one, holds for this document,
 //   and is lifted while the website is shown. An array is taken as `{ types }`.
 //
-// The page agent reads `window.__hackletNet` once at document start (`startAgent` in the SDK's
+// The page agent reads `window.__mokshaNet` once at document start (`startAgent` in the SDK's
 // page agent) and deletes it. The property is non-enumerable and removes itself on that first read,
 // so website scripts, which run later, never find it; the tap state lives in this closure only.
 // The wrappers are proxies of the originals: they keep `name` and `length`, and
 // `Function.prototype.toString` answers the original's native source for them.
 (() => {
   if (window.top !== window) return;
-  const bridge = window.__hackletBridge;
+  const bridge = window.__mokshaBridge;
   if (!bridge || typeof bridge.postMessage !== "function") return;
 
   const BODY_MAX = 4 * 1024 * 1024;
   const EARLY_MS = 10000;
   const EARLY_MAX = 8 * 1024 * 1024;
-  const BLOCK_MESSAGE = "hacklet.net.block";
-  const DOCUMENT_MESSAGE = "hacklet.net.document";
+  const BLOCK_MESSAGE = "moksha.net.block";
+  const DOCUMENT_MESSAGE = "moksha.net.document";
   const BLOCKABLE = ["image", "media", "font"];
 
   // Built-ins are taken now, before website scripts can replace them; later calls go to these.
@@ -354,14 +354,14 @@
     if (pausedByHold()) pauseMedia(event.target);
   }
   function visibility(event) {
-    if (event.data === '{"type":"hacklet.media.shown"}') covered = false;
-    if (event.data === '{"type":"hacklet.media.covered"}') {
+    if (event.data === '{"type":"moksha.media.shown"}') covered = false;
+    if (event.data === '{"type":"moksha.media.covered"}') {
       covered = true;
       pausePlaying();
     }
   }
   function subscribe() {
-    send({ type: "hacklet.net.holdMedia", on: hold });
+    send({ type: "moksha.net.holdMedia", on: hold });
   }
   function restored(event) { if (event.persisted) subscribe(); }
 
@@ -399,11 +399,11 @@
 
   // Read once by the page agent, which runs right after this script and calls its start at once.
   // The early window ends once that script has run: the taps made by then get the kept responses.
-  Object.defineProperty(window, "__hackletNet", {
+  Object.defineProperty(window, "__mokshaNet", {
     configurable: true,
     enumerable: false,
     get() {
-      delete window.__hackletNet;
+      delete window.__mokshaNet;
       microtask(() => endEarly());
       return api;
     },

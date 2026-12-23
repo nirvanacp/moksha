@@ -2,6 +2,7 @@ package computer.nirvana.moksha
 
 import android.content.Context
 import android.content.pm.PackageManager.NameNotFoundException
+import computer.nirvana.moksha.legacy.LegacyNames
 import org.json.JSONArray
 import org.json.JSONException
 import org.json.JSONObject
@@ -16,15 +17,15 @@ import kotlin.math.min
 
 /**
  * The shell's file IO. The host owns `files/applets/`; the shell only reads manifests from it
- * and moves files into `files/hacklet-import/`, where the CLI also writes, and
- * `files/hacklet-bundled/`, where it stages the APK's applets.
+ * and moves files into `LegacyNames.IMPORT_DIRECTORY`, where the retired CLI also writes, and
+ * `files/moksha-bundled/`, where it stages the APK's applets.
  */
 internal class Files(private val context: Context) {
     private val imports: File
     private val bundled: File
 
     init {
-        imports = File(context.getFilesDir(), IMPORT_DIRECTORY)
+        imports = File(context.getFilesDir(), LegacyNames.IMPORT_DIRECTORY)
         bundled = File(context.getFilesDir(), BUNDLED_DIRECTORY)
     }
 
@@ -96,7 +97,7 @@ internal class Files(private val context: Context) {
         } catch (error: NameNotFoundException) {
             throw IOException(error)
         }
-        val state = context.getSharedPreferences("hacklet-shell", Context.MODE_PRIVATE)
+        val state = context.getSharedPreferences("moksha-shell", Context.MODE_PRIVATE)
         if (state.getLong("bundledInstall", 0) == installed) return
         val names = context.getAssets().list(BUNDLED_ASSETS)
         for (name in names.orEmpty()) {
@@ -142,9 +143,8 @@ internal class Files(private val context: Context) {
     }
 
     companion object {
-        const val IMPORT_DIRECTORY: String = "hacklet-import"
         const val BUNDLED_ASSETS: String = "bundles"
-        const val BUNDLED_DIRECTORY: String = "hacklet-bundled"
+        const val BUNDLED_DIRECTORY: String = "moksha-bundled"
         private val IMPORT_MAX_BYTES = 64L * 1024 * 1024
 
         /** `applet-<id>.release.json` beside a bundle, or null. </id> */

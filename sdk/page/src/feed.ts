@@ -245,7 +245,7 @@ function jsonBytes(value: unknown): number | null {
   }
 }
 
-/** The page's own network, as the engine's bridge offers it (`window.__hackletNet`). */
+/** The page's own network, as the engine's bridge offers it (`window.__mokshaNet`). */
 interface NativeNet {
   tap(patterns: string[], handler: (response: unknown) => void, options?: { requestBody?: boolean }): () => void;
   block(rule: { types: string[]; urls: string[] }): void;

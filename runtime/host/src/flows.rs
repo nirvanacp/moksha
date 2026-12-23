@@ -28,9 +28,9 @@ use std::{
 /// The launcher's automatic check runs at most this often.
 const AUTO_CHECK_MS: u64 = 6 * 60 * 60 * 1000;
 const BUSY: &str = "Another applet operation is in progress";
-const FETCH_DIRECTORY: &str = "hacklet-fetch";
+const FETCH_DIRECTORY: &str = "moksha-fetch";
 
-/// Updates found by the last check, shown as launcher badges. `files/hacklet/updates.json`.
+/// Updates found by the last check, shown as launcher badges. `files/moksha/updates.json`.
 #[derive(Default, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Updates {
@@ -387,16 +387,16 @@ impl Host {
     }
 
     fn cache(&self) -> Option<Cache> {
-        Some(Cache { directory: self.files_path("hacklet/github-cache")? })
+        Some(Cache { directory: self.files_path("moksha/github-cache")? })
     }
 
     pub fn load_updates(&mut self) {
-        let stored = self.files_path("hacklet/updates.json").and_then(|p| fs::read(p).ok());
+        let stored = self.files_path("moksha/updates.json").and_then(|p| fs::read(p).ok());
         self.updates = stored.and_then(|bytes| serde_json::from_slice(&bytes).ok()).unwrap_or_default();
     }
 
     fn save_updates(&self) {
-        if let (Some(path), Ok(encoded)) = (self.files_path("hacklet/updates.json"), serde_json::to_vec(&self.updates)) {
+        if let (Some(path), Ok(encoded)) = (self.files_path("moksha/updates.json"), serde_json::to_vec(&self.updates)) {
             let _ = crate::applets::write_atomic(&path, &encoded);
         }
     }
@@ -473,7 +473,7 @@ impl Host {
     }
 
     /// Asks the shell for `url`. API requests carry the cached ETag and are refused while their
-    /// provider's rate limit is spent. `to_file` downloads into `files/hacklet-fetch/`. The shell
+    /// provider's rate limit is spent. `to_file` downloads into `files/moksha-fetch/`. The shell
     /// attaches the token of the provider the command names.
     fn request(&mut self, url: String, step: Step, max_bytes: u64, to_file: bool) -> Result<(), String> {
         let now_s = now_ms() / 1000;
@@ -1150,7 +1150,7 @@ impl Host {
     // -----------------------------------------------------------------------------------------
     // Files and development builds
 
-    /// A bundle the shell copied into `files/hacklet-fetch/`, with the release record the user
+    /// A bundle the shell copied into `files/moksha-fetch/`, with the release record the user
     /// picked beside it. A record whose source is the installed GitHub or GitLab source keeps that source.
     pub fn review_file(&mut self, path: &str, release: Option<&str>) {
         let file = PathBuf::from(path);
@@ -1208,7 +1208,7 @@ impl Host {
         }
     }
 
-    /// A development build from `hacklet-import/`. Refused on a release build. It installs over
+    /// A development build from the legacy import folder. Refused on a release build. It installs over
     /// a missing, legacy, development or bundled applet; over a repository or file source it asks first.
     pub fn import_dev(&mut self, path: &str, payload: &str) {
         let outcome = self.import_dev_outcome(payload);

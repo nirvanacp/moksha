@@ -12,6 +12,7 @@ import {
   type ReadSpec,
 } from "@moksha/contracts";
 import { connect, MokshaError, type BridgeObject, type Connection } from "@moksha/core/bridge";
+import { takeLegacyBridge } from "@moksha/core/legacy";
 import { waitUntil } from "./actionable.js";
 import { errorBody, messageOf, PageError } from "./errors.js";
 import { createBlobSender } from "./downloads.js";
@@ -43,11 +44,12 @@ let running = false;
 export function startAgent(module?: PageModule): void {
   if (typeof window === "undefined" || window.top !== window || running) return;
   running = true;
-  const scope = window as unknown as { __hackletBridge?: BridgeObject; __hackletNet?: Parameters<typeof createNet>[0] };
-  const bridge = scope.__hackletBridge;
-  const native = scope.__hackletNet;
-  try { delete scope.__hackletBridge; } catch { scope.__hackletBridge = undefined; }
-  try { delete scope.__hackletNet; } catch { scope.__hackletNet = undefined; }
+  const scope = window as unknown as { __mokshaBridge?: BridgeObject; __mokshaNet?: Parameters<typeof createNet>[0] };
+  const legacy = takeLegacyBridge<Parameters<typeof createNet>[0]>(scope);
+  const bridge = scope.__mokshaBridge ?? legacy.bridge;
+  const native = scope.__mokshaNet ?? legacy.net;
+  try { delete scope.__mokshaBridge; } catch { scope.__mokshaBridge = undefined; }
+  try { delete scope.__mokshaNet; } catch { scope.__mokshaNet = undefined; }
   if (!bridge) return;
 
   const view = trackView();

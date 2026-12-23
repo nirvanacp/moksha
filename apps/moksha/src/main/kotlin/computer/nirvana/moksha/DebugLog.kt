@@ -38,7 +38,7 @@ internal object DebugLog {
                     })
             }
         }
-        val state = context.getSharedPreferences("hacklet-shell", Context.MODE_PRIVATE)
+        val state = context.getSharedPreferences("moksha-shell", Context.MODE_PRIVATE)
         val obsolete = state.all.keys.filter { it.startsWith("debugLog:") }
         if (obsolete.isNotEmpty()) state.edit().apply { obsolete.forEach { remove(it) } }.apply()
     }

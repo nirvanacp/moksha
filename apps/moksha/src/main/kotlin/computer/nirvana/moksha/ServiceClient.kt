@@ -71,7 +71,7 @@ internal class ServiceClient(
     private val failures: MutableMap<String?, String?> = HashMap<String?, String?>()
 
     init {
-        settings = context.getSharedPreferences("hacklet-services", Context.MODE_PRIVATE)
+        settings = context.getSharedPreferences("moksha-services", Context.MODE_PRIVATE)
     }
 
     private fun debuggable(): Boolean {
@@ -260,7 +260,7 @@ internal class ServiceClient(
         */
         @Throws(IOException::class)
         @JvmStatic fun getSync(context: Context, applet: String?, service: String?, path: String?): Any? {
-            val settings = context.getSharedPreferences("hacklet-services", Context.MODE_PRIVATE)
+            val settings = context.getSharedPreferences("moksha-services", Context.MODE_PRIVATE)
             val id: String = setting(applet, service)
             val debuggable =
                 (context.getApplicationInfo().flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0
@@ -405,19 +405,18 @@ internal class ServiceClient(
             return context.getSocketFactory()
         }
 
+        private const val KEY = "moksha-service-key"
+
         @Throws(Exception::class)
         private fun key(): SecretKey? {
             val store = KeyStore.getInstance("AndroidKeyStore")
             store.load(null)
-            if (store.containsAlias("hacklet-service-key")) return store.getKey(
-                "hacklet-service-key",
-                null
-            ) as SecretKey?
+            if (store.containsAlias(KEY)) return store.getKey(KEY, null) as SecretKey?
             val generator =
                 KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore")
             generator.init(
                 KeyGenParameterSpec.Builder(
-                    "hacklet-service-key",
+                    KEY,
                     KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT
                 )
                     .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
@@ -427,7 +426,7 @@ internal class ServiceClient(
         }
 
         @Throws(Exception::class)
-        private fun encrypt(value: String): String {
+        internal fun encrypt(value: String): String {
             val cipher = Cipher.getInstance("AES/GCM/NoPadding")
             cipher.init(Cipher.ENCRYPT_MODE, key())
             return Base64.encodeToString(
@@ -440,13 +439,13 @@ internal class ServiceClient(
         }
 
         @Throws(Exception::class)
-        private fun decrypt(value: String): String {
+        internal fun decrypt(value: String, key: SecretKey? = key()): String {
             val parts: Array<String?> =
                 value.split(":".toRegex()).dropLastWhile { it.isEmpty() }.toTypedArray()
             val cipher = Cipher.getInstance("AES/GCM/NoPadding")
             cipher.init(
                 Cipher.DECRYPT_MODE,
-                key(),
+                key,
                 GCMParameterSpec(128, Base64.decode(parts[0], Base64.NO_WRAP))
             )
             return String(

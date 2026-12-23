@@ -11,7 +11,7 @@ class SiteGrants(context: Context, private val profile: String) {
         private val permissions = listOf(CAMERA, MICROPHONE, LOCATION)
     }
 
-    private val prefs = context.getSharedPreferences("hacklet-site-grants", Context.MODE_PRIVATE)
+    private val prefs = context.getSharedPreferences("moksha-site-grants", Context.MODE_PRIVATE)
     private fun key(origin: String, permission: String) = "$profile\n$origin\n$permission"
 
     fun get(origin: String, permission: String): Boolean? =

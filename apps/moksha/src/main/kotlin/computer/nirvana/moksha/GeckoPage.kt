@@ -102,6 +102,7 @@ internal class GeckoPage private constructor(
     private val startScript: String?,
     open: Boolean
 ) : WebsitePage {
+    private val bridge = PageBridge.of(startScript)
     private val session: GeckoSession
     private val view: GeckoView
 
@@ -467,7 +468,7 @@ internal class GeckoPage private constructor(
     override fun post(message: String) {
         if (port == null || !bound) return
         try {
-            port!!.postMessage(JSONObject().put("type", "message").put("data", message))
+            port!!.postMessage(JSONObject().put("type", "message").put("data", bridge.outgoing(message)))
         } catch (ignored: JSONException) { /* Unreachable for string values. */
         }
     }
@@ -703,7 +704,7 @@ internal class GeckoPage private constructor(
                 try {
                     port!!.postMessage(
                         JSONObject().put("type", "start").put("revealed", revealed)
-                            .put("code", startScript)
+                            .put("code", bridge.isolated(startScript!!))
                     )
                 } catch (ignored: JSONException) { /* Unreachable for string values. */
                 }
@@ -715,7 +716,7 @@ internal class GeckoPage private constructor(
 
             "message" -> {
                 if (!bound || !message.has("data")) return
-                val data = message.optString("data")
+                val data = bridge.incoming(message.optString("data"))
                 if (data.startsWith(Views.BLOB_MESSAGE)) listener.blobMessage(page, data)
                 else listener.documentMessage(page, data)
             }
