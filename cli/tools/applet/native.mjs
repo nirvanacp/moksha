@@ -9,7 +9,7 @@ import { spawnSync } from 'node:child_process';
 import { basename, dirname, resolve, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { decodeApplet } from '@moksha/contracts';
-import { emptyDirectory, stageKit, projectKit } from './kit.mjs';
+import { emptyDirectory, stageProject } from './kit.mjs';
 import { existsSync } from 'node:fs';
 import { CHECKOUT, DISTRIBUTION } from '../checkout.mjs';
 
@@ -76,7 +76,7 @@ export async function createNative(directory, options) {
       .replaceAll('__FOUNDATION__', target === 'kotlin' ? 'implementation(libs.compose.foundation)' : ''));
   }
   await writeFile(join(dir, 'moksha.json'), JSON.stringify(app, null, 2) + '\n');
-  await stageKit(dir, target);
+  await stageProject(dir, target);
   const project = starter ? starterProject(dir, { target, name, origin, runtime, applicationId,
     showData: (await readFile(join(starterFiles, `show-data/${target}.md`), 'utf8')).trim() }) : null;
   if (project) await writeFile(join(dir, 'README.md'), project.readme);
@@ -202,7 +202,7 @@ ${showData}
 
 To read something else, add it in \`page.ts\`, declare the field in \`moksha.json\`, then add its name next to \`linkLabel\` above. Run \`npm run check\` to check \`page.ts\` and \`moksha.json\` without a full build.
 
-The \`factory\` folder has guides for you and for coding agents. Start with \`factory/AGENTS.md\`.
+Optional agent guidance is available in [MStack](https://github.com/nirvanacp/mstack).
 
 ## Standalone and Lite
 
@@ -254,8 +254,6 @@ export async function prepareNative(directory, emit = false) {
   validate(app);
   const gradleFile = join(dir, app.target === 'react-native' ? 'android/app/build.gradle' : 'build.gradle.kts');
   if (existsSync(gradleFile)) validateProviderScope(await readFile(gradleFile, 'utf8'));
-  const kit = join(dir, 'factory');
-  const warnings = await projectKit(kit, app.target) ?? [];
   const packed = await build({ entryPoints: [join(dir, 'page.ts')], nodePaths: DISTRIBUTION
     ? [resolve(dirname(fileURLToPath(import.meta.resolve('@nirvanacp/moksha/package.json'))), '../..')]
     : [join(root(), 'node_modules')],
@@ -271,7 +269,7 @@ export async function prepareNative(directory, emit = false) {
     await writeFile(join(base, 'assets/reader.js'), script);
     await writeFile(join(base, 'java/applet/Bindings.java'), binding);
   }
-  return { appletId: app.appletId, target: app.target, configHash, moduleHash, warnings };
+  return { appletId: app.appletId, target: app.target, configHash, moduleHash, warnings: [] };
 }
 
 function bindings(app, config, module) {

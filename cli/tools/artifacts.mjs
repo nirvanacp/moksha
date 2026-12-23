@@ -37,7 +37,7 @@ export async function contentHash(home, target) {
       await tree(source + '/src/main');
       await add(source + '/build.gradle.kts');
     }
-    for (const sub of ['cli/bin', 'cli/tools', 'cli/templates', 'sdk/servelet/go', 'factory']) await tree(sub);
+    for (const sub of ['cli/bin', 'cli/tools', 'cli/templates', 'sdk/servelet/go']) await tree(sub);
   } else if (target === 'react-native') {
     await tree(dir + '/src');
     await tree(dir + '/android/src/main');

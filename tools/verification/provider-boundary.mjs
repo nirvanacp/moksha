@@ -34,7 +34,7 @@ for (const name of modules) {
       throw Error('Implementation reference in ' + name + '/' + path);
   }
 }
-for (const folder of ['cli/templates/native', 'factory/examples', 'sdk/applet/flutter/android/src/main',
+for (const folder of ['cli/templates/native', 'cli/templates/examples', 'sdk/applet/flutter/android/src/main',
   'sdk/applet/react-native/android/src/main']) {
   const base = join(root, folder);
   for (const path of readdirSync(base, { recursive: true })) {

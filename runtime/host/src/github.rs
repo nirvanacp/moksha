@@ -181,7 +181,7 @@ pub fn parse_commit(sha: &str) -> Result<String, String> {
 
 /// Folders the applet search never enters, as in `moksha applet applets`: dependencies, build
 /// output, kit copies, servelets and kept history.
-const SKIPPED_FOLDERS: [&str; 10] = ["node_modules", "dist", "build", "published", "hacklet", "let", "factory", "legacy", "servelets", "target"];
+const SKIPPED_FOLDERS: [&str; 11] = ["node_modules", "dist", "build", "published", "hacklet", "let", "mstack", "factory", "legacy", "servelets", "target"];
 /// How many folders below the repository root an applet directory may be.
 pub const MAX_APPLET_DEPTH: usize = 6;
 

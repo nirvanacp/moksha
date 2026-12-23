@@ -5,7 +5,7 @@ description: Save and read the development records of platform work in the .deve
 
 # Development records
 
-`.developer/` is the development records directory of platform work. Each developer has their own, and Moksha ignores it. The rules are in **Development records** of the Moksha `AGENTS.md`; this skill is the procedure. Applet and servelet work keeps its records with the owning repository and its matching Factory kit.
+`.developer/` is the development records directory of platform work. Each developer has their own, and Moksha ignores it. The rules are in **Development records** of the Moksha `AGENTS.md`; this skill is the procedure. Applet and servelet work keeps its records with the owning repository and its selected MStack guidance.
 
 ## Find or create the directory
 

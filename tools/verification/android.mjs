@@ -70,7 +70,7 @@ if (suite === 'distribution') {
   }
   process.exit(0);
 }
-if (['sdks', 'factory', 'optimized-providers', 'lite-consumers', 'shared-toolkit-samples'].includes(suite)) {
+if (['sdks', 'kit', 'optimized-providers', 'lite-consumers', 'shared-toolkit-samples'].includes(suite)) {
   execFileSync(process.execPath, [resolve(root, 'tools/verification/sdks.mjs'), device, application,
     ...(suite === 'optimized-providers' ? ['optimized'] : suite === 'lite-consumers' ? ['lite'] : suite === 'shared-toolkit-samples' ? ['lite-toolkit'] : [])],
     { cwd: root, stdio: 'inherit' });

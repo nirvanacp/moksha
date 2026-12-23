@@ -5,7 +5,7 @@ import { basename, dirname, join, resolve } from 'node:path';
 const read = file => readFileSync(file, 'utf8');
 const files = new Set([
   'AGENTS.md', 'apps/manager/AGENTS.md',
-  ...globSync('.agents/**/*.md'), ...globSync('factory/**/*.md'),
+  ...globSync('.agents/**/*.md'), ...globSync('mstack/**/*.md'),
 ]);
 let failures = 0;
 function fail(file, message) {

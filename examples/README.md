@@ -14,4 +14,4 @@ node cli/bin/moksha.mjs servelet create "$out/notes"
 node cli/bin/moksha.mjs servelet check "$out/notes"
 ```
 
-Replace kotlin in the build command to try another stack. Open the generated project to edit the screen. The [Go example](../factory/servelets/templates/go-default/) runs separately with disposable storage. These commands do not install an app.
+Replace kotlin in the build command to try another stack. Open the generated project to edit the screen. The [Go example](../cli/templates/servelets/go-default/) runs separately with disposable storage. These commands do not install an app.

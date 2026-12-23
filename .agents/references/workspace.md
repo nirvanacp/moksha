@@ -26,7 +26,7 @@ Paths are relative to the [Moksha root](../../AGENTS.md).
 | `sdk/applet/shared/core/`, `sdk/applet/page/`, `sdk/applet/shared/react/`, `sdk/applet/react-native/` | Transport, website adapter and native React bindings | Platform |
 | `sdk/applet/flutter/` | Flutter plugin for Android applets | Platform |
 | `cli/` | Local applet and servelet commands | Platform |
-| `factory/`, `sdk/servelet/go/` | Builder templates and Go library | Platform |
+| `cli/templates/`, `sdk/servelet/go/` | Builder templates and Go library | Platform |
 | `tools/verification/` | Generated native consumers, release matrix and adapter fixtures | Platform |
 | `applets/<owner>/<repository>/` | One independently owned repository per checkout | Applets |
 | `applets/<owner>/<repository>/<applet directory>/servelets/<id>/` | An applet's servelet, beside its `moksha.json`; the applet directory is the repository root for a single-applet repository | Servelets |
@@ -42,4 +42,4 @@ Each repository carries its own `LICENSE`.
 
 Discovery stops six levels below the configured applets directory, including owner and repository.
 
-Use the matching Factory kit. Run `npm run factory:export -- --target <target> --out <empty-directory>` and `npm run factory:verify -- <directory> --target <target>` with the selected stack or servelet. If unavailable, locate the corresponding version before relying on version-specific instructions. For explicit integration use the selected Moksha workspace and identify any mismatch. Keep project choices outside generated files.
+Read the owner’s instructions and its pinned `mstack/START.md` first. Otherwise use the workspace copy for applet and servelet tasks. In a fresh checkout initialize it with `git submodule update --init -- mstack`. Check the installed API with `moksha applet kit api --target <target> --json`. For SDK snapshot checks use the CLI. Run `npm run kit:export -- --target <target> --out <empty-directory>` and `npm run kit:verify -- <directory> --target <target>` with the selected stack or servelet. If unavailable, locate the corresponding version before relying on version-specific instructions. For explicit integration use the selected Moksha workspace and identify any mismatch. Keep project choices outside generated files.

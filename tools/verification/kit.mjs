@@ -1,12 +1,12 @@
 import { execFileSync } from 'node:child_process';
-import { renameSync, symlinkSync, existsSync, mkdtempSync, rmSync, readFileSync, appendFileSync, writeFileSync } from 'node:fs';
+import { symlinkSync, existsSync, mkdtempSync, rmSync, readFileSync, appendFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import assert from 'node:assert/strict';
 import { installPackedTools } from './packed-tools.mjs';
 
 const root = resolve(import.meta.dirname, '../..');
-const dir = mkdtempSync(join(tmpdir(), 'factory-exercises-'));
+const dir = mkdtempSync(join(tmpdir(), 'kit-exercises-'));
 const cli = join(root, 'cli/bin/moksha.mjs');
 const offline = { ...process.env, MOKSHA_HOME: root, npm_config_offline: 'true', GOPROXY: 'off' };
 const run = (cwd, command, args) => execFileSync(command, args, {
@@ -15,7 +15,7 @@ const run = (cwd, command, args) => execFileSync(command, args, {
 const moksha = (cwd, ...args) => JSON.parse(run(cwd, process.execPath, [cli, ...args, '--json'])).result;
 
 try {
-  console.log(run(root, process.execPath, ['--test', 'cli/test/tools/factory.test.mjs']));
+  console.log(run(root, process.execPath, ['--test', 'cli/test/tools/kit.test.mjs']));
   for (const args of [
     ['create', 'hosted', '--target', 'web', '--mode', 'hosted'],
     ['create', 'hosted', '--target', 'react-web', '--mode', 'hosted'],
@@ -36,11 +36,9 @@ try {
     const attempt = [cli, noun, 'create', join(redirect, name), ...args, '--json'];
     assert.throws(() => execFileSync(process.execPath, attempt, {
       cwd: dir, env: offline, stdio: 'pipe',
-    }), error => (error.stdout + error.stderr).includes('ordinary Factory directory'));
+    }), error => (error.stdout + error.stderr).includes('ordinary kit directory'));
     assert(!existsSync(join(dir, name)), 'Redirect left a partial project');
   }
-  const shared = join(dir, 'factory');
-  moksha(dir, 'applet', 'kit', 'export', '--target', 'kotlin', '--out', shared);
   await installPackedTools(dir);
   const packed = join(dir, 'node_modules/.bin/moksha');
   for (const target of ['kotlin', 'java', 'flutter', 'react-native']) {
@@ -49,11 +47,12 @@ try {
       '--origin', 'https://example.com']);
     const args = ['applet', 'kit', 'api', '--target', target, '--json'];
     assert.deepEqual(JSON.parse(run(base, packed, args)).result, moksha(base, ...args.slice(0, -1)));
-    run(base, packed, ['applet', 'kit', 'verify', 'factory', '--target', target]);
+    assert(!existsSync(join(base, 'factory')));
+    assert(!existsSync(join(base, 'mstack')));
     run(base, packed, ['applet', 'kit', 'export', '--out', 'fresh', '--target', target]);
     moksha(base, 'applet', 'kit', 'verify', 'fresh', '--target', target);
     const wrong = target === 'java' ? 'kotlin' : 'java';
-    assert.throws(() => execFileSync(packed, ['applet', 'kit', 'verify', 'factory', '--target', wrong],
+    assert.throws(() => execFileSync(packed, ['applet', 'kit', 'verify', 'fresh', '--target', wrong],
       { cwd: base, stdio: 'pipe' }));
     // The Android matrix compiles each exported example and its full APK.
     // Check the actual adapter and generated assets here, using the packed CLI.
@@ -61,14 +60,9 @@ try {
     const original = prepare();
     assert.equal(original.target, target);
     assert(existsSync(join(base, 'build/generated/moksha/java/applet/Bindings.java')));
-    renameSync(join(base, 'factory'), join(base, 'saved-kit'));
+    writeFileSync(join(base, 'mstack'), 'unrelated');
     assert.equal(prepare().moduleHash, original.moduleHash);
-    renameSync(shared, join(dir, 'shared-kit'));
-    writeFileSync(shared, 'unrelated');
     run(base, packed, ['applet', 'check', '.']);
-    rmSync(shared);
-    renameSync(join(dir, 'shared-kit'), shared);
-    renameSync(join(base, 'saved-kit'), join(base, 'factory'));
     const page = join(base, 'page.ts');
     appendFileSync(page, '\ndocument.documentElement.dataset.exercise = "updated";\n');
     const modified = prepare();
@@ -82,9 +76,9 @@ try {
   }
   moksha(dir, 'servelet', 'create', 'storage');
   const base = join(dir, 'storage');
-  moksha(base, 'applet', 'kit', 'verify', 'factory', '--target', 'servelet');
+  assert(!existsSync(join(base, 'factory')));
   moksha(base, 'servelet', 'check', '.');
-  console.log('servelet creation, kit, health and CRUD checks passed');
+  console.log('servelet creation, health and CRUD checks passed');
 } finally {
   rmSync(dir, { recursive: true, force: true });
 }

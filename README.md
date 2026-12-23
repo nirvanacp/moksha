@@ -70,7 +70,7 @@ The `--mode embedded` option above selects the Android project format. Choose th
 
 - [How Moksha works](HOWITWORKS.md) follows data from a browser tab to an Android screen and a user action back to the website.
 - [Architecture in 0.8.0](docs/HOWITWORKS.0.8.0.md) maps that journey to the source code, including failure recovery.
-- [SDK guide](sdk/README.md) explains local builds and published packages. [Factory](factory/AGENTS.md) provides task-specific guides for developers and coding agents.
+- [SDK guide](sdk/README.md) explains local builds and published packages. [MStack](https://github.com/nirvanacp/mstack) provides task-specific guides for developers and coding agents.
 - [Contributing](CONTRIBUTING.md) covers setup and checks. The [workspace map](.agents/references/workspace.md) identifies the components and their owners.
 
 ## License

@@ -29,7 +29,7 @@ export async function emptyDirectory(directory) {
   } catch (error) { if (error.code !== 'ENOENT') throw error; await mkdir(target, { recursive: true }); }
   return target;
 }
-const source = CHECKOUT ? path.join(CHECKOUT, 'factory') : fileURLToPath(new URL('../../factory/', import.meta.url));
+const source = fileURLToPath(new URL('../../templates/', import.meta.url));
 const examples = {
   "kotlin": "examples/kotlin.kt",
   "java": "examples/java.java",
@@ -37,8 +37,6 @@ const examples = {
   "react-native": "examples/react-native.js",
 };
 export const targets = [...Object.keys(examples), 'servelet'];
-const topics = 'safety discovery adapter data actions navigation design performance media debug verification records distribution'.split(' ');
-const tasks = 'scope-and-inspect create-applet adapt-website design-screen implement-interaction build-servelet customize-applet profile-performance debug-run verify-applet'.split(' ');
 const digest = data => createHash('sha256').update(data).digest('hex');
 export function api(target) {
   if (target !== undefined && !Object.hasOwn(examples, target)) throw creatorError('USAGE', 'Choose an applet target');
@@ -63,7 +61,7 @@ function wire() {
 }
 
 async function directoryOnly(dir) {
-  if (!(await lstat(dir)).isDirectory()) throw creatorError('KIT_MISMATCH', 'Expected an ordinary Factory directory');
+  if (!(await lstat(dir)).isDirectory()) throw creatorError('KIT_MISMATCH', 'Expected an ordinary kit directory');
 }
 
 async function readSource(name) {
@@ -74,25 +72,25 @@ async function readSource(name) {
     await directoryOnly(dir);
   }
   const file = path.join(source, name);
-  if (!(await lstat(file)).isFile()) throw creatorError('KIT_MISMATCH', 'Unsafe Factory source ' + name);
+  if (!(await lstat(file)).isFile()) throw creatorError('KIT_MISMATCH', 'Unsafe kit source ' + name);
   return readFile(file, 'utf8');
 }
 
 export async function contents(target) {
-  if (!targets.includes(target)) throw creatorError('USAGE', 'Choose a Factory target from ' + targets.join(', '));
-  const stack = target === 'servelet' ? 'servelets/service.md' : 'stacks/' + target + '.md';
-  const service = target === 'servelet';
-  const routes = Object.fromEntries((service ? ['build-servelet'] : tasks).map(name => [name, 'skills/' + name + '/SKILL.md']));
-  const names = service ? ['servelets/AGENTS.md', 'servelets/service.md', 'servelets/verify.md',
-    'common/safety.md', 'common/records.md', ...Object.values(routes)] :
-    ['AGENTS.md', 'applets/AGENTS.md', 'servelets/AGENTS.md', 'servelets/service.md', 'servelets/verify.md',
-    ...topics.map(name => 'common/' + name + '.md'), ...Object.values(routes)];
-  if (target !== 'servelet') names.push(stack, examples[target]);
+  if (!targets.includes(target)) throw creatorError('USAGE', 'Choose a kit target from ' + targets.join(', '));
   const files = new Map();
-  for (const name of names) files.set(name, await readSource(name));
-  if (service) files.set('AGENTS.md', await readSource('service-entry.md'));
+  const example = target === 'servelet' ? 'servelets/go-default/main.go' : examples[target];
+  if (target === 'servelet') {
+    for (const name of ['main.go', 'store.go', 'go.mod', 'servelet.json', 'checks.json', 'README.md', 'gitignore']) {
+      const file = 'servelets/go-default/' + name;
+      files.set(file, await readSource(file));
+    }
+  } else {
+    files.set(example, await readSource(example));
+    files.set('api.json', JSON.stringify(api(target), null, 2) + '\n');
+  }
   const index = {
-    ...VERSIONS, target, stack, tasks: routes, contractHash: digest(JSON.stringify(wire())),
+    ...VERSIONS, target, stack: example, tasks: {}, contractHash: digest(JSON.stringify(wire())),
     files: Object.fromEntries([...files].map(([name, data]) => [name, digest(data)])),
   };
   files.set('kit.json', JSON.stringify(index, null, 2) + '\n');
@@ -117,74 +115,45 @@ async function readIndex(root) {
   const data = await readFile(file, 'utf8');
   let index;
   try { index = JSON.parse(data); } catch { /* report invalid metadata below */ }
-  if (!targets.includes(index?.target)) throw creatorError('KIT_MISMATCH', 'Invalid Factory index or target');
+  if (!targets.includes(index?.target)) throw creatorError('KIT_MISMATCH', 'Invalid kit index or target');
   return index;
 }
 
 // Never resolve paths supplied by a project index. Walk ordinary entries and
-// compare their relative names against expected digests or the CLI allowlist.
-async function compare(root, files, strict) {
+// compare their relative names against the CLI allowlist.
+async function compare(root, files) {
   async function visit(prefix) {
     for (const child of await readdir(path.join(root, prefix), { withFileTypes: true })) {
       const name = prefix + child.name;
-      if (!strict && child.isFile() && (name === 'kit.json' || ['.DS_Store', 'Thumbs.db'].includes(child.name))) continue;
       if (child.isDirectory() && [...files.keys()].some(key => key.startsWith(name + '/'))) {
         await visit(name + '/');
       } else if (child.isFile() && files.has(name)) {
         const data = await readFile(path.join(root, name), 'utf8');
-        if (files.get(name) !== (strict ? data : digest(data))) throw creatorError('KIT_MISMATCH', 'Changed Factory entry ' + name);
+        if (files.get(name) !== data) throw creatorError('KIT_MISMATCH', 'Changed kit entry ' + name);
         files.delete(name);
-      } else throw creatorError('KIT_MISMATCH', 'Unexpected Factory entry ' + name);
+      } else throw creatorError('KIT_MISMATCH', 'Unexpected kit entry ' + name);
     }
   }
   await visit('');
-  if (files.size) throw creatorError('KIT_MISMATCH', 'Missing Factory entry ' + files.keys().next().value);
+  if (files.size) throw creatorError('KIT_MISMATCH', 'Missing kit entry ' + files.keys().next().value);
 }
 
 export async function verifyKit(directory, target) {
   const root = path.resolve(directory);
   try {
     const index = await readIndex(root);
-    if (target && target !== index.target) throw creatorError('KIT_MISMATCH', 'Unexpected Factory target');
-    await compare(root, await contents(index.target), true);
+    if (target && target !== index.target) throw creatorError('KIT_MISMATCH', 'Unexpected kit target');
+    await compare(root, await contents(index.target));
     return { directory: root, target: index.target, ...VERSIONS };
   } catch (error) {
-    if (error.code === 'ENOENT') throw creatorError('KIT_MISMATCH', 'Missing Factory directory or index');
+    if (error.code === 'ENOENT') throw creatorError('KIT_MISMATCH', 'Missing kit directory or index');
     throw error;
   }
 }
 
-// No index means this directory is unrelated to the builder kit.
-export async function projectKit(root, target, sdk = TOOLS_VERSION, { inherited = false } = {}) {
-  const refresh = 'Run moksha applet kit export --target ' + target + ' --out <new-directory> and replace the generated kit.';
-  let index;
-  try { index = await readIndex(root); }
-  catch (error) {
-    if (error.code === 'ENOENT' || inherited) return null;
-    throw creatorError('KIT_MISMATCH', error.message + '. ' + refresh);
-  }
-  // Ancestors can belong to a different applet or another tool entirely.
-  if (inherited && (index.target !== target || !index.contractHash || !index.files || !index.compat)) return null;
-  if (index.target !== target || index.sdk !== sdk || index.format !== VERSIONS.format ||
-      index.contractHash !== digest(JSON.stringify(wire())) ||
-      Object.keys(COMPAT).some(key => index.compat?.[key] !== COMPAT[key])) {
-    if (inherited) return ['Shared Factory version differs. Export a matching kit into this applet directory.'];
-    throw creatorError('KIT_MISMATCH', 'Factory target, SDK or contract mismatch. ' + refresh);
-  }
-  try {
-    await compare(root, new Map(Object.entries(index.files)), false);
-    const current = JSON.parse((await contents(target)).get('kit.json'));
-    if (JSON.stringify(index) === JSON.stringify(current)) return [];
-  } catch {
-    return ['Factory contents differ from their index. ' + refresh];
-  }
-  return ['Factory guidance differs from this CLI. ' + refresh];
-}
-
-export async function stageKit(directory, target) {
-  await exportKit(path.join(directory, 'factory'), target);
+export async function stageProject(directory, target) {
   await writeFile(path.join(directory, 'AGENTS.md'),
-    '# Project instructions\n\nUse [Factory](factory/AGENTS.md) for ' + target + '. Keep project decisions here or in .specs.\n', { flag: 'wx' });
+    '# Project instructions\n\nFor Moksha tasks read mstack/START.md if present. This project targets ' + target + '. Keep project decisions here or in .specs.\n', { flag: 'wx' });
   const specs = path.join(directory, '.specs');
   await mkdir(specs, { recursive: true });
   await writeFile(path.join(specs, 'current.md'),

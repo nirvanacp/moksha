@@ -113,13 +113,13 @@ try {
       writeFileSync(file, probe);
     }
     if (device && ['flutter', 'react-native'].includes(target)) addVectors(base, target);
-    applet('kit', 'verify', join(base, 'factory'), '--target', target);
     const ext = { kotlin: 'kt', java: 'java', flutter: 'dart', 'react-native': 'js' }[target];
-    const example = join(base, 'factory/examples', target + '.' + ext);
+    const example = join(root, 'cli/templates/examples', target + '.' + ext);
     if (target === 'flutter') {
       copyFileSync(example, join(base, 'lib/settings.dart'));
     } else if (target === 'react-native') {
-      appendFileSync(join(base, 'index.js'), "\nimport './factory/examples/react-native.js';\n");
+      copyFileSync(example, join(base, 'settings-example.js'));
+      appendFileSync(join(base, 'index.js'), "\nimport './settings-example.js';\n");
     } else {
       copyFileSync(example, join(base, 'src/main/java/applet/Settings.' + ext));
     }

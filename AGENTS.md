@@ -8,9 +8,9 @@ Applets are independent Android apps. Standalone includes its renderer. Lite use
 
 Read through **Releases** even if the supplied copy ends early. Read developer preferences before starting. Identify layers and actual Git owners even for questions. Use the [workspace map](.agents/references/workspace.md).
 
-- Platform includes SDKs, tooling, contracts, runtime, reference applet, Factory and manager. Keep capabilities independent of specific sites. Read [manager instructions](apps/manager/AGENTS.md) for shell UI.
-- For screens, adapters and applet data resolve the manifest ID with `node tools/workspace.mjs applets`. Read owner instructions and the exported `factory/AGENTS.md` and `factory/applets/AGENTS.md`.
-- For Go services check applet-local and shared locations. Read the owner instructions and matching `factory/servelets/AGENTS.md`. Both builder layers follow [kit matching](.agents/references/workspace.md#builder-kits).
+- Platform includes SDKs, tooling, contracts, runtime, reference applet and manager. Keep capabilities independent of specific sites. Read [manager instructions](apps/manager/AGENTS.md) for shell UI.
+- For screens, adapters and applet data resolve the manifest ID with `node tools/workspace.mjs applets`. Read owner instructions and the selected `mstack/START.md`.
+- For Go services check applet-local and shared locations. Read the owner instructions and the selected `mstack/skills/mstack-servelet/SKILL.md`. Both builder layers follow [kit matching](.agents/references/workspace.md#builder-kits).
 
 ### Precedence
 
@@ -24,7 +24,7 @@ Read `AGENTS.local.md` before every task when present. In a linked checkout with
 
 ## Workspace repositories
 
-- Moksha owns the SDKs, CLI, Factory and Go library. Applet and shared servelet checkouts have separate histories. Verify Git roots even for paths omitted by `node tools/workspace.mjs repositories`. Run each command in the correct owner and respect its license.
+- Moksha owns the SDKs, CLI and Go library. MStack owns applet guidance in the optional `mstack/` submodule. Applet and shared servelet checkouts have separate histories. Verify Git roots even for paths omitted by `node tools/workspace.mjs repositories`. Run each command in the correct owner and respect its license.
 - Treat repositories as private unless explicitly public. Moksha is public. Never link to, quote or depend on private repository content from another repository. Public files, commits, PRs and comments must not identify private repositories or records. Public projects must build independently.
 - Use `git mv` for tracked moves within a repository and `mv` for untracked or cross-repository moves. Commit each owner separately. Preserve third-party licenses and provenance. Verify local SDK artifacts and contracts before publishing.
 
@@ -79,7 +79,7 @@ Do not use a skill from outside the workspace, such as one installed in a home d
 
 Never create or edit tests without an explicit request for coverage. Use existing checks before committing. Follow layer requirements and [platform verification](.agents/skills/moksha-verify-platform/SKILL.md). Use one provider for routine work and both for distribution changes and releases. Explain skipped checks and remaining gaps.
 
-When capabilities, defaults, constraints or authoring workflows change, compare Factory and each applet owner's instructions. Update guidance only when requested. Otherwise name affected files and proposed changes, ask and record pending or declined updates. Continue authorized work. Never promise unsupported behavior.
+When capabilities, defaults, constraints or authoring workflows change, compare MStack and each applet owner's instructions. Update guidance only when requested. Otherwise name affected files and proposed changes, ask and record pending or declined updates. Continue authorized work. Never promise unsupported behavior.
 
 ## Devices
 

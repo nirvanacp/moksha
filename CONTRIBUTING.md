@@ -10,7 +10,7 @@ npm run workspace -- check
 node cli/bin/moksha.mjs doctor
 ```
 
-Setup installs locked dependencies, builds local packages and installs branch hooks. The [workspace map](.agents/references/workspace.md) describes each directory. Moksha owns the browser packages, CLI, Go library, Factory templates, Rust runtime and Android shell. The neutral example builds without external repositories. Applet and shared service repositories under `applets/` keep their own history.
+Setup installs locked dependencies, builds local packages and installs branch hooks. The [workspace map](.agents/references/workspace.md) describes each directory. Moksha owns the browser packages, CLI, Go library, project templates, Rust runtime and Android shell. The neutral example builds without external repositories. Applet and shared service repositories under `applets/` keep their own history.
 
 ## Build a native Android applet
 
@@ -75,7 +75,7 @@ npm run build
 android/gradlew -p android lint :app:assembleDeveloper
 ```
 
-See the [verification procedure](.agents/skills/moksha-verify-platform/SKILL.md) for device checks. Compare changes to builder workflows with Factory guidance and follow the permission rules in [AGENTS.md](AGENTS.md).
+See the [verification procedure](.agents/skills/moksha-verify-platform/SKILL.md) for device checks. For applet guidance initialize the optional MStack submodule with `git submodule update --init -- mstack` and read `mstack/START.md`. Compare changes to builder workflows with MStack guidance and follow the permission rules in [AGENTS.md](AGENTS.md).
 
 ## Branches, commits and pull requests
 

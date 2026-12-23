@@ -54,7 +54,7 @@ jobs:
       - run: npm run workspace -- check
       - run: npm run check:contracts
       - run: npm test
-      - run: npm run factory:check
+      - run: npm run kit:check
       - run: npm run check:packages
       - run: cargo build --workspace --locked
       - run: cargo clippy --workspace --locked -- -D warnings

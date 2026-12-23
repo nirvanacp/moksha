@@ -55,7 +55,8 @@ build/
 !/cli/
 !/contracts/
 !/create-moksha-app/
-!/factory/
+!/mstack/
+!/.gitmodules
 !/sdk/
 !/licenses/
 !/tsconfig.base.json
