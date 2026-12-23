@@ -67,7 +67,7 @@ function Reader() {
     <Text accessibilityLiveRegion="polite">{status}</Text>
     {store && <Entries store={store} retry={() => setAttempt(value => value + 1)} />}
     <Button label="Toggle bookmark" disabled={saving} onPress={toggle} />
-    <Button label="View website" onPress={() => client.invoke('showWebsite', { context: 'main', purpose: 'view' })
+    <Button label="View website" onPress={() => client.showWebsite('main')
       .catch(() => setStatus('Website unavailable'))} />
   </View>;
 }

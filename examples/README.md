@@ -1,6 +1,6 @@
-# Reading room and a local service
+# Generate an Android project and a local service
 
-Run [setup](../CONTRIBUTING.md#set-up-the-workspace) first. From the repository root, generate a reading room for each toolkit. The examples use the [same page adapter](../cli/templates/native/page.ts) and a local button. They make no account changes.
+Run [setup](../CONTRIBUTING.md#set-up-the-workspace) first. From the repository root, generate a project for each UI toolkit. The examples use the [same page adapter](../cli/templates/native/page.ts) and a local button. They make no account changes.
 
 ```sh
 export MOKSHA_HOME="$PWD"

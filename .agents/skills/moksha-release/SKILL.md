@@ -7,11 +7,11 @@ description: Verify a Moksha or applet release and respect developer-only signin
 
 Paths are relative to the Moksha root. The rules in **Releases** of the Moksha `AGENTS.md` always apply: an agent never tags, publishes, handles secrets or the keystore, or changes a version on its own.
 
-Build SDKs from local workspaces with `npm run build:local` and verify the artifact manifest. Never publish packages from an agent session. Each applet repository owns its release. The manager requires no framework tag.
+Build SDKs from local workspaces with `npm run build:local` and verify the artifact manifest. Never publish packages from an agent session. Each applet repository owns its release. Identify the requested target and version first.
 
 What an agent prepares, when asked:
 
-- The checks of the [moksha-verify-platform](../moksha-verify-platform/SKILL.md) skill on the commit to be tagged, including the release-type builds.
+- The checks of the [moksha-verify-platform](../moksha-verify-platform/SKILL.md) skill on the reviewed commit, including the release-type builds.
 - A draft of the release notes, in the response or as a document in the development records ([moksha-developer-records](../moksha-developer-records/SKILL.md)).
 - Verify each applet release against the expected provider, ID, version and signing policy. Lite binds only to the expected Moksha signer. Standalone needs no service. Lite shows the Moksha badge on its icon and Standalone does not. Both use the same name.
 - Verify unsigned builds locally. Never publish Android applications through CI.
@@ -36,18 +36,16 @@ The manager Gradle build can sign automatically with existing environment variab
 
 ## SDK publication
 
-Follow [SDK release instructions](../../../sdk/README.md#sdk-release-workflow). Local Android builds do not require publication. Prepare the reviewed SHA, package versions, checksums and consumer results. Check any existing immutable versions before proposing a retry.
+Use the [SDK guide](../../../sdk/README.md#sdk-release-workflow), [release workflow](../../../.github/workflows/sdk-release.yml) and [tag workflow](../../../.github/workflows/sdk-tags.yml). Check their triggers and conditions at the reviewed SHA before giving instructions.
 
-- Have the developer run SDK release in preview mode first. After the reviewed merge the developer selects Maven, then the npm SDK, then the CLI on main with the full reviewed SHA and protected environment approval. Wait for each registry to resolve before dependents. Keep Android signing material out of CI.
-- The developer handles registry credentials, initial package registration and the first Flutter upload. Subsequent Flutter releases use a protected developer-created `flutter-v<VERSION>` tag. The Go module becomes available on the developer-created `sdk/servelet/go/v<VERSION>` tag. The tag workflow verifies it.
-- Never execute a local publish command, initiate publication through CI, create a tag or approve a deployment. For a manual first upload provide the exact reviewed artifact and command for the developer to run. No manager or applet upload belongs in the SDK workflows.
+1. Compare the developer-selected version with the registries. Report missing, already public and unknown results separately. Check release prerequisites early. For manual steps give the working directory, prompt, input source, expected success and recovery. Never ask for a secret in chat.
+2. Ask the developer to run the SDK release preview on the candidate revision. Manual dispatch of **SDK release** builds unsigned artifacts. Compare checksums and clean consumer results. Report any mismatch or missing check before recommending a merge.
+3. Only the developer merges. A push to main triggers publication of missing versions. CI builds, publishes Maven before npm, then creates the required Go and Flutter tags and dispatches **SDK tags**. That separate workflow can publish. Never run it, approve deployments, create tags or start publishing jobs.
+4. Separate initial registration from routine publication. The developer handles registry setup and any first manual upload. Use the exact reviewed artifact and command. For later releases confirm trusted publishing readiness with the developer. Never inspect secrets.
+5. Check each downstream run and registry independently. Compare versions, provenance and digests with the reviewed build and verify a clean consumer. Report unavailable evidence. A successful parent job proves dispatch only.
 
-After a release:
+## Partial failures
 
-- Check registry package digests and provenance against the reviewed build.
-- Check the Dev manager and a separately installed native consumer on the assigned emulator under the root device rules. Use only approved packages and keep production untouched.
-- The release APK is the production app. Install and open it only when the developer explicitly names the production app in the current request. A request to verify a release is not enough. Otherwise report that the release APK was not checked on a device.
-- Verify an isolated consumer using the matching local packages and the developer APK.
-- Write a change record that names the tags, the versions and the checks.
+Check the Central deployment before retrying a timeout. Determine which artifacts already exist. For a transient failure explain how the developer can rerun failed jobs after fixing the cause. Do not overwrite a published artifact or recreate a pushed tag. For an incorrect public artifact follow the root failed-release policy and wait for a developer-selected version.
 
-A failed release: never move, delete and recreate, or reuse a tag that was pushed. The developer deletes the draft or failed release and tags a new version; the agent prepares the fix on a branch and the version change the developer states.
+For Android follow the private handoff above. An archive does not authorize installation. Follow the root device rules and record any skipped device checks. Record release checks, observed versions and tags with the change.

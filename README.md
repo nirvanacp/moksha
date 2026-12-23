@@ -1,20 +1,68 @@
 # Moksha
 
-Build Android apps that use an existing website through its browser interface. Design the screen in Kotlin, Java, Flutter or React Native. Write a page adapter in JavaScript or TypeScript to read the site and carry out actions. Users can reveal the original website for sign-in or a page the applet leaves unchanged.
+**Build Android apps with your own interface and an existing website's backend.**
 
-## Choose a build
+Moksha is an open-source toolkit for developers who want to change how people use a website on Android. You design the screens in Kotlin, Java, React Native or Flutter. Underneath them, a hidden browser tab loads the real website, runs its JavaScript and keeps the user's signed-in session.
 
-- **Standalone** includes its renderer. Install the applet APK and launch it directly.
-- **Lite** uses the renderer in the Moksha app. Install Moksha and the Lite APK. Open the applet and review the access request. Revoke access in Moksha under Settings, then Runtime. A small Moksha badge marks the Lite icon. You can hide the badge for each applet there.
+You choose which parts of the page to display and how people interact with them. A small script called a **page adapter** reads the page and sends structured data to your UI. When someone taps a control, the adapter can find the corresponding control on the website. The browser performs the interaction, and the site's own code communicates with its servers.
 
-Both versions keep the browser and private data in the applet. They have different Android package IDs. Installing both creates two independent profiles. They do not share logins, bookmarks or drafts.
+This lets you build a different interface even when a website has no public API for the task. You can change the layout, simplify navigation or make a workflow more accessible while the website continues to handle authentication, permissions and server-side rules.
 
-Moksha also supports Git accounts, repository views and local settings. Older hosted bundles no longer run. The manager keeps existing records separate from native installations.
+[Quick start](#quick-start) · [How it works](HOWITWORKS.md) · [SDKs](sdk/README.md) · [Contributing](CONTRIBUTING.md) · [License](LICENSE)
 
-## Build an applet
+## What you build
 
-Start with [the workspace setup](CONTRIBUTING.md#set-up-the-workspace) and [the native applet guide](CONTRIBUTING.md#build-a-native-android-applet). The [build guide](docs/building.md) covers APKs and releases. SDKs come from this checkout. No npm publication is required.
+A Moksha app, called an *applet* in the SDK, is an Android application with its own name, icon and private storage. You decide how much of the website to customize. You can reveal the original page for sign-in, a verification challenge or a step you haven't built a screen for.
 
-## Explore the source
+| You write | Moksha provides |
+| --- | --- |
+| Screens, navigation and accessibility behavior | Android project templates and SDKs for four UI toolkits |
+| JavaScript or TypeScript that identifies the page data you need | An embedded browser and subscriptions that deliver changes to your screen |
+| Commands that identify the intended interaction and how to confirm it | Browser input, account checks and records of attempted actions |
+| Optional on-device logic | Local storage and support for Go modules compiled to WebAssembly with SQLite |
 
-Read [how a page becomes a native screen](HOWITWORKS.md) or [generate a working example](examples/). The [SDKs](sdk/) are organized by what you build. The [runtime](runtime/) implements sessions and services. The Moksha app lives under [apps](apps/). Gradle configuration stays in [android](android/). The [CLI](cli/) and [Factory](factory/) create and check projects.
+**The website is a dependency.** If it changes its markup, the adapter may need an update. A user can only do what the site permits. Make account changes explicit and check the result before offering a retry.
+
+## Quick start
+
+To build from this repository, install the [toolchain prerequisites](docs/building.md#requirements), including JDK 17 and Android SDK 37. Set `ANDROID_HOME` to the Android SDK directory in your shell. A generated project outside the checkout cannot use the SDK path in this repository's `local.properties`.
+
+Run these commands at the repository root. Choose an unused project directory.
+
+```sh
+npm run setup
+export MOKSHA_HOME="$PWD"
+node cli/bin/moksha.mjs applet create ../my-app --target kotlin --mode embedded
+node cli/bin/moksha.mjs applet check ../my-app
+node cli/bin/moksha.mjs applet build ../my-app
+```
+
+The build prints the path to a development APK and its Android application ID. It does not install the app. For another toolkit, replace `kotlin` with `java`, `react-native` or `flutter`. See [toolkit requirements](CONTRIBUTING.md#build-a-native-android-applet) and [runnable examples](examples/README.md).
+
+Start with three parts of the generated project.
+
+1. **`moksha.json`** declares the site origins, browser contexts, data and actions the app uses. Outside links open with `openLink` in a separate browser page without the site's session or adapter.
+2. **`page.ts`** runs inside the website. Define how to read the page and recognize the result of an interaction.
+3. **The screen** subscribes to that data and sends commands in response to user gestures. In Kotlin, start in `src/main/java/applet/`.
+
+## Choose how to distribute the app
+
+| Build | What the user installs | Where the renderer runs |
+| --- | --- | --- |
+| **Standalone** (default) | Your APK | Inside your app |
+| **Lite** | Your APK and the Moksha app | Inside Moksha, after the user grants access |
+
+The renderer processes requests. Your app draws the screen and owns its browser, input, sign-in and files in both builds. Standalone and Lite use the same client API but have separate Android identities. Installing both creates two independent sets of data.
+
+The `--mode embedded` option above selects the Android project format. Choose the distribution at build time with `--runtime embedded` or `--runtime shared`. See [building and signing](docs/building.md) and [installing and managing access](docs/using-moksha.md).
+
+## Explore the project
+
+- [How Moksha works](HOWITWORKS.md) follows data from a browser tab to an Android screen and a user action back to the website.
+- [Architecture in 0.8.0](docs/HOWITWORKS.0.8.0.md) maps that journey to the source code, including failure recovery.
+- [SDK guide](sdk/README.md) explains local builds and published packages. [Factory](factory/AGENTS.md) provides task-specific guides for developers and coding agents.
+- [Contributing](CONTRIBUTING.md) covers setup and checks. The [workspace map](.agents/references/workspace.md) identifies the components and their owners.
+
+## License
+
+Moksha is available under the [MIT License](LICENSE). See [third-party notices](licenses/) for included components.

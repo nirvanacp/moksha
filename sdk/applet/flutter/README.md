@@ -15,4 +15,4 @@ The CLI stages the matching plugin and Android libraries, page adapter and Gradl
 
 Open a session once the Android host is attached. Listen to MokshaSession.attachments for reconnection, cancel subscriptions when the screen retires and close the session. The plugin needs a configured Moksha applet host and a matching Android client. Adding the Dart import alone does not configure a browser.
 
-See [the complete reading room screen](https://github.com/nirvanacp/moksha/blob/develop/cli/templates/native/flutter/main.dart).
+See [the complete Flutter screen template](https://github.com/nirvanacp/moksha/blob/develop/cli/templates/native/flutter/main.dart).

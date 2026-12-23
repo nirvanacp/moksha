@@ -163,7 +163,9 @@ class NativeSession private constructor(
         return Closeable { observers.remove(observer) }
     }
     internal fun presentation(observer: (String, Boolean) -> Unit) { window.presentation = observer }
-    internal fun cover(context: String) = window.reveal(context, false)
+    internal fun placement(observer: (String, Float, Placement) -> Unit) { window.placement = observer }
+    internal fun cover(context: String) = window.cover(context) {}
+    internal fun controls(context: String) = window.controls(context)
 
     val files get() = window.files
     val closed get() = feeds.frames.isClosed
@@ -178,14 +180,56 @@ class NativeSession private constructor(
     fun loadPath(context: String, path: String): CompletableFuture<Boolean> =
         onWindow { it.complete(window.loadPath(context, path)) }
 
-    fun showWebsite(context: String, visible: Boolean): CompletableFuture<Boolean> {
+    /**
+     * Shows the site once its current document has painted, so a caller can follow loadPath with this
+     * and never flash the page before it. Wait for loadPath to finish first. False means that the
+     * page could not load in time, that the applet opened another one since or that the person went
+     * back first. Hiding the site answers once the applet covers it again, so an
+     * account check can follow at once.
+     */
+    fun showWebsite(context: String, visible: Boolean): CompletableFuture<Boolean> =
+        if (visible) reveal(context, null) else onSurface { result ->
+            window.cover(context) {
+                if (window.closed) result.completeExceptionally(ClientFailure(FailureCode.contextReplaced))
+                else result.complete(true)
+            }
+            null
+        }
+
+    /** Names what the person was reading in the applet's header while the page is in front. */
+    fun showWebsite(context: String, sheet: WebsiteSheet): CompletableFuture<Boolean> = reveal(context, sheet)
+
+    private fun reveal(context: String, sheet: WebsiteSheet?): CompletableFuture<Boolean> {
+        // Another load can already be queued ahead of this. Its page is not the one meant here.
+        val asked = window.asked(context)
+        return onSurface {
+            if (window.asked(context) == asked) window.show(context, sheet, { !it.isDone }, it::complete)
+            else {
+                it.complete(false)
+                null
+            }
+        }
+    }
+
+    /**
+     * Opens any http or https address over the applet in a browser that shares nothing with the
+     * applet's site. The person stays in the applet and closes the page to return.
+     */
+    @JvmOverloads fun openLink(context: String, url: String, sheet: WebsiteSheet? = null): CompletableFuture<Boolean> =
+        onSurface { window.openLink(context, url, sheet, { !it.isDone }, it::complete) }
+
+    /** A cancelled request must not bring a page to the front later. */
+    private fun onSurface(start: (CompletableFuture<Boolean>) -> (() -> Unit)?): CompletableFuture<Boolean> {
         val result = CompletableFuture<Boolean>()
         main.post {
             if (result.isDone) return@post
             if (closed || window.closed) result.completeExceptionally(ClientFailure(FailureCode.contextReplaced))
             else try {
-                window.reveal(context, visible)
-                result.complete(true)
+                start(result)?.let { abandon ->
+                    result.whenComplete { _, _ -> if (result.isCancelled) {
+                        if (Looper.myLooper() == main.looper) abandon() else main.post { abandon() }
+                    } }
+                }
             } catch (_: IllegalStateException) {
                 result.completeExceptionally(ClientFailure(FailureCode.unavailable))
             }

@@ -87,3 +87,7 @@ This directory is a git repository. After saving or changing a file here, commit
 ```
 
 A team that shares one records repository clones it into `.developer/`, and its `AGENTS.md` comes with the clone.
+
+## Keep current guidance separate from history
+
+Put stable technical facts in architecture notes, dated decisions in change records and unfinished operational prerequisites in TODOS.md with an owner and completion condition. Link superseded material to its replacement. Do not copy a one-time reminder into shared instructions. Before applying a historical command check the current owner, manifest and workflow.

@@ -36,7 +36,16 @@ internal class Attached(private val assets: EmbeddedAssets, private val window: 
     }
 
     override fun loadPath(context: String, path: String) = window.loadPath(context, path)
-    override fun reveal(context: String, visible: Boolean) = window.reveal(context, visible)
+    override var placement: ((String, Float, Placement) -> Unit)?
+        get() = window.placement
+        set(value) { window.placement = value }
+    override fun show(context: String, sheet: WebsiteSheet?, wanted: () -> Boolean, done: (Boolean) -> Unit) =
+        window.show(context, sheet, wanted, done)
+    override fun openLink(context: String, url: String, sheet: WebsiteSheet?, wanted: () -> Boolean,
+                          done: (Boolean) -> Unit) = window.openLink(context, url, sheet, wanted, done)
+    override fun asked(context: String) = window.asked(context)
+    override fun cover(context: String, done: () -> Unit) = window.cover(context, done)
+    override fun controls(context: String) = window.controls(context)
     override fun verifyAccount(context: String, done: (Boolean) -> Unit) = window.verifyAccount(context, done)
     override fun revision(context: String, command: String, target: String, done: (String?) -> Unit) =
         window.revision(context, command, target, done)

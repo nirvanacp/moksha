@@ -10,7 +10,7 @@ Paths are relative to the [Moksha root](../../AGENTS.md).
 | `runtime/android/api/` and `runtime/android/client/` | Provider interface, session lifecycle, requests and feed delivery | Platform |
 | `runtime/android/diagnostics/` | Local debug controls, redacted events and report sharing | Platform |
 | `runtime/android/providers/embedded/` and `runtime/android/session/` | Standalone provider, browser sessions and native host | Platform |
-| `sdk/applet/kotlin/` and `sdk/applet/java/` | Coroutine and Java SDKs for standalone applets | Platform |
+| `sdk/applet/kotlin/` and `sdk/applet/java/` | Kotlin and Java clients for either distribution | Platform |
 | `cli/templates/native/` | Compose and View starter projects | Platform |
 | `apps/manager/` | Moksha app: shared renderer service and consent for Lite, account access, settings and archived records | Platform |
 | `runtime/android/bindings/host/` | Rust crate `moksha-host-android`: the JNI binding that builds `libmoksha_host.so`, with the Android event sink and logger | Platform |
@@ -24,11 +24,12 @@ Paths are relative to the [Moksha root](../../AGENTS.md).
 | `runtime/android/providers/shared/`, `runtime/android/ipc/` | Lite client, Binder negotiation and the icon badge | Platform |
 | `contracts/typescript/src/` | Browser protocol, manifest and bundle validation. Compare compatibility with Rust. | Platform |
 | `sdk/applet/shared/core/`, `sdk/applet/page/`, `sdk/applet/shared/react/`, `sdk/applet/react-native/` | Transport, website adapter and native React bindings | Platform |
+| `sdk/applet/flutter/` | Flutter plugin for Android applets | Platform |
 | `cli/` | Local applet and servelet commands | Platform |
 | `factory/`, `sdk/servelet/go/` | Builder templates and Go library | Platform |
 | `tools/verification/` | Generated native consumers, release matrix and adapter fixtures | Platform |
 | `applets/<owner>/<repository>/` | One independently owned repository per checkout | Applets |
-| `applets/<owner>/<repository>/<applet directory>/servelets/<id>/` | An applet's servelet, beside its `applet.json`; the applet directory is the repository root for a single-applet repository | Servelets |
+| `applets/<owner>/<repository>/<applet directory>/servelets/<id>/` | An applet's servelet, beside its `moksha.json`; the applet directory is the repository root for a single-applet repository | Servelets |
 | `applets/servelets/` | A shared repository can hold multiple servelets | Servelets |
 | `.developer/` | The development records directory, local to each developer and ignored by Moksha: the plans, research, reports, reviews and change records of platform work (see **Development records**) | Platform |
 | `AGENTS.local.md`, `notes/`, `.skills/` | Local to each machine and untracked: the developer's preferences, notes and personal skills | The developer |
@@ -36,3 +37,9 @@ Paths are relative to the [Moksha root](../../AGENTS.md).
 Each repository carries its own `LICENSE`.
 
 `AGENTS.local.md`, `notes/` and `.skills/` in the Moksha root belong to the developer; the root `.gitignore` tracks only the paths it names. Never commit them, and never save generated documents in them; documents go where the layer instructions say. The root `notes/` is unrelated to the `notes/` folder inside `.developer/`.
+
+## Builder kits
+
+Discovery stops six levels below the configured applets directory, including owner and repository.
+
+Use the matching Factory kit. Run `npm run factory:export -- --target <target> --out <empty-directory>` and `npm run factory:verify -- <directory> --target <target>` with the selected stack or servelet. If unavailable, locate the corresponding version before relying on version-specific instructions. For explicit integration use the selected Moksha workspace and identify any mismatch. Keep project choices outside generated files.

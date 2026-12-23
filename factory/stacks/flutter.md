@@ -6,6 +6,8 @@ Use moksha.json, the page module and the generated bindings. Run `moksha applet 
 
 Run [project checks](../common/verification.md) before installation.
 
-Listen to session.events and handle AccountChanged. Inspect context, owner.ownerEpoch and owner.verified. Cancel the subscription when the widget is disposed. On proof loss or epoch change, clear private UI and invalidate pending reads. Also track document replacement independently. Check both generations after verifyAccount returns, before applying the result. See [DATA-03](../common/data.md).
+Listen to session.events and handle AccountChanged. Inspect context, owner.ownerEpoch and owner.verified. Cancel the subscription when the widget is disposed. Follow [DATA-03](../common/data.md) for proof loss and delayed results.
 
-Use loadPath(context, path) for a validated root-relative GET on the configured origin. A true result means navigation started. Wait for the matching feed before showing data. Recheck account proof on return from the website, even when no row changed.
+For [website handoff](../common/navigation.md), use `session.showWebsite(context, sheet: sheet)` for the site and `session.openLink(context, url, sheet: sheet)` for an outside link. Await `session.showWebsite(context, visible: false)` to hide. Listen for `WebsiteChanged` on `session.events`. Dropping the Future does not cancel the open.
+
+Test system Back separately from Close. Moksha's Back callback needs an AndroidX `OnBackPressedDispatcherOwner`. Plain `FlutterActivity` lacks one. The generated `FlutterFragmentActivity` can forward Back to Flutter. Do not assume it always reaches Moksha. Keep the platform close control accessible.

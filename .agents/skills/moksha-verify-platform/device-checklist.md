@@ -10,7 +10,7 @@ Run every check on Moksha (Dev), `computer.nirvana.moksha.dev`, with the install
 
 Prefer an in-place upgrade with the same signer. For a clean run use an empty disposable emulator. Never remove or clear pre-existing data or replace a signer without the specific approval required by the root rules. This applies to erase, remove and replacement scenarios below. Use disposable data for those checks.
 
-Start with the launcher, settings, navigation and a public example without sign-in. Resolve local sources by manifest id with `node tools/workspace.mjs applets` (for example `example-com`, `hn-bookmarks`, `x-bookmarks`). Substitute the returned directory for `<dir>`. Check for the required source, service, release fixture and account before each scenario. Record missing prerequisites as skipped and flag any required coverage still outstanding.
+Start with the launcher, settings, navigation and a public example without sign-in. Resolve local sources by manifest id with `node tools/workspace.mjs applets`. Substitute the returned directory for `<dir>`. Check for the required source, service, release fixture and account before each scenario. Record missing prerequisites as skipped and flag any required coverage still outstanding.
 
 During checks, never post, vote, follow or change account settings unless the operator approves a disposable account for that check, and keep account names, handles, credentials and screenshots of private data out of records. A check that needs a mutation and has no approved account is reported as skipped.
 
@@ -32,28 +32,28 @@ Use controlled applet pages and the native SDK. Check the visible result and eve
 
 | Contract | Check | Expected |
 | --- | --- | --- |
-| Same-route query change | On `/item?id=A`, follow a link to `/item?id=B` (HN does full navigations; simulate same-document with a scratch `history.pushState` in DevTools) | New view, full page, no rows of A |
+| Same-route query change | Change the query on the same route, first with a full navigation and then with a same-document history change | The next view shows the new query without rows from the previous visit |
 | Duplicate or late navigation events | Back twice quickly | Two `context.navigated` with distinct indexes; the store's history serves both; no double pop |
 | Snapshot before navigated | Throttle the main thread so a watch snapshot arrives before `doUpdateVisitedHistory` | The client applies it; one presentation change |
 | Resync race | Call `watch.resync` while a patch is in flight | The patch is applied or the store asks for a resync by `seq`; the later snapshot wins; at most one resync per second per watch |
-| Root replacement | HN "More" replaces the list | The reader resolves its root again, membership and order update |
-| Readiness flip | Remove `#hnmain` in DevTools, then restore it | The route's status turns `loading` with stale values, then `ready` |
-| Vote cost | Vote on the feed (approved account) or toggle a comment branch | One re-read, one patch with one upsert, one row committed in React |
-| Auth change | Sign out in a revealed Me context | The router sees signed out; the other contexts reload; history cleared; inputs in flight settle `unknown` |
-| Cross-context destination | X Explore context, open a post, Back | The post shows its screen in `explore`; Back returns to the search results |
-| Input retirement | Dispatch a vote, then navigate away at once | Outcome `unknown`, no error dialog, no retry |
-| Navigating input success | Submit a story (approved account) | `page.progress` `navigating`, then `observed` once the item page's `expect` read is truthy |
-| Navigating input rejected | Submit with an empty title | HN shows the form again: the `expect` read fails, the outcome is not `observed`, and the form's error watch shows the message |
-| Navigating input to sign-in | Submit while signed out | Not `observed`; the router pins the website at the sign-in page |
+| Root replacement | Replace the list container on a controlled page | The reader finds the new root and updates membership and order |
+| Readiness flip | Remove the fixture element used to indicate readiness, then restore it | The route reports loading, then ready. Private data still requires matching proof |
+| Single-row update | Change one row in a controlled feed | One reread, one patch with one upsert and one changed row in the UI |
+| Auth change | Sign out on a revealed fixture page | Invalidate account proof, hide private rows, check affected history and reloads, and reconcile in-flight input as `unknown` when unconfirmed |
+| Cross-context destination | Open a destination in a second context, then press Back | Return to the previous visit in the correct context |
+| Input retirement | Dispatch a fixture action and immediately navigate away | Unconfirmed input remains uncertain without automatic retry |
+| Navigating input success | Submit a valid fixture form | Check `page.progress` for `navigating`, then `observed` only when the destination satisfies the configured `expect` reader |
+| Navigating input rejected | Leave a required field empty | The form remains visible, the error watch reports validation and the `expect` check prevents an `observed` outcome |
+| Navigating input to sign-in | Submit while signed out | Show the sign-in page without claiming success |
 | Partial execution | A `run` whose second step targets a missing locator | `unknown` (a failure after input was dispatched is never `failed`) with `completedSteps: 1` |
-| Load more at the end | Scroll an X timeline to its end | Load more settles with an outcome other than `observed` and the screen shows "no more right now" |
+| Load more at the end | Request another range after the final row | The list settles without duplicates or an endless loading indicator |
 | Stale deadline | Navigate twice within `documentReadyMs` | The first view's deadline never turns the second view into the website |
 | User pin across routes | View website, follow three links | The website stays until Done |
-| Replace mode | Page X photos | `copyBackForwardList().getSize()` stays the same |
+| Replace mode | Replace a visit in place | The back stack does not grow |
 | Renderer loss | Kill the renderer with the applet open (`"$adb" -s <serial> shell kill` on the WebView sandboxed renderer process; the spike used `WebViewRenderProcess.terminate()`) | Launcher with the "pages stopped" dialog; Reload opens the applet at its last URLs with its session; no blank screen |
 | Trusted input | A `click` with `input: "trusted"` in a hidden context, then the same while that context is revealed | The page sees trusted events and the soft keyboard stays closed; revealed, `INPUT_UNAVAILABLE` |
-| Resting context | Open X, idle 10 s on Home; measure CPU of Moksha and its renderers over 10 s | At most 400 ms/s on X, 250 Spotify, 50 HN, 60 Gmail; at most 30 ms/s 5 s after Android Home; the first tap on a like or a tab still acts |
-| Hold | Play a track in Spotify, browse the applet for 2 min across a track change | Audio continues through the track change and the now-playing bar follows within 1.5 s; log shows `context.hold` `running` while playing and `null` after pause |
+| Resting context | Idle on a controlled page for 10 seconds, then measure app and renderer CPU for 10 seconds | Use the approved budget for the selected workload. Record a gap if the fixture has no baseline. Check at most 30 ms/s five seconds after Android Home and verify the first gesture on return |
+| Hold | If supported, play continuous media on a controlled page while navigating for two minutes | Playback continues across a media change, the UI follows within 1.5 seconds and `context.hold` changes from `running` to `null` on pause |
 | Compat mirror | Edit one constant in `contracts/rust`, run `npm run check:packages`, revert | The check fails naming the constant |
 
 ## Tools
