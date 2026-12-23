@@ -11,7 +11,7 @@ Paths are relative to the [Moksha root](../../AGENTS.md).
 | `runtime/android/diagnostics/` | Local debug controls, redacted events and report sharing | Platform |
 | `runtime/android/providers/embedded/` and `runtime/android/session/` | Standalone provider, browser sessions and native host | Platform |
 | `sdk/kotlin/` and `sdk/java/` | Kotlin and Java clients for either distribution | Platform |
-| `cli/templates/native/` | Compose and View starter projects | Platform |
+| `cli/moksha/templates/native/` | Compose and View starter projects | Platform |
 | `apps/manager/` | Moksha app: shared renderer service and consent for Lite, account access, settings and archived records | Platform |
 | `runtime/android/bindings/host/` | Rust crate `moksha-host-android`: the JNI binding that builds `libmoksha_host.so`, with the Android event sink and logger | Platform |
 | `tools/build/` | Browser package compilation (`javascript.mjs`), Android build stages (`android.mjs`) and local package assembly (`local.mjs`) | Platform |
@@ -26,7 +26,7 @@ Paths are relative to the [Moksha root](../../AGENTS.md).
 | `sdk/flutter/` | Flutter plugin for Android applets | Platform |
 | `cli/` | Local applet and servelet commands | Platform |
 | `mstack/` | Optional Git submodule with applet and servelet guidance | MStack |
-| `cli/templates/`, `sdk/servelet/go/` | Builder templates and Go library | Platform |
+| `cli/moksha/templates/`, `sdk/servelet/go/` | Builder templates and Go library | Platform |
 | `tools/checks/` | Package, guidance, name and syntax checks | Platform |
 | `tools/verification/` | Generated native consumers, release matrix, adapter fixtures and the historical benchmark | Platform |
 | `applets/<owner>/<repository>/` | One independently owned repository per checkout. Each Moksha checkout, linked worktrees included, finds only the applets in its own `applets/` folder | Applets |

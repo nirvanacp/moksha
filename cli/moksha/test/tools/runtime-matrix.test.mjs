@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { runtimeMatrix, verifyRuntimes } from '../../tools/applet/runtime-matrix.mjs';
+import { runtimeMatrix, verifyRuntimes } from '../../src/applet/runtime-matrix.mjs';
 
 const dual = { supported: ['shared', 'embedded'], purpose: 'development' };
 

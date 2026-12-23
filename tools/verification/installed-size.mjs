@@ -2,7 +2,7 @@ import { execFileSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
-import { checkProvider } from '../../cli/tools/applet/provider.mjs';
+import { checkProvider } from '../../cli/moksha/src/applet/provider.mjs';
 
 const root = resolve(import.meta.dirname, '../..');
 const [, , device, application] = process.argv;
@@ -27,7 +27,7 @@ function install(id, apk) {
 const temp = mkdtempSync(join(tmpdir(), 'moksha-size-'));
 const base = join(temp, 'sample');
 const service = 'computer.nirvana.moksha.dev';
-const cli = join(root, 'cli/bin/moksha.mjs');
+const cli = join(root, 'cli/moksha/bin/moksha.mjs');
 const run = (file, ...args) => execFileSync(file, args, { cwd: temp, stdio: 'inherit',
   env: { ...process.env, MOKSHA_HOME: root } });
 try {

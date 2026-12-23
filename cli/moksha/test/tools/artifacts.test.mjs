@@ -4,7 +4,7 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
-import { contentHash } from '../../tools/artifacts.mjs';
+import { contentHash } from '../../src/artifacts.mjs';
 import { createHash } from 'node:crypto';
 
 test('doctor and create reject stale source even when the tarball digest matches', async t => {
@@ -18,7 +18,7 @@ test('doctor and create reject stale source even when the tarball digest matches
   const cli = resolve(import.meta.dirname, '../../bin/moksha.mjs');
   const version = execFileSync(process.execPath, [cli, '--version'], { encoding: 'utf8' }).trim();
   for (const file of ['package-lock.json', 'tsconfig.base.json', 'tools/build/local.mjs', 'tools/build/javascript.mjs',
-    'sdk/servelet/go/go.mod', 'cli/templates/servelets/go-default/main.go',
+    'sdk/servelet/go/go.mod', 'cli/moksha/templates/servelets/go-default/main.go',
     'contracts/schema/runtime.mjs', 'contracts/typescript/tsconfig.json', 'contracts/typescript/package.json', 'contracts/typescript/LICENSE', 'contracts/typescript/src/data.ts']) write(file, '');
   const file = 'moksha-contracts-' + version + '.tgz';
   const hash = await contentHash(home, 'contracts');

@@ -2,7 +2,7 @@ import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { checkProvider } from '../../cli/tools/applet/provider.mjs';
+import { checkProvider } from '../../cli/moksha/src/applet/provider.mjs';
 
 export const sha = data => createHash('sha256').update(data).digest('hex');
 export const json = file => JSON.parse(readFileSync(file, 'utf8'));

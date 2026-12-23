@@ -4,7 +4,7 @@ import { existsSync, mkdirSync, readFileSync, realpathSync, statSync, writeFileS
 import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { createInterface } from 'node:readline/promises';
-import { checkProvider } from '../../cli/tools/applet/provider.mjs';
+import { checkProvider } from '../../cli/moksha/src/applet/provider.mjs';
 import { archive, capture, inspect, json, sha, signWithPasswords } from './private-apks.mjs';
 
 const root = resolve(import.meta.dirname, '../..');

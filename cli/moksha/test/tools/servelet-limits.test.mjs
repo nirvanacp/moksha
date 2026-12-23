@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { resolve } from 'node:path';
-import { checkCompilationLimits, inspectModule } from '../../tools/servelet/build.mjs';
+import { checkCompilationLimits, inspectModule } from '../../src/servelet/build.mjs';
 
 function u32(value) {
   return value < 128 ? [value] : [(value & 127) | 128, ...u32(value >>> 7)];

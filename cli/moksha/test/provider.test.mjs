@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { developerCertificate, checkGraph, validateProvider, validateProviderScope } from '../tools/applet/provider.mjs';
+import { developerCertificate, checkGraph, validateProvider, validateProviderScope } from '../src/applet/provider.mjs';
 
 const provider = 'computer.nirvana.moksha.runtime.EmbeddedProvider';
 test('standalone accepts one packaged provider and ignores comments', () => {

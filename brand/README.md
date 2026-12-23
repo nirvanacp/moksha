@@ -37,10 +37,10 @@ These copies still show the previous version, with small circles that overlap th
 | `apps/manager/src/main/res/drawable/ic_moksha_mark.xml` | Solid, tinted |
 | `apps/manager/src/main/res/drawable/ic_launcher_foreground.xml` | Solid, colored by `values/launcher.xml` |
 | `apps/manager/src/main/res/drawable/ic_stat_moksha.xml` | Solid, white |
-| `cli/templates/starter/res/main/drawable/moksha_logo.xml` | Outlined, tinted |
-| `cli/templates/starter/res/main/drawable/launcher_foreground.xml` | Solid, beige |
+| `cli/moksha/templates/starter/res/main/drawable/moksha_logo.xml` | Outlined, tinted |
+| `cli/moksha/templates/starter/res/main/drawable/launcher_foreground.xml` | Solid, beige |
 | `runtime/android/providers/shared/src/main/res/drawable/moksha_badge.xml` | Solid, colored by `values/moksha_badge.xml` |
 
-The starter also draws the outlined logo in code, in `cli/templates/starter/flutter/main.dart` and `cli/templates/starter/react-native/index.js`.
+The starter also draws the outlined logo in code, in `cli/moksha/templates/starter/flutter/main.dart` and `cli/moksha/templates/starter/react-native/index.js`.
 
 When the logo changes, update the SVGs first and then every copy listed here.

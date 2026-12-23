@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto';
 import { cpSync, mkdtempSync, rmSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
-import { contentHash } from '../../cli/tools/artifacts.mjs';
+import { contentHash } from '../../cli/moksha/src/artifacts.mjs';
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
 execFileSync(process.execPath, ['tools/codegen/generate.mjs', '--check'], { cwd: root, stdio: 'inherit' });
@@ -18,21 +18,21 @@ for (const item of ['android/gradle/libs.versions.toml', 'sdk/flutter/pubspec.ya
   'sdk/flutter/android/build.gradle', 'sdk/flutter/android/src/main']) {
   cpSync(path.join(root, item), path.join(native, item), { recursive: true });
 }
-const { api } = await import('../../cli/tools/applet/kit.mjs');
+const { api } = await import('../../cli/moksha/src/applet/kit.mjs');
 const packages = [];
 const version = JSON.parse(readFileSync(path.join(root, 'package.json'))).version;
 const sha = data => createHash('sha256').update(data).digest('hex');
-for (const directory of ['contracts/typescript', 'sdk/core', 'sdk/page', 'sdk/react', 'sdk/react-native', 'cli', 'create-moksha-app']) {
+for (const directory of ['contracts/typescript', 'sdk/core', 'sdk/page', 'sdk/react', 'sdk/react-native', 'cli/moksha', 'cli/create-moksha-app']) {
   const source = path.join(root, directory);
-  const cli = directory === 'cli';
+  const cli = directory === 'cli/moksha';
   const cwd = cli ? mkdtempSync(path.join(output, 'cli-')) : source;
   let pkg;
   try {
     if (cli) {
-      for (const file of ['package.json', 'LICENSE', 'bin', 'tools', 'templates']) {
+      for (const file of ['package.json', 'LICENSE', 'bin', 'src', 'templates']) {
         cpSync(path.join(source, file), path.join(cwd, file), { recursive: true });
       }
-      writeFileSync(path.join(cwd, 'tools/applet/reference.json'), JSON.stringify(api().targets));
+      writeFileSync(path.join(cwd, 'src/applet/reference.json'), JSON.stringify(api().targets));
       cpSync(path.join(root, 'sdk/servelet/go'), path.join(cwd, 'sdk/servelet/go'), { recursive: true });
     }
     [pkg] = JSON.parse(execFileSync('npm', ['pack', '--json', '--ignore-scripts', '--workspaces=false',

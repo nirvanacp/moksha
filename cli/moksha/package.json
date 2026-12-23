@@ -5,7 +5,7 @@
   "private": true,
   "license": "MIT",
   "files": [
-    "tools",
+    "src",
     "bin",
     "sdk/servelet/go",
     "templates"

@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import path from "node:path";
 import { build } from "esbuild";
-import { SDK_OPTIONS } from "../../tools/build/javascript.mjs";
+import { SDK_OPTIONS } from "../../../tools/build/javascript.mjs";
 
 // Website adapters and renderer bindings must stay independent of the CLI.
 test("the SDK bundles only browser code", async () => {
@@ -14,7 +14,7 @@ test("the SDK bundles only browser code", async () => {
   const offending = [...inputs].filter(input => {
     const file = input.split(path.sep).join("/");
     return file.startsWith("node:") || /(^|\/)node_modules\/(esbuild|typescript)\//.test(file)
-      || /^(esbuild|typescript)$/.test(file) || /(^|\/)tools\//.test(file);
+      || /^(esbuild|typescript)$/.test(file) || /(^|\/)(tools|cli)\//.test(file);
   });
   assert.deepEqual(offending, [], `The SDK bundle reaches Node-only code: ${offending.join(", ")}`);
   const externals = [...new Set(Object.values(metafile.outputs).flatMap(output => output.imports.filter(item => item.external).map(item => item.path)))].sort();

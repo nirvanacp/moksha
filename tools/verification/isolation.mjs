@@ -50,7 +50,7 @@ function uninstall(id) {
 }
 function sample(lang, id) {
   const dir = join(temp, lang);
-  const cli = 'cli/bin/moksha.mjs';
+  const cli = 'cli/moksha/bin/moksha.mjs';
   run(cli, ['applet', 'create', dir, '--target', lang, '--mode', 'embedded', '--origin',
     'https://example.invalid', '--id', 'test.isolation.' + lang]);
   const source = join(dir, 'src/main/java/applet');

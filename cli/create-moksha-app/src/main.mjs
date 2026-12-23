@@ -140,7 +140,7 @@ function setupGit(cwd, initialize) {
 async function create({ directory, name, site, stack, build, git, id }) {
   const target = resolve(directory);
   // Loaded here so that --help and the first question appear at once.
-  const { createNative } = await import('@moksha/cli/tools/applet/native.mjs');
+  const { createNative } = await import('@moksha/cli/src/applet/native.mjs');
   const write = async folder => {
     await createNative(folder, { target: stack, name, id, origin: site, template: 'starter',
       runtime: builds.find(choice => choice.value === build).runtime });

@@ -3,7 +3,7 @@ import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { cpSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import { contentHash } from '../../cli/tools/artifacts.mjs';
+import { contentHash } from '../../cli/moksha/src/artifacts.mjs';
 
 const root = resolve(import.meta.dirname, '../..');
 const local = join(root, 'target/local');

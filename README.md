@@ -42,9 +42,9 @@ Run these commands at the repository root. Choose an unused project directory.
 ```sh
 npm run setup
 export MOKSHA_HOME="$PWD"
-node cli/bin/moksha.mjs applet create ../my-app --target kotlin --mode embedded
-node cli/bin/moksha.mjs applet check ../my-app
-node cli/bin/moksha.mjs applet build ../my-app
+node cli/moksha/bin/moksha.mjs applet create ../my-app --target kotlin --mode embedded
+node cli/moksha/bin/moksha.mjs applet check ../my-app
+node cli/moksha/bin/moksha.mjs applet build ../my-app
 ```
 
 The build prints the path to a development APK and its Android application ID. It does not install the app. For another toolkit, replace `kotlin` with `java`, `react-native` or `flutter`. See [toolkit requirements](CONTRIBUTING.md#build-a-native-android-applet) and [runnable examples](examples/README.md).

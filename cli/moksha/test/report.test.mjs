@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { crc32, deflateRawSync } from 'node:zlib';
-import { summarize } from '../tools/report.mjs';
+import { summarize } from '../src/report.mjs';
 
 function archive(events, name = 'events-0.jsonl') {
   const plain = Buffer.from(events.map(e => JSON.stringify(e) + '\n').join(''));
@@ -56,8 +56,8 @@ test('rejects unexpected fields, names, mixed runs, invalid codes and damaged by
 });
 
 test('report reader accepts every Android diagnostic enum and no extra names', () => {
-  const android = readFileSync(new URL('../../runtime/android/api/src/main/kotlin/computer/nirvana/moksha/runtime/RuntimeTypes.kt', import.meta.url), 'utf8');
-  const reader = readFileSync(new URL('../tools/report.mjs', import.meta.url), 'utf8');
+  const android = readFileSync(new URL('../../../runtime/android/api/src/main/kotlin/computer/nirvana/moksha/runtime/RuntimeTypes.kt', import.meta.url), 'utf8');
+  const reader = readFileSync(new URL('../src/report.mjs', import.meta.url), 'utf8');
   for (const name of ['Layer', 'Stage', 'Engine']) {
     const names = android.split('enum class Debug' + name + ' {')[1].split('}')[0].trim().split(/,\s*/);
     const accepted = reader.split(name.toLowerCase() + ": '")[1].split("'")[0].split(' ');

@@ -35,8 +35,8 @@ Components build in this order. Verify a step with only the components already r
 | --- | --- | --- | --- | --- |
 | 1 | `contracts/rust` | nothing | `.` | `cargo build -p moksha-contracts` |
 | 2 | `runtime/host` (`moksha-host`), `runtime/android/bindings/host` (`moksha-host-android`) | 1 | `.` | `cargo build -p moksha-host -p moksha-host-android`, `cargo clippy -p moksha-host -p moksha-host-android -- -D warnings`; `grep -rn jni runtime/host runtime/servelet contracts/rust` finds nothing |
-| 3 | Browser packages and CLI | none | root | `npm ci`, `npm run build:local`, `npm test`, `node cli/bin/moksha.mjs doctor` |
-| 4 | Go and servelets | 3 | owner | `node "$MOKSHA_HOME/cli/bin/moksha.mjs" servelet check <dir>` against a disposable DB. Run `cargo test --workspace` and `cargo clippy --workspace -- -D warnings` in Moksha. |
+| 3 | Browser packages and CLI | none | root | `npm ci`, `npm run build:local`, `npm test`, `node cli/moksha/bin/moksha.mjs doctor` |
+| 4 | Go and servelets | 3 | owner | `node "$MOKSHA_HOME/cli/moksha/bin/moksha.mjs" servelet check <dir>` against a disposable DB. Run `cargo test --workspace` and `cargo clippy --workspace -- -D warnings` in Moksha. |
 | 5 | Native applet | 3 and 4 | owner | Verify the selected SDK and the owner’s source checks. Build the active distribution. |
 | 6 | Workspace | all | root | `npm run workspace -- check`, `npm run check:instructions`, `npm run check:names`, `npm run check:packages`, `node tools/verification/consumer.mjs` and `npm run build` |
 | 7 | Android | 6 | root | `android/gradlew -p android lint :app:assembleDeveloper`. On a disposable emulator with an empty Dev slot run `ANDROID_SERIAL=<serial> npm run verify:android -- --suite shell --device <serial> --application computer.nirvana.moksha.dev`. |

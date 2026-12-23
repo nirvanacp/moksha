@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdtemp, readFile, writeFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { createNative, prepareNative } from '../../tools/applet/native.mjs';
+import { createNative, prepareNative } from '../../src/applet/native.mjs';
 
 for (const target of ['kotlin', 'java', 'flutter', 'react-native']) {
   test(target + ' embedded applet binds its assets and rejects mismatched inputs', async t => {

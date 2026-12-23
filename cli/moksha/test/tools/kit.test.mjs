@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdtemp, rm, symlink, writeFile, readFile, mkdir } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { targets, api, exportKit, verifyKit, contents, stageProject } from '../../tools/applet/kit.mjs';
+import { targets, api, exportKit, verifyKit, contents, stageProject } from '../../src/applet/kit.mjs';
 
 async function scratch(t) {
   const dir = await mkdtemp(join(tmpdir(), 'kit-check-'));

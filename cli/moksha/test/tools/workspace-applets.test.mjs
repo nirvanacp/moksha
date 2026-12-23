@@ -3,7 +3,7 @@ import { mkdtempSync, mkdirSync, writeFileSync, rmSync, realpathSync } from 'nod
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
-import { findApplets } from '../../../tools/workspace.mjs';
+import { findApplets } from '../../../../tools/workspace.mjs';
 
 test('discover native projects, ignoring hosted manifests', t => {
   const root = realpathSync(mkdtempSync(join(tmpdir(), 'applet-projects-')));

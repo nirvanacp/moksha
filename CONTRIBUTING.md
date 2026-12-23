@@ -7,7 +7,7 @@ Install the [build prerequisites](docs/building.md#requirements) and JDK 17. Run
 ```sh
 npm run setup
 npm run workspace -- check
-node cli/bin/moksha.mjs doctor
+node cli/moksha/bin/moksha.mjs doctor
 ```
 
 Setup installs locked dependencies, builds local packages and installs branch hooks. The [workspace map](.agents/references/workspace.md) describes each directory. Moksha owns the browser packages, CLI, Go library, project templates, Rust runtime and Android shell. The neutral example builds without external repositories. Applet and shared service repositories under `applets/` keep their own history.
@@ -20,9 +20,9 @@ Set `ANDROID_HOME` to your Android SDK directory. Start from the prepared checko
 
 ```sh
 export MOKSHA_HOME="$PWD"
-node cli/bin/moksha.mjs applet create ../my-app --target kotlin --mode embedded
-node cli/bin/moksha.mjs applet check ../my-app
-node cli/bin/moksha.mjs applet build ../my-app
+node cli/moksha/bin/moksha.mjs applet create ../my-app --target kotlin --mode embedded
+node cli/moksha/bin/moksha.mjs applet check ../my-app
+node cli/moksha/bin/moksha.mjs applet build ../my-app
 ```
 
 The build prints the developer APK path and application ID. It links the Android modules from this checkout and requires an Android System WebView with isolated profiles. The manager can be absent. Each APK owns its cookies and receives runtime fixes when rebuilt.
