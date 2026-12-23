@@ -15,6 +15,7 @@
 !/README.md
 !/android/
 !/apps/
+!/brand/
 !/tests/
 !/runtime/
 !/docs/
@@ -53,6 +54,7 @@ build/
 
 !/cli/
 !/contracts/
+!/create-moksha-app/
 !/factory/
 !/sdk/
 !/licenses/

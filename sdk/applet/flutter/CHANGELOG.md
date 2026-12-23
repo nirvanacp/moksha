@@ -1,3 +1,7 @@
+## 0.10.0
+
+- Match the version of the other Moksha SDKs. The Flutter API is unchanged.
+
 ## 0.9.0
 
 - **Breaking:** lower the applet and show the website above it once it has painted. `showWebsite` takes a `WebsiteSheet` and now completes when the page is visible instead of at once. It returns false if the person cancels or the page fails.

@@ -9,6 +9,7 @@ Choose [Kotlin](applet/kotlin/), [Java](applet/java/), [React Native](applet/rea
 | Build a Kotlin or Java screen | Maven group `computer.nirvana.moksha`, with `sdk-kotlin` or `sdk-java` |
 | Select Standalone or Lite | `provider-embedded` or `provider-shared` in the same group |
 | Read the website or build a React Native screen | `@nirvanacp/moksha` on npm |
+| Start a project | `npm create moksha-app@latest`, the package [create-moksha-app](../create-moksha-app/) on npm |
 | Generate, check or build a project | `@nirvanacp/cli` on npm |
 | Build a Flutter screen | `moksha` on pub.dev |
 | Build a local service | Go module under [servelet/go](servelet/go/) |
@@ -27,7 +28,7 @@ See [examples](../examples/) for runnable commands and [build instructions](../C
 
 ## Rehearse the npm release
 
-After the local build, run `node tools/release/npm.mjs`. The printed directory contains a SHA-256 manifest and two tarballs. Install both tarballs together in a new project. Use the installed moksha command without MOKSHA_HOME. It reads the public SDK through @nirvanacp/moksha and its page, core, contracts, react and react-native subpaths.
+After the local build, run `node tools/release/npm.mjs`. The printed directory contains a SHA-256 manifest and three tarballs. Install them together in a new project. Use the installed moksha and create-moksha-app commands without MOKSHA_HOME. It reads the public SDK through @nirvanacp/moksha and its page, core, contracts, react and react-native subpaths.
 
 For an unpublished Android SDK, export the libraries with `android/gradlew -p android exportAndroidSdk` and set MOKSHA_MAVEN_REPOSITORY to the absolute path of target/local/android. The packaged CLI otherwise uses Maven Central. For Lite development, set MOKSHA_RUNTIME_APK to the trusted Moksha (Dev) APK. A release requires the certificate of the Moksha app the developer intends to distribute.
 
@@ -40,10 +41,10 @@ The workflow runs these jobs in order. A failed job stops the ones after it.
 1. `plan` compares the version with each registry.
 2. `build` rebuilds the SDKs, runs the checks and records checksums. It holds no credentials.
 3. `maven` signs the Android libraries, uploads them to Maven Central and waits until they are public.
-4. `npm` publishes `@nirvanacp/moksha`, then `@nirvanacp/cli`.
+4. `npm` publishes `@nirvanacp/moksha`, then `@nirvanacp/cli`, then `create-moksha-app`. It skips `create-moksha-app` with a warning until that package exists on npm.
 5. `tags` creates `sdk/servelet/go/v<VERSION>` and `flutter-v<VERSION>` on the merged commit. It starts **SDK tags** on each one. The Go run downloads the module and compiles a servelet. The Flutter run publishes to pub.dev.
 
-If a job fails, fix the cause and choose **Re-run failed jobs**. Versions that are already public are skipped. If the Maven upload timed out, check the deployment in the Central Portal first.
+The registry checks repeat a request that gets a temporary error. If a job fails, fix the cause and choose **Re-run failed jobs**. Versions that are already public are skipped. If the Maven upload timed out, check the deployment in the Central Portal first.
 
 Check the separate [SDK tags](../.github/workflows/sdk-tags.yml) runs and public registry entries before declaring success. Dispatching that workflow can publish.
 
@@ -62,7 +63,8 @@ If the preview fails, fix the cause on `develop` and the pull request checks its
 Add required reviewers to an environment only if you want to approve each release by hand.
 
 - **Maven Central.** Verify the namespace that belongs to the domain `nirvana.computer` and create a user token. Use a PGP key made for publishing, never an Android signing key, and send its public half to a key server.
-- **npm.** A trusted publisher can only be added to a package that exists. The first release therefore uses a short-lived token that can write to the `@nirvanacp` scope. For later releases add a trusted publisher to both packages with the repository `nirvanacp/moksha`, the workflow `sdk-release.yml`, the environment `npm` and permission to run `npm publish`. npm expects a first publish from it within two days, so add it just before a release. Then delete the token.
+- **npm.** A trusted publisher can only be added to a package that exists. The first release therefore uses a short-lived token that can write to the `@nirvanacp` scope. For later releases add a trusted publisher to all three packages with the repository `nirvanacp/moksha`, the workflow `sdk-release.yml`, the environment `npm` and permission to run `npm publish`. npm expects a first publish from it within two days, so add it just before a release. Then delete the token.
+- **create-moksha-app.** This package has no scope, because `npm create moksha-app` looks for exactly that name. Publish its first version by hand once `@nirvanacp/cli` has the same version. Download `sdk-preview` from the release run, check it against `SHA256SUMS` and run `npm publish ./create-moksha-app-<VERSION>.tgz --access public --ignore-scripts`. Then add the trusted publisher. Never publish the `create-moksha-app` folder itself, whose dependency has a workspace-only name.
 - **pub.dev.** Publish the first version by hand after Maven Central has it. From the released commit run `flutter pub publish` in `sdk/applet/flutter`. Then open the package's Admin tab, move it to the verified publisher and enable publishing from GitHub Actions. Use the repository `nirvanacp/moksha`, the tag pattern `flutter-v{{version}}`, `workflow_dispatch` events and the environment `pub-dev`.
 - **Go.** The tag is the release. It needs no account.
 
@@ -70,4 +72,4 @@ Add required reviewers to an environment only if you want to approve each releas
 
 Before a first release, verify registry ownership and create the environments above. Check that GPG and the GitHub CLI are available before preparing Maven credentials. The signing key and its passphrase come from the same GPG key pair. CENTRAL_USERNAME and CENTRAL_PASSWORD are the two fields of one generated Sonatype token. Each prompt takes only the named value. A saved secret name cannot confirm its contents. If an export fails, stop before saving it. Keep signing backups and revocation material in secure storage.
 
-For recurring releases, confirm that both npm packages have a trusted publisher and that Flutter automation is enabled. Review credential expiry privately. Compare the preview revision with the proposed merge. After publication verify the exact Maven coordinates, npm versions, pub.dev archive and Go module using a clean consumer. Keep Android app signing separate.
+For recurring releases, confirm that all three npm packages have a trusted publisher and that Flutter automation is enabled. Review credential expiry privately. Compare the preview revision with the proposed merge. After publication verify the exact Maven coordinates, npm versions, pub.dev archive and Go module using a clean consumer. Keep Android app signing separate.

@@ -1411,7 +1411,7 @@ object YouScreens {
         )
         val healthy: Boolean = ctx.data.healthy()
         page.card().add(
-            Kit.Row(ctx.context).icon(R.drawable.ns_wheel, Brand.ACCENT)
+            Kit.Row(ctx.context).icon(R.drawable.ic_moksha_mark, Brand.ACCENT)
                 .title("Moksha " + (if (info.versionName == null) "" else info.versionName))
                 .subtitle(info.packageName).subtitleMono()
                 .pill(
@@ -2233,7 +2233,7 @@ object YouScreens {
         page.add(
             Kit.hero(
                 ctx.context,
-                Brand.icon(ctx.context, R.drawable.ns_wheel, Brand.ACCENT),
+                Brand.icon(ctx.context, R.drawable.ic_moksha_mark_large, Brand.ACCENT),
                 72,
                 "Moksha",
                 "Version " + version + " · " + buildType(info),

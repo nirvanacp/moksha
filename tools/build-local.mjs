@@ -22,7 +22,7 @@ const { api, contents, targets } = await import('../cli/tools/applet/kit.mjs');
 const packages = [];
 const version = JSON.parse(readFileSync(path.join(root, 'package.json'))).version;
 const sha = data => createHash('sha256').update(data).digest('hex');
-for (const directory of ['contracts/typescript', 'sdk/applet/shared/core', 'sdk/applet/page', 'sdk/applet/shared/react', 'sdk/applet/react-native', 'cli']) {
+for (const directory of ['contracts/typescript', 'sdk/applet/shared/core', 'sdk/applet/page', 'sdk/applet/shared/react', 'sdk/applet/react-native', 'cli', 'create-moksha-app']) {
   const source = path.join(root, directory);
   const cli = directory === 'cli';
   const cwd = cli ? mkdtempSync(path.join(output, 'cli-')) : source;
