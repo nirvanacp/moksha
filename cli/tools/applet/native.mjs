@@ -23,7 +23,7 @@ const packageRoot = fileURLToPath(new URL('../../', import.meta.url));
 const root = () => {
   if (DISTRIBUTION) return packageRoot;
   const path = process.env.MOKSHA_HOME || CHECKOUT;
-  if (!path || !existsSync(join(path, 'android/gradlew')) || !existsSync(join(path, 'sdk/applet/page/dist/index.js')))
+  if (!path || !existsSync(join(path, 'android/gradlew')) || !existsSync(join(path, 'sdk/page/dist/index.js')))
     throw Error('Set MOKSHA_HOME to the workspace and run npm run build:local there.');
   return resolve(path);
 };
@@ -131,7 +131,7 @@ export async function createNative(directory, options) {
     await template('flutter/main.dart', 'lib/main.dart');
     const vendor = join(dir, 'vendor/moksha');
     for (const path of ['pubspec.yaml', 'lib', 'android/build.gradle', 'android/src/main']) {
-      await cp(join(root(), DISTRIBUTION ? 'sdk/applet/flutter' : 'target/local/native/sdk/applet/flutter', path), join(vendor, path), {
+      await cp(join(root(), DISTRIBUTION ? 'sdk/applet/flutter' : 'target/local/native/sdk/flutter', path), join(vendor, path), {
         recursive: true, filter: async source => {
           if ((await lstat(source)).isSymbolicLink()) throw Error('Unexpected SDK symlink');
           return true;

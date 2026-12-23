@@ -81,7 +81,7 @@ dependencies[sdk] = version;
 for (const path of ['android/gradlew', 'android/gradle/wrapper', 'android/gradle/libs.versions.toml'])
   cpSync(join(root, path), join(cli, path), {recursive: true});
 cpSync(join(root, 'licenses/gradle'), join(cli, 'licenses/gradle'), {recursive: true});
-cpSync(join(local, 'native/sdk/applet/flutter'), join(cli, 'sdk/applet/flutter'), {recursive: true});
+cpSync(join(local, 'native/sdk/flutter'), join(cli, 'sdk/applet/flutter'), {recursive: true});
 writeFileSync(join(cli, 'README.md'), '# Moksha CLI\n\nRun moksha doctor and moksha --help. Android builds need JDK 17 and the Android SDK. Use MOKSHA_RUNTIME_APK for Lite development builds.\n');
 pack(cli, {name: '@nirvanacp/cli', type: 'module', bin, dependencies, files: [...files, 'licenses/gradle', 'android', 'sdk/applet/flutter']},
   'Create and build Moksha applets and Go servelets');

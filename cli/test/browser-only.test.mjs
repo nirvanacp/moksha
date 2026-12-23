@@ -27,6 +27,6 @@ test("the native React entry resolves without the DOM, browser transport or Node
     external: ["react", "react/jsx-runtime"], write: false, metafile: true,
   });
   const files = Object.keys(result.metafile.inputs).map(file => file.split(path.sep).join("/"));
-  assert(files.some(file => file.endsWith("sdk/applet/shared/react/dist/core.js")));
-  assert.deepEqual(files.filter(file => !file.endsWith("sdk/applet/shared/react/dist/core.js")), []);
+  assert(files.some(file => file.endsWith("sdk/react/dist/core.js")));
+  assert.deepEqual(files.filter(file => !file.endsWith("sdk/react/dist/core.js")), []);
 });

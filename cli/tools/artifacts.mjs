@@ -7,8 +7,8 @@ import { CHECKOUT } from './checkout.mjs';
 export async function contentHash(home, target) {
   const hash = createHash('sha256');
   const dir = {
-    contracts: 'contracts/typescript', cli: 'cli', core: 'sdk/applet/shared/core',
-    page: 'sdk/applet/page', react: 'sdk/applet/shared/react', 'react-native': 'sdk/applet/react-native',
+    contracts: 'contracts/typescript', cli: 'cli', core: 'sdk/core',
+    page: 'sdk/page', react: 'sdk/react', 'react-native': 'sdk/react-native',
     'create-moksha-app': 'create-moksha-app',
   }[target];
   async function add(file) {
@@ -24,8 +24,8 @@ export async function contentHash(home, target) {
   }
   for (const file of ['package-lock.json', 'tsconfig.base.json', 'tools/build/local.mjs', dir + '/package.json', dir + '/LICENSE']) await add(file);
   if (target === 'cli') {
-    for (const sub of ['contracts/typescript/src', 'sdk/applet/shared/core/src', 'sdk/applet/page/src', 'sdk/applet/shared/react/src',
-      'sdk/applet/react-native/src', 'sdk/applet/flutter/lib']) await tree(sub);
+    for (const sub of ['contracts/typescript/src', 'sdk/core/src', 'sdk/page/src', 'sdk/react/src',
+      'sdk/react-native/src', 'sdk/flutter/lib']) await tree(sub);
     for (const input of ['android/build.gradle.kts', 'android/settings.gradle.kts', 'android/gradle/libs.versions.toml',
       'runtime/android/api/consumer-rules.pro', 'runtime/android/session/consumer-rules.pro', 'runtime/android/providers/embedded/consumer-rules.pro'])
       await add(input);
@@ -92,7 +92,7 @@ export function androidSource(module) {
     'diagnostics': 'runtime/android/diagnostics',
     'provider-embedded': 'runtime/android/providers/embedded',
     'provider-shared': 'runtime/android/providers/shared',
-    'sdk-java': 'sdk/applet/java',
-    'sdk-kotlin': 'sdk/applet/kotlin',
+    'sdk-java': 'sdk/java',
+    'sdk-kotlin': 'sdk/kotlin',
   }[module];
 }

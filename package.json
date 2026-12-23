@@ -34,10 +34,10 @@
     "contracts/typescript",
     "cli",
     "create-moksha-app",
-    "sdk/applet/react-native",
-    "sdk/applet/shared/react",
-    "sdk/applet/shared/core",
-    "sdk/applet/page"
+    "sdk/react-native",
+    "sdk/react",
+    "sdk/core",
+    "sdk/page"
   ],
   "devDependencies": {
     "@types/react": "19.3.0",
