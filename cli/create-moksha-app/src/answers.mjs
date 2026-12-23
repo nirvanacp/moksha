@@ -10,11 +10,7 @@ export const stacks = [
   { value: 'react-native', title: 'React Native', hint: 'JavaScript and React' },
   { value: 'flutter', title: 'Flutter', hint: 'Dart' },
 ];
-export const builds = [
-  { value: 'standalone', title: 'Standalone', hint: 'Nothing else to install', runtime: 'embedded' },
-  { value: 'lite', title: 'Lite', hint: 'Smaller, but needs the Moksha app', runtime: 'shared' },
-];
-export const defaults = { directory: 'my-moksha-app', site: 'https://example.com', stack: stacks[0].value, build: builds[0].value };
+export const defaults = { directory: 'my-moksha-app', site: 'https://example.com', stack: stacks[0].value };
 
 export function checkDirectory(value) {
   try {

@@ -52,7 +52,7 @@ async function localGuides(t) {
 test('choosing Yes commits the starter and a working MStack submodule together', async t => {
   const cwd = await folder(t);
   const env = await localGuides(t);
-  const { status, output } = await run(cwd, ['reader'], { node: terminal, keys: enter.repeat(5), env });
+  const { status, output } = await run(cwd, ['reader'], { node: terminal, keys: enter.repeat(4), env });
   assert.equal(status, 0, output);
   const app = join(cwd, 'reader');
   assert.equal(git(app, 'log', '--format=%B'), 'Initial commit');
@@ -115,20 +115,19 @@ test('create-moksha-app uses its defaults with --yes', async t => {
 
 test('create-moksha-app applies its options', async t => {
   const cwd = await folder(t);
-  const { status, output } = await run(cwd, ['news', '--yes', '--stack', 'kotlin', '--build', 'lite', '--name', 'Daily news',
+  const { status, output } = await run(cwd, ['news', '--yes', '--stack', 'kotlin', '--name', 'Daily news',
     '--site', 'example.org/today', '--id', 'example.news', '--no-git']);
   assert.equal(status, 0, output);
   assert.match(output, /Daily news is ready/);
   const app = await json(cwd, 'news/moksha.json');
   assert.deepEqual([app.target, app.appletId, app.origins], ['kotlin', 'example.news', ['https://example.org']]);
-  assert.match((await json(cwd, 'news/package.json')).scripts.build, /--runtime shared$/);
+  assert.match((await json(cwd, 'news/package.json')).scripts.build, /--runtime embedded$/);
 });
 
 test('create-moksha-app rejects invalid options and creates nothing', async t => {
   const cwd = await folder(t);
   for (const [args, message] of [
     [['--stack', 'swift'], /--stack must be one of java, kotlin, react-native, flutter/],
-    [['--build', 'shared'], /--build must be standalone or lite/],
     [['--site', 'http://example.com'], /--site: Use a website that starts with https/],
     [['--name', '<app>'], /--name: Leave out/],
     [['--id', 'A'], /--id: Use 3 to 100/],
@@ -145,8 +144,8 @@ test('create-moksha-app rejects invalid options and creates nothing', async t =>
 
 test('create-moksha-app asks its questions and uses the answers', async t => {
   const cwd = await folder(t);
-  // Folder, name (default), website, the second stack, the first build, then No to git.
-  const keys = ['my-reader', enter, enter, 'example.org', enter, down, enter, enter, down, enter].join('');
+  // Folder, name (default), website, the second stack, then No to git.
+  const keys = ['my-reader', enter, enter, 'example.org', enter, down, enter, down, enter].join('');
   const { status, output } = await run(cwd, [], { node: terminal, keys });
   assert.equal(status, 0, output);
   const app = await json(cwd, 'my-reader/moksha.json');
