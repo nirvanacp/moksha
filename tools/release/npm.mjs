@@ -16,11 +16,13 @@ mkdirSync(release, {recursive: true});
 const out = mkdtempSync(join(release, 'npm-'));
 const manifest = { version, commit: execFileSync('git', ['rev-parse', 'HEAD'], {cwd: root, encoding: 'utf8'}).trim(), packages: [] };
 const sdk = '@nirvanacp/moksha';
+// npm create moksha-app runs the package with this unscoped name.
+const creator = 'create-moksha-app';
 const repository = { type: 'git', url: 'git+https://github.com/nirvanacp/moksha.git' };
 
 async function unpack(name) {
-  const input = inputs.packages.find(p => p.name === '@moksha/' + name);
-  const file = join(local, 'moksha-' + name + '-' + version + '.tgz');
+  const input = inputs.packages.find(p => p.name.split('/').at(-1) === name);
+  const file = join(local, (name === creator ? '' : 'moksha-') + name + '-' + version + '.tgz');
   if (input?.version !== version || input.sha256 !== sha(file) || input.contentHash !== await contentHash(root, name))
     throw Error('Rebuild local package ' + name);
   const target = join(out, name);
@@ -83,5 +85,13 @@ cpSync(join(local, 'native/sdk/applet/flutter'), join(cli, 'sdk/applet/flutter')
 writeFileSync(join(cli, 'README.md'), '# Moksha CLI\n\nRun moksha doctor and moksha --help. Android builds need JDK 17 and the Android SDK. Use MOKSHA_RUNTIME_APK for Lite development builds.\n');
 pack(cli, {name: '@nirvanacp/cli', type: 'module', bin, dependencies, files: [...files, 'licenses/gradle', 'android', 'sdk/applet/flutter']},
   'Create and build Moksha applets and Go servelets');
+const create = await unpack(creator);
+const starter = read(join(create, 'package.json'));
+for (const name of readdirSync(join(create, 'src'))) {
+  const file = join(create, 'src', name);
+  writeFileSync(file, readFileSync(file, 'utf8').replaceAll('@moksha/cli', '@nirvanacp/cli'));
+}
+pack(create, {name: creator, type: 'module', bin: starter.bin, dependencies: {'@nirvanacp/cli': version}, files: starter.files},
+  'Create an Android app with its own screen on top of a website');
 writeFileSync(join(out, 'manifest.json'), JSON.stringify(manifest, null, 2) + '\n');
 console.log(out);

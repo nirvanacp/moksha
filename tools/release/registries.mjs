@@ -10,16 +10,31 @@ const modules = ['browser', 'client', 'diagnostics', 'runtime', 'runtime-api', '
   'sdk-kotlin', 'sdk-java', 'provider-embedded', 'provider-shared'];
 const maven = modules.map(name =>
   'https://repo.maven.apache.org/maven2/' + group + '/' + name + '/' + version + '/' + name + '-' + version + '.pom');
-const npm = name => 'https://registry.npmjs.org/@nirvanacp%2f' + name + '/' + version;
+const creator = 'create-moksha-app';
+const packages = ['moksha', 'cli', creator];
+const npm = name => 'https://registry.npmjs.org/' + (name === creator ? '' : '@nirvanacp%2f') + name + '/' + version;
 const flutter = 'https://pub.dev/api/packages/moksha';
 
+// A busy registry answers 429 or 5xx for a while. Anything else is its real answer.
+async function ask(url) {
+  for (let attempt = 0; ; attempt++) {
+    let response, failure;
+    try { response = await fetch(url, {signal: AbortSignal.timeout(30000)}); }
+    catch (error) { failure = error; }
+    if (response && response.status !== 429 && response.status < 500) return response;
+    if (attempt >= 5) { if (failure) throw failure; return response; }
+    await response?.body?.cancel();
+    const seconds = Number(response?.headers.get('retry-after'));
+    await wait(1000 * (seconds > 0 ? Math.min(seconds, 120) : 5 * 2 ** attempt));
+  }
+}
 async function check(url, expected) {
-  const response = await fetch(url, {signal: AbortSignal.timeout(30000)});
+  const response = await ask(url);
   if (response.status !== expected) throw Error(url + ': expected HTTP ' + expected + ', got ' + response.status);
   await response.body?.cancel();
 }
 async function exists(url) {
-  const response = await fetch(url, {signal: AbortSignal.timeout(30000)});
+  const response = await ask(url);
   await response.body?.cancel();
   if (![200, 404].includes(response.status)) throw Error(url + ': HTTP ' + response.status);
   return response.status === 200;
@@ -45,19 +60,22 @@ async function central(path, body) {
 
 const [operation, target, file] = process.argv.slice(2);
 if (operation === 'plan') {
-  const [central, sdk, cli, plugin, current] = await Promise.all([
-    published('maven'), published('moksha'), published('cli'), exists(flutter), exists(flutter + '/versions/' + version)]);
-  const plan = { maven: !central, npm: !sdk || !cli, go: !tagged('sdk/servelet/go/v' + version), flutter: plugin && !current };
+  const [central, sdk, cli, app, named, plugin, current] = await Promise.all([
+    published('maven'), published('moksha'), published('cli'), published(creator), exists('https://registry.npmjs.org/' + creator),
+    exists(flutter), exists(flutter + '/versions/' + version)]);
+  const plan = { maven: !central, npm: !sdk || !cli || (named && !app), go: !tagged('sdk/servelet/go/v' + version), flutter: plugin && !current };
   const lines = ['## SDK ' + version, '',
     ...Object.entries(plan).map(([name, due]) => '- ' + name + ': ' + (due ? 'release' : 'nothing to do'))];
+  if (!named) lines.push('', 'npm has no ' + creator + ' package yet. The first version is published by hand. See sdk/README.md.');
   if (!plugin) lines.push('', 'pub.dev has no moksha package yet. The first version is published by hand. See sdk/README.md.');
   console.log(lines.join('\n'));
   if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, lines.join('\n') + '\n');
   if (process.env.GITHUB_OUTPUT)
     appendFileSync(process.env.GITHUB_OUTPUT, Object.entries(plan).map(entry => entry.join('=') + '\n').join(''));
 } else if (operation === 'state') {
-  if (!['maven', 'moksha', 'cli'].includes(target)) throw Error('Unknown target');
-  console.log(await published(target) ? 'published' : 'missing');
+  if (!['maven', ...packages].includes(target)) throw Error('Unknown target');
+  if (await published(target)) console.log('published');
+  else console.log(target !== creator || await exists('https://registry.npmjs.org/' + creator) ? 'missing' : 'new');
 } else if (operation === 'confirm') {
   const expected = 'sha512-' + createHash('sha512').update(readFileSync(file)).digest('base64');
   // The registry can take a few minutes to serve a version it has accepted.
@@ -73,10 +91,12 @@ if (operation === 'plan') {
   }
   console.log('Confirmed', target, version);
 } else if (operation === 'preflight') {
-  if (!['maven', 'moksha', 'cli', 'flutter'].includes(target)) throw Error('Unknown target');
+  if (!['maven', 'flutter', ...packages].includes(target)) throw Error('Unknown target');
   for (const url of maven) await check(url, target === 'maven' ? 404 : 200);
   if (target === 'cli') await check(npm('moksha'), 200);
-  if (['cli', 'moksha'].includes(target)) await check(npm(target), 404);
+  // The starter installs the CLI of its own version, so that must be public first.
+  if (target === creator) await check(npm('cli'), 200);
+  if (packages.includes(target)) await check(npm(target), 404);
   if (target === 'flutter') await check(flutter + '/versions/' + version, 404);
 } else if (operation === 'upload') {
   if (process.env.GITHUB_REF !== 'refs/heads/main' || !process.env.CENTRAL_USERNAME || !process.env.CENTRAL_PASSWORD)

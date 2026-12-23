@@ -89,6 +89,8 @@ jobs:
             echo '{"private":true,"type":"module"}' > package.json
             npm install --ignore-scripts --no-audit --no-fund --cache "$consumer/cache" "$out"/*.tgz
             node_modules/.bin/moksha doctor
+            node_modules/.bin/create-moksha-app my-app --yes
+            node_modules/.bin/moksha applet check my-app
             node --input-type=module -e "for(const sub of ['','/core','/contracts','/page'])await import('@nirvanacp/moksha'+sub)"
           )
           mkdir stage
@@ -182,9 +184,9 @@ jobs:
         env:
           DIGEST: ${{ needs.build.outputs.digest }}
         run: cd stage && echo "$DIGEST  SHA256SUMS" | sha256sum -c - && sha256sum -c SHA256SUMS
-      # npm uses trusted publishing when the package has it. A new package needs NPM_TOKEN once,
-      # because npm only accepts a trusted publisher for a package that already exists.
-      - name: Publish the SDK, then the CLI
+      # npm uses trusted publishing when the package has it, and only accepts a trusted publisher for
+      # a package that exists. The first create-moksha-app is therefore published by hand.
+      - name: Publish the SDK, the CLI, then create-moksha-app
         env:
           NPM_TOKEN: ${{ secrets.NPM_TOKEN }}
         run: |
@@ -194,11 +196,16 @@ jobs:
             echo '//registry.npmjs.org/:_authToken=${NPM_TOKEN}' > "$NPM_CONFIG_USERCONFIG"
           fi
           version=$(node -p "require('./package.json').version")
-          for name in moksha cli; do
+          for name in moksha cli create-moksha-app; do
             state=$(node tools/release/registries.mjs state "$name")
             if [ "$state" = published ]; then echo "$name $version is already published"; continue; fi
+            if [ "$state" = new ]; then
+              echo "::warning::npm has no $name package yet. Publish the first version by hand. See sdk/README.md."
+              continue
+            fi
             node tools/release/registries.mjs preflight "$name"
             file="stage/nirvanacp-$name-$version.tgz"
+            if [ "$name" = create-moksha-app ]; then file="stage/$name-$version.tgz"; fi
             npm publish "./$file" --access public --provenance --ignore-scripts
             node tools/release/registries.mjs confirm "$name" "$file"
           done
