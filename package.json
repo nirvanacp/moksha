@@ -24,7 +24,7 @@
     "app:version": "node tools/version.mjs",
     "release:private": "node tools/release/private.mjs",
     "verify:android": "node tools/verification/android.mjs",
-    "test": "node tools/build/javascript.mjs && node --test \"cli/moksha/test/**/*.test.mjs\"",
+    "test": "node tools/build/javascript.mjs && node --test \"cli/*/test/*.test.mjs\" \"contracts/test/*.test.mjs\" \"sdk/test/*.test.mjs\" \"sdk/{core,page}/test/*.test.mjs\" \"tools/test/*.test.mjs\"",
     "build:local": "npm run typecheck && node tools/build/local.mjs",
     "generate": "node tools/codegen/generate.mjs",
     "check:generated": "node tools/codegen/generate.mjs --check",

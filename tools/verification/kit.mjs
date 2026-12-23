@@ -15,7 +15,7 @@ const run = (cwd, command, args) => execFileSync(command, args, {
 const moksha = (cwd, ...args) => JSON.parse(run(cwd, process.execPath, [cli, ...args, '--json'])).result;
 
 try {
-  console.log(run(root, process.execPath, ['--test', 'cli/moksha/test/tools/kit.test.mjs']));
+  console.log(run(root, process.execPath, ['--test', 'cli/moksha/test/kit.test.mjs']));
   for (const args of [
     ['create', 'hosted', '--target', 'web', '--mode', 'hosted'],
     ['create', 'hosted', '--target', 'react-web', '--mode', 'hosted'],

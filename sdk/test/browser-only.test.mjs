@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import path from "node:path";
 import { build } from "esbuild";
-import { SDK_OPTIONS } from "../../../tools/build/javascript.mjs";
+import { SDK_OPTIONS } from "../../tools/build/javascript.mjs";
 
 // Website adapters and renderer bindings must stay independent of the CLI.
 test("the SDK bundles only browser code", async () => {

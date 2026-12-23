@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { resolve } from 'node:path';
-import { checkCompilationLimits, inspectModule } from '../../src/servelet/build.mjs';
+import { checkCompilationLimits, inspectModule } from '../src/servelet/build.mjs';
 
 function u32(value) {
   return value < 128 ? [value] : [(value & 127) | 128, ...u32(value >>> 7)];
@@ -27,7 +27,7 @@ test('rejects oversized Wasm declarations before compilation and catches truncat
 });
 
 test('invalid workspace does not break help or print a stack trace', () => {
-  const cli = resolve(import.meta.dirname, '../../bin/moksha.mjs');
+  const cli = resolve(import.meta.dirname, '../bin/moksha.mjs');
   for (const home of ['.', '/nonexistent']) {
     const run = args => spawnSync(process.execPath, [cli, ...args, '--json'], {
       encoding: 'utf8', env: { ...process.env, MOKSHA_HOME: home },

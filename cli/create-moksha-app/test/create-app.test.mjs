@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
-const command = fileURLToPath(new URL('../../../create-moksha-app/bin/create-moksha-app.mjs', import.meta.url));
+const command = fileURLToPath(new URL('../bin/create-moksha-app.mjs', import.meta.url));
 const preload = source => ['--import', 'data:text/javascript,' + encodeURIComponent(source)];
 // A pipe that the command treats as a terminal, so that a test can type the answers.
 const terminal = preload('process.stdin.isTTY = process.stdout.isTTY = true; process.stdin.setRawMode = () => process.stdin;');

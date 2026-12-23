@@ -163,7 +163,7 @@ const required = suites.get(suite);
 if (!required) throw new Error('Unknown suite. Choose core, shell or ' + [...suites.keys()].join(' or '));
 
 const direct = suite === 'shell-direct';
-const project = resolve(root, direct ? 'apps/moksha' : 'tests/integration/embedded');
+const project = resolve(root, direct ? 'apps/moksha' : 'tests/android/embedded');
 const variant = direct ? 'developer' : 'debug';
 const results = resolve(project, 'build/outputs/androidTest-results/connected', variant);
 // A kernel-owned lock is released even when the Node process is killed.

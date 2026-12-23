@@ -5,7 +5,7 @@ import { mkdtempSync, rmSync, readFileSync, statSync } from 'node:fs';
 import { resolve } from 'node:path';
 
 const root = resolve(import.meta.dirname, '../..');
-const project = resolve(root, 'tests/integration/provider');
+const project = resolve(root, 'tests/android/provider');
 const { ANDROID_HOME: sdk, ANDROID_SERIAL: serial } = process.env;
 const [, , device, application] = process.argv;
 if (!sdk || !/^emulator-\d+$/.test(device) || serial !== device || application !== 'computer.nirvana.moksha.dev')

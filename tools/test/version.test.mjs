@@ -8,7 +8,7 @@ import { dirname, join, resolve } from 'node:path';
 test('version set aligns both lockfiles, SDKs and consumer dependencies', t => {
   const cwd = mkdtempSync(join(tmpdir(), 'moksha-version-'));
   t.after(() => rmSync(cwd, { recursive: true, force: true }));
-  const root = resolve(import.meta.dirname, '../../../..');
+  const root = resolve(import.meta.dirname, '../..');
   const run = (...args) => execFileSync(process.execPath, ['tools/version.mjs', ...args], { cwd });
   const source = file => readFileSync(join(root, file), 'utf8');
   const version = JSON.parse(source('package.json')).version;

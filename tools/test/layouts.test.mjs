@@ -3,10 +3,10 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { after, describe, test } from "node:test";
-import { findApplets } from "../../../../tools/workspace.mjs";
+import { findApplets } from "../workspace.mjs";
 import { realpath } from "node:fs/promises";
 
-const { cases } = JSON.parse(await readFile(new URL("./layouts.json", import.meta.url), "utf8"));
+const { cases } = JSON.parse(await readFile(new URL("../../tests/fixtures/layouts.json", import.meta.url), "utf8"));
 const temporary = [];
 after(() => Promise.all(temporary.map(directory => rm(directory, { recursive: true, force: true }))));
 
