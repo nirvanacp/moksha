@@ -1,3 +1,7 @@
+## 0.11.0
+
+- Match the version of the other Moksha SDKs. The Flutter API is unchanged.
+
 ## 0.10.0
 
 - Match the version of the other Moksha SDKs. The Flutter API is unchanged.
