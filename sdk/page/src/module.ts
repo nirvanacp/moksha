@@ -64,7 +64,20 @@ export interface FeedOptions {
   persist?: boolean;
   /** List shape: the most records the feed keeps (default `FEED_RECORDS_MAX`, 150). */
   max?: number;
+  /** Keyed feeds only: fetches an entity when a watch wants it. See `FeedLoad`. */
+  load?: FeedLoad;
 }
+
+/**
+ * Fills one entity of a keyed feed. Runs when the first watch of `key` opens, and again when one
+ * opens after the last closed, even if the entity was published before. `signal` aborts when the
+ * last watch closes or the page stops; pass it to `fetch`. After that, writes to `feed` are
+ * ignored. A throw or a rejection before the first publish is the error its watches report, as
+ * `SERVICE_FAILURE` unless the error's `code` is one of Moksha's; a later one is logged and the
+ * published state stays. The key comes from the applet: check it
+ * before building a URL from it.
+ */
+export type FeedLoad = (key: string, signal: AbortSignal, feed: FeedHandle) => void | Promise<void>;
 
 /**
  * A reader the module feeds itself, from `start`, instead of reading the DOM: a watch on it
@@ -261,6 +274,10 @@ export function definePageModule(definition: PageModuleDefinition): PageModule {
       if (reader.shape !== undefined && reader.shape !== "list" && reader.shape !== "value") fail(`${at}.shape`, 'must be "list" or "value"');
       if (reader.keyed !== undefined && typeof reader.keyed !== "boolean") fail(`${at}.keyed`, "must be a boolean");
       if (reader.persist !== undefined && typeof reader.persist !== "boolean") fail(`${at}.persist`, "must be a boolean");
+      if (reader.load !== undefined) {
+        if (typeof reader.load !== "function") fail(`${at}.load`, "must be a function");
+        if (reader.keyed !== true) fail(`${at}.load`, "applies to a keyed feed only");
+      }
       if (reader.max !== undefined) {
         if (reader.shape === "value") fail(`${at}.max`, "applies to a list feed only");
         if (!Number.isInteger(reader.max) || reader.max < 1) fail(`${at}.max`, "must be a positive integer");
