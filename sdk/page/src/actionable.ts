@@ -38,9 +38,10 @@ export function blocker(element: Element, wait: { scrolledAt?: string } = {}, po
   const root = element.getRootNode() as Document | ShadowRoot;
   const look = () => root.elementFromPoint?.(...pointOf(rect)) ?? null;
   let hit = look();
-  // Inside the viewport, but scrolled out of sight within a list or a sheet of the page.
-  if (hit !== null && !element.contains(hit) && wait.scrolledAt !== at && clipped(element, ...pointOf(rect))) {
-    element.scrollIntoView({ block: "nearest", inline: "nearest", behavior: "instant" });
+  // Inside the viewport, but scrolled out of sight within a list or a sheet of the page, or under a bar that stays in place.
+  const under = hit !== null && !element.contains(hit) && wait.scrolledAt !== at ? hidden(element, hit, ...pointOf(rect)) : null;
+  if (under) {
+    element.scrollIntoView({ block: under === "bar" ? "center" : "nearest", inline: "nearest", behavior: "instant" });
     rect = element.getBoundingClientRect();
     wait.scrolledAt = `${rect.left},${rect.top},${rect.width},${rect.height}`;
     hit = look();
@@ -50,6 +51,16 @@ export function blocker(element: Element, wait: { scrolledAt?: string } = {}, po
   if (hit === element || element.contains(hit)) return null;
   if (hit.localName === "label" && (hit as HTMLLabelElement).control === element) return null;
   return "covered";
+}
+
+/** What scrolling can bring this point of the element out from: an ancestor that scrolls, or a fixed or sticky bar. */
+function hidden(element: Element, hit: Element, x: number, y: number): "clip" | "bar" | null {
+  if (clipped(element, x, y)) return "clip";
+  for (let cover: Element | null = hit; cover && !cover.contains(element); cover = cover.parentElement) {
+    // A dialog or its backdrop also stays in place, but it covers the page wherever it is scrolled.
+    if (/fixed|sticky/.test(getComputedStyle(cover).position)) return cover.getBoundingClientRect().height < innerHeight / 2 ? "bar" : null;
+  }
+  return null;
 }
 
 /** Whether an ancestor that scrolls hides this point of the element. */
