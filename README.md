@@ -40,8 +40,8 @@ flowchart LR
     P <-->|Website requests and responses| B["Website servers"]
 ```
 
-1. The page adapter reads values from the page and publishes them as a named stream called a **feed**.
-2. The screen subscribes to the feed. It gets the current values first and then each change.
+1. The page adapter defines a named stream of data called a **feed**. It can publish values as the page loads or fetch them on demand.
+2. The screen subscribes to the feed. For example, the first subscription to an article ID can start a load for that article. Other subscribers to the same key share the load and receive updates.
 3. When the user taps a control, the screen sends a command. The adapter finds the matching control and the browser performs the interaction.
 4. The website sends its own request to its servers. The adapter reads the page again to learn the outcome.
 
