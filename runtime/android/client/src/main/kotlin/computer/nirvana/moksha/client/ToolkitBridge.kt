@@ -375,6 +375,10 @@ class ToolkitBridge(private val activity: Activity, private val host: ToolkitHos
                 val path = body.opt("path") as? String ?: return failed(FailureCode.invalidInput)
                 client.loadPath(site(), path).thenApply { JSONObject().put("handled", it) }
             }
+            "openPath" -> {
+                val path = body.opt("path") as? String ?: return failed(FailureCode.invalidInput)
+                client.openPath(site(), path, body.optBoolean("back")).thenApply { JSONObject().put("handled", it) }
+            }
             "showWebsite" -> sheet(body).let { sheet ->
                 val visible = body.optBoolean("visible", true)
                 if (visible && sheet != null) client.showWebsite(site(), sheet) else client.showWebsite(site(), visible)

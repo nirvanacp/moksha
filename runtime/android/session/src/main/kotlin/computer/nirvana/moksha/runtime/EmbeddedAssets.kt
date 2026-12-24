@@ -7,6 +7,9 @@ import android.view.View
 import android.webkit.*
 import android.widget.FrameLayout
 import androidx.webkit.WebViewCompat
+import androidx.webkit.JavaScriptReplyProxy
+import computer.nirvana.moksha.NetBlock
+import computer.nirvana.moksha.PageBridge
 import computer.nirvana.moksha.WebViewSites
 import computer.nirvana.moksha.contracts.Versions
 import org.json.JSONObject
@@ -71,8 +74,11 @@ class EmbeddedAssets private constructor(
             }
             val name = manifest.getString("pageModule")
             require(name.endsWith(".js"))
-            val script = read(assets, name, 4 * 1024 * 1024, moduleHash)
-            require(script.isNotBlank())
+            val agent = read(assets, name, 4 * 1024 * 1024, moduleHash)
+            require(agent.isNotBlank())
+            // The network script comes first, so that it copies the website's earliest responses.
+            val net = assets.open("moksha-webview/net.js").use { it.readBytes().decodeToString() }
+            val script = PageBridge.of(agent).script(net) + "\n;\n" + agent
             return EmbeddedAssets(config, manifest.getString("appletId"), script, packaged, configurationHash + moduleHash)
         }
     }
@@ -109,8 +115,11 @@ class EmbeddedAssets private constructor(
                 site.port?.navigating(++site.generation)
                 window.online(context)
                 val target = Uri.parse(url)
-                if (target.scheme != "https" || target.encodedAuthority != uri.encodedAuthority)
+                if (target.scheme != "https" || target.encodedAuthority != uri.encodedAuthority) {
+                    // The network script does not run here, so nothing would lift the last page's rules.
+                    site.clearRules()
                     window.show(context, null) {}
+                }
             }
 
             override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
@@ -124,17 +133,18 @@ class EmbeddedAssets private constructor(
                 }
             }
         }
+        fun harden(page: WebView) = page.settings.apply {
+            allowFileAccess = false
+            allowContentAccess = false
+            javaScriptEnabled = true
+            domStorageEnabled = true
+            setGeolocationEnabled(false)
+            mediaPlaybackRequiresUserGesture = true
+        }
         site.layer = window.mount(context, container, foreground, background, configure = { page ->
             WebViewCompat.setProfile(page, profile)
             window.cookies = WebViewCompat.getProfile(page).cookieManager
-            page.settings.apply {
-                allowFileAccess = false
-                allowContentAccess = false
-                javaScriptEnabled = true
-                domStorageEnabled = true
-                setGeolocationEnabled(false)
-                mediaPlaybackRequiresUserGesture = true
-            }
+            harden(page)
             val gate = reader?.let { OwnerGate(profile, context, origin, it, window.files::clear) }
             gate?.changed = { epoch, verified ->
                 window.signal?.invoke("account", JSONObject().put("context", context)
@@ -145,7 +155,8 @@ class EmbeddedAssets private constructor(
                 hidden = { window.visible && !page.isFocusable && !window.inSight(context) && page.isAttachedToWindow && page.isShown },
                 dispatchInput = if (commands.isEmpty()) null else { events ->
                     computer.nirvana.moksha.Input.dispatch(page, events)
-                })
+                }, network = site::network,
+                files = if (window.files.enabled && commands.isNotEmpty()) window.files::forPage else null)
             site.port = port
             val feeds = specs("feeds").filterValues { it.has("launchFields") }
             if (feeds.isNotEmpty()) {
@@ -163,7 +174,11 @@ class EmbeddedAssets private constructor(
             site.port?.close()
             site.port = null
         }, onLost = { failure("contextReplaced") }, recover = { window.load(context, it, url) }, navigation = navigation,
-            links = "$profile-links")
+            links = "$profile-links", popups = { page ->
+                WebViewCompat.setProfile(page, profile)
+                harden(page)
+            })
+        site.layer.onUncovered = site::tellMedia
         return site
     }
 }
@@ -174,6 +189,31 @@ class EmbeddedSite internal constructor(
     internal var generation = 0L
     internal var port: WebsitePort? = null
     internal lateinit var layer: computer.nirvana.moksha.browser.BrowserLayer
+    private var held: JavaScriptReplyProxy? = null
+
+    /** A message of the network script. A new document starts without rules. */
+    internal fun network(raw: String, channel: JavaScriptReplyProxy) {
+        val message = try { JSONObject(raw) } catch (_: org.json.JSONException) { return clearRules() }
+        when (message.optString("type")) {
+            NetBlock.DOCUMENT -> clearRules()
+            NetBlock.BLOCK -> layer.blocking = NetBlock.of(message)
+            NetBlock.HOLD_MEDIA -> {
+                held = channel.takeIf { message.optBoolean("on") }
+                tellMedia()
+            }
+        }
+    }
+
+    internal fun clearRules() {
+        held = null
+        layer.blocking = NetBlock.NONE
+    }
+
+    @SuppressLint("RequiresFeature") // The channel exists only where the feature does.
+    internal fun tellMedia() {
+        held?.postMessage(if (layer.uncovered) NetBlock.SHOWN else NetBlock.COVERED)
+    }
+
     fun start() = window.load(context, layer.page, url)
     fun reveal(show: Boolean) = window.reveal(context, show)
 }

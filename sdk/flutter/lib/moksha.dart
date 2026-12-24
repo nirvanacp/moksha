@@ -344,6 +344,16 @@ final class MokshaSession {
   Future<bool> loadPath(String context, String path) async =>
       (await _call('loadPath', {'context': context, 'path': path}))['handled'];
 
+  /// Moves the site to [path] within its document and completes with true once
+  /// the account is proven there. On false use [loadPath].
+  Future<bool> openPath(String context, String path,
+          {bool back = false}) async =>
+      (await _call('openPath', {
+        'context': context,
+        'path': path,
+        'back': back
+      }))['handled'];
+
   /// Completes with true once the page has painted and is in front. Call it
   /// right after [loadPath].
   Future<bool> showWebsite(String context,

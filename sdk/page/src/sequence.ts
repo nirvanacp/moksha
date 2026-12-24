@@ -89,7 +89,14 @@ export async function runSequence(sequence: Sequence, context: SequenceContext):
       void context.progress("navigating", completed).catch(() => {});
     }
   });
-  const inner: InputContext = { records: context.records, stop, origins: context.origins, files: context.files };
+  const transfers = new Map<string, Promise<File[]>>();
+  const inner: InputContext = { records: context.records, stop, origins: context.origins, files: context.files && (ids => {
+    // A granted step is prepared twice, and its files must be sent once.
+    const key = ids.join();
+    let sent = transfers.get(key);
+    if (!sent) transfers.set(key, sent = context.files!(ids));
+    return sent;
+  }) };
   // The document is retiring: stop where we are. The agent drops the answer; the host answers the call.
   const retired = () => result(dispatched ? "unknown" : "failed", "RETIRED", "The page was retired");
 

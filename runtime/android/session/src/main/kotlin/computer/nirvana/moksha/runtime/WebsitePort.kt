@@ -7,6 +7,7 @@ import androidx.webkit.JavaScriptReplyProxy
 import androidx.webkit.WebMessageCompat
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
+import computer.nirvana.moksha.NetBlock
 import computer.nirvana.moksha.PageBridge
 import computer.nirvana.moksha.contracts.FailureCode
 import computer.nirvana.moksha.contracts.Versions
@@ -64,7 +65,9 @@ internal class WebsitePort(
     private val commands: Set<String> = emptySet(),
     private val hidden: () -> Boolean = { false },
     private val publish: suspend (String, String) -> String = bridge::report,
-    private val dispatchInput: ((JSONArray) -> Unit)? = null
+    private val dispatchInput: ((JSONArray) -> Unit)? = null,
+    private val network: (String, JavaScriptReplyProxy) -> Unit = { _, _ -> },
+    private val files: (suspend (List<String>) -> List<PageFile>?)? = null
 ) : Closeable {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val serialEvents = Mutex()
@@ -130,6 +133,7 @@ internal class WebsitePort(
                 if (!closed && main && source.toString() == origin && msg.type == WebMessageCompat.TYPE_STRING) {
                     heard = true
                     val raw = msg.data ?: return@addWebMessageListener
+                    if (raw.startsWith(NetBlock.MESSAGE)) return@addWebMessageListener network(raw, channel)
                     if (raw.length > Versions.MAX_BYTES || raw.toByteArray().size > Versions.MAX_BYTES) {
                         failure("overload")
                     } else {
@@ -377,6 +381,46 @@ internal class WebsitePort(
         }))
     }
 
+    private class Visit(val id: String, val done: (Boolean) -> Unit)
+    private var visiting: Visit? = null
+
+    /** Ask the document to move itself. A newer visit answers false for the one before it. */
+    fun visit(path: String, back: Boolean, done: (Boolean) -> Unit) {
+        if (reply == null || !acceptsInput) return done(false)
+        val visit = Visit((++serial).toString(), done)
+        endVisit(visiting, false)
+        visiting = visit
+        main.postAtTime({ endVisit(visit, false) }, visit, android.os.SystemClock.uptimeMillis() + 5000)
+        call("visit", JSONObject().put("path", path).put("back", back), visit.id)
+    }
+
+    private fun endVisit(visit: Visit?, moved: Boolean) {
+        if (visit == null || visiting !== visit) return
+        visiting = null
+        main.removeCallbacksAndMessages(visit)
+        visit.done(moved && acceptsInput)
+    }
+
+    private fun finishVisit(params: JSONObject): Boolean {
+        val visit = visiting ?: return false
+        if (params.opt("callId") != visit.id) return false
+        val view = params.optJSONObject("value")
+        if (!params.optBoolean("ok") || view == null) {
+            endVisit(visit, false)
+            return true
+        }
+        val url = view.getString("url")
+        val incarnation = generation
+        scope.launch {
+            // The page answers before the WebView has reported its new address to this process.
+            withTimeoutOrNull(1000) { while (page.url != url) delay(16) }
+            val moved = generation == incarnation && visiting === visit &&
+                try { observe(url, view.getLong("n")) } catch (_: ProviderFailure) { false }
+            endVisit(visit, moved)
+        }
+        return true
+    }
+
     private fun authorize(params: JSONObject, trusted: Boolean): Boolean {
         val action = active ?: return false
         if (action.readId != null || action.id != params.optString("callId") || action.url != page.url ||
@@ -399,6 +443,37 @@ internal class WebsitePort(
             action.finish()
             false
         }
+    }
+
+    /** Send picked files to the page of the running action, and only to that page. */
+    private suspend fun answerFiles(request: Long, params: JSONObject, channel: JavaScriptReplyProxy) {
+        val action = active
+        val ids = params.optJSONArray("ids")?.let { list -> (0 until list.length()).map(list::optString) }.orEmpty()
+        fun current() = !closed && reply === channel && active === action && action != null && action.readId == null &&
+            action.id == params.optString("callId") && action.url == page.url && action.turn == turn && hidden()
+        val picked = if (current()) files?.invoke(ids) else null
+        if (closed || reply !== channel) return
+        val answer = JSONObject().put("type", "response").put("documentId", document).put("requestId", request)
+        if (picked == null || !current()) {
+            answer.put("error", JSONObject().put("code", "FILE_UNAVAILABLE").put("message", "The picked files are not available"))
+        } else {
+            postFiles(picked, channel)
+            answer.put("result", JSONObject().put("count", picked.size))
+        }
+        channel.postMessage(answer.toString())
+    }
+
+    @android.annotation.SuppressLint("RequiresFeature") // The page asks only when its hello offered this.
+    private fun postFiles(picked: List<PageFile>, channel: JavaScriptReplyProxy) {
+        val token = ++serial
+        // The page knows these messages by how they start, so the type is written first.
+        fun text(type: String, body: JSONObject = JSONObject()) = """{"type":"$type",""" + body.put("token", token).toString().drop(1)
+        picked.forEachIndexed { index, file ->
+            channel.postMessage(text("moksha.file", JSONObject().put("index", index).put("name", file.name)
+                .put("mime", file.mime).put("size", file.bytes.size)))
+            channel.postMessage(file.bytes)
+        }
+        channel.postMessage(text("moksha.filesEnd"))
     }
 
     private fun finishCommand(params: JSONObject): Boolean {
@@ -698,6 +773,7 @@ internal class WebsitePort(
         // An unanswered hello counts too: reusing its generation would have the next page refused.
         if (closed || !heard) return
         require(nextGeneration > generation)
+        endVisit(visiting, false)
         lockAccount()
         launches.toList().forEach { it.close() }
         // The renderer may not know a document whose handshake is unfinished, and refuses its loss.
@@ -730,10 +806,13 @@ internal class WebsitePort(
                 validateOrigin()
                 document = fresh.getString("documentId")
             }
-            if (reply != null || message.getInt("protocol") != Versions.PROTOCOL ||
-                !observe(message.getString("url"), 0)) return
+            // A single-page site can move with the history API before its hello is read. The same
+            // document then reports its old address, so bind it at the current one. observe checks the origin.
+            val url = page.url ?: message.getString("url")
+            if (reply != null || message.getInt("protocol") != Versions.PROTOCOL || !observe(url, 0)) return
             reply = channel
             binding.getJSONObject("limits").put("trustedInput", dispatchInput != null)
+                .put("pageFiles", files != null && WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_ARRAY_BUFFER))
             channel.postMessage(binding.put("generation", generation).toString())
             watches.forEach { (id, watch) -> open(id, watch.spec) }
             return
@@ -742,12 +821,17 @@ internal class WebsitePort(
             message.optString("type") != "request") return
         val params = message.getJSONObject("params")
         val method = message.getString("method")
+        if (method == "page.files") {
+            // Reading takes a while, and the page must still be able to stop the action meanwhile.
+            scope.launch { answerFiles(message.getLong("requestId"), params, channel) }
+            return
+        }
         val applied = when (method) {
             "page.progress" -> authorize(params, false)
             "page.input" -> authorize(params, true)
             "page.emit" -> emit(params)
             "page.result" -> {
-                if (!finishAccount(params) && !finishCommand(params) && !params.getBoolean("ok")) failure("readerFailed")
+                if (!finishVisit(params) && !finishAccount(params) && !finishCommand(params) && !params.getBoolean("ok")) failure("readerFailed")
                 true
             }
             else -> false
@@ -865,6 +949,7 @@ internal class WebsitePort(
         closed = true
         scope.cancel()
         pendingReaders.clear()
+        endVisit(visiting, false)
         lockAccount()
         launches.toList().forEach { it.close() }
         if (reply != null) bridge.signal(context, """{"kind":"lost","generation":$generation}""")

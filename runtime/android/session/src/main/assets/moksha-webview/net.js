@@ -1,7 +1,7 @@
-// The network tap and resource blocking for a website context in Android WebView. `WebViewPage`
-// puts this script in front of the applet's page agent in one document-start script, on the
-// context's declared origins only, so it runs in every top-level document there before the agent
-// and before any website script.
+// The network tap and resource blocking for a website context in Android WebView. `WebViewPage` in
+// the Moksha app and `EmbeddedAssets` in a native applet put this script in front of the applet's
+// page agent in one document-start script, on the context's declared origins only, so it runs in
+// every top-level document there before the agent and before any website script.
 //
 // Contract, the same as GeckoView's `bridge.js` gives:
 //

@@ -108,6 +108,9 @@ class Session private constructor(private val client: NativeSession, val failure
     suspend fun diagnostic(category: String, elapsedMs: Int): Unit = client.diagnostic(category, elapsedMs).awaitResult()
     suspend fun back(): Boolean = client.back().awaitResult()
     suspend fun loadPath(context: String, path: String): Boolean = client.loadPath(context, path).awaitResult()
+    /** Moves the site to [path] within its document and answers true once the account is proven there. On false use [loadPath]. */
+    suspend fun openPath(context: String, path: String, back: Boolean = false): Boolean =
+        client.openPath(context, path, back).awaitResult()
     /** Returns true once the page has painted and is in front. Call it right after [loadPath]. */
     suspend fun showWebsite(context: String, visible: Boolean = true): Boolean =
         client.showWebsite(context, visible).awaitResult()

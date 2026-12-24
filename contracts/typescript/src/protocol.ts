@@ -36,6 +36,8 @@ export interface Limits {
    * after a tap, and attach picked files to a page (`attachFiles`). Absent in an older Moksha.
    */
   userActions?: boolean;
+  /** A command can attach picked files to its page (`attachFiles`), without the other user actions. */
+  pageFiles?: boolean;
   /** The foreground can let a hidden page use one website feature once (`context.grant`). Absent in an older Moksha. */
   grants?: boolean;
   /** The host rests covered contexts and takes `context.hold`. Absent in an older Moksha. */
@@ -557,7 +559,7 @@ export type PageOp =
   | "watch.open" | "watch.close" | "watch.resync"
   | "click" | "longPress" | "hover" | "unhover" | "focus" | "blur"
   | "fill" | "type" | "press" | "select" | "check" | "scroll" | "submit" | "attachFiles"
-  | "wait" | "run" | "invoke";
+  | "wait" | "run" | "invoke" | "visit";
 
 /** Evidence that an input took effect: an element state, or a read whose value must be truthy. */
 export type Evidence =

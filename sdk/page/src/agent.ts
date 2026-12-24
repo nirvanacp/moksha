@@ -31,6 +31,8 @@ import { debug, startPageDebug } from "./debug.js";
 
 const READS = new Set(["info", "read", "inspect", "watch.open", "watch.close", "watch.resync", "wait"]);
 const INPUTS = new Set(["click", "longPress", "hover", "unhover", "focus", "blur", "fill", "type", "press", "select", "check", "scroll", "submit", "attachFiles"]);
+/** History moves arrive in a later task, but never take long when the entry belongs to this document. */
+const VISIT_MS = 1000;
 const WATCH_ID = /^[A-Za-z0-9][A-Za-z0-9_.:-]{0,63}$/;
 
 let running = false;
@@ -224,7 +226,7 @@ function serve(connection: Connection, module: PageModule | undefined, view: Vie
       flush: () => watches.flush(),
       view: () => view.current().n,
       trusted: limits.trustedInput ? events => connection.request("page.input", { callId, events }).then(() => {}) : undefined,
-      files: limits.userActions ? ids => connection.request<{ count: number }>("page.files", { callId, ids }).then(({ count }) => received.take(count)) : undefined,
+      files: limits.userActions || limits.pageFiles ? ids => connection.request<{ count: number }>("page.files", { callId, ids }).then(({ count }) => received.take(count)) : undefined,
     };
   }
 
@@ -299,7 +301,29 @@ function serve(connection: Connection, module: PageModule | undefined, view: Vie
       return runSequence({ steps: args.steps, until: args.until, navigates: args.navigates === true, deadline: Math.min(deadline, own) }, sequenceContext(call));
     }
     if (op === "invoke") return invoke(call, deadline);
+    if (op === "visit") return visit(args, () => call.stopped || stopped);
     throw new PageError("UNKNOWN_OPERATION", `Unknown operation ${op}`);
+  }
+
+  /**
+   * Moves a single-page site to another of its addresses without loading a document, and answers
+   * with the view it reached. `back` returns to the entry before this one, which must be `path`.
+   */
+  async function visit(args: PageCallEvent["args"], stop: () => boolean): Promise<{ url: string; n: number }> {
+    const { path, back } = args;
+    if (typeof path !== "string" || !path.startsWith("/")) throw new PageError("INVALID_ARGUMENT", "path must start with /");
+    const target = new URL(path, location.origin);
+    if (target.origin !== location.origin) throw new PageError("INVALID_ARGUMENT", "path must stay on this site");
+    const there = () => location.pathname + location.search === target.pathname + target.search;
+    if (!there()) {
+      if (back === true) history.back();
+      else {
+        history.pushState({}, "", target.href);
+        dispatchEvent(new PopStateEvent("popstate", { state: history.state }));
+      }
+      if (!await waitUntil(there, VISIT_MS, stop)) throw new PageError("DEADLINE", "The site did not move to this address");
+    }
+    return { url: location.href, n: view.current().n };
   }
 
   /** Runs a command: its JSON value, `{ satisfied: true }` as a noop, or its steps as an `ActionResult`. */
@@ -388,14 +412,14 @@ function serve(connection: Connection, module: PageModule | undefined, view: Vie
       return answer(event.callId, { ok: false, error: { code: "INVALID_ARGUMENT", message: "A call needs op and args" } });
     }
     if (READS.has(event.op)) return void settle(() => read(call));
-    if (INPUTS.has(event.op) || event.op === "run" || event.op === "invoke") {
+    if (INPUTS.has(event.op) || event.op === "run" || event.op === "invoke" || event.op === "visit") {
       // Inputs run one at a time, in arrival order.
       queue = queue.then(() => {
         if (call.stopped) return;
         if (call.cancelled) return answer(event.callId, { ok: true, value: { outcome: "cancelled" } satisfies ActionResult });
         // The client chose this input for the view it saw. An earlier input that changed the view
         // (a same-document navigation) leaves it aimed at the wrong screen, so nothing is dispatched.
-        if (event.op !== "scroll" && view.current().n !== call.view) {
+        if (event.op !== "scroll" && event.op !== "visit" && view.current().n !== call.view) {
           const outcome: ActionResult = { outcome: "failed", code: "PRECONDITION_FAILED", message: "The page changed view before this input ran" };
           return answer(event.callId, { ok: true, value: outcome });
         }

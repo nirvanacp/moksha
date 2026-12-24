@@ -283,7 +283,8 @@ class EmbeddedRuntime @JvmOverloads constructor(
             onLost: () -> Unit = {},
             recover: ((WebView) -> Unit)? = null,
             navigation: android.webkit.WebViewClient? = null,
-            links: String? = null
+            links: String? = null,
+            popups: ((WebView) -> Unit)? = null
         ): BrowserLayer {
             check(Looper.myLooper() == Looper.getMainLooper())
             val activity = checkNotNull(owner) as Activity
@@ -294,7 +295,7 @@ class EmbeddedRuntime @JvmOverloads constructor(
             val controls = BrowserControls(activity)
             container.addView(controls, -1, -1)
             try {
-                val layer = BrowserLayer.attach(activity, controls.content, foreground, background, configure, retire, navigation) {
+                val layer = BrowserLayer.attach(activity, controls.content, foreground, background, configure, retire, navigation, popups) {
                     controls.hide()
                     if (recover != null) {
                         controls.show(R.string.moksha_lost, R.string.moksha_retry) {
@@ -341,13 +342,30 @@ class EmbeddedRuntime @JvmOverloads constructor(
             indices.first.mapValues { (_, index) -> java.net.URI(entries.getJSONObject(index).getString("startUrl")) }
         }
 
-        /** Only a root-relative GET on the origin packaged for this context. */
-        fun loadPath(context: String, path: String): Boolean {
-            check(Looper.myLooper() == Looper.getMainLooper())
+        /** A path with an optional query, which can only name an address on the packaged origin. */
+        private fun rooted(path: String): Boolean {
             if (path.length !in 1..8192 || !path.startsWith("/") || path.startsWith("//") ||
                 path.any { it == '\\' || it.isWhitespace() || it.isISOControl() }) return false
             val relative = try { java.net.URI(path) } catch (_: java.net.URISyntaxException) { return false }
             if (relative.isAbsolute || relative.rawAuthority != null || relative.rawFragment != null) return false
+            return true
+        }
+
+        /**
+         * Move a single-page site to [path] without loading a document. True means that it arrived and
+         * the account there is proven. On false the caller falls back to [loadPath].
+         */
+        fun openPath(context: String, path: String, back: Boolean, done: (Boolean) -> Unit) {
+            check(Looper.myLooper() == Looper.getMainLooper())
+            val site = actions[context]
+            if (!rooted(path) || site == null || layers[context]?.layer?.available != true) return done(false)
+            site.open(path, back, done)
+        }
+
+        /** Only a root-relative GET on the origin packaged for this context. */
+        fun loadPath(context: String, path: String): Boolean {
+            check(Looper.myLooper() == Looper.getMainLooper())
+            if (!rooted(path)) return false
             val surface = layers[context] ?: return false
             if (!surface.layer.available) return false
             val base = startUrls[context] ?: return false
