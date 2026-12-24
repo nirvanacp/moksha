@@ -730,8 +730,10 @@ internal class WebsitePort(
                 validateOrigin()
                 document = fresh.getString("documentId")
             }
-            if (reply != null || message.getInt("protocol") != Versions.PROTOCOL ||
-                !observe(message.getString("url"), 0)) return
+            // A single-page site can move with the history API before its hello is read. The same
+            // document then reports its old address, so bind it at the current one. observe checks the origin.
+            val url = page.url ?: message.getString("url")
+            if (reply != null || message.getInt("protocol") != Versions.PROTOCOL || !observe(url, 0)) return
             reply = channel
             binding.getJSONObject("limits").put("trustedInput", dispatchInput != null)
             channel.postMessage(binding.put("generation", generation).toString())
