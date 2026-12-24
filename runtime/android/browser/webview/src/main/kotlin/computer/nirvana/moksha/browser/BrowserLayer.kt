@@ -13,6 +13,9 @@ import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
 
+/** Whether a page is part of the applet's own layout, and who gets its touches. */
+enum class InPlace { NO, PICTURE, TOUCH }
+
 /** One window owns both surfaces. Covering keeps the document laid out and running. */
 class BrowserLayer private constructor(
     activity: Activity,
@@ -55,7 +58,14 @@ class BrowserLayer private constructor(
         private fun checkMain() = check(Looper.myLooper() == Looper.getMainLooper())
     }
 
-    val root = FrameLayout(activity)
+    val root: FrameLayout = object : FrameLayout(activity) {
+        // Input that a command sends goes to the page itself, so it does not pass through here.
+        override fun onInterceptTouchEvent(event: android.view.MotionEvent) = inPlace == InPlace.PICTURE
+    }
+    /** Kept across a replaced document. A visit to the site covers it for a while. */
+    internal var inPlace = InPlace.NO
+        private set
+    private var autoplay = false
     internal val sheet = AppletSheet(activity, foreground, background)
     private var active: WebView? = null
     /** Follows the active document. A replacement document starts over. */
@@ -133,6 +143,7 @@ class BrowserLayer private constructor(
             // A page of its own can still be in front or on its way out. The sheet belongs to that one.
             if (!sheet.open && !sheet.hasFocus()) sheet.requestFocus()
             if (!lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) next.onPause()
+            if (inPlace != InPlace.NO) place(inPlace, autoplay)
         } catch (error: Throwable) {
             if (active === next) detach(next, lost = false)
             throw error
@@ -163,6 +174,26 @@ class BrowserLayer private constructor(
         sheet.reset()
         sheet.visibility = if (show) View.GONE else View.VISIBLE
         if (!show && !sheet.hasFocus()) sheet.requestFocus()
+    }
+
+    /**
+     * Draw the page where the applet mounted it. It takes no part in focus unless the person uses it
+     * directly, so nothing here moves the applet's own focus to a page.
+     */
+    internal fun place(next: InPlace, autoplay: Boolean) {
+        checkMain()
+        check(!closed)
+        inPlace = next
+        this.autoplay = autoplay
+        val page = active ?: return
+        val used = next == InPlace.TOUCH
+        if (!used && page.hasFocus()) page.clearFocus()
+        page.isFocusable = used
+        page.isFocusableInTouchMode = used
+        page.importantForAccessibility = if (used) View.IMPORTANT_FOR_ACCESSIBILITY_AUTO
+            else View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
+        page.settings.mediaPlaybackRequiresUserGesture = !autoplay || next == InPlace.NO
+        sheet.visibility = if (next == InPlace.NO) View.VISIBLE else View.GONE
     }
 
     /** Input and accessibility follow the surface in front. Its movement is a separate concern. */

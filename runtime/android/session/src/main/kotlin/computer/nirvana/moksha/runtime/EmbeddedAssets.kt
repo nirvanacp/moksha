@@ -3,6 +3,8 @@ package computer.nirvana.moksha.runtime
 import android.annotation.SuppressLint
 import android.content.res.AssetManager
 import android.net.Uri
+import android.os.Handler
+import android.os.Looper
 import android.view.View
 import android.webkit.*
 import android.widget.FrameLayout
@@ -25,6 +27,15 @@ class EmbeddedAssets private constructor(
     companion object {
         private fun digest(bytes: ByteArray) = MessageDigest.getInstance("SHA-256").digest(bytes)
             .joinToString("") { "%02x".format(it) }
+
+        private val HANDLE = Regex("[0-9a-f]{32}")
+
+        /** The browser profile's name. Without a handle it is the one that every applet already has. */
+        internal fun profile(applet: String, handle: String?): String {
+            if (handle == null) return "moksha-" + digest(applet.toByteArray()).take(32)
+            require(HANDLE.matches(handle)) { "A profile handle is 32 lowercase hexadecimal digits" }
+            return "moksha-" + digest("$applet\u0000profile\u0000$handle".toByteArray()).take(32)
+        }
 
         private fun read(assets: AssetManager, name: String, limit: Int, hash: String): String {
             require(name.matches(Regex("[a-zA-Z0-9_-]+[.](json|js)")))
@@ -77,9 +88,23 @@ class EmbeddedAssets private constructor(
         }
     }
 
+    /** The ordinary profile has no handle, so it cannot be erased here. */
+    fun removeProfile(context: android.content.Context, handle: String): Boolean {
+        check(Looper.myLooper() != Looper.getMainLooper())
+        val name = profile(applet, handle)
+        val erased = java.util.concurrent.FutureTask { WebViewSites.delete(context, name) }
+        Handler(Looper.getMainLooper()).post(erased)
+        return erased.get() && LaunchCache.erase(context, applet, name)
+    }
+
     @SuppressLint("SetJavaScriptEnabled", "RequiresFeature")
     fun mount(window: EmbeddedRuntime.Window, context: String, container: FrameLayout,
-              foreground: View, background: Int, failure: (String) -> Unit): EmbeddedSite {
+              foreground: View, background: Int, failure: (String) -> Unit): EmbeddedSite =
+        mount(window, context, container, foreground, background, SiteOptions(), failure)
+
+    fun mount(window: EmbeddedRuntime.Window, context: String, container: FrameLayout,
+              foreground: View, background: Int, options: SiteOptions,
+              failure: (String) -> Unit): EmbeddedSite {
         check(window.configuration == configuration)
         val manifest = JSONObject(configuration)
         val contexts = manifest.getJSONArray("contexts")
@@ -91,7 +116,7 @@ class EmbeddedAssets private constructor(
         val origins = manifest.getJSONArray("origins")
         require((0 until origins.length()).any { origins.getString(it) == origin })
         check(WebViewSites.profilesSupported()) { "Isolated WebView profiles unavailable" }
-        val profile = "moksha-" + digest(applet.toByteArray()).take(32)
+        val profile = profile(applet, window.profile)
         fun specs(group: String): Map<String, JSONObject> {
             val entries = manifest.getJSONObject(group)
             return entries.keys().asSequence().associateWith(entries::getJSONObject)
@@ -124,7 +149,7 @@ class EmbeddedAssets private constructor(
                 }
             }
         }
-        site.layer = window.mount(context, container, foreground, background, configure = { page ->
+        site.layer = window.mount(context, container, foreground, background, options, configure = { page ->
             WebViewCompat.setProfile(page, profile)
             window.cookies = WebViewCompat.getProfile(page).cookieManager
             page.settings.apply {
@@ -143,10 +168,12 @@ class EmbeddedAssets private constructor(
             val port = WebsitePort(page, window.bridge, context, ++site.generation, origin,
                 module, window::deliver, failure, gate, profile, commands.keys,
                 hidden = { window.visible && !page.isFocusable && !window.inSight(context) && page.isAttachedToWindow && page.isShown },
+                readable = { window.visible && !window.inSight(context) && page.isAttachedToWindow && page.isShown },
                 dispatchInput = if (commands.isEmpty()) null else { events ->
                     computer.nirvana.moksha.Input.dispatch(page, events)
                 })
             site.port = port
+            window.ports[context] = port
             val feeds = specs("feeds").filterValues { it.has("launchFields") }
             if (feeds.isNotEmpty()) {
                 window.launches[context] = LaunchFeeds(page.context, applet, schema, feeds,
@@ -160,6 +187,7 @@ class EmbeddedAssets private constructor(
         }, retire = {
             window.launches.remove(context)?.close()
             window.actions.remove(context)?.close()
+            window.ports.remove(context)
             site.port?.close()
             site.port = null
         }, onLost = { failure("contextReplaced") }, recover = { window.load(context, it, url) }, navigation = navigation,

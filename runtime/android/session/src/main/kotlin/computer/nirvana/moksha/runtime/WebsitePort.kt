@@ -63,6 +63,7 @@ internal class WebsitePort(
     private val profile: String = "",
     private val commands: Set<String> = emptySet(),
     private val hidden: () -> Boolean = { false },
+    private val readable: () -> Boolean = hidden,
     private val publish: suspend (String, String) -> String = bridge::report,
     private val dispatchInput: ((JSONArray) -> Unit)? = null
 ) : Closeable {
@@ -97,7 +98,8 @@ internal class WebsitePort(
     private var document = binding.optString("documentId")
     private val name = PageBridge.of(script).name
     private val main = android.os.Handler(android.os.Looper.getMainLooper())
-    internal val acceptsInput get() = !closed && hidden()
+    /** The account can be read while the person uses a page in place. Commands cannot run then. */
+    internal val acceptsProof get() = !closed && readable()
     internal val activeWatches: Int get() = watches.size
     private val watches = mutableMapOf<String, Watch>()
     private var reply: JavaScriptReplyProxy? = null
@@ -477,7 +479,7 @@ internal class WebsitePort(
         worker: LaunchWorker, query: LaunchQuery, clear: () -> Unit,
         draw: (JSONObject) -> Unit, ready: (LaunchWorker.Binding?) -> Unit,
     ) {
-        if (closed || query.privateRows && !acceptsInput) return ready(null)
+        if (closed || query.privateRows && !acceptsProof) return ready(null)
         fun attach(proof: OwnerGate.Proof?) {
             if (closed || query.privateRows && proof == null) return ready(null)
             val binding = worker.bind(query, proof, clear, draw) { launches.remove(it) }
@@ -527,7 +529,7 @@ internal class WebsitePort(
 
     private fun prove(reset: Boolean, done: (OwnerGate.Proof?) -> Unit) {
         val gate = owner ?: return done(null)
-        if (!acceptsInput || account != null) return done(null)
+        if (!acceptsProof || account != null) return done(null)
         if (reset) lockAccount()
         val url = page.url
         if (reply == null || url == null) return done(null)
@@ -536,7 +538,7 @@ internal class WebsitePort(
         scope.launch {
             try {
                 if (!observe(url, expectedTurn) || generation != incarnation || turn != expectedTurn ||
-                    !acceptsInput || account != null || reply == null || page.url != url) return@launch done(null)
+                    !acceptsProof || account != null || reply == null || page.url != url) return@launch done(null)
                 beginProof(gate, url, done)
             } catch (_: Exception) { done(null) }
         }
@@ -560,14 +562,14 @@ internal class WebsitePort(
     private class HeldFiles(val files: WindowFiles, val expected: String) : ProofWaiters()
 
     private fun ProofWaiters.join(done: (OwnerGate.Proof?) -> Unit) {
-        if (!acceptsInput || waiters.size >= 32) return done(null)
+        if (!acceptsProof || waiters.size >= 32) return done(null)
         waiters.add(done)
     }
 
     private fun ProofWaiters.finish(proof: OwnerGate.Proof?) {
         waiters.forEach { done ->
             // Earlier callbacks may have closed or navigated the window.
-            val live = proof?.takeIf { acceptsInput && owner?.accepts(it) == true }
+            val live = proof?.takeIf { acceptsProof && owner?.accepts(it) == true }
             try { done(live) } catch (_: RuntimeException) { failure("ownerChanged") }
         }
         waiters.clear()
@@ -595,7 +597,7 @@ internal class WebsitePort(
             prove(false) { proof ->
                 if (held !== selection) return@prove
                 held = null
-                if (acceptsInput && proof?.owner == selection.expected) selection.files.resume(context)
+                if (acceptsProof && proof?.owner == selection.expected) selection.files.resume(context)
                 else selection.files.clear()
                 selection.finish(proof)
             }
@@ -622,11 +624,34 @@ internal class WebsitePort(
         }
     }
 
+    private val controls = mutableMapOf<String, (String?) -> Unit>()
+
+    /** Local playback calls. They skip the renderer, prove nothing and never reach the action log. */
+    fun control(name: String, arguments: JSONObject, done: (String?) -> Unit) {
+        if (closed || reply == null || controls.size >= 32) return done(null)
+        val id = (++serial).toString()
+        controls[id] = done
+        main.postDelayed({ controls.remove(id)?.invoke(null) }, 5000)
+        call("control", JSONObject().put("name", name).put("args", arguments), id)
+    }
+
+    private fun finishControl(params: JSONObject): Boolean {
+        val done = controls.remove(params.optString("callId")) ?: return false
+        done(if (params.optBoolean("ok")) JSONObject().put("value", params.opt("value")).toString() else null)
+        return true
+    }
+
+    private fun dropControls() {
+        val waiting = controls.values.toList()
+        controls.clear()
+        waiting.forEach { it(null) }
+    }
+
     private suspend fun finishAccount(params: JSONObject): Boolean {
         val pending = account ?: return false
         if (params.optString("callId") != pending.call) return false
         val gate = checkNotNull(owner)
-        if (!acceptsInput || page.url != pending.url || pending.challenge.turn != turn ||
+        if (!acceptsProof || page.url != pending.url || pending.challenge.turn != turn ||
             !params.optBoolean("ok") || android.os.SystemClock.elapsedRealtime() >= pending.expires) {
             lockAccount()
             return true
@@ -638,7 +663,7 @@ internal class WebsitePort(
             val result = JSONObject(bridge.report(context,
                 JSONObject().put("kind", "owner").put("epoch", proof.epoch)
                     .put("generation", generation).put("turn", turn).toString()))
-            if (result.has("transportError") || !gate.accepts(proof) || !acceptsInput || page.url != pending.url) {
+            if (result.has("transportError") || !gate.accepts(proof) || !acceptsProof || page.url != pending.url) {
                 gate.invalidate()
                 completeProof(pending, null)
                 return true
@@ -693,6 +718,20 @@ internal class WebsitePort(
         return true
     }
 
+    /**
+     * A document says hello once. The website may already have changed its address in place since then, so
+     * this binds the address the browser reports now. A new document has a new generation and is refused here.
+     */
+    private suspend fun greet(): Boolean {
+        val incarnation = generation
+        repeat(5) {
+            val url = page.url ?: return false
+            if (observe(url, 0)) return true
+            if (closed || generation != incarnation || page.url == url) return false
+        }
+        return false
+    }
+
     /** Invalidate the old channel before trusting a hello from the next document. */
     fun navigating(nextGeneration: Long) {
         // An unanswered hello counts too: reusing its generation would have the next page refused.
@@ -703,6 +742,7 @@ internal class WebsitePort(
         // The renderer may not know a document whose handshake is unfinished, and refuses its loss.
         if (reply != null) bridge.signal(context, """{"kind":"lost","generation":$generation}""")
         reply = null
+        dropControls()
         heard = false
         active = null
         turn = 0L
@@ -731,7 +771,7 @@ internal class WebsitePort(
                 document = fresh.getString("documentId")
             }
             if (reply != null || message.getInt("protocol") != Versions.PROTOCOL ||
-                !observe(message.getString("url"), 0)) return
+                !greet()) return
             reply = channel
             binding.getJSONObject("limits").put("trustedInput", dispatchInput != null)
             channel.postMessage(binding.put("generation", generation).toString())
@@ -747,7 +787,7 @@ internal class WebsitePort(
             "page.input" -> authorize(params, true)
             "page.emit" -> emit(params)
             "page.result" -> {
-                if (!finishAccount(params) && !finishCommand(params) && !params.getBoolean("ok")) failure("readerFailed")
+                if (!finishControl(params) && !finishAccount(params) && !finishCommand(params) && !params.getBoolean("ok")) failure("readerFailed")
                 true
             }
             else -> false
@@ -869,6 +909,7 @@ internal class WebsitePort(
         launches.toList().forEach { it.close() }
         if (reply != null) bridge.signal(context, """{"kind":"lost","generation":$generation}""")
         reply = null
+        dropControls()
         bridge.detach(context, this)
         main.removeCallbacksAndMessages(null)
         watches.clear()

@@ -1,5 +1,6 @@
 package computer.nirvana.moksha.runtime
 
+import android.content.Context
 import android.view.View
 import android.widget.FrameLayout
 import computer.nirvana.moksha.client.EmbeddedTransport
@@ -18,6 +19,8 @@ internal abstract class WindowAssets(protected val assets: EmbeddedAssets) : App
         List(values.length()) { values.getString(it) }
     }
 
+    override fun removeProfile(context: Context, profile: String) = assets.removeProfile(context, profile)
+
 }
 
 internal class Attached(private val assets: EmbeddedAssets, private val window: EmbeddedRuntime.Window) : RuntimeWindow {
@@ -31,9 +34,13 @@ internal class Attached(private val assets: EmbeddedAssets, private val window: 
         get() = window.presentation
         set(value) { window.presentation = value }
 
-    override fun mount(context: String, container: FrameLayout, foreground: View, color: Int, error: (String) -> Unit) {
-        assets.mount(window, context, container, foreground, color, error).start()
+    override fun mount(context: String, container: FrameLayout, foreground: View, color: Int, options: SiteOptions,
+                       error: (String) -> Unit) {
+        assets.mount(window, context, container, foreground, color, options, error).start()
     }
+    override fun place(context: String, place: PagePlace) = window.place(context, place)
+    override fun control(context: String, name: String, arguments: String, done: (String?) -> Unit) =
+        window.control(context, name, arguments, done)
 
     override fun loadPath(context: String, path: String) = window.loadPath(context, path)
     override var placement: ((String, Float, Placement) -> Unit)?
@@ -47,6 +54,8 @@ internal class Attached(private val assets: EmbeddedAssets, private val window: 
     override fun cover(context: String, done: () -> Unit) = window.cover(context, done)
     override fun controls(context: String) = window.controls(context)
     override fun verifyAccount(context: String, done: (Boolean) -> Unit) = window.verifyAccount(context, done)
+    override fun accountScope(context: String, done: (String?) -> Unit) = window.accountScope(context, done)
+    override fun flushProfile(done: (Boolean) -> Unit) = window.flushProfile(done)
     override fun revision(context: String, command: String, target: String, done: (String?) -> Unit) =
         window.revision(context, command, target, done)
     override fun action(identity: Submission, arguments: String?, consume: Boolean, done: (String?, String?) -> Unit) =

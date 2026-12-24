@@ -32,7 +32,8 @@ data class SheetStyle(val title: String = "", val detail: String = "", @ColorInt
  */
 class WebsiteStage(private val activity: Activity, private val controls: BrowserControls,
                    private val layer: BrowserLayer, @ColorInt private val background: Int,
-                   private val profile: String?, private val host: Host) : AutoCloseable {
+                   private val profile: String?, private val host: Host,
+                   private val autoplay: Boolean = false) : AutoCloseable {
     interface Host {
         /** The site itself came to the front or left it. Links do not count. */
         fun site(visible: Boolean)
@@ -101,6 +102,14 @@ class WebsiteStage(private val activity: Activity, private val controls: Browser
         layer.arrived = { address -> if (siteShown && shown?.style?.until == address) cover() }
         controls.edges = { arrange() }
     }
+
+    /** A visit in progress keeps the page. The applet's layout takes it back when the visit ends. */
+    fun place(next: InPlace) {
+        check(!closed)
+        inPlace = next
+        if (!siteVisible && layer.available) layer.place(next, autoplay)
+    }
+    private var inPlace = InPlace.NO
 
     private fun report() =
         host.moved(sheet.translationY, sheet.open, if (sheet.open) sheet.position < 1f else sheet.position > 0f)
@@ -305,6 +314,7 @@ class WebsiteStage(private val activity: Activity, private val controls: Browser
         }
         val look = look(visit.style)
         layer.root.setBackgroundColor(look.paper)
+        if (visit.link == null) layer.place(InPlace.NO, autoplay)
         sheet.visibility = View.VISIBLE
         sheet.describe(visit.style.title, visit.style.detail, look)
         if (visit.link == null) layer.focus(true) else {
@@ -405,6 +415,7 @@ class WebsiteStage(private val activity: Activity, private val controls: Browser
             if (layer.available) {
                 layer.page.setOnTouchListener(null)
                 place(layer.page, 0, 0)
+                layer.place(inPlace, autoplay)
             }
             host.site(false)
         }

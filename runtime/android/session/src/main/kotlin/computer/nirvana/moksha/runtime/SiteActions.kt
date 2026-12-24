@@ -17,11 +17,23 @@ internal class SiteActions(
     private var owner: OwnerGate.Proof? = null
     private var closed = false
 
-    fun verify(done: (Boolean) -> Unit) {
-        if (closed || !port.acceptsInput) return done(false)
+    fun verify(done: (Boolean) -> Unit) = confirm { done(it != null) }
+
+    /** Never the account itself. The profile is part of the digest, so names cannot be compared across profiles. */
+    fun scope(done: (String?) -> Unit) = confirm { proof ->
+        done(proof?.let {
+            java.security.MessageDigest.getInstance("SHA-256")
+                .digest(org.json.JSONArray(listOf("scope", gate.profile, it.owner)).toString().toByteArray())
+                .joinToString("") { byte -> "%02x".format(byte) }
+        })
+    }
+
+    private fun confirm(done: (OwnerGate.Proof?) -> Unit) {
+        if (closed || !port.acceptsProof) return done(null)
         port.confirmAccount {
-            if (!closed && port.acceptsInput) owner = it
-            done(!closed && port.acceptsInput && it != null)
+            val live = it?.takeIf { !closed && port.acceptsProof }
+            if (!closed && port.acceptsProof) owner = live
+            done(live)
         }
     }
 
