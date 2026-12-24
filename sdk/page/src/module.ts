@@ -158,6 +158,13 @@ export interface NetResponse {
   body: string;
 }
 
+/** What one of the page's own WebSockets did. `url` has no query. `data` comes with a message only. */
+export interface SocketEvent {
+  url: string;
+  event: "open" | "message" | "close";
+  data?: string | ArrayBuffer;
+}
+
 /** What `start` receives. */
 export interface PageRuntime {
   net: {
@@ -167,6 +174,14 @@ export interface PageRuntime {
      * nothing on engines without support (`supported` false).
      */
     tap(patterns: string[], handler: (response: NetResponse) => void, options?: { requestBody?: boolean }): () => void;
+    /**
+     * A passive copy of what the page's own WebSockets receive, in order for each socket, for those
+     * whose address without its query contains one of `patterns`. What the page sends is never given.
+     * A socket can drop and come back, and what was sent meanwhile is lost: read the list again after
+     * a second `open`. Messages over 4 MiB are dropped. Returns an unsubscribe. Does nothing on
+     * engines without support, GeckoView among them, so keep another way to refresh.
+     */
+    tapSocket(patterns: string[], handler: (event: SocketEvent) => void): () => void;
     /**
      * Cancels the page's requests of `rule.types` and to `rule.urls` while the website is hidden;
      * Moksha lifts the rule while it shows the website. Each call replaces the rule. No-op without support.

@@ -7,6 +7,7 @@
 //
 //   window.__mokshaNet = {
 //     tap(patterns: string[], handler: (r: { url, method, status, body: string }) => void): () => void,
+//     tapSocket(patterns: string[], handler: (e: { url, event: "open" | "message" | "close", data? }) => void): () => void,
 //     holdMedia(on: boolean): void,  // Pause audio and video only while covered.
 //     block(rule: { types?: ("image" | "media" | "font")[], urls?: string[] }): void,
 //   }
@@ -26,6 +27,11 @@
 // - Early responses: from document start responses are kept, up to 8 MiB. The early window ends
 //   when the agent script has run, or after 10 s; then each tap made by that time gets its
 //   matches, in arrival order.
+// - `tapSocket`: `handler` gets a copy of what this document's own WebSockets receive, in order for
+//   each socket, when the address without its query contains one of `patterns`. `data` is a string
+//   or an ArrayBuffer of its own. What the page sends is never copied. A tap sees sockets made
+//   before and after it, from then on; nothing is kept for later. A message over 4 MiB, or one that
+//   arrives while the page shows a protected field, is dropped. WebView only.
 // - `block`: sends the rule to the shell, which answers matching requests of this hidden page with
 //   an empty response (`types` image through WebView's image switch, media and font by request;
 //   `urls` as `*` globs on the whole URL). The rule replaces the last one, holds for this document,
@@ -62,6 +68,7 @@
   const includes = String.prototype.includes;
   const toLowerCase = String.prototype.toLowerCase;
   const toUpperCase = String.prototype.toUpperCase;
+  const split = String.prototype.split;
   const NativeURL = URL;
   const NativeRequest = window.Request;
   const reject = Promise.reject.bind(Promise);
@@ -315,6 +322,64 @@
     } catch (error) { fail("a fetch copy failed", error); }
   }
 
+  // WebSocket: the page gets the browser's own socket, with one listener added. Its binaryType is
+  // read from each message and never set.
+  const socketTaps = [];
+  try {
+    const NativeSocket = window.WebSocket;
+    const construct = Reflect.construct;
+    const socketUrl = Object.getOwnPropertyDescriptor(NativeSocket.prototype, "url").get;
+    const messageData = Object.getOwnPropertyDescriptor(MessageEvent.prototype, "data").get;
+    const bufferSlice = ArrayBuffer.prototype.slice;
+    const blobBuffer = Blob.prototype.arrayBuffer;
+    const tell = (url, event, data) => {
+      if (event === "message" && !safeDocument()) return;
+      for (const tap of socketTaps.slice()) {
+        if (!matches(url, tap.patterns)) continue;
+        try { tap.handler(event === "message" ? { url, event, data: typeof data === "string" ? data : call(bufferSlice, data, 0) } : { url, event }); }
+        catch (error) { fail("a socket tap handler failed", error); }
+      }
+    };
+    const watchSocket = socket => {
+      const url = call(split, call(socketUrl, socket), "?")[0];
+      // Reading a blob takes a moment, so whatever comes after it waits its turn.
+      let last = null;
+      const next = (event, data) => {
+        const blob = data instanceof Blob;
+        if (!last && !blob) return tell(url, event, data);
+        const before = last;
+        const turn = last = (async () => {
+          try {
+            const read = blob ? call(blobBuffer, data) : data;
+            await before;
+            tell(url, event, await read);
+          } catch (error) { fail("a socket copy failed", error); }
+          if (last === turn) last = null;
+        })();
+      };
+      call(addListener, socket, "open", () => next("open"));
+      call(addListener, socket, "close", () => next("close"));
+      call(addListener, socket, "message", event => {
+        try {
+          if (!socketTaps.some(tap => matches(url, tap.patterns))) return;
+          const data = call(messageData, event);
+          const size = typeof data === "string" ? data.length : data instanceof ArrayBuffer ? call(byteLength, data) : call(blobSize, data);
+          if (size <= BODY_MAX) next("message", data);
+        } catch (error) { fail("a socket copy failed", error); }
+      });
+    };
+    const Socket = new NativeProxy(NativeSocket, {
+      construct(target, args, newTarget) {
+        const socket = construct(target, args, newTarget === Socket ? target : newTarget);
+        try { watchSocket(socket); } catch (error) { fail("a socket is not copied", error); }
+        return socket;
+      },
+    });
+    call(mapSet, masks, Socket, NativeSocket);
+    window.WebSocket = Socket;
+    NativeSocket.prototype.constructor = Socket;
+  } catch (error) { fail("WebSocket not wrapped", error); }
+
   function readCapped(stream, done) {
     const reader = call(getReader, stream);
     const decoder = new NativeDecoder();
@@ -387,6 +452,17 @@
       return () => {
         const at = taps.indexOf(tap);
         if (at >= 0) taps.splice(at, 1);
+      };
+    },
+    tapSocket(patterns, handler) {
+      if (typeof handler !== "function" || !Array.isArray(patterns)) return () => {};
+      const list = patterns.filter(pattern => typeof pattern === "string" && pattern !== "");
+      if (list.length === 0) return () => {};
+      const tap = { patterns: list, handler };
+      socketTaps.push(tap);
+      return () => {
+        const at = socketTaps.indexOf(tap);
+        if (at >= 0) socketTaps.splice(at, 1);
       };
     },
     block(rule) {
