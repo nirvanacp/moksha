@@ -181,6 +181,16 @@ class NativeSession private constructor(
         onWindow { it.complete(window.loadPath(context, path)) }
 
     /**
+     * Moves a single-page site to [path] without loading a new document, and answers true once the
+     * account is proven there. With [back] the site returns to its previous address, which must be
+     * [path]. Running actions finish first. Rows already received stay valid to show while this runs.
+     * False means that the site did not move or the account was not proven: use loadPath instead. A
+     * context without an account reader always answers false.
+     */
+    fun openPath(context: String, path: String, back: Boolean): CompletableFuture<Boolean> =
+        onWindow { window.openPath(context, path, back, it::complete) }
+
+    /**
      * Shows the site once its current document has painted, so a caller can follow loadPath with this
      * and never flash the page before it. Wait for loadPath to finish first. False means that the
      * page could not load in time, that the applet opened another one since or that the person went

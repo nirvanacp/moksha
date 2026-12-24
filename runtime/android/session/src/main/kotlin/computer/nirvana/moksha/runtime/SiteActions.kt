@@ -1,5 +1,7 @@
 package computer.nirvana.moksha.runtime
 
+import android.os.Handler
+import android.os.Looper
 import android.os.SystemClock
 import computer.nirvana.moksha.contracts.Versions
 import org.json.JSONObject
@@ -16,6 +18,7 @@ internal class SiteActions(
 ) : Closeable {
     private var owner: OwnerGate.Proof? = null
     private var closed = false
+    private val main = Handler(Looper.getMainLooper())
 
     fun verify(done: (Boolean) -> Unit) {
         if (closed || !port.acceptsInput) return done(false)
@@ -23,6 +26,21 @@ internal class SiteActions(
             if (!closed && port.acceptsInput) owner = it
             done(!closed && port.acceptsInput && it != null)
         }
+    }
+
+    /**
+     * Move the hidden site to [path] inside its document, then prove the account there. An action
+     * still running keeps its page, because moving away would leave its outcome unknown.
+     */
+    fun open(path: String, back: Boolean, done: (Boolean) -> Unit) = lane.whenIdle {
+        if (closed) done(false)
+        else port.visit(path, back) { moved -> if (moved) settle(0, done) else done(false) }
+    }
+
+    /** A site can take its account control away for a moment while it draws the next screen. */
+    private fun settle(attempt: Int, done: (Boolean) -> Unit): Unit = verify { proven ->
+        if (proven || attempt == 3 || closed) done(proven)
+        else main.postDelayed({ settle(attempt + 1, done) }, 150)
     }
 
     fun revision(command: String, target: String, done: (String?) -> Unit) {

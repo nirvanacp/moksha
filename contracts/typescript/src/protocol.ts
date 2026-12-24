@@ -557,7 +557,7 @@ export type PageOp =
   | "watch.open" | "watch.close" | "watch.resync"
   | "click" | "longPress" | "hover" | "unhover" | "focus" | "blur"
   | "fill" | "type" | "press" | "select" | "check" | "scroll" | "submit" | "attachFiles"
-  | "wait" | "run" | "invoke";
+  | "wait" | "run" | "invoke" | "visit";
 
 /** Evidence that an input took effect: an element state, or a read whose value must be truthy. */
 export type Evidence =

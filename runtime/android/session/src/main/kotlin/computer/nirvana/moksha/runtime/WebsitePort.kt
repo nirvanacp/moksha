@@ -380,6 +380,46 @@ internal class WebsitePort(
         }))
     }
 
+    private class Visit(val id: String, val done: (Boolean) -> Unit)
+    private var visiting: Visit? = null
+
+    /** Ask the document to move itself. A newer visit answers false for the one before it. */
+    fun visit(path: String, back: Boolean, done: (Boolean) -> Unit) {
+        if (reply == null || !acceptsInput) return done(false)
+        val visit = Visit((++serial).toString(), done)
+        endVisit(visiting, false)
+        visiting = visit
+        main.postAtTime({ endVisit(visit, false) }, visit, android.os.SystemClock.uptimeMillis() + 5000)
+        call("visit", JSONObject().put("path", path).put("back", back), visit.id)
+    }
+
+    private fun endVisit(visit: Visit?, moved: Boolean) {
+        if (visit == null || visiting !== visit) return
+        visiting = null
+        main.removeCallbacksAndMessages(visit)
+        visit.done(moved && acceptsInput)
+    }
+
+    private fun finishVisit(params: JSONObject): Boolean {
+        val visit = visiting ?: return false
+        if (params.opt("callId") != visit.id) return false
+        val view = params.optJSONObject("value")
+        if (!params.optBoolean("ok") || view == null) {
+            endVisit(visit, false)
+            return true
+        }
+        val url = view.getString("url")
+        val incarnation = generation
+        scope.launch {
+            // The page answers before the WebView has reported its new address to this process.
+            withTimeoutOrNull(1000) { while (page.url != url) delay(16) }
+            val moved = generation == incarnation && visiting === visit &&
+                try { observe(url, view.getLong("n")) } catch (_: ProviderFailure) { false }
+            endVisit(visit, moved)
+        }
+        return true
+    }
+
     private fun authorize(params: JSONObject, trusted: Boolean): Boolean {
         val action = active ?: return false
         if (action.readId != null || action.id != params.optString("callId") || action.url != page.url ||
@@ -701,6 +741,7 @@ internal class WebsitePort(
         // An unanswered hello counts too: reusing its generation would have the next page refused.
         if (closed || !heard) return
         require(nextGeneration > generation)
+        endVisit(visiting, false)
         lockAccount()
         launches.toList().forEach { it.close() }
         // The renderer may not know a document whose handshake is unfinished, and refuses its loss.
@@ -752,7 +793,7 @@ internal class WebsitePort(
             "page.input" -> authorize(params, true)
             "page.emit" -> emit(params)
             "page.result" -> {
-                if (!finishAccount(params) && !finishCommand(params) && !params.getBoolean("ok")) failure("readerFailed")
+                if (!finishVisit(params) && !finishAccount(params) && !finishCommand(params) && !params.getBoolean("ok")) failure("readerFailed")
                 true
             }
             else -> false
@@ -870,6 +911,7 @@ internal class WebsitePort(
         closed = true
         scope.cancel()
         pendingReaders.clear()
+        endVisit(visiting, false)
         lockAccount()
         launches.toList().forEach { it.close() }
         if (reply != null) bridge.signal(context, """{"kind":"lost","generation":$generation}""")
