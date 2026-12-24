@@ -283,7 +283,8 @@ class EmbeddedRuntime @JvmOverloads constructor(
             onLost: () -> Unit = {},
             recover: ((WebView) -> Unit)? = null,
             navigation: android.webkit.WebViewClient? = null,
-            links: String? = null
+            links: String? = null,
+            popups: ((WebView) -> Unit)? = null
         ): BrowserLayer {
             check(Looper.myLooper() == Looper.getMainLooper())
             val activity = checkNotNull(owner) as Activity
@@ -294,7 +295,7 @@ class EmbeddedRuntime @JvmOverloads constructor(
             val controls = BrowserControls(activity)
             container.addView(controls, -1, -1)
             try {
-                val layer = BrowserLayer.attach(activity, controls.content, foreground, background, configure, retire, navigation) {
+                val layer = BrowserLayer.attach(activity, controls.content, foreground, background, configure, retire, navigation, popups) {
                     controls.hide()
                     if (recover != null) {
                         controls.show(R.string.moksha_lost, R.string.moksha_retry) {
