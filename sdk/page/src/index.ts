@@ -10,6 +10,7 @@ export type {
   Command,
   CommandContext,
   CommandSteps,
+  Control,
   FeedHandle,
   FeedOptions,
   FeedReader,

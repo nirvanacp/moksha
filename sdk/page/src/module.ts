@@ -98,6 +98,13 @@ export interface CommandSteps {
  */
 export type Command<A = any> = (context: CommandContext<A>, args: A) => unknown;
 
+/**
+ * Runs in the page at once, outside the input queue: play, pause, seek or read the position of the
+ * site's own player. It returns JSON, or a promise of it. It must not act for the account, because
+ * the host checks no account before it. Use a command for that.
+ */
+export type Control<A = any> = (args: A, document: Document) => unknown;
+
 /** One record of a list feed: a non-empty key unique within the list, and its JSON value. */
 export interface PageRecordInput {
   key: string;
@@ -196,6 +203,8 @@ export interface PageRuntime {
 export interface PageModuleDefinition {
   readers?: { [name: string]: Reader };
   commands?: { [name: string]: Command };
+  /** Local playback and presentation calls, by name. */
+  controls?: { [name: string]: Control };
   /** Reject missing or mismatched arguments before a page command can prepare effects. */
   allowCommand?: (document: Document, name: string, args: unknown) => boolean;
   /** Runs once when the agent starts in a page, before any watch opens. */
@@ -282,6 +291,9 @@ export function definePageModule(definition: PageModuleDefinition): PageModule {
   }
   for (const [name, command] of Object.entries(names(definition.commands, "commands"))) {
     if (typeof command !== "function") fail(`commands.${name}`, "must be a function");
+  }
+  for (const [name, control] of Object.entries(names(definition.controls, "controls"))) {
+    if (typeof control !== "function") fail(`controls.${name}`, "must be a function");
   }
   optionalFunction(definition.allowCommand, "allowCommand");
   optionalFunction(definition.start, "start");
