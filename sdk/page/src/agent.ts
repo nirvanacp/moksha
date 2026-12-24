@@ -224,7 +224,7 @@ function serve(connection: Connection, module: PageModule | undefined, view: Vie
       flush: () => watches.flush(),
       view: () => view.current().n,
       trusted: limits.trustedInput ? events => connection.request("page.input", { callId, events }).then(() => {}) : undefined,
-      files: limits.userActions ? ids => connection.request<{ count: number }>("page.files", { callId, ids }).then(({ count }) => received.take(count)) : undefined,
+      files: limits.userActions || limits.pageFiles ? ids => connection.request<{ count: number }>("page.files", { callId, ids }).then(({ count }) => received.take(count)) : undefined,
     };
   }
 
