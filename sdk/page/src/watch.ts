@@ -587,6 +587,7 @@ export function createWatches(host: WatchHost): Watches {
     }
     measure();
     observeScopes();
+    syncLoads();
     if (debug.on && emitted > 0) debug.add("publish", { changes: changes.length, emits: emitted, ms: Math.round(performance.now() - started) });
   }
 
@@ -618,9 +619,33 @@ export function createWatches(host: WatchHost): Watches {
       isolated(watch, () => readAll(watch));
       if (!unpublished(watch)) isolated(watch, () => update(watch));
     }
+    syncLoads();
     if (debug.on && emitted > 0) debug.add("feed.publish", { emits: emitted, ms: Math.round(performance.now() - started) });
   }
   const unlisten = host.feeds?.listen(id => scheduleFeeds(id));
+
+  /** The running loads of keyed feeds by feed id, with the function that aborts each. */
+  const loads = new Map<string, (() => void) | undefined>();
+
+  /** Starts the load of every feed an open, active watch reads, and aborts the ones none reads now. */
+  function syncLoads() {
+    const wanted = new Map<string, CompiledFeed>();
+    if (!stopped) {
+      for (const watch of watches.values()) {
+        if (watch.compiled.kind === "feed" && !watch.idle) wanted.set(watch.compiled.id, watch.compiled);
+      }
+    }
+    for (const [id, abort] of [...loads]) {
+      if (wanted.has(id)) continue;
+      loads.delete(id);
+      abort?.();
+    }
+    for (const [id, compiled] of wanted) {
+      if (loads.has(id)) continue;
+      loads.set(id, undefined);
+      loads.set(id, compiled.load());
+    }
+  }
 
   /** Runs one watch's step of a batch; a throw becomes that watch's error, and the other watches go on. */
   function isolated(watch: Watch, run: () => void) {
@@ -693,9 +718,11 @@ export function createWatches(host: WatchHost): Watches {
       reindex();
       if (compiled.kind !== "feed") startObserving();
       observeScopes();
-      if (!active(watch) || unpublished(watch)) return;
-      snapshot(watch, checked);
-      measure();
+      if (active(watch) && !unpublished(watch)) {
+        snapshot(watch, checked);
+        measure();
+      }
+      syncLoads();
     },
     close(id) {
       const watch = watches.get(id);
@@ -704,6 +731,7 @@ export function createWatches(host: WatchHost): Watches {
       reindex();
       if (![...watches.values()].some(other => other.compiled.kind !== "feed")) stopObserving();
       else observeScopes();
+      syncLoads();
     },
     resync(id, kept) {
       if (id !== undefined && !watches.has(id)) throw new PageError("NOT_FOUND", `No watch ${id} is open`);
@@ -729,6 +757,7 @@ export function createWatches(host: WatchHost): Watches {
       reindex();
       kept.clear();
       stopObserving();
+      syncLoads();
     },
     record(id, key) {
       const watch = watches.get(id);
@@ -774,6 +803,7 @@ export function createWatches(host: WatchHost): Watches {
       watches.clear();
       reindex();
       stopObserving();
+      syncLoads();
     },
   };
 }

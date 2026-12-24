@@ -1,4 +1,4 @@
-import type { ErrorBody } from "@moksha/contracts";
+import { isErrorCode, type ErrorBody } from "@moksha/contracts";
 import { debug } from "./debug.js";
 import { errorBody, messageOf } from "./errors.js";
 import type { PageRecord } from "./engine/diff.js";
@@ -10,6 +10,7 @@ import {
   NET_BODY_MAX,
   type BlockRule,
   type FeedHandle,
+  type FeedLoad,
   type NetResponse,
   type PageModule,
   type PageRecordInput,
@@ -40,6 +41,7 @@ interface FeedDefinition {
   shape: "list" | "value";
   keyed: boolean;
   max: number;
+  load?: FeedLoad;
 }
 
 export interface Feeds {
@@ -52,6 +54,11 @@ export interface Feeds {
   get(name: string, key?: string): FeedState | undefined;
   /** The handle `start` writes the feed `name` (entity `key`) with. */
   handle(name: string, key?: string): FeedHandle;
+  /**
+   * Starts the feed's `load` for the entity `key`. Returns the function that aborts it, or
+   * undefined when the feed has no `load` or the module's `start` failed.
+   */
+  load(name: string, key: string): (() => void) | undefined;
   /** Calls `listener` with the feed's id (`feedId`) after it changes. Returns an unsubscribe. */
   listen(listener: (id: string) => void): () => void;
   /**
@@ -75,7 +82,7 @@ export function createFeeds(module?: PageModule): Feeds {
   for (const [name, reader] of Object.entries(module?.readers ?? {})) {
     if (reader.kind !== "feed") continue;
     const shape = reader.shape ?? "list";
-    definitions.set(name, { shape, keyed: reader.keyed === true, max: reader.max ?? FEED_RECORDS_MAX });
+    definitions.set(name, { shape, keyed: reader.keyed === true, max: reader.max ?? FEED_RECORDS_MAX, load: reader.load });
     if (reader.keyed) entities.set(name, new Map());
     else states.set(name, empty(shape));
   }
@@ -148,6 +155,39 @@ export function createFeeds(module?: PageModule): Feeds {
       return typeof found === "string" ? undefined : found;
     },
     handle,
+    load(name, key) {
+      const run = definitions.get(name)?.load;
+      if (!run || failure) return undefined;
+      const abort = new AbortController();
+      const { signal } = abort;
+      const target = handle(name, key);
+      const feed: FeedHandle = {
+        publish(records, options) { if (!signal.aborted) target.publish(records, options); },
+        set(value) { if (!signal.aborted) target.set(value); },
+      };
+      const failed = (error: unknown) => {
+        if (signal.aborted) return;
+        // The key can hold what the person typed, so it stays out of the log.
+        console.error(`Moksha: the load of the feed ${name} failed`, error);
+        const state = lookup(name, key) as FeedState;
+        if (state.published) return;
+        // A plain fetch error or an aborted request has no code of ours.
+        const code = (error as { code?: unknown })?.code;
+        state.failed = { code: isErrorCode(code) ? code : "SERVICE_FAILURE", message: messageOf(error) };
+        changed(feedId(name, key));
+      };
+      try {
+        Promise.resolve(run(key, signal, feed)).catch(failed);
+      } catch (error) {
+        failed(error);
+      }
+      return () => {
+        abort.abort();
+        // The next watch loads again instead of starting with this attempt's error.
+        const state = entities.get(name)?.get(key);
+        if (state && !state.published) state.failed = undefined;
+      };
+    },
     listen(listener) {
       listeners.add(listener);
       return () => { listeners.delete(listener); };

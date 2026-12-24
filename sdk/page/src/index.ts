@@ -11,6 +11,7 @@ export type {
   CommandContext,
   CommandSteps,
   FeedHandle,
+  FeedLoad,
   FeedOptions,
   FeedReader,
   ListOptions,
