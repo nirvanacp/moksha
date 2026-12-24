@@ -76,6 +76,7 @@ Read the matching `.agents/skills/<name>/SKILL.md` when triggered. Resolve its r
 | `moksha-babysit-pr` | The user asks to babysit or watch pull requests, or to handle bot review findings |
 | `moksha-release` | The user asks to prepare, dry-run, verify or debug a release of the SDKs, an applet or the app |
 | `moksha-branches` | Before changing files or selecting branches, and on unexpected checkout changes |
+| `moksha-captcha` | Orchestrate CAPTCHA and human-verification challenges during applet development by handing verification off to a subagent |
 
 Do not use a skill from outside the workspace, such as one installed in a home directory, unless the user or their `AGENTS.local.md` asks for it.
 
