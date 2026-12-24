@@ -1,6 +1,7 @@
 package computer.nirvana.moksha.browser
 
 import android.app.Activity
+import android.graphics.Canvas
 import android.os.Handler
 import android.os.Looper
 import android.os.Message
@@ -62,7 +63,15 @@ class BrowserLayer private constructor(
         private fun checkMain() = check(Looper.myLooper() == Looper.getMainLooper())
     }
 
-    val root = FrameLayout(activity)
+    val root: FrameLayout = object : FrameLayout(activity) {
+        /**
+         * The applet shares its frames with the site, so a covered site that has painted is not drawn.
+         * It stays laid out and visible to itself, and its scripts and slower frames go on.
+         */
+        override fun drawChild(canvas: Canvas, child: View, drawingTime: Long) =
+            if (child === active && sheet.covers && load?.busy != true) false
+            else super.drawChild(canvas, child, drawingTime)
+    }
     internal val sheet = AppletSheet(activity, foreground, background)
     private var active: WebView? = null
     /** Follows the active document. A replacement document starts over. */
@@ -116,7 +125,12 @@ class BrowserLayer private constructor(
         active = next
         uncovered = false
         blocking = NetBlock.NONE
-        val progress = PageLoad(next) { if (next === active) loading?.invoke() }
+        val progress = PageLoad(next) {
+            if (next === active) {
+                root.invalidate()
+                loading?.invoke()
+            }
+        }
         load = progress
         try {
             // The caller installs its profile and settings before the first other WebView call.
