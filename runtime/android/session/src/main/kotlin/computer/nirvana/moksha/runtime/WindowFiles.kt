@@ -11,15 +11,19 @@ import androidx.activity.result.contract.ActivityResultContracts
 import computer.nirvana.moksha.contracts.FailureCode
 import java.io.ByteArrayOutputStream
 import java.io.Closeable
+import java.io.IOException
 import java.util.Collections
 import java.util.UUID
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.ConcurrentHashMap
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 /** Temporary picker authority for one window. No persistent grants or provider paths in applet state. */
 class WindowFiles internal constructor(
     activity: Activity, private val capabilities: Set<String>, private val lifetimeMs: Long = 300000
 ) : Closeable, RuntimeFiles {
+    internal val enabled get() = "files" in capabilities
     private val packageName = activity.packageName
     private val main = Handler(Looper.getMainLooper())
     private val resolver = activity.applicationContext.contentResolver
@@ -65,6 +69,29 @@ class WindowFiles internal constructor(
 
     /** Resolve only a live grant issued by this window. Preview still rechecks delivery. */
     override fun grantForHandle(handle: String): FileGrant? = current(handle)?.grant
+
+    /**
+     * Read live grants for a page this window's owner proved. Null when one is gone, unreadable or
+     * the files are too large together. A grant that ends while its file is read is not delivered.
+     */
+    internal suspend fun forPage(handles: List<String>): List<PageFile>? {
+        check(Looper.myLooper() == main.looper)
+        if (holds.isNotEmpty() || handles.size !in 1..16) return null
+        val picked = handles.map { current(it) ?: return null }
+        val reader = PageFiles(resolver)
+        val files = try {
+            withContext(Dispatchers.IO) {
+                var size = 0
+                picked.mapIndexed { index, entry ->
+                    reader.read(entry.uri, index).also {
+                        size += it.bytes.size
+                        if (size > PageFiles.MAX_BYTES) throw IOException("Too large")
+                    }
+                }
+            }
+        } catch (_: IOException) { return null } catch (_: SecurityException) { return null }
+        return files.takeIf { holds.isEmpty() && handles.indices.all { current(handles[it]) === picked[it] } }
+    }
 
     private fun current(handle: String) =
         entries[handle]?.takeIf { !closed && SystemClock.elapsedRealtime() < it.grant.expiresMs }

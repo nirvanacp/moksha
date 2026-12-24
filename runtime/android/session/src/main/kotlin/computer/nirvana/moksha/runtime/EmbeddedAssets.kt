@@ -155,7 +155,8 @@ class EmbeddedAssets private constructor(
                 hidden = { window.visible && !page.isFocusable && !window.inSight(context) && page.isAttachedToWindow && page.isShown },
                 dispatchInput = if (commands.isEmpty()) null else { events ->
                     computer.nirvana.moksha.Input.dispatch(page, events)
-                }, network = site::network)
+                }, network = site::network,
+                files = if (window.files.enabled && commands.isNotEmpty()) window.files::forPage else null)
             site.port = port
             val feeds = specs("feeds").filterValues { it.has("launchFields") }
             if (feeds.isNotEmpty()) {

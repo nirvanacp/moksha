@@ -66,7 +66,8 @@ internal class WebsitePort(
     private val hidden: () -> Boolean = { false },
     private val publish: suspend (String, String) -> String = bridge::report,
     private val dispatchInput: ((JSONArray) -> Unit)? = null,
-    private val network: (String, JavaScriptReplyProxy) -> Unit = { _, _ -> }
+    private val network: (String, JavaScriptReplyProxy) -> Unit = { _, _ -> },
+    private val files: (suspend (List<String>) -> List<PageFile>?)? = null
 ) : Closeable {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val serialEvents = Mutex()
@@ -444,6 +445,37 @@ internal class WebsitePort(
         }
     }
 
+    /** Send picked files to the page of the running action, and only to that page. */
+    private suspend fun answerFiles(request: Long, params: JSONObject, channel: JavaScriptReplyProxy) {
+        val action = active
+        val ids = params.optJSONArray("ids")?.let { list -> (0 until list.length()).map(list::optString) }.orEmpty()
+        fun current() = !closed && reply === channel && active === action && action != null && action.readId == null &&
+            action.id == params.optString("callId") && action.url == page.url && action.turn == turn && hidden()
+        val picked = if (current()) files?.invoke(ids) else null
+        if (closed || reply !== channel) return
+        val answer = JSONObject().put("type", "response").put("documentId", document).put("requestId", request)
+        if (picked == null || !current()) {
+            answer.put("error", JSONObject().put("code", "FILE_UNAVAILABLE").put("message", "The picked files are not available"))
+        } else {
+            postFiles(picked, channel)
+            answer.put("result", JSONObject().put("count", picked.size))
+        }
+        channel.postMessage(answer.toString())
+    }
+
+    @android.annotation.SuppressLint("RequiresFeature") // The page asks only when its hello offered this.
+    private fun postFiles(picked: List<PageFile>, channel: JavaScriptReplyProxy) {
+        val token = ++serial
+        // The page knows these messages by how they start, so the type is written first.
+        fun text(type: String, body: JSONObject = JSONObject()) = """{"type":"$type",""" + body.put("token", token).toString().drop(1)
+        picked.forEachIndexed { index, file ->
+            channel.postMessage(text("moksha.file", JSONObject().put("index", index).put("name", file.name)
+                .put("mime", file.mime).put("size", file.bytes.size)))
+            channel.postMessage(file.bytes)
+        }
+        channel.postMessage(text("moksha.filesEnd"))
+    }
+
     private fun finishCommand(params: JSONObject): Boolean {
         val callId = params.opt("callId") as? String ?: return false
         if (callId.isEmpty()) return false
@@ -780,6 +812,7 @@ internal class WebsitePort(
             if (reply != null || message.getInt("protocol") != Versions.PROTOCOL || !observe(url, 0)) return
             reply = channel
             binding.getJSONObject("limits").put("trustedInput", dispatchInput != null)
+                .put("pageFiles", files != null && WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_ARRAY_BUFFER))
             channel.postMessage(binding.put("generation", generation).toString())
             watches.forEach { (id, watch) -> open(id, watch.spec) }
             return
@@ -788,6 +821,11 @@ internal class WebsitePort(
             message.optString("type") != "request") return
         val params = message.getJSONObject("params")
         val method = message.getString("method")
+        if (method == "page.files") {
+            // Reading takes a while, and the page must still be able to stop the action meanwhile.
+            scope.launch { answerFiles(message.getLong("requestId"), params, channel) }
+            return
+        }
         val applied = when (method) {
             "page.progress" -> authorize(params, false)
             "page.input" -> authorize(params, true)
