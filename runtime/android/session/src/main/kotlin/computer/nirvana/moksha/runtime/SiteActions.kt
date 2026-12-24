@@ -34,13 +34,13 @@ internal class SiteActions(
      */
     fun open(path: String, back: Boolean, done: (Boolean) -> Unit) = lane.whenIdle {
         if (closed) done(false)
-        else port.visit(path, back) { moved -> if (moved) settle(0, done) else done(false) }
+        else port.visit(path, back) { moved -> if (moved) settle(SystemClock.elapsedRealtime() + SETTLE_MS, done) else done(false) }
     }
 
-    /** A site can take its account control away for a moment while it draws the next screen. */
-    private fun settle(attempt: Int, done: (Boolean) -> Unit): Unit = verify { proven ->
-        if (proven || attempt == 3 || closed) done(proven)
-        else main.postDelayed({ settle(attempt + 1, done) }, 150)
+    /** A site can take its account control away while it draws the next screen, for longer on a slow phone. */
+    private fun settle(until: Long, done: (Boolean) -> Unit): Unit = verify { proven ->
+        if (proven || closed || SystemClock.elapsedRealtime() >= until) done(proven)
+        else main.postDelayed({ settle(until, done) }, 150)
     }
 
     fun revision(command: String, target: String, done: (String?) -> Unit) {
@@ -83,5 +83,10 @@ internal class SiteActions(
         closed = true
         owner = null
         lane.close()
+    }
+
+    private companion object {
+        /** How long after a move the account may take to be proven again. */
+        const val SETTLE_MS = 3000L
     }
 }

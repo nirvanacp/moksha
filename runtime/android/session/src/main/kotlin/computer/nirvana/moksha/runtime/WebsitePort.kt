@@ -413,9 +413,11 @@ internal class WebsitePort(
         val incarnation = generation
         scope.launch {
             // The page answers before the WebView has reported its new address to this process.
-            withTimeoutOrNull(1000) { while (page.url != url) delay(16) }
+            // A site may also rewrite the address it was sent to, and then its newer view has been reported instead.
+            val turned = view.getLong("n")
+            withTimeoutOrNull(1000) { while (page.url != url && turn <= turned) delay(16) }
             val moved = generation == incarnation && visiting === visit &&
-                try { observe(url, view.getLong("n")) } catch (_: ProviderFailure) { false }
+                (turn > turned || try { observe(url, turned) } catch (_: ProviderFailure) { false })
             endVisit(visit, moved)
         }
         return true
