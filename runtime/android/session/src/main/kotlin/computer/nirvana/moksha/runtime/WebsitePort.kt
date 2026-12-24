@@ -7,6 +7,7 @@ import androidx.webkit.JavaScriptReplyProxy
 import androidx.webkit.WebMessageCompat
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
+import computer.nirvana.moksha.NetBlock
 import computer.nirvana.moksha.PageBridge
 import computer.nirvana.moksha.contracts.FailureCode
 import computer.nirvana.moksha.contracts.Versions
@@ -64,7 +65,8 @@ internal class WebsitePort(
     private val commands: Set<String> = emptySet(),
     private val hidden: () -> Boolean = { false },
     private val publish: suspend (String, String) -> String = bridge::report,
-    private val dispatchInput: ((JSONArray) -> Unit)? = null
+    private val dispatchInput: ((JSONArray) -> Unit)? = null,
+    private val network: (String, JavaScriptReplyProxy) -> Unit = { _, _ -> }
 ) : Closeable {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val serialEvents = Mutex()
@@ -130,6 +132,7 @@ internal class WebsitePort(
                 if (!closed && main && source.toString() == origin && msg.type == WebMessageCompat.TYPE_STRING) {
                     heard = true
                     val raw = msg.data ?: return@addWebMessageListener
+                    if (raw.startsWith(NetBlock.MESSAGE)) return@addWebMessageListener network(raw, channel)
                     if (raw.length > Versions.MAX_BYTES || raw.toByteArray().size > Versions.MAX_BYTES) {
                         failure("overload")
                     } else {
