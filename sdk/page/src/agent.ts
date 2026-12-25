@@ -305,24 +305,36 @@ function serve(connection: Connection, module: PageModule | undefined, view: Vie
     throw new PageError("UNKNOWN_OPERATION", `Unknown operation ${op}`);
   }
 
+  const address = () => location.pathname + location.search;
+  /** The address last asked for. The site may have rewritten it since. */
+  let asked = address();
+  /** The rewritten address each asked one was left at, such as /reels/abc/ for /reels/. */
+  const leftAt = new Map<string, string>();
+
   /**
    * Moves a single-page site to another of its addresses without loading a document, and answers
-   * with the view it reached. `back` returns to the entry before this one, which must be `path`.
+   * with the view it reached. `back` returns to the entry before this one, which must be `path`,
+   * or the longer address below it that the site had put in its place.
    */
   async function visit(args: PageCallEvent["args"], stop: () => boolean): Promise<{ url: string; n: number }> {
     const { path, back } = args;
     if (typeof path !== "string" || !path.startsWith("/")) throw new PageError("INVALID_ARGUMENT", "path must start with /");
     const target = new URL(path, location.origin);
     if (target.origin !== location.origin) throw new PageError("INVALID_ARGUMENT", "path must stay on this site");
-    const there = () => location.pathname + location.search === target.pathname + target.search;
+    const wanted = target.pathname + target.search;
+    const rewritten = back === true ? leftAt.get(wanted) : undefined;
+    const there = () => address() === wanted || address() === rewritten;
     if (!there()) {
       if (back === true) history.back();
       else {
+        if (asked.length > 1 && asked.endsWith("/") && address().startsWith(asked)) leftAt.set(asked, address());
+        else leftAt.delete(asked);
         history.pushState({}, "", target.href);
         dispatchEvent(new PopStateEvent("popstate", { state: history.state }));
       }
       if (!await waitUntil(there, VISIT_MS, stop)) throw new PageError("DEADLINE", "The site did not move to this address");
     }
+    asked = wanted;
     return { url: location.href, n: view.current().n };
   }
 
