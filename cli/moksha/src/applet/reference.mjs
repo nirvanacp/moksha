@@ -13,8 +13,8 @@ export function generateReference(root) {
   }
   const page = [
     ...pick('sdk/page/dist/module.d.ts', /^export declare function .*$/gm),
-    ...pick('sdk/page/dist/module.d.ts', /^export interface (?:PageRuntime|PageModuleDefinition|CommandContext|FeedHandle|BlockRule|NetResponse)\b[^]*?^}/gm),
-    ...pick('sdk/page/dist/module.d.ts', /^export type BlockType = .*$/gm),
+    ...pick('sdk/page/dist/module.d.ts', /^export interface (?:PageRuntime|PageModuleDefinition|CommandContext|FeedHandle|FeedOptions|BlockRule|NetResponse|SocketEvent)\b[^]*?^}/gm),
+    ...pick('sdk/page/dist/module.d.ts', /^export type (?:BlockType|Control|FeedLoad)\b.*$/gm),
     ...pick('sdk/page/dist/module.d.ts', /^export declare const (?:FEED_\w+|NET_BODY_MAX)\b.*$/gm),
     ...pick('contracts/typescript/dist/protocol.d.ts', /^export type Step = [^]*?^};$/gm),
     // The page entry exports Step. Its helper type belongs to the contracts package.
