@@ -143,7 +143,7 @@ class EmbeddedRuntime @JvmOverloads constructor(
             val stage = WebsiteStage(owner as Activity, controls, layer, background, links, this, autoplay)
 
             override fun site(visible: Boolean) {
-                if (visible) bridge.lockAccounts(context)
+                if (visible) bridge.lockAccounts(context) else ports[context]?.settled()
                 browserEvent(context, if (visible) DebugStage.REVEAL else DebugStage.COVER)
                 presentation?.invoke(context, visible)
             }

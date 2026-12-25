@@ -30,6 +30,8 @@ private const val PROOF_MS = SETTLE_MS + 5000L
 private const val GREETINGS = 5
 /** How often a command starts over when the site redrew its control before the press, and the pause before each. */
 private const val ROUNDS = 8
+/** Failures that a site drawing its control again can cause. A refused account or target is not one. */
+private val REDRAWN = setOf("NOT_FOUND", "TARGET_NOT_FOUND", "NOT_ACTIONABLE", "DEADLINE", "INVALID_STEPS")
 private const val ROUND_MS = 120L
 /** The longest address the host accepts. */
 private const val ADDRESS_MAX = 8192
@@ -350,8 +352,8 @@ internal class WebsitePort(
         val lease: InputLease,
         val attempt: ReceiptStore.Attempt,
         val reader: String?,
-        /** Asks the page to run the command as the call [id]. */
-        val invoke: (Execution) -> Unit,
+        /** Checks the account and the revision, then asks the page to run the command as the call [id]. */
+        val begin: (Execution) -> Unit,
         val complete: (ActionLane.Observation?) -> Unit
     ) {
         var rounds = 0
@@ -391,9 +393,29 @@ internal class WebsitePort(
                 page.isAttachedToWindow && hidden()
         }, { lease, finish ->
             check(active == null)
-            val action = Execution((++serial).toString(), url, expectedTurn, lease, attempt, evidenceReader, {
-                call("invoke", JSONObject().put("command", attempt.command).put("args", args.put("receipt", it.id)), it.id)
-            }, finish)
+            fun begin(action: Execution) {
+                // An answer that comes after its round ended starts nothing.
+                val id = action.id
+                fun wanted() = active === action && action.id == id
+                fun dispatch(current: OwnerGate.Proof?) {
+                    if (!wanted()) return
+                    val left = deadline - android.os.SystemClock.elapsedRealtime()
+                    if (current !== proof || closed || page.url != url || turn != expectedTurn || !hidden() ||
+                        !page.isAttachedToWindow || left <= 0) finish(null)
+                    else call("invoke", JSONObject().put("command", attempt.command).put("args", args.put("receipt", id))
+                        .put("before", System.currentTimeMillis() + left), id)
+                }
+                when {
+                    !revalidate -> dispatch(proof)
+                    evidenceReader == null -> confirmAccount(::dispatch)
+                    else -> revision(evidenceReader, attempt.target, proof) {
+                        if (wanted()) {
+                            if (it == attempt.beforeRevision) confirmAccount(::dispatch) else finish(null)
+                        }
+                    }
+                }
+            }
+            val action = Execution((++serial).toString(), url, expectedTurn, lease, attempt, evidenceReader, ::begin, finish)
             active = action
             // The page must hear at once that the action ended. Its journal is written only after that.
             lease.onRetire = {
@@ -402,27 +424,15 @@ internal class WebsitePort(
                     cancelCall(action.id)
                 }
             }
-            fun dispatch(current: OwnerGate.Proof?) {
-                if (active !== action) return
-                if (current !== proof || closed || page.url != url || turn != expectedTurn || !hidden() ||
-                    !page.isAttachedToWindow || android.os.SystemClock.elapsedRealtime() >= deadline) {
-                    finish(null)
-                } else action.invoke(action)
-            }
-            if (revalidate && evidenceReader != null) {
-                revision(evidenceReader, attempt.target, proof) {
-                    if (active === action) {
-                        if (it == attempt.beforeRevision) recheck(::dispatch) else finish(null)
-                    }
-                }
-            } else if (revalidate) recheck(::dispatch) else dispatch(proof)
+            begin(action)
         }, done))
     }
 
     /**
      * Starts a command over that ended before any step took effect: the website redrew its control
      * between the look at it and the press. The page plans it again from what is there then, under
-     * the same submission, and only for as long as the action stands. False when it has to end.
+     * the same submission, after the same checks, and only for as long as the action stands. False
+     * when it has to end.
      */
     private fun startOver(action: Execution): Boolean {
         fun stands() = active === action && action.lease.live() && action.url == page.url && action.turn == turn && hidden()
@@ -434,7 +444,7 @@ internal class WebsitePort(
         action.staged = null
         // A late message of the round that ended must not count for the next one.
         action.id = (++serial).toString()
-        main.postDelayed({ if (stands()) action.invoke(action) else if (active === action) action.finish() }, ROUND_MS)
+        main.postDelayed({ if (stands()) action.begin(action) else if (active === action) action.finish() }, ROUND_MS)
         return true
     }
 
@@ -679,12 +689,14 @@ internal class WebsitePort(
             return true
         }
         if (action.id != callId || action.readId != null) return false
-        val failed = params.optBoolean("ok") && params.optJSONObject("value")?.opt("outcome") == "failed"
+        val value = params.optJSONObject("value")
+        val failed = params.optBoolean("ok") && value?.opt("outcome") == "failed"
+        val redrawn = (if (params.optBoolean("ok")) value else params.optJSONObject("error"))?.opt("code") in REDRAWN
         // Before any grant the command itself found no target, which starting over seldom changes. Once
         // it had found one, a round that cannot plan its steps means that the control is still away.
         val away = failed && action.lease.inputPossible ||
             action.rounds > 0 && !action.lease.inputPossible && (failed || !params.optBoolean("ok"))
-        if (away && startOver(action)) return true
+        if (away && redrawn && startOver(action)) return true
         if (failed) action.lease.giveBack()
         if (action.reader != null && params.optBoolean("ok") && action.lease.inputPossible &&
             action.url == page.url && action.turn == turn && hidden()) {
@@ -839,7 +851,13 @@ internal class WebsitePort(
         previous?.finish(null)
     }
 
+    /** The website was covered or the window is back, so a document that waited for that can go. */
+    fun settled() {
+        main.post { if (!closed && stale) replaceDocument() }
+    }
+
     fun start() {
+        settled()
         val selection = held ?: return
         // Lifecycle STARTED can precede visibility of the host window.
         main.post {
@@ -1087,7 +1105,8 @@ internal class WebsitePort(
             "page.input" -> authorize(params, true)
             "page.emit" -> emit(params)
             "page.account" -> {
-                replaceDocument()
+                // Signed out: what was proven ends, and the page goes on with what needs no account.
+                if (params.optString("state") == "lost") lockAccount() else replaceDocument()
                 true
             }
             "page.result" -> {

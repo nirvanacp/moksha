@@ -62,7 +62,7 @@ export function startAgent(module?: PageModule): void {
   // The module's start goes next, before the host binds: a network tap it opens catches the
   // website's first requests. Its feeds outlive every binding of this document.
   const feeds = createFeeds(module);
-  const account = createAccount(module);
+  const account = createAccount();
   if (module?.start) {
     try {
       module.start({
@@ -212,9 +212,18 @@ function serve(connection: Connection, module: PageModule | undefined, view: Vie
     feeds,
     open: again => account.open(again),
   });
-  account.bind(limits.accountReader, () => {
-    if (debug.on) debug.add("account.replaced");
-    connection.request("page.account", {}).catch(() => {});
+  const accountReader = limits.accountReader;
+  account.bind(accountReader === undefined ? undefined : () => readOnce(compileSpec({ reader: accountReader })), async state => {
+    if (debug.on) debug.add(`account.${state}`);
+    // The host drops requests while it is busy, and this one must arrive.
+    while (!stopped) {
+      try {
+        await connection.request("page.account", { state });
+        return;
+      } catch {
+        await new Promise(resolve => setTimeout(resolve, 1_000));
+      }
+    }
   });
 
   function sequenceContext(call: Call): SequenceContext {
@@ -297,7 +306,8 @@ function serve(connection: Connection, module: PageModule | undefined, view: Vie
 
   async function input(call: Call): Promise<unknown> {
     const { op, args } = call.event;
-    const deadline = call.arrived + call.event.deadlineMs;
+    // `before` is when the host itself gives up, however late the call or a grant arrives here.
+    const deadline = Math.min(call.arrived + call.event.deadlineMs, op === "invoke" && typeof args.before === "number" ? args.before : Infinity);
     if (op === "scroll") {
       validateInput(op, args);
       const element = args.target ? locate(args.target, records) : undefined;
@@ -390,10 +400,11 @@ function serve(connection: Connection, module: PageModule | undefined, view: Vie
     let value: unknown;
     try {
       if (module?.allowCommand && module.allowCommand(document, name, args.args) !== true) {
-        throw new Error("The page cannot verify this command");
+        throw new PageError("PRECONDITION_FAILED", "The page cannot verify this command");
       }
       value = command({ document, url: location.href, element, args: args.args }, args.args);
     } catch (error) {
+      if (error instanceof PageError && error.code === "PRECONDITION_FAILED") throw error;
       throw new PageError("INVALID_STEPS", messageOf(error));
     }
     if (typeof (value as { then?: unknown } | null)?.then === "function") throw new PageError("INVALID_STEPS", "A command must return synchronously");

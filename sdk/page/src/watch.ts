@@ -487,6 +487,12 @@ export function createWatches(host: WatchHost): Watches {
       if (head) await send(watch, "snapshot", head);
       for (const part of patches) {
         if (!valid() || watch.idle || watch.snapshot) return;
+        // The account can have ended while the last part was on its way. `sent` already counts the
+        // parts that are left, so whoever comes next needs the whole state.
+        if (!mayEmit()) {
+          watch.snapshot = true;
+          return;
+        }
         await send(watch, "patch", part);
       }
       if (valid()) watch.retriedSend = false;

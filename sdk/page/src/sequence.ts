@@ -156,7 +156,7 @@ export async function runSequence(sequence: Sequence, context: SequenceContext):
         void context.progress("dispatched", completed);
       }
       const changed = () => sequence.guard && !sequence.guard(prepared.element ?? null, completed)
-        ? result(touched ? "unknown" : "failed", "CONTEXT_REPLACED", "The action target changed") : null;
+        ? result(touched ? "unknown" : "failed", "PRECONDITION_FAILED", "The action target changed") : null;
       let refused = changed();
       if (refused) return refused;
       if (prepared.load) {
@@ -184,6 +184,7 @@ export async function runSequence(sequence: Sequence, context: SequenceContext):
   if (context.stop()) return retired();
   if (!dispatched && context.cancelled()) return result("cancelled");
   if (effects === 0) return { ...result("observed"), noop: true };
+  // These waits hold up every later input, so an action that was withdrawn does not sit them out.
   const until = sequence.until;
   if (navigates) {
     // A cross-document navigation ends the document and the host answers the call. Here the
@@ -191,14 +192,14 @@ export async function runSequence(sequence: Sequence, context: SequenceContext):
     // it the client judges the destination. The view is compared with the one at dispatch, since
     // a fast same-document navigation can finish while the steps are still running.
     if (until !== undefined) {
-      const ok = await waitUntil(() => holds(until, context), deadline - Date.now(), context.stop);
+      const ok = await waitUntil(() => holds(until, context), deadline - Date.now(), stop);
       return ok ? result("observed") : result("unknown", "DEADLINE", "The page did not show the effect in time");
     }
-    await waitUntil(() => context.view() !== dispatchedView, deadline - Date.now(), context.stop);
+    await waitUntil(() => context.view() !== dispatchedView, deadline - Date.now(), stop);
     return result("unknown");
   }
   if (until !== undefined) {
-    const ok = await waitUntil(() => holds(until, context), deadline - Date.now(), context.stop);
+    const ok = await waitUntil(() => holds(until, context), deadline - Date.now(), stop);
     if (!ok) return result("unknown", "DEADLINE", "The page did not show the effect in time");
   }
   context.flush();
