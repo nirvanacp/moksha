@@ -2,7 +2,8 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <application android:name="applet.MainApplication" android:icon="@mipmap/ic_launcher" android:label="__LABEL__${labelSuffix}"
         android:allowBackup="false" android:usesCleartextTraffic="false" android:theme="@style/Theme.AppCompat.Light.NoActionBar">
-        <activity android:name="applet.MainActivity" android:exported="true" android:windowSoftInputMode="adjustResize"
+        <!-- One screen, one session. A second copy of this activity would open another beside it. -->
+        <activity android:name="applet.MainActivity" android:exported="true" android:launchMode="singleTop" android:windowSoftInputMode="adjustResize"
             android:configChanges="keyboard|keyboardHidden|orientation|screenLayout|screenSize|smallestScreenSize|uiMode" />
     </application>
 </manifest>
