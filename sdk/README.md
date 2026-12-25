@@ -16,6 +16,32 @@ Choose [Kotlin](kotlin/), [Java](java/), [React Native](react-native/) or [Flutt
 
 The Android SDK and provider bring in the other libraries as needed. The client and runtime API define the session boundary. The runtime and browser handle website work. Runtime IPC carries Lite messages, and diagnostics supports local troubleshooting. Let the CLI stage a compatible set.
 
+## Kotlin sessions
+
+Both Standalone and Lite support these calls. The Java session and the React Native and Flutter toolkits do not expose them. Check the [provider defaults](../runtime/README.md#optional-session-operations) when supporting other providers.
+
+### Keep sign-ins separate
+
+Without a profile, `Session.open` uses the applet's ordinary browser profile. For separate sign-ins, generate 16 random bytes per person, store them as 32 lowercase hexadecimal digits and pass that handle as `profile` on each open. Never derive it from an account. Call `session.flushProfile()` right after sign-in to ask the browser to persist the session.
+
+A person can switch accounts within one profile. Call `session.accountScope(context)` to verify the account and get an opaque key for applet storage. The key is stable for that account within that profile. Keep private data hidden on null or failure. The runtime separates private launch rows by owner even within one profile.
+
+To remove a named profile, block reuse, close its sessions and erase the applet's own data for it. At process start before opening any session, call `Session.removeProfile(context, configurationHash, moduleHash, profile)` to delete browser data and launch rows. Keep deletion pending if it returns false.
+
+### Show a page inside the applet
+
+Size and clip the mounted container in the applet. Pass `SiteOptions(autoplay = true)` to `session.mount` only if the player needs to start without a page gesture. This option defaults to false and applies only while the page is in place. Covering a page does not issue a pause.
+
+Call `session.place(context, place)` with a `PagePlace` value. Check for false if the page is unavailable.
+
+| Value | Input and display |
+| --- | --- |
+| `COVERED` | The applet covers the page. |
+| `PICTURE` | The page draws in its container. The applet keeps input and commands remain available. |
+| `TOUCH` | The person interacts with the page directly. Account checks can run but commands are refused. |
+
+For local playback or page navigation, define a named function in the page module's `controls`. It receives an argument object and the document and returns JSON or a promise of JSON. Call `session.control(context, name, arguments, codec, decoder)` with arguments that encode a JSON object. Controls bypass the input queue, account checks and action log. Never use them for writes. Use a command and verify the outcome.
+
 ## Local builds
 
 Run `npm run build:local` after editing the JavaScript packages. This builds the CLI, checks generated contracts and records package hashes in target/local/manifest.json.

@@ -26,3 +26,9 @@ A provider connects an app to a renderer. Each build includes exactly one.
 With either provider the browser, website session, input and private files stay inside the app.
 
 `android/settings.gradle.kts` at the repository root maps each Gradle module to its folder here. Module names such as `:runtime` and `:provider-shared` do not follow the folder names.
+
+## Optional session operations
+
+Both providers handle [Kotlin session operations](../sdk/README.md#kotlin-sessions) inside the applet. The provider interface preserves ordinary attachment and mounting when no profile or custom options are requested.
+
+A provider that inherits the defaults rejects named profiles, profile removal and nondefault `SiteOptions` with `FailureCode.incompatible`. Never silently substitute the ordinary profile. The defaults return false for `place` and `flushProfile` and null for `accountScope` and `control`. The client maps a null control reply to `FailureCode.unavailable`.
