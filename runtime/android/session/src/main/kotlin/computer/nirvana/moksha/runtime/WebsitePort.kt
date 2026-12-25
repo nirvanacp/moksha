@@ -24,6 +24,8 @@ private const val VISIT_MS = 5000L
 /** One account read, which can take five seconds, and the short retries before it. */
 private const val PROOF_MS = 6000L
 private const val GREETINGS = 5
+/** The longest address the host accepts. */
+private const val ADDRESS_MAX = 8192
 
 /** One delayed read per failed snapshot. Never replay an action or a rejected patch. */
 internal class SnapshotRetry(private val handler: android.os.Handler, private val delayMs: Long = DRAIN_RETRY_MS) {
@@ -858,8 +860,14 @@ internal class WebsitePort(
             .joinToString("") { "%02x".format(it) }
         if (routeKeys == null) return "$origin/$digest"
         val uri = Uri.parse(url)
-        val keys = uri.queryParameterNames.filter { it in routeKeys }.map { Uri.encode(it) + "=" }
-        return origin + (uri.encodedPath?.ifEmpty { "/" } ?: "/") + "?" + (keys + digest).joinToString("&")
+        val path = origin + (uri.encodedPath?.ifEmpty { "/" } ?: "/")
+        // The path tells these apart by itself, and may already be as long as the host accepts.
+        if (uri.encodedQuery == null && uri.encodedFragment == null) return path
+        // Names are read as the host reads them, where a plus sign is a space.
+        val keys = uri.encodedQuery.orEmpty().split('&')
+            .map { Uri.decode(it.substringBefore('=').replace('+', ' ')) }
+            .distinct().filter { it in routeKeys }.map { Uri.encode(it) + "=" }
+        return (path + "?" + (keys + digest).joinToString("&")).take(ADDRESS_MAX)
     }
 
     /** Invalidate the old channel before trusting a hello from the next document. */
