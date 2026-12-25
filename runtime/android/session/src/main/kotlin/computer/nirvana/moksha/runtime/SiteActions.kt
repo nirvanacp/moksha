@@ -25,6 +25,43 @@ internal class SiteActions(
         }
     }
 
+    /**
+     * Move the hidden site to [path] inside its document, then prove the account there. An action
+     * still running keeps its page, because moving away would leave its outcome unknown. Only the
+     * newest move waits for it, and it never starts once [wanted] is false. Calling the result gives
+     * up on the move.
+     */
+    fun open(path: String, back: Boolean, wanted: () -> Boolean, done: (Boolean) -> Unit): () -> Unit {
+        val move = Move(done)
+        val earlier = waiting
+        waiting = move
+        earlier?.done?.invoke(false)
+        // The answer above can bring another move, which is then the newest.
+        if (waiting === move) lane.whenIdle {
+            if (waiting !== move) return@whenIdle
+            waiting = null
+            if (closed) done(false)
+            else move.leave = port.visit(path, back, wanted) { proof ->
+                if (proof != null && !closed) owner = proof
+                done(proof != null && !closed)
+            }
+        }
+        return { if (waiting === move) endWaiting() else move.leave() }
+    }
+
+    private class Move(val done: (Boolean) -> Unit) {
+        var leave: () -> Unit = {}
+    }
+    private var waiting: Move? = null
+
+    /** A move still waiting was meant for the document that is going away. */
+    fun endWaiting() {
+        val move = waiting ?: return
+        waiting = null
+        lane.whenIdle(null)
+        move.done(false)
+    }
+
     fun revision(command: String, target: String, done: (String?) -> Unit) {
         val reader = commands[command]?.opt("evidenceReader") as? String
         val proof = owner
@@ -64,6 +101,7 @@ internal class SiteActions(
     override fun close() {
         closed = true
         owner = null
+        endWaiting()
         lane.close()
     }
 }

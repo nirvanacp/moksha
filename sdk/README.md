@@ -16,6 +16,56 @@ Choose [Kotlin](kotlin/), [Java](java/), [React Native](react-native/) or [Flutt
 
 The Android SDK and provider bring in the other libraries as needed. The client and runtime API define the session boundary. The runtime and browser handle website work. Runtime IPC carries Lite messages, and diagnostics supports local troubleshooting. Let the CLI stage a compatible set.
 
+## Website sessions
+
+Check the installed signatures with `moksha applet kit api --target kotlin --json`. Substitute your target for `kotlin`.
+
+### Move within a site
+
+Use `openPath` for a hidden single-page site with an account reader. Supply a root-relative path and optional query, such as `/items?page=2`. Omit the origin and fragment. The page agent uses browser history and a `popstate` event. With `back` set to true it goes back one entry if a move is needed. Supply the expected previous path and query.
+
+A running action finishes first. Only the newest waiting move survives. True means the site reached the requested path and query and proved the account at that exact address. A redirect, replacement document, newer move or failed proof can leave the result false even if the site moved. A cancelled caller can stop waiting without undoing a move. Use `loadPath` for a full load only if the same navigation is still wanted, then verify the account again.
+
+Use `showWebsite` for a visible site interaction and `openLink` for a separate browser without the site's session. A [window opened by the site](../runtime/README.md#webview-windows) shares its profile. A fully covered page can skip drawing while its scripts still run. Wait for data with a deadline instead of counting animation frames.
+
+### Read website replies
+
+In the page module's `start({ net })`, check `net.supported`. Call `net.tap(["/items"], handler)` to copy the document's own fetch and XMLHttpRequest replies. Patterns are nonempty substrings of the final URL. Validate the origin and operation before using a match. Call the returned function to unsubscribe.
+
+The handler receives `url`, `method`, `status` and text `body`. The tap skips bodies over 4 MiB, opaque responses and event streams. To match a submission, check the target and optional `sentAt` timestamp against the start of the action. If needed, pass `{ requestBody: true }` as the third argument. Request text is optional even then and limited to 65,536 UTF-8 bytes. Missing evidence is inconclusive. Never log or publish request bodies.
+
+For the current hidden document, `net.block({ types: ["font"], urls: ["https://example.com/media/*"] })` replaces the previous rule. Types are `image`, `media` and `font`. Patterns match the whole URL. WebView throws a `RangeError` above 64 patterns, 512 characters per pattern or eight wildcards per pattern. Showing the site suspends blocking. Use `net.block({})` to clear it.
+
+### Attach picked files
+
+Declare `files` and pass live picker handles to an `attachFiles` step in a declared command. A grant contains a handle and expiry. The page agent handles `page.files` in two steps on WebViews with binary message support.
+
+1. With `describe: true`, the runtime reads and stages the selection for that call. It returns each outgoing name, MIME type and byte size. The agent checks file input restrictions before requesting bytes.
+2. Once the step is allowed, the runtime checks the same action, page, ordered handles and live grants before posting bytes. The agent rechecks the target before attachment. Verify the upload separately and release the handles when done.
+
+A batch holds up to 16 files and 16 MiB total after conversion. The runtime generates new names. It can read up to 32 MiB per supported photo source and samples still images for decoding within 4,096 pixels per edge and 12,600,000 pixels overall. It corrects orientation and re-encodes stills as JPEG or PNG. Unconverted files must fit the remaining batch budget.
+
+Previews require `media` and an image source of at most 4 MiB. Kotlin and Java accept sizes up to 2,048 pixels per edge and 1,048,576 pixels total. Flutter and React Native accept up to 256 pixels per edge. Preview decoding ignores EXIF rotation. Provide a placeholder for video or a failed preview.
+
+### Confirm actions
+
+Save the entire submission identity, including both IDs and the starting revision, before calling `perform`. A change of address invalidates account proof and ends the pending confirmation. If the page moves before input can begin, the runtime can cancel the action. Once input may have reached the site, the receipt can be `uncertain` even if the site accepted the change.
+
+Reverify the same owner, call `lookup` with the original identity and check fresh site evidence for that submission. A receipt lookup cannot recover evidence the page lost. Keep the draft unconfirmed if evidence or storage is unavailable. Never replay the action automatically. Call `markReviewed` only after applying the result or explicit acknowledgement.
+
+### Size and subscription limits
+
+Measure JSON in UTF-8 bytes. Leave room for keys and metadata.
+
+| Operation | Limit and behavior |
+| --- | --- |
+| List feed `publish` | Drops records over 48,000 bytes with a console warning. Trims the list to its configured record limit and 200,000 bytes, from the end on replacement or the start on merge. |
+| Value feed `set` | Throws above 200,000 bytes. |
+| Snapshot or patch | 32,768 bytes each. A published record can still be too large for delivery. Split large values before publishing. |
+| Live streams | 32 per renderer client. Close unused subscriptions. |
+| Stored document | 32,768 bytes per JSON value. Use `get` and revision-checked `put`. |
+| Action receipts | 4,096 awaiting review per applet and owner. Across owners an applet can have at most 64 dispatched and 256 dispatched or uncertain combined. |
+
 ## Local builds
 
 Run `npm run build:local` after editing the JavaScript packages. This builds the CLI, checks generated contracts and records package hashes in target/local/manifest.json.

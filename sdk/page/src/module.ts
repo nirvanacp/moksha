@@ -137,7 +137,10 @@ export type BlockType = "image" | "media" | "font";
 /** What `net.block` cancels. Each call replaces the previous rule; `{}` stops blocking. */
 export interface BlockRule {
   types?: BlockType[];
-  /** URL match patterns, such as "https://video.twimg.com/*", cancelled whatever their type. */
+  /**
+   * Whole-URL patterns with `*` wildcards, independent of resource type. WebView throws a
+   * RangeError above 64 patterns, 512 characters per pattern or 8 wildcards per pattern.
+   */
   urls?: string[];
 }
 
@@ -162,14 +165,14 @@ export interface NetResponse {
 export interface PageRuntime {
   net: {
     /**
-     * A passive copy of the page's own fetch and XMLHttpRequest responses whose URL contains one
-     * of `patterns` (plain substrings, such as "/i/api/graphql/"). Returns an unsubscribe. Does
-     * nothing on engines without support (`supported` false).
+     * Copies the document's fetch and XMLHttpRequest replies whose final URL contains a
+     * nonempty substring in `patterns`. Skips bodies over 4 MiB. Request text is opt-in
+     * and can be absent even when requested. Returns an unsubscribe. No-op without support.
      */
     tap(patterns: string[], handler: (response: NetResponse) => void, options?: { requestBody?: boolean }): () => void;
     /**
-     * Cancels the page's requests of `rule.types` and to `rule.urls` while the website is hidden;
-     * Moksha lifts the rule while it shows the website. Each call replaces the rule. No-op without support.
+     * Replaces this document's rule for hidden-page resources. Showing the website suspends
+     * blocking. Pass `{}` to clear the rule. No-op without support.
      */
     block(rule: BlockRule): void;
     /** @deprecated The types alone; use `block({ types })`. */

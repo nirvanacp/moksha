@@ -50,8 +50,10 @@ class WebsiteStage(private val activity: Activity, private val controls: Browser
     private inner class Visit(val link: LinkPage?, var style: SheetStyle) {
         val waiting = mutableListOf<Caller>()
         val wanted get() = waiting.any { it.wanted() }
-        val page: WebView? get() = link?.view ?: if (layer.available) layer.page else null
-        val load: PageLoad? get() = if (link != null) link.load else layer.load
+        /** A window the site opened stands in for it until that closes. */
+        private val popup get() = if (link == null && shown === this) layer.popup?.takeIf { it.decided } else null
+        val page: WebView? get() = link?.view ?: popup?.view ?: if (layer.available) layer.page else null
+        val load: PageLoad? get() = link?.load ?: popup?.load ?: layer.load
         /** Which of the applet's requests this visit is for. */
         var turn = 0L
         val address: String get() = link?.location ?: page?.url.orEmpty()
@@ -98,6 +100,14 @@ class WebsiteStage(private val activity: Activity, private val controls: Browser
             if (shown?.link == null && opening?.link == null) refresh()
         }
         layer.lost = { lostSite() }
+        layer.popped = {
+            if (siteShown) {
+                layer.popup?.let { watchScroll(it.view) }
+                chrome.tuck(false)
+                refresh()
+                arrange()
+            }
+        }
         layer.arrived = { address -> if (siteShown && shown?.style?.until == address) cover() }
         controls.edges = { arrange() }
     }
@@ -354,6 +364,7 @@ class WebsiteStage(private val activity: Activity, private val controls: Browser
      */
     @SuppressLint("ClickableViewAccessibility")
     private fun release(visit: Visit) {
+        layer.closePopup()
         shown = null
         leaveFullscreen()
         visit.page?.setOnScrollChangeListener(null)
@@ -438,6 +449,7 @@ class WebsiteStage(private val activity: Activity, private val controls: Browser
             return true
         }
         val visit = shown ?: return false
+        if (visit.link == null && layer.closePopup()) return true
         if (visit.link?.file != null) decline(visit.link) else cover()
         return true
     }
@@ -511,6 +523,7 @@ class WebsiteStage(private val activity: Activity, private val controls: Browser
 
     private fun actions(visit: Visit) = object : WebsiteChrome.Actions {
         override fun close() {
+            if (shown === visit && visit.link == null && layer.closePopup()) return
             if (shown === visit && visit.link?.file != null) decline(visit.link) else if (shown === visit) cover() else if (opening === visit) cancel() else if (failed === visit) dismiss()
         }
 
@@ -578,6 +591,7 @@ class WebsiteStage(private val activity: Activity, private val controls: Browser
         sheet.returned = null
         layer.loading = null
         layer.lost = null
+        layer.popped = null
         layer.arrived = null
         controls.edges = null
     }

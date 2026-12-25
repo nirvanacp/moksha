@@ -18,7 +18,11 @@ export interface InputContext {
   origins: readonly string[];
   /** Has the shell post these picked files to the page; absent when this version of Moksha cannot. */
   files?: (ids: string[]) => Promise<File[]>;
+  /** Names and types of picked files whose bytes the shell keeps until the step is allowed. */
+  describeFiles?: (ids: string[]) => Promise<FileDetails[]>;
 }
+
+type FileDetails = Pick<File, "name" | "type">;
 
 /** A step whose target is found and ready: its effect has not run yet. */
 export interface Prepared {
@@ -26,6 +30,8 @@ export interface Prepared {
   element?: Element;
   /** The wanted state already holds; the step has no effect. */
   noop?: boolean;
+  /** Fetches what the effect needs, once the step is allowed. The target is checked again after it. */
+  load?(): Promise<void>;
   /** Runs the effect. `deadline` is absolute; a step that verifies itself waits for it until then. */
   run(deadline: number): Promise<unknown>;
 }
@@ -142,12 +148,23 @@ export async function prepare(step: Step, context: InputContext): Promise<Prepar
         if (element.disabled) throw new PageError("NOT_ACTIONABLE", "The file input is disabled", { reason: "disabled" });
         if (!element.multiple && step.files.length > 1) throw new PageError("INVALID_ARGUMENT", "The file input takes one file");
       }
-      // The files reach the page before the step reports `dispatched`: a failed transfer sent nothing.
-      const files = await context.files(step.files);
-      if (via === "input") {
-        const refused = files.find(file => !accepts(element as HTMLInputElement, file));
+      const check = (files: FileDetails[]) => {
+        const refused = via === "input" && files.find(file => !accepts(element as HTMLInputElement, file));
         if (refused) throw new PageError("NOT_ACTIONABLE", `The file input does not accept ${refused.name}`, { reason: "type-not-accepted" });
+      };
+      const { files: receive, describeFiles } = context;
+      if (describeFiles) {
+        check(await describeFiles(step.files));
+        let files: File[] = [];
+        return {
+          element,
+          load: async () => { files = await receive(step.files); },
+          run: async () => attach(element, files, via),
+        };
       }
+      // The files reach the page before the step reports `dispatched`: a failed transfer sent nothing.
+      const files = await receive(step.files);
+      check(files);
       return { element, run: async () => attach(element, files, via) };
     }
     case "scroll": {
@@ -182,7 +199,7 @@ export function refuseProtected(element: Element) {
 // ---- Files -------------------------------------------------------------------------------------
 
 /** Whether a file input's `accept` list takes the file: a `.ext` suffix, a `type/*` or an exact MIME type. */
-function accepts(input: HTMLInputElement, file: File): boolean {
+function accepts(input: HTMLInputElement, file: FileDetails): boolean {
   const entries = input.accept.split(",").map(entry => entry.trim().toLowerCase()).filter(Boolean);
   if (entries.length === 0) return true;
   const name = file.name.toLowerCase();

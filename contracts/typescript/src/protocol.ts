@@ -36,6 +36,8 @@ export interface Limits {
    * after a tap, and attach picked files to a page (`attachFiles`). Absent in an older Moksha.
    */
   userActions?: boolean;
+  /** A command can attach picked files to its page (`attachFiles`), without the other user actions. */
+  pageFiles?: boolean;
   /** The foreground can let a hidden page use one website feature once (`context.grant`). Absent in an older Moksha. */
   grants?: boolean;
   /** The host rests covered contexts and takes `context.hold`. Absent in an older Moksha. */
@@ -102,6 +104,8 @@ export interface Bound {
   role: Role;
   /** Increments each time a new document binds in the context; 0 for the foreground. */
   generation: number;
+  /** The address the host saw this document at when it bound it. Absent in an older Moksha. */
+  url?: string;
   manifest: Manifest;
   limits: Limits;
   /** The foreground's last `session.save`, or null. Always null for a context document. */
@@ -268,10 +272,20 @@ export interface ShareInput {
   url?: string;
 }
 
-/** Params of `page.files`, sent by the page agent for an open call. Answers `{count}`. */
+/**
+ * Params of `page.files`, sent by the page agent for an open call. Answers `{count}` after posting
+ * the bytes. An embedded session wants `describe` first, which reads the files, keeps them for the
+ * call and answers `PageFileDetails`; it posts them only once the step has been allowed.
+ */
 export interface PageFiles {
   callId: string;
   ids: string[];
+  describe?: boolean;
+}
+
+/** The answer to `page.files` with `describe`: what the page would receive, without any bytes. */
+export interface PageFileDetails {
+  files: { name: string; type: string; size: number }[];
 }
 
 /**
@@ -557,7 +571,7 @@ export type PageOp =
   | "watch.open" | "watch.close" | "watch.resync"
   | "click" | "longPress" | "hover" | "unhover" | "focus" | "blur"
   | "fill" | "type" | "press" | "select" | "check" | "scroll" | "submit" | "attachFiles"
-  | "wait" | "run" | "invoke";
+  | "wait" | "run" | "invoke" | "visit";
 
 /** Evidence that an input took effect: an element state, or a read whose value must be truthy. */
 export type Evidence =

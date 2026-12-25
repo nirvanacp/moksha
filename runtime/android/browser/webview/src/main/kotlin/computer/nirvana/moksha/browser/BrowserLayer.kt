@@ -1,10 +1,16 @@
 package computer.nirvana.moksha.browser
 
 import android.app.Activity
+import android.graphics.Canvas
+import android.net.Uri
+import android.os.Handler
 import android.os.Looper
+import android.os.Message
 import android.view.View
 import android.view.ViewGroup
+import android.view.inputmethod.InputMethodManager
 import android.webkit.RenderProcessGoneDetail
+import android.webkit.WebChromeClient
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.FrameLayout
@@ -12,6 +18,7 @@ import androidx.annotation.ColorInt
 import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
+import computer.nirvana.moksha.NetBlock
 
 /** One window owns both surfaces. Covering keeps the document laid out and running. */
 class BrowserLayer private constructor(
@@ -22,7 +29,8 @@ class BrowserLayer private constructor(
     private val configure: (WebView) -> Unit,
     private val navigation: WebViewClient?,
     private val onLost: () -> Unit,
-    private val retire: () -> Unit
+    private val retire: () -> Unit,
+    private val popups: ((WebView) -> Unit)?
 ) : DefaultLifecycleObserver, AutoCloseable {
     companion object {
         fun attach(
@@ -33,6 +41,7 @@ class BrowserLayer private constructor(
             configure: (WebView) -> Unit,
             retire: () -> Unit,
             navigation: WebViewClient? = null,
+            popups: ((WebView) -> Unit)? = null,
             onLost: () -> Unit = {}
         ): BrowserLayer {
             checkMain()
@@ -41,7 +50,7 @@ class BrowserLayer private constructor(
             require(lifecycle.currentState != Lifecycle.State.DESTROYED)
             require(container.childCount == 0 && foreground.parent == null && foreground !== container)
             require(background ushr 24 == 255) { "The foreground must have an opaque backing" }
-            val layer = BrowserLayer(activity, lifecycle, foreground, background, configure, navigation, onLost, retire)
+            val layer = BrowserLayer(activity, lifecycle, foreground, background, configure, navigation, onLost, retire, popups)
             try {
                 container.addView(layer.root, -1, -1)
                 lifecycle.addObserver(layer)
@@ -55,7 +64,15 @@ class BrowserLayer private constructor(
         private fun checkMain() = check(Looper.myLooper() == Looper.getMainLooper())
     }
 
-    val root = FrameLayout(activity)
+    val root: FrameLayout = object : FrameLayout(activity) {
+        /**
+         * The applet shares its frames with the site, so a covered site that has painted is not drawn.
+         * It stays laid out and visible to itself, and its scripts and slower frames go on.
+         */
+        override fun drawChild(canvas: Canvas, child: View, drawingTime: Long) =
+            if (child === active && sheet.covers && load?.busy != true) false
+            else super.drawChild(canvas, child, drawingTime)
+    }
     internal val sheet = AppletSheet(activity, foreground, background)
     private var active: WebView? = null
     /** Follows the active document. A replacement document starts over. */
@@ -65,6 +82,22 @@ class BrowserLayer private constructor(
     internal var lost: (() -> Unit)? = null
     /** The address of each new document, after any redirects. */
     internal var arrived: ((String) -> Unit)? = null
+    private val main = Handler(Looper.getMainLooper())
+    /** The window the site opened, in front of the site. There is one at a time. */
+    internal var popup: SitePopup? = null
+        private set
+    /** The popup opened, went on to another page or closed. */
+    internal var popped: (() -> Unit)? = null
+    /** What the document asked not to load while the applet covers it. */
+    @Volatile var blocking = NetBlock.NONE
+        set(value) {
+            field = value
+            applyImages()
+        }
+    /** The person can reach the site. */
+    @Volatile var uncovered = false
+        private set
+    var onUncovered: (() -> Unit)? = null
     val page: WebView get() = checkNotNull(active) { "No active browser document" }
     val available: Boolean get() = active != null
     var closed = false
@@ -86,9 +119,20 @@ class BrowserLayer private constructor(
     fun replace() {
         checkMain()
         check(!closed && active == null)
-        val next = WebView(root.context)
+        val next = object : WebView(root.context) {
+            // Some services read views marked as not important too, so a site covered by the applet or
+            // by its own window has nothing to give.
+            override fun getAccessibilityNodeProvider() = if (uncovered && popup?.decided != true) super.getAccessibilityNodeProvider() else null
+        }
         active = next
-        val progress = PageLoad(next) { if (next === active) loading?.invoke() }
+        uncovered = false
+        blocking = NetBlock.NONE
+        val progress = PageLoad(next) {
+            if (next === active) {
+                root.invalidate()
+                loading?.invoke()
+            }
+        }
         load = progress
         try {
             // The caller installs its profile and settings before the first other WebView call.
@@ -103,6 +147,10 @@ class BrowserLayer private constructor(
 
                 override fun onPageCommitVisible(view: WebView, url: String) = progress.committed()
                 override fun onPageFinished(view: WebView, url: String) = progress.finished()
+
+                // Runs on WebView's network thread.
+                override fun shouldInterceptRequest(view: WebView, request: android.webkit.WebResourceRequest) =
+                    if (!uncovered && !request.isForMainFrame && blocking.blocks(request)) NetBlock.empty() else null
 
                 override fun shouldOverrideUrlLoading(view: WebView, request: android.webkit.WebResourceRequest) =
                     view !== active || navigation?.shouldOverrideUrlLoading(view, request) == true
@@ -126,6 +174,7 @@ class BrowserLayer private constructor(
                     return true
                 }
             }
+            if (popups != null) openWindows(next, popups)
             root.addView(next, 0, FrameLayout.LayoutParams(-1, -1))
             next.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
             next.isFocusable = false
@@ -139,7 +188,93 @@ class BrowserLayer private constructor(
         }
     }
 
+    /**
+     * Only a tap on a site the person can see opens a window. A link loads in place, as it does
+     * without windows, because it has nothing to report back. The site may open something else when
+     * a link is tapped, so the window stays unseen until it asks for that link or for another page.
+     */
+    private fun openWindows(site: WebView, configure: (WebView) -> Unit) {
+        site.settings.setSupportMultipleWindows(true)
+        site.webChromeClient = object : WebChromeClient() {
+            override fun onCreateWindow(view: WebView, dialog: Boolean, gesture: Boolean, result: Message): Boolean {
+                // Only a person looking at the site may send it elsewhere or open a window.
+                if (view !== active || closed || popup != null || !gesture || !view.isFocusable ||
+                    !view.isAttachedToWindow || !lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) return false
+                val hit = view.hitTestResult
+                val link = hit.extra?.takeIf { hit.type == WebView.HitTestResult.SRC_ANCHOR_TYPE && secure(it) }
+                val next = SitePopup(root.context, configure, windows, link)
+                popup = next
+                next.view.setBackgroundColor(android.graphics.Color.WHITE)
+                next.view.visibility = View.INVISIBLE
+                root.addView(next.view, root.indexOfChild(view) + 1, FrameLayout.LayoutParams(view.layoutParams as FrameLayout.LayoutParams))
+                if (next.decided) showPopup(next)
+                (result.obj as WebView.WebViewTransport).webView = next.view
+                result.sendToTarget()
+                return true
+            }
+        }
+    }
+
+    private fun secure(link: String) = Uri.parse(link).let {
+        it.scheme.equals("https", ignoreCase = true) && !it.host.isNullOrEmpty() && it.userInfo == null
+    }
+
+    /** The keyboard belongs to the window that had it, so it must not stay up for the next one. */
+    private fun hideKeyboard() {
+        root.context.getSystemService(InputMethodManager::class.java).hideSoftInputFromWindow(root.windowToken, 0)
+    }
+
+    private fun applyImages() {
+        val settings = active?.settings ?: return
+        val block = blocking.images && !uncovered
+        if (settings.blockNetworkImage != block) settings.blockNetworkImage = block
+    }
+
+    private val windows = object : SitePopup.Owner {
+        override fun loading(popup: SitePopup) {
+            if (popup === this@BrowserLayer.popup) popped?.invoke()
+        }
+        override fun decided(popup: SitePopup, link: String?) {
+            if (popup !== this@BrowserLayer.popup) return
+            if (link == null) {
+                showPopup(popup)
+                return
+            }
+            closePopup()
+            active?.loadUrl(link)
+        }
+        override fun ended(popup: SitePopup) {
+            // The browser is still inside the callback that ended it.
+            if (popup === this@BrowserLayer.popup) closePopup() else main.post(popup::close)
+        }
+    }
+
+    /** Until this the site keeps the person's touches, focus and keyboard. */
+    private fun showPopup(popup: SitePopup) {
+        hideKeyboard()
+        active?.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
+        popup.view.visibility = View.VISIBLE
+        popup.view.requestFocus()
+        popped?.invoke()
+    }
+
+    /** Return to the site that opened the window. Answers false when there is none. */
+    internal fun closePopup(): Boolean {
+        val current = popup ?: return false
+        hideKeyboard()
+        popup = null
+        current.view.visibility = View.GONE
+        main.post(current::close)
+        active?.takeIf { it.isFocusable }?.let {
+            it.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_AUTO
+            it.requestFocus()
+        }
+        popped?.invoke()
+        return true
+    }
+
     private fun detach(view: WebView, lost: Boolean) {
+        closePopup()
         active = null
         load?.close()
         load = null
@@ -172,6 +307,9 @@ class BrowserLayer private constructor(
             else View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
         page.isFocusable = show
         page.isFocusableInTouchMode = show
+        uncovered = show
+        applyImages()
+        onUncovered?.invoke()
         if (show) page.requestFocus() else returnToApplet()
     }
 
@@ -188,10 +326,12 @@ class BrowserLayer private constructor(
     // a website action. Pause only the browser belonging to a stopped window.
     override fun onStart(owner: LifecycleOwner) {
         active?.onResume()
+        popup?.view?.onResume()
     }
 
     override fun onStop(owner: LifecycleOwner) {
         active?.onPause()
+        popup?.view?.onPause()
     }
 
     override fun onDestroy(owner: LifecycleOwner) = close()
