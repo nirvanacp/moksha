@@ -77,9 +77,10 @@ interface RuntimeWindow {
     fun loadPath(context: String, path: String): Boolean
     /**
      * Moves the site within its document, or back to [path], and answers whether the account is
-     * proven there. A newer move ends this one, and it never starts once [wanted] is false.
+     * proven there. A newer move or calling the result ends this one, and it never starts once
+     * [wanted] is false.
      */
-    fun openPath(context: String, path: String, back: Boolean, wanted: () -> Boolean, done: (Boolean) -> Unit)
+    fun openPath(context: String, path: String, back: Boolean, wanted: () -> Boolean, done: (Boolean) -> Unit): () -> Unit
     /** Where a toolkit's own foreground belongs while a page is in front, in pixels down from its place. */
     var placement: ((String, Float, Placement) -> Unit)?
     /**

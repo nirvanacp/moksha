@@ -71,8 +71,8 @@ internal class WebsitePort(
     private val publish: suspend (String, String) -> String = bridge::report,
     private val network: (String, JavaScriptReplyProxy) -> Unit = { _, _ -> },
     private val files: (suspend (List<String>) -> PickedFiles?)? = null,
-    /** The applet declared website routes, which Moksha matches against the path. */
-    private val routed: Boolean = false,
+    /** The query keys of the applet's website routes, which Moksha matches. Null without any routes. */
+    private val routeKeys: Set<String>? = null,
     private val dispatchInput: ((JSONArray) -> Unit)? = null
 ) : Closeable {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
@@ -399,15 +399,20 @@ internal class WebsitePort(
     /**
      * Ask the document to move itself, then prove the account at the address it reached. The visit
      * lasts until that proof, so a newer one, another page or a further move ends it with null.
+     * Calling the result gives up on it, and the page then does not start a move it has not made.
      */
-    fun visit(path: String, back: Boolean, wanted: () -> Boolean, done: (OwnerGate.Proof?) -> Unit) {
-        if (reply == null || !acceptsInput || !wanted()) return done(null)
+    fun visit(path: String, back: Boolean, wanted: () -> Boolean, done: (OwnerGate.Proof?) -> Unit): () -> Unit {
+        if (reply == null || !acceptsInput || !wanted()) {
+            done(null)
+            return {}
+        }
         val visit = Visit((++serial).toString(), generation, wanted, done)
         endVisit(visiting, null)
         visiting = visit
         expire(visit, VISIT_MS)
         call("visit", JSONObject().put("path", path).put("back", back)
             .put("before", System.currentTimeMillis() + VISIT_MS), visit.id)
+        return { endVisit(visit, null) }
     }
 
     private fun expire(visit: Visit, delay: Long) {
@@ -442,20 +447,21 @@ internal class WebsitePort(
             if (!moved) return@launch endVisit(visit, null)
             if (visiting !== visit) return@launch
             expire(visit, PROOF_MS)
-            proveVisit(visit, url, 0)
+            proveVisit(visit, url, next, 0)
         }
         return true
     }
 
     /** A site can take its account control away for a moment while it draws the next screen. */
-    private fun proveVisit(visit: Visit, url: String, attempt: Int) {
-        fun there() = visit.generation == generation && page.url == url && acceptsInput && visit.wanted()
+    private fun proveVisit(visit: Visit, url: String, reached: Long, attempt: Int) {
+        fun there() = visit.generation == generation && page.url == url && turn == reached &&
+            acceptsInput && visit.wanted()
         if (visiting !== visit) return
         if (!there()) return endVisit(visit, null)
         confirmAccount { proof ->
             if (visiting !== visit) return@confirmAccount
             if (proof != null || attempt == 3 || !there()) endVisit(visit, proof.takeIf { there() })
-            else main.postAtTime({ proveVisit(visit, url, attempt + 1) }, visit,
+            else main.postAtTime({ proveVisit(visit, url, reached, attempt + 1) }, visit,
                 android.os.SystemClock.uptimeMillis() + 150)
         }
     }
@@ -777,11 +783,17 @@ internal class WebsitePort(
         account = null
         val proof = gate.observed(pending.challenge, gate.approvedReader, params.opt("value") as? String)
         if (proof != null && proof !== verified) {
-            val result = JSONObject(bridge.report(context,
-                JSONObject().put("kind", "owner").put("epoch", proof.epoch)
+            val result = try {
+                JSONObject(bridge.report(context, JSONObject().put("kind", "owner").put("epoch", proof.epoch)
                     .put("generation", generation).put("turn", turn).toString()))
+            } catch (error: Exception) {
+                // Moksha never learned of this proof. Whoever waits for it still needs an answer.
+                if (gate.accepts(proof)) gate.invalidate()
+                completeProof(pending, null)
+                throw error
+            }
             if (result.has("transportError") || !gate.accepts(proof) || !acceptsInput || page.url != pending.url) {
-                gate.invalidate()
+                if (gate.accepts(proof)) gate.invalidate()
                 completeProof(pending, null)
                 return true
             }
@@ -838,12 +850,16 @@ internal class WebsitePort(
     /**
      * The address as Moksha's own process learns it. It needs the origin, and to tell one address
      * from another, but not which post or search the person has open. Declared website routes match
-     * on the path, so an applet that has them shares that much.
+     * on the path and on which query keys are there, so an applet that has them shares that much, and
+     * never a query's values.
      */
     private fun opaque(url: String): String {
-        if (routed) return origin + (Uri.parse(url).encodedPath ?: "/")
         val digest = java.security.MessageDigest.getInstance("SHA-256").digest((salt + url).toByteArray())
-        return "$origin/" + digest.joinToString("") { "%02x".format(it) }
+            .joinToString("") { "%02x".format(it) }
+        if (routeKeys == null) return "$origin/$digest"
+        val uri = Uri.parse(url)
+        val keys = uri.queryParameterNames.filter { it in routeKeys }.map { Uri.encode(it) + "=" }
+        return origin + (uri.encodedPath?.ifEmpty { "/" } ?: "/") + "?" + (keys + digest).joinToString("&")
     }
 
     /** Invalidate the old channel before trusting a hello from the next document. */
@@ -885,8 +901,11 @@ internal class WebsitePort(
                 validateOrigin()
                 document = fresh.getString("documentId")
             }
-            if (reply != null || message.getInt("protocol") != Versions.PROTOCOL || !greet(message)) return
+            if (reply != null || message.getInt("protocol") != Versions.PROTOCOL) return
+            val bound = greet(message) ?: return
             reply = channel
+            // The page counts its moves from the address it was bound at.
+            binding.put("url", bound)
             binding.getJSONObject("limits").put("trustedInput", dispatchInput != null)
                 .put("pageFiles", files != null && WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_ARRAY_BUFFER))
             channel.postMessage(binding.put("generation", generation).toString())
@@ -927,20 +946,21 @@ internal class WebsitePort(
      * A single-page site can move with the history API before its hello is read, or while Moksha is
      * being told. The same document then reports its old address, so bind it at the current one. The
      * hello comes only once, and an address already told keeps its turn, so each retry takes the next.
+     * Answers the address it bound.
      */
-    private suspend fun greet(message: JSONObject): Boolean {
+    private suspend fun greet(message: JSONObject): String? {
         val incarnation = generation
         fun current() = !closed && generation == incarnation && reply == null
         repeat(GREETINGS) {
             val url = page.url ?: message.getString("url")
             // The page went to another site, and the next document speaks for itself.
-            if (Uri.parse(url).let { "${it.scheme}://${it.encodedAuthority}" } != origin) return false
-            if (observe(url, base)) return current()
-            if (!current()) return false
+            if (Uri.parse(url).let { "${it.scheme}://${it.encodedAuthority}" } != origin) return null
+            if (observe(url, base)) return url.takeIf { current() }
+            if (!current()) return null
             base++
         }
         failure("unavailable")
-        return false
+        return null
     }
 
     private suspend fun emit(params: JSONObject): Boolean {

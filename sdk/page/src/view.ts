@@ -7,8 +7,11 @@ import { watchNavigation } from "./engine/observe.js";
  */
 export interface ViewTracker {
   current(): ViewId;
-  /** Sets the generation once the document is bound. */
-  bind(generation: number): void;
+  /**
+   * Sets the generation once the document is bound. With the address the host bound it at, the
+   * count starts over from there: moves the host already knows about are not told to it again.
+   */
+  bind(generation: number, url?: string): void;
   onChange(listener: () => void): () => void;
 }
 
@@ -29,7 +32,10 @@ export function trackView(): ViewTracker {
   });
   return {
     current: () => ({ generation, n, url: location.href }),
-    bind(value) { generation = value; },
+    bind(value, url) {
+      generation = value;
+      if (url !== undefined) n = entryKey(url) === key ? 0 : 1;
+    },
     onChange(listener) {
       listeners.add(listener);
       return () => { listeners.delete(listener); };

@@ -104,6 +104,8 @@ export interface Bound {
   role: Role;
   /** Increments each time a new document binds in the context; 0 for the foreground. */
   generation: number;
+  /** The address the host saw this document at when it bound it. Absent in an older Moksha. */
+  url?: string;
   manifest: Manifest;
   limits: Limits;
   /** The foreground's last `session.save`, or null. Always null for a context document. */

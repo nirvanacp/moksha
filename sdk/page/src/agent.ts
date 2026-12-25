@@ -160,7 +160,7 @@ interface Call {
 
 function serve(connection: Connection, module: PageModule | undefined, view: ViewTracker, received: FileReceiver, feeds: Feeds): Session {
   const { limits, generation, compat } = connection.bound;
-  view.bind(generation);
+  view.bind(generation, connection.bound.url);
   startPageDebug(connection);
   if (debug.on) {
     debug.add("agent.start");
@@ -328,7 +328,8 @@ function serve(connection: Connection, module: PageModule | undefined, view: Vie
       }
       const arrived = await waitUntil(there, VISIT_MS, stop);
       if (stop()) return { outcome: "cancelled" };
-      if (!arrived) throw new PageError("DEADLINE", "The site did not move to this address");
+      // The site may have sent the person on since that check, so look again before answering.
+      if (!arrived || !there()) throw new PageError("DEADLINE", "The site did not move to this address");
     }
     return { url: location.href, n: view.current().n };
   }

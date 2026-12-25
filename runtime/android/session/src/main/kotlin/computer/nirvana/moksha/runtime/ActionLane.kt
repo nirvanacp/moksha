@@ -54,12 +54,16 @@ internal class ActionLane(private val gate: OwnerGate, private val store: Receip
         return true
     }
 
-    private val idle = mutableListOf<() -> Unit>()
+    private var idle: (() -> Unit)? = null
 
-    /** Runs [task] once every submitted action has settled. Closing the lane counts as settled. */
-    fun whenIdle(task: () -> Unit) {
+    /**
+     * Runs [task] once every submitted action has settled, in place of the one that waited before.
+     * Closing the lane counts as settled.
+     */
+    fun whenIdle(task: (() -> Unit)?) {
         checkMain()
-        if (running == null && queue.isEmpty()) task() else idle.add(task)
+        idle = null
+        if (running == null && queue.isEmpty()) task?.invoke() else idle = task
     }
 
     private var reviewing = false
@@ -129,7 +133,7 @@ internal class ActionLane(private val gate: OwnerGate, private val store: Receip
     private fun next() {
         if (running != null) return
         if (closed) disk.shutdown()
-        val job = queue.removeFirstOrNull() ?: return idle.toList().also { idle.clear() }.forEach { it() }
+        val job = queue.removeFirstOrNull() ?: return idle.also { idle = null }?.invoke() ?: Unit
         running = job
         cancelled = false
         if (!live(job)) return finish(job, Result("cancelled"))

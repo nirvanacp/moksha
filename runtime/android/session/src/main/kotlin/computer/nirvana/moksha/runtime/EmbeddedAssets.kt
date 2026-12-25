@@ -112,14 +112,14 @@ class EmbeddedAssets private constructor(
                 request.url.scheme != "https" || request.url.userInfo != null
 
             override fun onPageStarted(view: WebView, url: String, favicon: android.graphics.Bitmap?) {
+                // Rules, media and waiting moves belonged to the document that is going away.
+                site.clearRules()
+                window.actions[context]?.endWaiting()
                 site.port?.navigating(++site.generation)
                 window.online(context)
                 val target = Uri.parse(url)
-                if (target.scheme != "https" || target.encodedAuthority != uri.encodedAuthority) {
-                    // The network script does not run here, so nothing would lift the last page's rules.
-                    site.clearRules()
+                if (target.scheme != "https" || target.encodedAuthority != uri.encodedAuthority)
                     window.show(context, null) {}
-                }
             }
 
             override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
@@ -157,7 +157,7 @@ class EmbeddedAssets private constructor(
                     computer.nirvana.moksha.Input.dispatch(page, events)
                 }, network = site::network,
                 files = if (window.files.enabled && commands.isNotEmpty()) window.files::forPage else null,
-                routed = (manifest.optJSONArray("websiteRoutes")?.length() ?: 0) > 0)
+                routeKeys = routeKeys(manifest))
             site.port = port
             val feeds = specs("feeds").filterValues { it.has("launchFields") }
             if (feeds.isNotEmpty()) {
@@ -174,6 +174,7 @@ class EmbeddedAssets private constructor(
             window.actions.remove(context)?.close()
             site.port?.close()
             site.port = null
+            site.silence()
         }, onLost = { failure("contextReplaced") }, recover = { window.load(context, it, url) }, navigation = navigation,
             links = "$profile-links", popups = { page ->
                 WebViewCompat.setProfile(page, profile)
@@ -181,6 +182,14 @@ class EmbeddedAssets private constructor(
             })
         site.layer.onUncovered = site::tellMedia
         return site
+    }
+
+    private fun routeKeys(manifest: JSONObject): Set<String>? {
+        val routes = manifest.optJSONArray("websiteRoutes")?.takeIf { it.length() > 0 } ?: return null
+        return (0 until routes.length()).flatMap { index ->
+            val query = routes.getJSONObject(index).optJSONArray("query")
+            (0 until (query?.length() ?: 0)).map { checkNotNull(query).getString(it) }
+        }.toSet()
     }
 }
 
@@ -192,15 +201,18 @@ class EmbeddedSite internal constructor(
     internal lateinit var layer: computer.nirvana.moksha.browser.BrowserLayer
     private var speaker: JavaScriptReplyProxy? = null
     private var held: JavaScriptReplyProxy? = null
+    /** Documents that were replaced. What they sent can still arrive afterwards. */
+    private val replaced = java.util.Collections.newSetFromMap(java.util.WeakHashMap<JavaScriptReplyProxy, Boolean>())
 
     /**
      * A message of the network script. A new document starts without rules, and only it sets them
-     * until the next one. A message that says nothing sensible leaves the rules as they are.
+     * until it is replaced. A message that says nothing sensible leaves the rules as they are.
      */
     internal fun network(raw: String, channel: JavaScriptReplyProxy) {
         val message = try { JSONObject(raw) } catch (_: org.json.JSONException) { return }
         val type = message.optString("type")
         if (type == NetBlock.DOCUMENT) {
+            if (channel in replaced) return
             clearRules()
             speaker = channel
             return
@@ -216,9 +228,15 @@ class EmbeddedSite internal constructor(
     }
 
     internal fun clearRules() {
+        silence()
+        layer.blocking = NetBlock.NONE
+    }
+
+    /** The document that spoke is gone, and its rules go with the page. */
+    internal fun silence() {
+        speaker?.let(replaced::add)
         speaker = null
         held = null
-        layer.blocking = NetBlock.NONE
     }
 
     @SuppressLint("RequiresFeature") // The channel exists only where the feature does.

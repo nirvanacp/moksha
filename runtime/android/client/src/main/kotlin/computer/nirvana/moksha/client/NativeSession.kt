@@ -188,7 +188,7 @@ class NativeSession private constructor(
      * context without an account reader always answers false.
      */
     fun openPath(context: String, path: String, back: Boolean): CompletableFuture<Boolean> =
-        onWindow { window.openPath(context, path, back, { !it.isDone }, it::complete) }
+        onSurface { window.openPath(context, path, back, { !it.isDone }, it::complete) }
 
     /**
      * Shows the site once its current document has painted, so a caller can follow loadPath with this
@@ -228,7 +228,7 @@ class NativeSession private constructor(
     @JvmOverloads fun openLink(context: String, url: String, sheet: WebsiteSheet? = null): CompletableFuture<Boolean> =
         onSurface { window.openLink(context, url, sheet, { !it.isDone }, it::complete) }
 
-    /** A cancelled request must not bring a page to the front later. */
+    /** A cancelled request must not move the site or bring a page to the front later. */
     private fun onSurface(start: (CompletableFuture<Boolean>) -> (() -> Unit)?): CompletableFuture<Boolean> {
         val result = CompletableFuture<Boolean>()
         main.post {
