@@ -376,9 +376,9 @@
         catch (error) { fail("a socket tap handler failed", error); }
       }
     };
-    // The length of a text in UTF-8, counted no further than needed.
-    const textBytes = text => {
-      if (text.length > BODY_MAX || text.length * 3 <= BODY_MAX) return text.length;
+    // The length of a text in UTF-8, counted no further than needed to know whether it is too long.
+    const textBytes = (text, exact = false) => {
+      if (text.length > BODY_MAX || !exact && text.length * 3 <= BODY_MAX) return text.length;
       let bytes = text.length;
       for (let i = 0; i < text.length && bytes <= BODY_MAX; i++) {
         const unit = call(charCodeAt, text, i);
@@ -416,9 +416,10 @@
           if (taps.length === 0 || !safeDocument()) return;
           const data = call(messageData, event);
           const buffer = data instanceof ArrayBuffer;
-          const size = typeof data === "string" ? textBytes(data) : buffer ? call(byteLength, data) : call(blobSize, data);
+          const waits = last || !(typeof data === "string" || buffer);
+          const size = typeof data === "string" ? textBytes(data, waits) : buffer ? call(byteLength, data) : call(blobSize, data);
           if (size > BODY_MAX) return;
-          if (last || !(typeof data === "string" || buffer)) {
+          if (waits) {
             // A burst of blobs is copied faster than it is read.
             if (queued + size > QUEUED_MAX) return fail("a socket message was not copied", "too many are waiting");
             queued += size;
