@@ -79,7 +79,10 @@ class Session private constructor(private val client: NativeSession, private val
     fun mount(context: String, container: FrameLayout, foreground: View, color: Int, desktop: DesktopPage,
               error: Consumer<String>): Unit =
         client.mount(context, container, foreground, color, desktop, error::accept)
-    /** Retires the page of a context declared `lazy`. False while it is in front or an action runs in it. */
+    /**
+     * Retires the page of a context declared `lazy`. False while it is in front or an action runs in it. Any
+     * other context fails with `invalidInput`. Prove the account again after the next mount.
+     */
     fun unmount(context: String): CompletableFuture<Boolean> = client.unmount(context)
     fun loadPath(context: String, path: String): CompletableFuture<Boolean> = client.loadPath(context, path)
     /** Moves the site to [path] within its document and answers true once the account is proven there. On false use [loadPath]. */
@@ -168,7 +171,18 @@ class Session private constructor(private val client: NativeSession, private val
 class Files internal constructor(private val client: NativeSession) {
     fun pick(types: List<String>, multiple: Boolean): CompletableFuture<List<FileGrant>> = client.files.pick(types, multiple)
     fun preview(file: FileGrant, width: Int, height: Int): CompletableFuture<android.graphics.Bitmap> = client.files.preview(file, width, height)
-    /** Lends files this app made itself, in its private storage, to `attachFiles` in [context]. They must stay there until released. */
+    /**
+     * Lends files this app made itself to `attachFiles` in [context]. Each must be a file below the app's
+     * `filesDir` or `cacheDir`; another folder answers `permissionDenied`.
+     *
+     * The page receives the bytes as they are, with any location or other metadata in them, under a neutral
+     * name that keeps the extension. A step takes at most 20 files and 256 MiB of offered ones. At most 20
+     * are offered at once, and a window holds 40 grants.
+     *
+     * Leave a file as it is until its grant ends: one that changed is not sent. A grant ends when it is
+     * released, after five minutes, or with the account it was made for. That also stops a transfer under
+     * way. The file itself is never deleted.
+     */
     fun offer(context: String, files: List<java.io.File>): CompletableFuture<List<FileGrant>> = client.files.offer(context, files)
     fun release(file: FileGrant): CompletableFuture<Boolean> = client.files.release(file)
 }

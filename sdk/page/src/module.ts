@@ -185,6 +185,8 @@ export interface PageRuntime {
     /**
      * Cancels the page's requests of `rule.types` and to `rule.urls` while the website is hidden;
      * Moksha lifts the rule while it shows the website. Each call replaces the rule. No-op without support.
+     * While `media` is blocked and the website hidden, the page's own `fetch` for a film learns of it up
+     * to ten seconds late, so that a player which asks again at once can rest.
      */
     block(rule: BlockRule): void;
     /** @deprecated The types alone; use `block({ types })`. */
