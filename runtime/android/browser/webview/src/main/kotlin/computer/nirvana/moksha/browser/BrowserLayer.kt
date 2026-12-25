@@ -68,6 +68,12 @@ class BrowserLayer private constructor(
     }
 
     val root: FrameLayout = object : FrameLayout(activity) {
+        // The sheet has its own backing, so while it covers everything nothing is painted under it.
+        override fun dispatchDraw(canvas: Canvas) {
+            if (!sheet.covers) canvas.drawColor(paper)
+            super.dispatchDraw(canvas)
+        }
+
         /**
          * The applet shares its frames with the site, so a covered site that has painted is not drawn.
          * It stays laid out and visible to itself, and its scripts and slower frames go on.
@@ -79,6 +85,12 @@ class BrowserLayer private constructor(
         // Input that a command sends goes to the page itself, so it does not pass through here.
         override fun onInterceptTouchEvent(event: android.view.MotionEvent) = inPlace == InPlace.PICTURE
     }
+    /** What shows where neither the site nor the applet does. */
+    internal var paper = background
+        set(value) {
+            field = value
+            root.invalidate()
+        }
     /** Kept across a replaced document. A visit to the site covers it for a while. */
     @Volatile internal var inPlace = InPlace.NO
         private set
@@ -120,7 +132,6 @@ class BrowserLayer private constructor(
 
     init {
         try {
-            root.setBackgroundColor(background)
             root.addView(sheet, -1, -1)
             replace()
         } catch (error: Throwable) {

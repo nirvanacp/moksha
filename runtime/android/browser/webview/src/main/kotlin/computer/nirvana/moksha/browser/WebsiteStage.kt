@@ -326,7 +326,7 @@ class WebsiteStage(private val activity: Activity, private val controls: Browser
                 visit.link.frame.bringToFront()
                 sheet.bringToFront()
             }
-            layer.root.setBackgroundColor(look.paper)
+            layer.paper = look.paper
             // The layout's own page would keep the sheet away and take the touches meant for this one.
             layer.place(InPlace.NO, autoplay)
             sheet.visibility = View.VISIBLE

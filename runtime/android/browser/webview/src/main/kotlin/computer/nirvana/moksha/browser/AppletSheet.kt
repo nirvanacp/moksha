@@ -17,6 +17,7 @@ import android.view.VelocityTracker
 import android.view.View
 import android.view.ViewConfiguration
 import android.view.ViewOutlineProvider
+import android.view.ViewTreeObserver
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
@@ -70,7 +71,6 @@ internal class AppletSheet(context: Context, private val foreground: View, @Colo
     private val travel get() = (height - peek).coerceAtLeast(0)
 
     init {
-        setBackground(ColorDrawable(background))
         isClickable = true
         isFocusableInTouchMode = true
         // The sheet only parks focus. The default highlight would tint the whole applet grey.
@@ -84,6 +84,36 @@ internal class AppletSheet(context: Context, private val foreground: View, @Colo
             }
         }
         build()
+    }
+
+    /**
+     * The surface paints every pixel itself, as an opaque background of its own promises, so painting
+     * under it would only cost the graphics chip a second full window for each frame.
+     */
+    private var filled = false
+    private val watch = ViewTreeObserver.OnPreDrawListener {
+        val fills = covers && foreground.visibility == VISIBLE && foreground.isOpaque && foreground.matrix.isIdentity &&
+            foreground.left == 0 && foreground.top == 0 && foreground.width == width && foreground.height == height
+        if (fills != filled) {
+            filled = fills
+            invalidate()
+        }
+        true
+    }
+
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        viewTreeObserver.addOnPreDrawListener(watch)
+    }
+
+    override fun onDetachedFromWindow() {
+        viewTreeObserver.removeOnPreDrawListener(watch)
+        super.onDetachedFromWindow()
+    }
+
+    override fun dispatchDraw(canvas: Canvas) {
+        if (!filled) canvas.drawColor(background)
+        super.dispatchDraw(canvas)
     }
 
     private fun radius() = corner * (position * 6f).coerceAtMost(1f)
