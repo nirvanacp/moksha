@@ -7,3 +7,9 @@ Use `thenAcceptAsync` or `whenCompleteAsync` with `activity::runOnUiThread` to u
 A feed delivers the latest complete visible window to its executor. Intermediate windows can be replaced while the executor is busy. Close the subscription when the screen stops consuming it. Close the session on disposal. Cancelling a pending open or observation releases any late resource. Cancelling a future stops waiting. It cannot undo a dispatched website action, local service or committed write.
 
 A missing document is `Optional.empty()`. Pass a null expected revision only for creation. To update, supply the last revision you read. On a conflict, reload and reconcile before submitting another update. Inspect the `ClientFailure` cause for the code, recovery and any current revision.
+
+## Temporary pages and files
+
+For a desktop layout, pass a `DesktopPage` between the color and error callback in `mount`. Only a context declared lazy can be unmounted. Check the result of `session.unmount(context)`. A false result means the page is visible or an action is running. Verify the account again after remounting.
+
+With the `files` capability, `session.getFiles().offer(context, files)` returns a future of grants for files under the app's `filesDir` or `cacheDir`. The site receives the bytes unchanged, including metadata. Keep the files unchanged until attachment finishes. Calling `session.getFiles().release(grant)` stops a transfer still in progress. It leaves the local file in place and cannot recall bytes the site already received.
