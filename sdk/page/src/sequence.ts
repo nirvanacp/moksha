@@ -12,7 +12,7 @@ import {
   type ReadSpec,
   type WaitFor,
 } from "@moksha/contracts";
-import type { Holder } from "./account.js";
+import { LOST_MS, type Holder } from "./account.js";
 import { waitUntil } from "./actionable.js";
 import { errorBody, PageError } from "./errors.js";
 import { prepare, type InputContext } from "./input.js";
@@ -22,9 +22,6 @@ import { prepareTrusted, TRUSTED_OPS, type SendInput } from "./trusted.js";
 
 /** A picker gives up to 16 files. An app may lend up to 20 of its own. */
 const ATTACH_MAX = 20;
-
-/** How long a step waits for the page to name its account. */
-const ACCOUNT_MS = 1_000;
 
 export interface SequenceContext extends InputContext {
   compile(spec: ReadSpec): Compiled;
@@ -132,7 +129,7 @@ export async function runSequence(sequence: Sequence, context: SequenceContext):
       }
       // The site may be drawing its account again after an earlier step.
       if (context.requiresGrant && context.holder() === "away")
-        await waitUntil(() => context.holder() !== "away", Math.min(ACCOUNT_MS, deadline - Date.now()), stop);
+        await waitUntil(() => context.holder() !== "away", Math.min(LOST_MS, deadline - Date.now()), stop);
       let prepared = await prepareStep(withDeadline(step, deadline));
       if (context.stop()) return retired();
       if (prepared.noop) {

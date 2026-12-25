@@ -3,7 +3,7 @@ const LOOK_MS = 1_000;
 const ASK_MS = 250;
 
 /** How long a page may name nobody, as while it draws itself again, before the account counts as gone. */
-const LOST_MS = 3_000;
+export const LOST_MS = 3_000;
 
 /** What the host is told: another account is in the document, or it no longer names its account. */
 export type AccountChange = "replaced" | "lost";
@@ -61,15 +61,16 @@ export function createAccount(): Account {
     clock = setTimeout(() => {
       const run = waiting;
       waiting = undefined;
-      open();
+      observe();
       look(absent && absent.told !== "yes" ? ASK_MS : LOOK_MS);
       run?.();
     }, ms);
   }
 
-  function open(again?: () => void): boolean {
-    if (stale) return false;
-    if (!read) return true;
+  /** Reads the account once and acts on what it says, so that nobody sees a sign-out that the host does not hear of. */
+  function observe(): Holder {
+    if (stale) return "other";
+    if (!read) return "owner";
     const person = now();
     if (typeof person !== "string" && owner !== undefined) {
       if (!absent) {
@@ -77,22 +78,21 @@ export function createAccount(): Account {
         look(ASK_MS);
       }
       const gone = absent;
-      if (gone.told === "yes") return true;
       if (gone.told === "no" && (person === false || Date.now() - gone.since >= LOST_MS)) {
         gone.told = "telling";
         void changed?.("lost", () => absent === gone).then(() => { gone.told = "yes"; });
       }
-      if (again) waiting ??= again;
-      return false;
+      return "away";
     }
     absent = undefined;
     if (typeof person === "string" && owner !== undefined && person !== owner) {
       stale = true;
       void changed?.("replaced", () => true);
-      return false;
+      return "other";
     }
-    if (typeof person === "string") owner = person;
-    return true;
+    if (typeof person !== "string") return "away";
+    owner = person;
+    return "owner";
   }
 
   return {
@@ -101,18 +101,17 @@ export function createAccount(): Account {
       changed = listener;
       absent = undefined;
       if (stale) void listener("replaced", () => true);
-      else open();
+      else observe();
       if (reader && !stale) look(LOOK_MS);
     },
     release() { clearTimeout(clock); },
-    open,
-    holder() {
-      if (stale) return "other";
-      if (!read) return "owner";
-      const person = now();
-      if (typeof person !== "string") return "away";
-      open();
-      return stale ? "other" : "owner";
+    open(again) {
+      observe();
+      if (stale) return false;
+      if (!absent || absent.told === "yes") return true;
+      if (again) waiting ??= again;
+      return false;
     },
+    holder: observe,
   };
 }
