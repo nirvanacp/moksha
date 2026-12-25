@@ -45,7 +45,7 @@ flowchart LR
 3. When the user taps a control, the screen sends a command. The adapter finds the matching control and the browser performs the interaction.
 4. The website sends its own request to its servers. The adapter reads the page again to learn the outcome.
 
-A site can accept a submission and navigate away before the adapter confirms it. If the result is uncertain, check the original submission without sending it again. See the [session and page reference](sdk/README.md#website-sessions) for navigation, network responses, attachments and limits.
+A site can accept a submission and navigate away before the adapter confirms it. If the result is uncertain, [check the original submission](docs/command-receipts.md) without sending it again. See the [session and page reference](sdk/README.md#website-sessions) for navigation, network responses, attachments and limits.
 
 For local playback or page navigation, a [Kotlin session](sdk/README.md#kotlin-sessions) can call a page control directly. For example, pausing a video needs no account check. Saving it to a playlist requires a command.
 

@@ -54,6 +54,8 @@ internal class ActionLane(private val gate: OwnerGate, private val store: Receip
         return true
     }
 
+    val busy get() = running != null || queue.isNotEmpty()
+
     private var idle: (() -> Unit)? = null
 
     /**
@@ -63,7 +65,7 @@ internal class ActionLane(private val gate: OwnerGate, private val store: Receip
     fun whenIdle(task: (() -> Unit)?) {
         checkMain()
         idle = null
-        if (running == null && queue.isEmpty()) task?.invoke() else idle = task
+        if (!busy) task?.invoke() else idle = task
     }
 
     private var reviewing = false

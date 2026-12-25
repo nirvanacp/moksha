@@ -6,16 +6,61 @@ import android.graphics.BitmapFactory
 import android.graphics.Matrix
 import android.media.ExifInterface
 import android.net.Uri
+import android.os.Build
+import android.system.ErrnoException
+import android.system.Os
 import android.webkit.MimeTypeMap
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
+import java.io.File
+import java.io.FileInputStream
 import java.io.IOException
 
 /** A picked file as a website receives it. The name says nothing about the original. */
-internal class PageFile(val name: String, val mime: String, val bytes: ByteArray)
+internal class PageFile(val name: String, val mime: String, val size: Long, private val same: (java.io.InputStream) -> Boolean = { true },
+                        private val source: () -> java.io.InputStream) {
+    constructor(name: String, mime: String, bytes: ByteArray) : this(name, mime, bytes.size.toLong(), source = { bytes.inputStream() })
 
-/** Files ready to send, and whether the person's permission for all of them still holds. */
-internal class PickedFiles(val files: List<PageFile>, val live: () -> Boolean)
+    val parts = ((size + PART - 1) / PART).toInt()
+    fun open() = source()
+    /** Whether what was read from [input], which [open] gave, is still the file that was lent. Ask it after the last part. */
+    fun intact(input: java.io.InputStream) = same(input)
+
+    companion object {
+        /** A larger message would hold its whole length in memory twice. */
+        const val PART = 2 * 1024 * 1024
+    }
+}
+
+/** The files of one step, and whether every grant they came from still stands. Ask it on the main thread. */
+internal class Lent(val files: List<PageFile>, val live: () -> Boolean)
+
+/** A file the app made, as it was when it was offered. Another one under the same name is not it. */
+internal class OwnFile private constructor(private val file: File, private val mark: List<Any>) {
+    val size = mark.last() as Long
+    val extension = file.extension.lowercase()
+
+    @Throws(IOException::class)
+    fun open(): FileInputStream {
+        val input = file.inputStream()
+        if (!same(input)) {
+            input.close()
+            throw IOException("Changed")
+        }
+        return input
+    }
+
+    /** A file written to while it was read keeps its place, but not its time. */
+    fun same(input: java.io.InputStream) = try { input is FileInputStream && mark(Os.fstat(input.fd)) == mark } catch (_: ErrnoException) { false } catch (_: IOException) { false }
+
+    companion object {
+        /** Android 8.0 tells the time of a change only to the second. */
+        private fun mark(stat: android.system.StructStat): List<Any> = listOf(stat.st_dev, stat.st_ino,
+            if (Build.VERSION.SDK_INT >= 27) stat.st_mtim.run { tv_sec to tv_nsec } else stat.st_mtime, stat.st_size)
+
+        fun of(file: File): OwnFile? = try { OwnFile(file, mark(Os.stat(file.path))) } catch (_: ErrnoException) { null }
+    }
+}
 
 /**
  * Reads picked files for an `attachFiles` step. A still image is encoded again, which drops its
@@ -24,11 +69,21 @@ internal class PickedFiles(val files: List<PageFile>, val live: () -> Boolean)
 internal class PageFiles(private val resolver: ContentResolver) {
     companion object {
         const val MAX_BYTES = 16 * 1024 * 1024
+        /** Files the app made are sent in parts, so they may be larger than picked ones. */
+        const val MAX_OFFERED = 256L * 1024 * 1024
         private const val SOURCE_BYTES = 32 * 1024 * 1024
         private const val EDGE = 4096
         /** What one decoded photo may take. Turning one upright needs this twice. */
         private const val PIXELS = 12_600_000L
         private val PHOTOS = setOf("image/jpeg", "image/png", "image/webp", "image/heic", "image/heif")
+    }
+
+    /** A file the app made itself. It is sent as it is. */
+    @Throws(IOException::class)
+    fun own(file: OwnFile, index: Int): PageFile {
+        if (file.size <= 0) throw IOException("Unreadable")
+        val mime = MimeTypeMap.getSingleton().getMimeTypeFromExtension(file.extension) ?: "application/octet-stream"
+        return PageFile("file-${index + 1}.${file.extension}", mime, file.size, file::same, file::open)
     }
 
     /** Reads one file of at most [limit] bytes as the website gets it. Any other outcome is an [IOException]. */

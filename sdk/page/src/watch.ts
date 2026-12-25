@@ -357,11 +357,13 @@ export function createWatches(host: WatchHost): Watches {
     let size = 0;
     for (const record of state.records) {
       size += encoder.encode(json(record)).length + 1;
-      if (size > budget || (watch.incarnation !== undefined && head.length === 30)) break;
+      // The first record may take the whole snapshot, so one large record does not fail the list.
+      if (head.length > 0 && (size > budget || (watch.incarnation !== undefined && head.length === 30))) break;
       head.push(record);
     }
     if (head.length === 0 || head.length === state.records.length) return false;
     const first: State = { ...state, records: head, complete: false };
+    if ((fits(snapshotData(watch, first), limits.pageMaxBytes) ?? Infinity) > limits.pageMaxBytes) return false;
     const patch = diffRegion(region(first), region(state));
     const patches = patch?.kind === "collection" ? split(patch.upsert ?? [], { remove: patch.remove, order: patch.order, complete: state.complete }) : [];
     // Embedded consumers commit each part independently. Introduce every new key in

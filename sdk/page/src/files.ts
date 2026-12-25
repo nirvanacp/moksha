@@ -3,9 +3,10 @@ import { PageError } from "./errors.js";
 /**
  * Receives picked files the shell posts to this page for `attachFiles`. The bytes come straight
  * from the shell through the page's bridge, never through the host: per file, a header
- * `{"type":"moksha.file", token, index, name, mime, size, chunks?}` and then either one
- * `ArrayBuffer` message or `chunks` messages `{"type":"moksha.fileChunk", token, index, seq, data}`
- * of base64 text; the transfer ends with `{"type":"moksha.filesEnd", token}`. The shell answers
+ * `{"type":"moksha.file", token, index, name, mime, size, parts?, chunks?}` and then either `parts`
+ * `ArrayBuffer` messages (one when left out) or `chunks` messages `{"type":"moksha.fileChunk", token, index, seq, data}`
+ * of base64 text; the transfer ends with `{"type":"moksha.filesEnd", token}`, or with
+ * `{"type":"moksha.filesCancel", token}` when it broke off. The shell answers
  * `page.files` only after the end message, so the finished transfer is here when it resolves.
  */
 export interface FileReceiver {
@@ -13,6 +14,8 @@ export interface FileReceiver {
   handle(event: { data: unknown }): void;
   /** The files of the last finished transfer, once; `FILE_UNAVAILABLE` unless there are `count` of them. */
   take(count: number): File[];
+  /** Forgets every file and part, for a transfer nobody waits for any more. */
+  clear(): void;
 }
 
 /** A transfer message starts with this text, so other listeners can skip it without parsing. */
@@ -24,6 +27,7 @@ interface Header {
   name: string;
   mime: string;
   size: number;
+  parts?: number;
   chunks?: number;
 }
 
@@ -32,35 +36,52 @@ export function createFileReceiver(): FileReceiver {
   let files: File[] = [];
   let header: Header | null = null;
   let chunks: string[] = [];
+  let parts: ArrayBuffer[] = [];
   let finished: File[] | null = null;
 
-  const add = (parts: BlobPart[]) => {
+  const add = (body: BlobPart[]) => {
     if (!header) return;
-    files[header.index] = new File(parts, header.name, { type: header.mime });
+    files[header.index] = new File(body, header.name, { type: header.mime });
     header = null;
     chunks = [];
+    parts = [];
+  };
+
+  const clear = () => {
+    token = null;
+    files = [];
+    header = null;
+    chunks = [];
+    parts = [];
+    finished = null;
   };
 
   return {
+    clear,
     handle(event) {
       const data = event.data;
       if (data instanceof ArrayBuffer) {
-        if (header && header.chunks === undefined) add([data]);
+        if (!header || header.chunks !== undefined) return;
+        parts.push(data);
+        if (parts.length === (header.parts ?? 1)) add(parts);
         return;
       }
       if (typeof data !== "string" || !data.startsWith(FILE_MESSAGE_PREFIX)) return;
       let message: any;
       try { message = JSON.parse(data); } catch { return; }
       if (typeof message?.token !== "number") return;
+      if (message.type === "moksha.filesCancel") {
+        if (message.token === token) clear();
+        return;
+      }
       if (message.token !== token) {
+        clear();
         token = message.token;
-        files = [];
-        header = null;
-        chunks = [];
       }
       switch (message.type) {
         case "moksha.file":
           header = message as Header;
+          parts = [];
           if (header.chunks === 0) add([]);
           break;
         case "moksha.fileChunk":

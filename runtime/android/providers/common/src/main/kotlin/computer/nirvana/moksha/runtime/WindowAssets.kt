@@ -44,6 +44,8 @@ internal class Attached(private val assets: EmbeddedAssets, private val window: 
     override fun control(context: String, name: String, arguments: String, done: (String?) -> Unit) =
         window.control(context, name, arguments, done)
 
+    override fun unmount(context: String) = window.unmount(context)
+
     override fun loadPath(context: String, path: String) = window.loadPath(context, path)
     override fun openPath(context: String, path: String, back: Boolean, wanted: () -> Boolean, done: (Boolean) -> Unit) =
         window.openPath(context, path, back, wanted, done)

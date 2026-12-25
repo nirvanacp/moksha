@@ -227,7 +227,9 @@ function serve(connection: Connection, module: PageModule | undefined, view: Vie
       flush: () => watches.flush(),
       view: () => view.current().n,
       trusted: limits.trustedInput ? events => connection.request("page.input", { callId, events }).then(() => {}) : undefined,
-      files: limits.userActions || limits.pageFiles ? ids => connection.request<{ count: number }>("page.files", { callId, ids }).then(({ count }) => received.take(count)) : undefined,
+      files: limits.userActions || limits.pageFiles ? ids => connection.request<{ count: number }>("page.files", { callId, ids }).then(
+        ({ count }) => received.take(count),
+        error => { received.clear(); throw error; }) : undefined,
       describeFiles: limits.pageFiles ? ids => connection.request<PageFileDetails>("page.files", { callId, ids, describe: true }).then(({ files }) => files) : undefined,
     };
   }
@@ -315,23 +317,37 @@ function serve(connection: Connection, module: PageModule | undefined, view: Vie
     throw new PageError("UNKNOWN_OPERATION", `Unknown operation ${op}`);
   }
 
+  const address = () => location.pathname + location.search;
+  /** Names the history entry in front. An address rewritten in place keeps it and a new entry has another. */
+  const entry = (): string | undefined => (window as { navigation?: { currentEntry?: { key: string } | null } }).navigation?.currentEntry?.key;
+  /** The address each entry was made for. The site may have rewritten it since, such as /reels/ to /reels/abc/. */
+  const askedFor = new Map<string | undefined, string>([[entry(), address()]]);
+
   /**
    * Moves a single-page site to another of its addresses without loading a document, and answers
-   * with the view it reached. `back` returns to the entry before this one, which must be `path`.
-   * A cancelled visit, or one that starts after `before`, moves nothing.
+   * with the view it reached. `back` returns to the entry before this one, which must be `path`,
+   * or the longer address below it that the site had put in its place. `check` moves nothing and
+   * only answers whether the site is still there. A cancelled visit, or one that starts after
+   * `before`, moves nothing either.
    */
   async function visit(args: PageCallEvent["args"], stop: () => boolean): Promise<{ url: string; n: number } | ActionResult> {
-    const { path, back, before } = args;
+    const { path, back, check, before } = args;
     if (typeof path !== "string" || !path.startsWith("/")) throw new PageError("INVALID_ARGUMENT", "path must start with /");
     const target = new URL(path, location.origin);
     if (target.origin !== location.origin) throw new PageError("INVALID_ARGUMENT", "path must stay on this site");
-    const there = () => location.pathname + location.search === target.pathname + target.search;
+    const wanted = target.pathname + target.search;
+    const rewritten = () => wanted.length > 1 && wanted.endsWith("/") && address().startsWith(wanted) &&
+      entry() !== undefined && askedFor.get(entry()) === wanted;
+    const there = () => address() === wanted || rewritten();
     // Nobody waits for a late visit any more, and the person may have moved on.
     if (stop() || (typeof before === "number" && Date.now() >= before)) return { outcome: "cancelled" };
-    if (!there()) {
+    if (check === true) {
+      if (!there()) throw new PageError("PRECONDITION_FAILED", "The site went on to another address");
+    } else if (back === true ? !there() : address() !== wanted) {
       if (back === true) history.back();
       else {
         history.pushState({}, "", target.href);
+        askedFor.set(entry(), wanted);
         dispatchEvent(new PopStateEvent("popstate", { state: history.state }));
       }
       const arrived = await waitUntil(there, VISIT_MS, stop);

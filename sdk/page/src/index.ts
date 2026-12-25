@@ -18,6 +18,7 @@ export type {
   ListOptions,
   ListReader,
   NetResponse,
+  SocketEvent,
   OneOptions,
   OneReader,
   PageModule,

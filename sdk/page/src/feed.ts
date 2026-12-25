@@ -12,6 +12,7 @@ import {
   type FeedHandle,
   type FeedLoad,
   type NetResponse,
+  type SocketEvent,
   type PageModule,
   type PageRecordInput,
   type PageRuntime,
@@ -293,6 +294,7 @@ function jsonBytes(value: unknown): number | null {
 /** The page's own network, as the engine's bridge offers it (`window.__mokshaNet`). */
 interface NativeNet {
   tap(patterns: string[], handler: (response: unknown) => void, options?: { requestBody?: boolean }): () => void;
+  tapSocket?(patterns: string[], handler: (event: SocketEvent) => void): () => void;
   block(rule: { types: string[]; urls: string[] }): void;
   holdMedia?(on: boolean): void;
 }
@@ -301,7 +303,7 @@ const BLOCKABLE = new Set(["image", "media", "font"]);
 
 /** `PageRuntime.net` over the engine's bridge, or a no-op with `supported: false` without one. */
 export function createNet(native: NativeNet | undefined): PageRuntime["net"] {
-  if (!native) return { supported: false, tap: () => () => {}, block() {}, holdMedia() {} };
+  if (!native) return { supported: false, tap: () => () => {}, tapSocket: () => () => {}, block() {}, holdMedia() {} };
   return {
     supported: true,
     tap(patterns, handler, options) {
@@ -320,6 +322,13 @@ export function createNet(native: NativeNet | undefined): PageRuntime["net"] {
           console.error(`Moksha: a net.tap handler failed (${kindOf(error)})`);
         }
       }, { requestBody });
+    },
+    tapSocket(patterns, handler) {
+      if (!Array.isArray(patterns) || patterns.some(pattern => typeof pattern !== "string" || pattern === "")) {
+        throw new Error("net.tapSocket takes an array of non-empty strings");
+      }
+      if (typeof handler !== "function") throw new Error("net.tapSocket takes a handler function");
+      return native.tapSocket?.([...patterns], handler) ?? (() => {});
     },
     holdMedia(on) {
       native.holdMedia?.(on);

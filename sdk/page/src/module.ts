@@ -181,6 +181,13 @@ export interface NetResponse {
   body: string;
 }
 
+/** What one of the page's own WebSockets did. `url` has no query. `data` comes with a message only. */
+export interface SocketEvent {
+  url: string;
+  event: "open" | "message" | "close";
+  data?: string | ArrayBuffer;
+}
+
 /** What `start` receives. */
 export interface PageRuntime {
   net: {
@@ -191,8 +198,18 @@ export interface PageRuntime {
      */
     tap(patterns: string[], handler: (response: NetResponse) => void, options?: { requestBody?: boolean }): () => void;
     /**
+     * A passive copy of what the page's own WebSockets receive, in order for each socket, for those
+     * whose address without its query contains one of `patterns`. What the page sends is never given.
+     * A socket can drop and come back, and what was sent meanwhile is lost: read the list again after
+     * a second `open`. Messages over 4 MiB are dropped. Returns an unsubscribe. Does nothing on
+     * engines without support, GeckoView among them, so keep another way to refresh.
+     */
+    tapSocket(patterns: string[], handler: (event: SocketEvent) => void): () => void;
+    /**
      * Replaces this document's rule for hidden-page resources. Showing the website suspends
-     * blocking. Pass `{}` to clear the rule. No-op without support.
+     * blocking. Pass `{}` to clear the rule. No-op without support. While `media` is blocked and the
+     * website hidden, the page's own `fetch` for a film learns of it up to ten seconds late, so that a
+     * player which asks again at once can rest.
      */
     block(rule: BlockRule): void;
     /** @deprecated The types alone; use `block({ types })`. */

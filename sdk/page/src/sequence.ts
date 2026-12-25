@@ -1,5 +1,4 @@
 import {
-  FILES_MAX,
   InvalidSpecError,
   matchesGuard,
   TEXT_MAX,
@@ -19,6 +18,9 @@ import { prepare, type InputContext } from "./input.js";
 import { locate } from "./locate.js";
 import { isVisible, readOnce, type Compiled } from "./read.js";
 import { prepareTrusted, TRUSTED_OPS, type SendInput } from "./trusted.js";
+
+/** A picker gives up to 16 files. An app may lend up to 20 of its own. */
+const ATTACH_MAX = 20;
 
 export interface SequenceContext extends InputContext {
   compile(spec: ReadSpec): Compiled;
@@ -277,8 +279,8 @@ export function validateInput(op: string, value: Record<string, unknown>, path =
   if (op === "type") string("text");
   if (op === "press") string("key");
   if (op === "attachFiles") {
-    if (!isStringArray(value.files) || value.files.length === 0 || value.files.length > FILES_MAX) {
-      throw new InvalidSpecError(`${path}.files`, `must be 1 to ${FILES_MAX} file ids from files.pick`);
+    if (!isStringArray(value.files) || value.files.length === 0 || value.files.length > ATTACH_MAX) {
+      throw new InvalidSpecError(`${path}.files`, `must be 1 to ${ATTACH_MAX} file ids`);
     }
     if (value.via !== undefined && !["input", "drop", "paste"].includes(value.via as string)) throw new InvalidSpecError(`${path}.via`, "must be input, drop or paste");
   }

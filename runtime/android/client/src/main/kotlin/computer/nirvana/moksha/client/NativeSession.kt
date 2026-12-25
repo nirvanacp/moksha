@@ -186,6 +186,9 @@ class NativeSession private constructor(
         window.mount(context, container, foreground, color, options) { if (!closed) error(it) }
     }
 
+    /** Retires a lazy context's page. False while it is in front or an action runs in it. */
+    fun unmount(context: String): CompletableFuture<Boolean> = onWindow { it.complete(window.unmount(context)) }
+
     fun loadPath(context: String, path: String): CompletableFuture<Boolean> =
         onWindow { it.complete(window.loadPath(context, path)) }
 

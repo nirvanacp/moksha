@@ -108,6 +108,20 @@ class Session private constructor(private val client: NativeSession, val failure
         client.files.pick(types, multiple).awaitResult { grants -> grants.forEach { client.files.release(it) } }
     suspend fun preview(file: FileGrant, width: Int, height: Int): android.graphics.Bitmap =
         client.files.preview(file, width, height).awaitResult()
+    /**
+     * Lends files this app made itself, such as an edited video, to `attachFiles` in [context]. Each must
+     * be a file below the app's `filesDir` or `cacheDir`; another folder answers `permissionDenied`.
+     *
+     * The page receives the bytes as they are, with any location or other metadata in them, under a
+     * neutral name that keeps the extension. A step takes at most 20 files and 256 MiB of offered ones.
+     * At most 20 are offered at once, and a window holds 40 grants.
+     *
+     * Leave a file as it is until its grant ends: one that changed is not sent. A grant ends when it is
+     * [release]d, after five minutes, or with the account it was made for. That also stops a transfer
+     * under way. The file itself is never deleted.
+     */
+    suspend fun offerFiles(context: String, files: List<java.io.File>): List<FileGrant> =
+        client.files.offer(context, files).awaitResult { grants -> grants.forEach { client.files.release(it) } }
     suspend fun release(file: FileGrant): Boolean = client.files.release(file).awaitResult()
 
     val initial: Destination get() = client.initial
@@ -127,6 +141,13 @@ class Session private constructor(private val client: NativeSession, val failure
     /** Calls one of the page module's `controls`, for playback only. It checks no account. */
     suspend fun <A, R> control(context: String, name: String, arguments: A, codec: Codec<A>, decoder: Decoder<R>): R =
         client.control(context, name, arguments, codec, decoder).awaitResult()
+
+    /**
+     * Retires the page of a context declared `lazy` and frees its memory. Mount it again when it is next
+     * needed, and prove its account again before reading from it. False while its page is in front or an
+     * action runs in it. Any other context fails with `invalidInput`: its page stays for the session.
+     */
+    suspend fun unmount(context: String): Boolean = client.unmount(context).awaitResult()
 
     suspend fun <T> observe(query: Query, range: Bounds, decode: Decoder<T>): Subscription<T> {
         val current = MutableStateFlow<FeedState<T>>(FeedState.Loading)

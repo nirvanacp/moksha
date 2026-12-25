@@ -11,6 +11,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import computer.nirvana.moksha.contracts.FailureCode
 import java.io.ByteArrayOutputStream
 import java.io.Closeable
+import java.io.File
 import java.io.IOException
 import java.util.Collections
 import java.util.UUID
@@ -26,6 +27,7 @@ class WindowFiles internal constructor(
 ) : Closeable, RuntimeFiles {
     internal val enabled get() = "files" in capabilities
     private val packageName = activity.packageName
+    private val storage = listOf(activity.cacheDir, activity.filesDir).map { it.canonicalFile }
     private val main = Handler(Looper.getMainLooper())
     private val resolver = activity.applicationContext.contentResolver
     private var registry = (activity as? ActivityResultRegistryOwner)?.activityResultRegistry
@@ -49,7 +51,8 @@ class WindowFiles internal constructor(
         replies.forEach { it() }
     }
 
-    private class Entry(val uri: Uri, val grant: FileGrant)
+    /** [context] is set for a file the app lent to one context itself. */
+    private class Entry(val uri: Uri, val grant: FileGrant, val file: OwnFile? = null, val context: String? = null)
     private val entries = ConcurrentHashMap<String, Entry>()
     private val loads = mutableMapOf<CompletableFuture<Bitmap>, String>()
     @Volatile private var closed = false
@@ -73,25 +76,31 @@ class WindowFiles internal constructor(
 
     /**
      * Read live grants for a page this window's owner proved. Null when one is gone, unreadable or
-     * the files are too large together. The caller asks again whether they are live when it sends them.
+     * the files are too large together. A grant can end while its file is read or sent, so ask
+     * [Lent.live] before each part goes out.
      */
-    internal suspend fun forPage(handles: List<String>): PickedFiles? {
+    internal suspend fun forPage(context: String, handles: List<String>): Lent? {
         check(Looper.myLooper() == main.looper)
-        if (holds.isNotEmpty() || handles.size !in 1..16) return null
-        val picked = handles.map { current(it) ?: return null }
+        if (holds.isNotEmpty() || handles.size !in 1..20) return null
+        val picked = handles.map { handle ->
+            current(handle)?.takeIf { it.context == null || it.context == context } ?: return null
+        }
         val reader = PageFiles(resolver)
         val files = try {
             withContext(Dispatchers.IO) {
                 var left = PageFiles.MAX_BYTES
+                var offered = 0L
                 picked.mapIndexed { index, entry ->
                     ensureActive()
-                    reader.read(entry.uri, index, left).also { left -= it.bytes.size }
+                    if (entry.file == null) reader.read(entry.uri, index, left).also { left -= it.size.toInt() }
+                    else reader.own(entry.file, index).also {
+                        offered += it.size
+                        if (offered > PageFiles.MAX_OFFERED) throw IOException("Too large")
+                    }
                 }
             }
         } catch (_: IOException) { return null }
-        return PickedFiles(files) {
-            holds.isEmpty() && handles.indices.all { current(handles[it]) === picked[it] }
-        }.takeIf { it.live() }
+        return Lent(files) { holds.isEmpty() && handles.indices.all { current(handles[it]) === picked[it] } }.takeIf { it.live() }
     }
 
     private fun current(handle: String) =
@@ -169,13 +178,27 @@ class WindowFiles internal constructor(
         if (items.size > 16 || entries.size + items.size > 32) throw FileFailure(FailureCode.overload)
         if (items.any { it.scheme != "content" || it.authority.isNullOrEmpty() || it.userInfo != null })
             throw FileFailure(FailureCode.permissionDenied)
-        return Collections.unmodifiableList(items.distinct().map { uri ->
-            val id = "file_" + UUID.randomUUID().toString().replace("-", "")
-            val grant = FileGrant(id, SystemClock.elapsedRealtime() + lifetimeMs)
-            entries[id] = Entry(uri, grant)
-            main.postAtTime({ revoke(id) }, grant, SystemClock.uptimeMillis() + lifetimeMs)
-            grant
-        })
+        return Collections.unmodifiableList(items.distinct().map { uri -> admit { Entry(uri, it) } })
+    }
+
+    private fun admit(entry: (FileGrant) -> Entry): FileGrant {
+        val id = "file_" + UUID.randomUUID().toString().replace("-", "")
+        val grant = FileGrant(id, SystemClock.elapsedRealtime() + lifetimeMs)
+        entries[id] = entry(grant)
+        main.postAtTime({ revoke(id) }, grant, SystemClock.uptimeMillis() + lifetimeMs)
+        return grant
+    }
+
+    override fun offer(context: String, files: List<File>): CompletableFuture<List<FileGrant>> = runOnMain { result ->
+        if ("files" !in capabilities) throw FileFailure(FailureCode.permissionDenied)
+        if (files.size > 20 || entries.size + files.size > 40) throw FileFailure(FailureCode.overload)
+        // Following links first keeps a name inside the storage from leading out of it.
+        val own = files.map { it.canonicalFile }
+        if (own.any { file -> !file.isFile || storage.none(file::startsWith) }) throw FileFailure(FailureCode.permissionDenied)
+        val marked = own.map { OwnFile.of(it) ?: throw FileFailure(FailureCode.unavailable) }
+        result.complete(Collections.unmodifiableList(own.zip(marked) { file, mark ->
+            admit { Entry(Uri.fromFile(file), it, mark, context) }
+        }))
     }
 
     /** Check again on the UI thread before delivering an asynchronously encoded preview. */
@@ -233,13 +256,14 @@ class WindowFiles internal constructor(
 
     internal fun trim() = queue.trim()
 
-    internal fun clear() {
+    /** The account of [context] ended. Files lent to another context belong to that one's account. */
+    internal fun clear(context: String? = null) {
         holds.clear()
         deferred.clear()
         val pending = waiting
         detachPicker()
         pending?.completeExceptionally(FileFailure(FailureCode.cancelled))
-        entries.keys.toList().forEach(::revoke)
+        entries.filterValues { context == null || it.context == null || it.context == context }.keys.forEach(::revoke)
         queue.trim()
     }
 

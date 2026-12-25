@@ -62,11 +62,14 @@ export async function prepare(step: Step, context: InputContext): Promise<Prepar
         element,
         run: async () => {
           const at = pointIn(element, step.at);
-          pointer(element, "pointerdown", at, 1);
+          // A finger held down: websites listen for the touch or for the menu. Its release is not a click.
+          pointer(element, "pointerdown", at, 1, "touch");
+          touch(element, "touchstart", at);
           await sleep(step.ms ?? 600);
           if (!element.isConnected) return;
           mouse(element, "contextmenu", at, 2, 0);
-          pointer(element, "pointerup", at, 0);
+          pointer(element, "pointerup", at, 0, "touch");
+          touch(element, "touchend", at);
         },
       };
     }

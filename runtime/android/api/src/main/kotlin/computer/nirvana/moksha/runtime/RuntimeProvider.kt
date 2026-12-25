@@ -71,7 +71,9 @@ data class SiteOptions @JvmOverloads constructor(
      * The page may start sound and video without a touch inside it, but only while it is in place.
      * Use it for a player that the applet's own buttons start.
      */
-    val autoplay: Boolean = false
+    val autoplay: Boolean = false,
+    /** Lays the page out as a desktop browser would. Null keeps the phone layout. */
+    val desktop: DesktopPage? = null
 )
 
 /** How a page takes part in the applet's own layout. A visit to the site is separate from this. */
@@ -96,6 +98,14 @@ data class WebsiteSheet @JvmOverloads constructor(
     val until: String = ""
 )
 
+/**
+ * Lays a website out as a desktop browser would, for what a site offers only there. The page is fitted
+ * to the screen and can be zoomed. Its website sees the installed engine as a desktop browser.
+ */
+data class DesktopPage @JvmOverloads constructor(val widthCssPx: Int = 1280) {
+    init { require(widthCssPx in 960..1600) { "A desktop page is 960 to 1600 CSS pixels wide" } }
+}
+
 /** The applet's surface slides away from a page and back over it. */
 enum class Placement { COVERING, LEAVING, AWAY, RETURNING }
 
@@ -113,6 +123,11 @@ interface RuntimeWindow {
         if (options != SiteOptions()) throw ProviderFailure(FailureCode.incompatible)
         mount(context, container, foreground, color, error)
     }
+    /**
+     * Retires a lazy context's page and frees its renderer. The browser profile and receipts stay, and
+     * the context can be mounted again. False while its page is in front or an action runs in it.
+     */
+    fun unmount(context: String): Boolean
     fun loadPath(context: String, path: String): Boolean
     /**
      * Moves the site within its document, or back to [path], and answers whether the account is
@@ -158,6 +173,8 @@ class FileFailure(val code: FailureCode) : RuntimeException(code.name)
 interface RuntimeFiles {
     fun grantForHandle(handle: String): FileGrant?
     fun pick(types: List<String>, multiple: Boolean): CompletableFuture<List<FileGrant>>
+    /** Lends the app's own private files to the pages of [context], unchanged. */
+    fun offer(context: String, files: List<java.io.File>): CompletableFuture<List<FileGrant>>
     fun canDeliver(grant: FileGrant): Boolean
     fun preview(grant: FileGrant, width: Int, height: Int): CompletableFuture<Bitmap>
     fun release(grant: FileGrant): CompletableFuture<Boolean>
