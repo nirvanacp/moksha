@@ -213,10 +213,10 @@ function serve(connection: Connection, module: PageModule | undefined, view: Vie
     open: again => account.open(again),
   });
   const accountReader = limits.accountReader;
-  account.bind(accountReader === undefined ? undefined : () => readOnce(compileSpec({ reader: accountReader })), async state => {
+  account.bind(accountReader === undefined ? undefined : () => readOnce(compileSpec({ reader: accountReader })), async (state, wanted) => {
     if (debug.on) debug.add(`account.${state}`);
     // The host drops requests while it is busy, and this one must arrive.
-    while (!stopped) {
+    while (!stopped && wanted()) {
       try {
         await connection.request("page.account", { state });
         return;
@@ -232,6 +232,7 @@ function serve(connection: Connection, module: PageModule | undefined, view: Vie
     return {
       requiresGrant,
       records,
+      holder: () => account.holder(),
       compile: compileSpec,
       origins: connection.bound.manifest.origins,
       stop: () => call.stopped || stopped,
@@ -254,14 +255,19 @@ function serve(connection: Connection, module: PageModule | undefined, view: Vie
 
   // ---- Operations -------------------------------------------------------------------------------
 
+  /** Waits while the page names nobody for a moment. The account itself decides when that has lasted too long. */
+  const settled = (call: Call) => account.holder() === "other" ? false
+    : waitUntil(() => account.open(), call.event.deadlineMs, () => call.cancelled || call.stopped || stopped || account.holder() === "other");
+
   async function read(call: Call): Promise<unknown> {
     const { op, args } = call.event;
     switch (op as string) {
       case "info": return info();
       case "read":
         validateReadSpec(args.spec, "spec");
-        // A document that has changed hands proves nothing and answers for nobody.
-        if (!account.open()) return null;
+        // A document that has changed hands proves nothing and answers for nobody. One that is only
+        // drawing its account again gets a moment: an empty answer would end what was proven.
+        if (!account.open() && !await settled(call)) return null;
         return readOnce(compileSpec(args.spec));
       case "inspect":
         validateLocator(args.target, "target");
@@ -391,7 +397,7 @@ function serve(connection: Connection, module: PageModule | undefined, view: Vie
     if (typeof name !== "string") throw new PageError("INVALID_ARGUMENT", "command must be a string");
     const command = module?.commands?.[name];
     if (!command) throw new PageError("NOT_FOUND", `The page module has no command ${name}`);
-    if (!account.open()) return { outcome: "failed", code: "PRECONDITION_FAILED", message: "The page does not say whose it is" } satisfies ActionResult;
+    if (!account.open() && !await settled(call)) return { outcome: "failed", code: "PRECONDITION_FAILED", message: "The page does not say whose it is" } satisfies ActionResult;
     let element: Element | null = null;
     if (args.target !== undefined) {
       validateLocator(args.target, "target");
@@ -493,6 +499,7 @@ function serve(connection: Connection, module: PageModule | undefined, view: Vie
   function stop() {
     if (stopped) return;
     stopped = true;
+    account.release();
     watches.stop();
     for (const call of calls.values()) call.stopped = true;
   }

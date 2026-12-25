@@ -12,6 +12,7 @@ import {
   type ReadSpec,
   type WaitFor,
 } from "@moksha/contracts";
+import type { Holder } from "./account.js";
 import { waitUntil } from "./actionable.js";
 import { errorBody, PageError } from "./errors.js";
 import { prepare, type InputContext } from "./input.js";
@@ -22,6 +23,9 @@ import { prepareTrusted, TRUSTED_OPS, type SendInput } from "./trusted.js";
 /** A picker gives up to 16 files. An app may lend up to 20 of its own. */
 const ATTACH_MAX = 20;
 
+/** How long a step waits for the page to name its account. */
+const ACCOUNT_MS = 1_000;
+
 export interface SequenceContext extends InputContext {
   compile(spec: ReadSpec): Compiled;
   requiresGrant?: boolean;
@@ -31,6 +35,8 @@ export interface SequenceContext extends InputContext {
   /** Sends pending watch changes, so records reach the client before the result. */
   flush(): void;
   cancelled(): boolean;
+  /** Who a granted step would act for now. */
+  holder(): Holder;
   /** The current view's `n`. */
   view(): number;
   /** Sends trusted input for this call; absent when the shell cannot. */
@@ -124,6 +130,9 @@ export async function runSequence(sequence: Sequence, context: SequenceContext):
         completed++;
         continue;
       }
+      // The site may be drawing its account again after an earlier step.
+      if (context.requiresGrant && context.holder() === "away")
+        await waitUntil(() => context.holder() !== "away", Math.min(ACCOUNT_MS, deadline - Date.now()), stop);
       let prepared = await prepareStep(withDeadline(step, deadline));
       if (context.stop()) return retired();
       if (prepared.noop) {
@@ -155,8 +164,15 @@ export async function runSequence(sequence: Sequence, context: SequenceContext):
       } else if (first) {
         void context.progress("dispatched", completed);
       }
-      const changed = () => sequence.guard && !sequence.guard(prepared.element ?? null, completed)
-        ? result(touched ? "unknown" : "failed", "PRECONDITION_FAILED", "The action target changed") : null;
+      const changed = () => {
+        const outcome = touched ? "unknown" : "failed";
+        const holder = context.requiresGrant ? context.holder() : "owner";
+        if (holder === "other") return result(outcome, "PRECONDITION_FAILED", "The page belongs to another account");
+        // The host asks again, as it does for a control that the site is drawing again.
+        if (holder === "away") return result(outcome, "NOT_ACTIONABLE", "The page does not say whose it is");
+        return sequence.guard && !sequence.guard(prepared.element ?? null, completed)
+          ? result(outcome, "PRECONDITION_FAILED", "The action target changed") : null;
+      };
       let refused = changed();
       if (refused) return refused;
       if (prepared.load) {
@@ -169,6 +185,8 @@ export async function runSequence(sequence: Sequence, context: SequenceContext):
         refused = changed();
         if (refused) return refused;
       }
+      // The checks above run the applet's own code, which can take a while too.
+      if (context.requiresGrant && expired()) return retired();
       touched = true;
       asked = isTrusted(step);
       await prepared.run(deadline);
