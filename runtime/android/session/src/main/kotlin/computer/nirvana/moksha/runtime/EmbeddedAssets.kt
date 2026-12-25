@@ -171,7 +171,7 @@ class EmbeddedAssets private constructor(
             setGeolocationEnabled(false)
             mediaPlaybackRequiresUserGesture = true
         }
-        site.layer = window.mount(context, container, foreground, background, options, configure = { page ->
+        site.layer = window.mount(context, container, foreground, background, options = options, configure = { page ->
             WebViewCompat.setProfile(page, profile)
             window.cookies = WebViewCompat.getProfile(page).cookieManager
             harden(page)

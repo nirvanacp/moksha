@@ -334,14 +334,14 @@ class EmbeddedRuntime @JvmOverloads constructor(
             container: FrameLayout,
             foreground: View,
             background: Int,
-            options: SiteOptions = SiteOptions(),
             configure: (WebView) -> Unit,
             retire: () -> Unit,
             onLost: () -> Unit = {},
             recover: ((WebView) -> Unit)? = null,
             navigation: android.webkit.WebViewClient? = null,
             links: String? = null,
-            popups: ((WebView) -> Unit)? = null
+            popups: ((WebView) -> Unit)? = null,
+            options: SiteOptions = SiteOptions()
         ): BrowserLayer {
             check(Looper.myLooper() == Looper.getMainLooper())
             val activity = checkNotNull(owner) as Activity
