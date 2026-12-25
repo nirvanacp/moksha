@@ -19,6 +19,7 @@ import kotlinx.coroutines.flow.*
 import java.io.Closeable
 import java.util.Collections
 import java.util.concurrent.CompletableFuture
+import org.json.JSONObject
 import kotlin.coroutines.resumeWithException
 
 private suspend fun <T> CompletableFuture<T>.awaitResult(release: (T) -> Unit = {}): T =
@@ -63,7 +64,11 @@ class Session private constructor(private val client: NativeSession, val failure
         suspend fun removeProfile(context: Context, configurationHash: String, moduleHash: String,
                                   profile: String): Boolean = withContext(Dispatchers.IO) {
             try {
-                RuntimeProvider.load(context.assets, configurationHash, moduleHash, emptySet())
+                // Nothing here calls a service, so it does not matter which ones the applet supplies itself.
+                val declared = context.assets.open("moksha.json").use { JSONObject(it.readBytes().decodeToString()) }
+                    .getJSONArray("services")
+                val services = (0 until declared.length()).map(declared::getString).toSet()
+                RuntimeProvider.load(context.assets, configurationHash, moduleHash, services)
                     .removeProfile(context.applicationContext, profile)
             } catch (error: ProviderFailure) { throw ClientFailure(error.code) }
         }

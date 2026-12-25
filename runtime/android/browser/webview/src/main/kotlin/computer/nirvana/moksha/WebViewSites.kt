@@ -50,10 +50,12 @@ class WebViewSites private constructor(
         @JvmStatic fun ui(context: Context, isolate: Boolean) =
             if (isolate && profilesSupported()) profile(context, LegacyNames.UI_PROFILE) else defaultProfile(context)
 
-        /** A live view can still own this profile. Leave its grants intact until deletion succeeds. */
+        /** A live view can still own this profile. Leave its grants intact until deletion succeeds. False when it is still there. */
         @SuppressLint("RequiresFeature")
         @JvmStatic fun delete(context: Context, name: String): Boolean {
-            if (!profilesSupported() || name == LegacyNames.UI_PROFILE) return true
+            if (name == LegacyNames.UI_PROFILE) return true
+            // An older engine cannot open the profile, and its data is still there.
+            if (!profilesSupported()) return false
             try {
                 ProfileStore.getInstance().deleteProfile(name)
             } catch (_: IllegalStateException) {

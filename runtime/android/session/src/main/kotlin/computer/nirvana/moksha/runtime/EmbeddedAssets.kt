@@ -40,6 +40,9 @@ class EmbeddedAssets private constructor(
             return "moksha-" + digest("$applet\u0000profile\u0000$handle".toByteArray()).take(32)
         }
 
+        /** Links to other websites open here, apart from the applet's own session. */
+        private fun links(profile: String) = "$profile-links"
+
         private fun read(assets: AssetManager, name: String, limit: Int, hash: String): String {
             require(name.matches(Regex("[a-zA-Z0-9_-]+[.](json|js)")))
             val bytes = assets.open(name).use { input ->
@@ -98,7 +101,10 @@ class EmbeddedAssets private constructor(
     fun removeProfile(context: android.content.Context, handle: String): Boolean {
         check(Looper.myLooper() != Looper.getMainLooper())
         val name = profile(applet, handle)
-        val erased = java.util.concurrent.FutureTask { WebViewSites.delete(context, name) }
+        val erased = java.util.concurrent.FutureTask {
+            // Each is tried, so that one a page still uses does not keep the other.
+            listOf(name, links(name)).map { WebViewSites.delete(context, it) }.all { it }
+        }
         Handler(Looper.getMainLooper()).post(erased)
         return erased.get() && LaunchCache.erase(context, applet, name)
     }
@@ -206,7 +212,7 @@ class EmbeddedAssets private constructor(
             site.port = null
             site.silence()
         }, onLost = { failure("contextReplaced") }, recover = { window.load(context, it, url) }, navigation = navigation,
-            links = "$profile-links", popups = { page ->
+            links = links(profile), popups = { page ->
                 WebViewCompat.setProfile(page, profile)
                 harden(page)
                 options.desktop?.let { DesktopSite.apply(page, it, null) }
