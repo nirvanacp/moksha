@@ -47,7 +47,7 @@ flowchart LR
 
 A site can accept a submission and navigate away before the adapter confirms it. If the result is uncertain, [check the original submission](docs/command-receipts.md) without sending it again. See the [session and page reference](sdk/README.md#website-sessions) for navigation, network responses, attachments and limits.
 
-A [Kotlin session](sdk/README.md#kotlin-sessions) can call a page control to pause a video or read its position. Use controls only for playback. To change pages use [navigation](sdk/README.md#move-within-a-site). Saving a video to a playlist requires a command.
+[Kotlin and Java sessions](sdk/README.md#show-a-page-inside-the-applet) can call a page control to pause a video or read its position. Use controls only for playback. To change pages use [navigation](sdk/README.md#move-within-a-site). Saving a video to a playlist requires a command.
 
 ## Quick start
 

@@ -18,13 +18,15 @@ The Android SDK and provider bring in the other libraries as needed. The client 
 
 ## Website sessions
 
-Start with `moksha applet kit api --target kotlin --json`. Substitute your target for `kotlin`. Check optional operations against the installed SDK.
+Start with `moksha applet kit api --target kotlin --json`. Substitute your target for `kotlin`. For Kotlin and Java, the kit lists both `mount` signatures, page options, placement, controls and file operations. The Kotlin reference also lists the profile calls.
 
 ### Mount a desktop page
 
 Kotlin and Java use `mount(context, container, foreground, color, options, error)`. Pass `SiteOptions(desktop = DesktopPage())` in Kotlin or `new SiteOptions(false, new DesktopPage())` in Java. Both types are in `computer.nirvana.moksha.runtime`. The default layout is mobile. A desktop page uses a desktop user agent and a width of 1280 CSS pixels by default. Choose a width between 960 and 1600.
 
-For a temporary page declare the context with `lazy: true`. Only lazy contexts accept `unmount(context)`. Other contexts fail with `invalidInput`. The call returns false while the page is in front, placed as `PICTURE` or `TOUCH`, or running an action. Dismiss the site, cover an in-place page with `PagePlace.COVERED` and let the action finish before unmounting. The profile and receipts survive. Verify the account again after remounting.
+For a temporary page declare the context with `lazy: true`. Only lazy contexts accept `unmount(context)`. Other contexts fail with `invalidInput`. The call returns false while the site or a link is opening, in front, closing or showing a failure notice. It also returns false for a page in `PICTURE` or `TOUCH` or while an action runs.
+
+Dismiss the visit or notice, [cover the page](#show-a-page-inside-the-applet) and let any action finish before unmounting. The profile and receipts survive. Verify the account again after remounting.
 
 ### Move within a site
 
@@ -38,11 +40,15 @@ False can mean the site moved without proof. Call `loadPath` for a full load onl
 
 Use `showWebsite` for a visible site interaction and `openLink` for a separate browser without the site's session. A [window opened by the site](../runtime/README.md#webview-windows) shares its profile. A fully covered page can skip drawing while its scripts still run. Wait for data with a deadline instead of counting animation frames.
 
+If the account reader finds a different owner in the same document, `verifyAccount` returns false and Moksha reloads the page to clear the previous owner's data. Verify again after the new document loads. Proving the same owner again keeps the page's rows.
+
 ### Load a keyed feed
 
 Declare `feed({ keyed: true, load })`. Pass a nonempty string in the query's `feedKey` argument. Omit it for an unkeyed feed. The first active watch for a key starts `load(key, signal, feed)`. Other watches for that key share the load. Validate the key, pass the signal to `fetch` and use the supplied handle to publish rows or set a value.
 
-When the last watch closes or the page stops, the signal aborts and the handle ignores later writes. A new watch after closure starts a fresh load. A failure before the first publication reaches watchers. A resync can restart that load. Android reports private feed errors without page text. A later failure leaves the previous result in place.
+When the last watch closes or the page stops, the signal aborts and the handle ignores later writes. A new watch after closure starts a fresh load.
+
+If the first load fails before publishing, Moksha retries it with increasing pauses. An explicit refresh restarts the retry budget. Keep `load` safe to repeat. Android reports private feed errors without page text. A later failure leaves the previous result in place.
 
 A value feed exposes one row keyed `value` with a field named `value`, even for null. For a list, publish the full result with `feed.publish(rows, { complete: true })`. Check both completion and the observed range before treating a window as the whole list.
 
@@ -52,7 +58,7 @@ In the page module's `start({ net })`, check `net.supported`. Call `net.tap(["/i
 
 The handler receives `url`, `method`, `status` and text `body`. The tap skips bodies over 4 MiB, opaque responses and event streams. To match a submission, check the target and optional `sentAt` timestamp against the start of the action. If needed, pass `{ requestBody: true }` as the third argument. Request text is optional even then and limited to 65,536 UTF-8 bytes. Missing evidence is inconclusive. Never log or publish request bodies.
 
-In WebView, `net.tapSocket(["/updates"], handler)` copies events from the page's WebSockets. Patterns match substrings of the socket URL without its query. Events arrive in order per socket. Only incoming messages have `data`, a string or an `ArrayBuffer`. Call the returned function to unsubscribe. WebView drops messages over 4 MiB and can miss updates during bursts or while a protected field is visible. Refresh on reconnect and keep a separate read path for GeckoView.
+In WebView, `net.tapSocket(["/updates"], handler)` copies events from the page's WebSockets. Patterns match substrings of the socket URL without its query. Events arrive in order per socket. Only incoming messages have `data`, a string or an `ArrayBuffer`. Call the returned function to unsubscribe. WebView drops messages over 4 MiB and can miss updates while a protected field is visible. While a blob is being read, up to 16 MiB of copies can wait per socket. WebView logs and drops a copy that would exceed this limit. Refresh on reconnect and keep a separate read path for GeckoView.
 
 ### Limit covered page work
 
@@ -75,11 +81,11 @@ The runtime renames picked files. It reads up to 32 MiB per supported photo sour
 
 Offer regular files under the app's `filesDir` or `cacheDir`. Remove unwanted metadata first. The site receives unchanged bytes under a neutral name with the extension. Leave the file unchanged until its grant ends. The applet owns cleanup.
 
-Both sources use the same transfer on WebViews with binary message support.
+On WebViews with binary message support, every `attachFiles` step requests the files again. Keep each grant live through the last step that uses it. Both sources follow the same sequence.
 
 1. The page agent asks for descriptions with `describe: true`. The runtime stages the ordered handles and returns each outgoing name, MIME type and byte size. The agent checks input restrictions.
 2. Once the runtime permits the step, it checks the same action, document and handles. It streams parts of up to 2 MiB and checks the action and live grants before each part. The agent rechecks the target before attachment.
-3. Confirm the upload separately. Release handles when done. Release, expiry after five minutes or loss of the owning account can stop a transfer in progress. Nothing can recall bytes already delivered.
+3. Confirm the upload separately. Release handles when done. A cancelled or expired command stops the transfer. Releasing a grant, reaching its five-minute expiry or losing the owning account also stops delivery. Nothing can recall bytes already delivered.
 
 Previews require `media` and an image source of at most 4 MiB. Kotlin and Java accept sizes up to 2,048 pixels per edge and 1,048,576 pixels total. Flutter and React Native accept up to 256 pixels per edge. Preview decoding ignores EXIF rotation. Provide a placeholder for video or a failed preview.
 
@@ -102,21 +108,23 @@ Measure JSON in UTF-8 bytes. Leave room for keys and metadata.
 
 ## Kotlin sessions
 
-Both Standalone and Lite support Kotlin profile, placement and playback calls. The Java session and the React Native and Flutter toolkits do not expose these calls. Check the [provider defaults](../runtime/README.md#optional-session-operations) when supporting other providers.
+Standalone and Lite support named profiles in Kotlin. Java, React Native and Flutter lack the profile calls. Check the [provider defaults](../runtime/README.md#optional-session-operations) when supporting other providers.
 
 ### Keep sign-ins separate
 
 Without a profile, `Session.open` uses the applet's ordinary browser profile. For separate sign-ins, generate 16 random bytes per person, store them as 32 lowercase hexadecimal digits and pass that handle as `profile` on each open. Never derive it from an account. Call `session.flushProfile()` right after sign-in to ask the browser to persist the session.
 
-A person can switch accounts within one profile. When the reader detects another owner in the same document, the runtime reloads it to clear page data. Wait for fresh proof. Call `session.accountScope(context)` to verify the account and get an opaque key for applet storage. The key is stable for that account within that profile. Keep private data hidden on null or failure. The runtime separates private launch rows by owner even within one profile.
+A person can switch accounts within one profile. Call `session.accountScope(context)` to verify the account and get an opaque key for applet storage. The key is stable for that account within that profile. Keep private data hidden on null or failure. The runtime separates private launch rows by owner even within one profile.
 
 To remove a named profile, block reuse, close its sessions and erase the applet's own data for it. At process start before opening any session, call `Session.removeProfile(context, configurationHash, moduleHash, profile)` to delete browser data and launch rows. Keep deletion pending if it returns false.
 
-### Show a page inside the applet
+## Show a page inside the applet
 
-Size and clip the mounted container in the applet. Pass `SiteOptions(autoplay = true)` to `session.mount` only if the player needs to start without a page gesture. This option defaults to false and applies only while the page is in place. Covering a page does not issue a pause.
+Kotlin and Java support page placement and playback controls with either provider. React Native and Flutter lack these calls. Size and clip the mounted container in the applet.
 
-Call `session.place(context, place)` with a `PagePlace` value. A false result means the page is unavailable. An open website sheet takes precedence until it closes.
+If the player needs to start without a page gesture, pass `SiteOptions(autoplay = true)` in Kotlin or `new SiteOptions(true)` in Java to `session.mount`. This option defaults to false and applies only while the page is in place. Covering a page does not issue a pause.
+
+Call `session.place(context, place)` with a `PagePlace` value. A false result means the page is unavailable. Opening the site or an outside link suspends the placement. Moksha restores it automatically when the visit closes.
 
 | Value | Input and display |
 | --- | --- |

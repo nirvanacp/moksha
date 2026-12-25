@@ -14,8 +14,14 @@ Save the full `Submission` before `session.perform`. Follow [receipt recovery](.
 
 ## Temporary pages and files
 
-For a [desktop layout](../README.md#mount-a-desktop-page), pass `new SiteOptions(false, new DesktopPage())` between the color and error callback in `mount`. Both types are in `computer.nirvana.moksha.runtime`. Only a lazy context accepts `session.unmount(context)`. If the future resolves to false, cover the page and let any running action finish before trying again. Verify the account after remounting.
+For a [desktop layout](../README.md#mount-a-desktop-page), pass `new SiteOptions(false, new DesktopPage())` between the color and error callback in `mount`. Both types are in `computer.nirvana.moksha.runtime`. Only a lazy context accepts `session.unmount(context)`. If the future resolves to false, dismiss any site, link or failure notice. Wait for the visit to close, cover the page and let any running action finish before trying again. Verify the account after remounting.
 
 Use `session.openPath(context, path, true)` for [same-document Back](../README.md#move-within-a-site). Supply the expected previous path and query. A false result can mean the page moved without proof.
 
-With the `files` capability, `session.getFiles().pick(types, multiple)` and `session.getFiles().offer(context, files)` return futures of grants. Follow the [file limits and attachment steps](../README.md#attach-files). Keep offered files unchanged until release. `session.getFiles().release(grant)` stops a transfer still in progress and leaves the local file in place.
+With the `files` capability, `session.getFiles().pick(types, multiple)` and `session.getFiles().offer(context, files)` return futures of grants. Follow the [file limits and attachment steps](../README.md#attach-files). Keep offered files unchanged and retain each grant through its last attachment step. `session.getFiles().release(grant)` stops a transfer still in progress and leaves the local file in place.
+
+## Playback
+
+Use [page placement](../README.md#show-a-page-inside-the-applet) to display a player. `session.place(context, PagePlace.PICTURE)` returns a `CompletableFuture<Boolean>`. Use `PagePlace.COVERED` before unmounting.
+
+For playback only, call `session.control(context, name, arguments, codec, decoder)`. Encode the arguments as a JSON object. The future returns the decoded result. Controls skip account checks and command receipts.
