@@ -104,6 +104,8 @@ class FileFailure(val code: FailureCode) : RuntimeException(code.name)
 interface RuntimeFiles {
     fun grantForHandle(handle: String): FileGrant?
     fun pick(types: List<String>, multiple: Boolean): CompletableFuture<List<FileGrant>>
+    /** Lends the app's own private files to the pages of [context], unchanged. */
+    fun offer(context: String, files: List<java.io.File>): CompletableFuture<List<FileGrant>>
     fun canDeliver(grant: FileGrant): Boolean
     fun preview(grant: FileGrant, width: Int, height: Int): CompletableFuture<Bitmap>
     fun release(grant: FileGrant): CompletableFuture<Boolean>

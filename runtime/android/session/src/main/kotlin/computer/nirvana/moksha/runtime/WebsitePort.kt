@@ -456,26 +456,37 @@ internal class WebsitePort(
         val picked = if (current()) files?.invoke(ids) else null
         if (closed || reply !== channel) return
         val answer = JSONObject().put("type", "response").put("documentId", document).put("requestId", request)
-        if (picked == null || !current()) {
+        if (picked == null || !current() || !postFiles(picked, channel, ::current)) {
             answer.put("error", JSONObject().put("code", "FILE_UNAVAILABLE").put("message", "The picked files are not available"))
         } else {
-            postFiles(picked, channel)
             answer.put("result", JSONObject().put("count", picked.size))
         }
         channel.postMessage(answer.toString())
     }
 
     @android.annotation.SuppressLint("RequiresFeature") // The page asks only when its hello offered this.
-    private fun postFiles(picked: List<PageFile>, channel: JavaScriptReplyProxy) {
+    private suspend fun postFiles(picked: List<PageFile>, channel: JavaScriptReplyProxy, current: () -> Boolean): Boolean {
         val token = ++serial
         // The page knows these messages by how they start, so the type is written first.
         fun text(type: String, body: JSONObject = JSONObject()) = """{"type":"$type",""" + body.put("token", token).toString().drop(1)
-        picked.forEachIndexed { index, file ->
-            channel.postMessage(text("moksha.file", JSONObject().put("index", index).put("name", file.name)
-                .put("mime", file.mime).put("size", file.bytes.size)))
-            channel.postMessage(file.bytes)
-        }
+        try {
+            picked.forEachIndexed { index, file ->
+                channel.postMessage(text("moksha.file", JSONObject().put("index", index).put("name", file.name)
+                    .put("mime", file.mime).put("size", file.size).put("parts", file.parts)))
+                val source = withContext(Dispatchers.IO) { file.open() }
+                try {
+                    repeat(file.parts) { part ->
+                        val length = minOf(PageFile.PART.toLong(), file.size - part.toLong() * PageFile.PART).toInt()
+                        val bytes = ByteArray(length)
+                        withContext(Dispatchers.IO) { java.io.DataInputStream(source).readFully(bytes) }
+                        if (!current()) return false
+                        channel.postMessage(bytes)
+                    }
+                } finally { source.close() }
+            }
+        } catch (_: java.io.IOException) { return false }
         channel.postMessage(text("moksha.filesEnd"))
+        return true
     }
 
     private fun finishCommand(params: JSONObject): Boolean {
@@ -673,7 +684,7 @@ internal class WebsitePort(
                 if (held !== selection) return@prove
                 held = null
                 if (acceptsInput && proof?.owner == selection.expected) selection.files.resume(context)
-                else selection.files.clear()
+                else selection.files.clear(context)
                 selection.finish(proof)
             }
         }
@@ -682,7 +693,7 @@ internal class WebsitePort(
     fun lockAccount() {
         val selection = held
         held = null
-        selection?.files?.clear()
+        selection?.files?.clear(context)
         invalidateAccount(retainFiles = false)
         selection?.finish(null)
     }

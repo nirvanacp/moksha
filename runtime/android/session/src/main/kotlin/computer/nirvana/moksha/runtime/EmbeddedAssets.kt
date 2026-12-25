@@ -145,7 +145,7 @@ class EmbeddedAssets private constructor(
             WebViewCompat.setProfile(page, profile)
             window.cookies = WebViewCompat.getProfile(page).cookieManager
             harden(page)
-            val gate = reader?.let { OwnerGate(profile, context, origin, it, window.files::clear) }
+            val gate = reader?.let { OwnerGate(profile, context, origin, it) { window.files.clear(context) } }
             gate?.changed = { epoch, verified ->
                 window.signal?.invoke("account", JSONObject().put("context", context)
                     .put("ownerEpoch", epoch.toString()).put("verified", verified))
@@ -156,7 +156,7 @@ class EmbeddedAssets private constructor(
                 dispatchInput = if (commands.isEmpty()) null else { events ->
                     computer.nirvana.moksha.Input.dispatch(page, events)
                 }, network = site::network,
-                files = if (window.files.enabled && commands.isNotEmpty()) window.files::forPage else null)
+                files = if (window.files.enabled && commands.isNotEmpty()) { handles: List<String> -> window.files.forPage(context, handles) } else null)
             site.port = port
             val feeds = specs("feeds").filterValues { it.has("launchFields") }
             if (feeds.isNotEmpty()) {

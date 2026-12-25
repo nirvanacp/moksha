@@ -82,6 +82,12 @@ class Session private constructor(private val client: NativeSession, val failure
         client.files.pick(types, multiple).awaitResult { grants -> grants.forEach { client.files.release(it) } }
     suspend fun preview(file: FileGrant, width: Int, height: Int): android.graphics.Bitmap =
         client.files.preview(file, width, height).awaitResult()
+    /**
+     * Lends files this app made itself, such as an edited video, to `attachFiles` in [context]. The page
+     * receives them unchanged. They must be in the app's private storage and stay there until released.
+     */
+    suspend fun offerFiles(context: String, files: List<java.io.File>): List<FileGrant> =
+        client.files.offer(context, files).awaitResult { grants -> grants.forEach { client.files.release(it) } }
     suspend fun release(file: FileGrant): Boolean = client.files.release(file).awaitResult()
 
     val initial: Destination get() = client.initial

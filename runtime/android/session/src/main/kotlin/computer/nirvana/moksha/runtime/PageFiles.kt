@@ -9,10 +9,21 @@ import android.net.Uri
 import android.webkit.MimeTypeMap
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
+import java.io.File
 import java.io.IOException
 
 /** A picked file as a website receives it. The name says nothing about the original. */
-internal class PageFile(val name: String, val mime: String, val bytes: ByteArray)
+internal class PageFile(val name: String, val mime: String, val size: Long, private val source: () -> java.io.InputStream) {
+    constructor(name: String, mime: String, bytes: ByteArray) : this(name, mime, bytes.size.toLong(), { bytes.inputStream() })
+
+    val parts = ((size + PART - 1) / PART).toInt()
+    fun open() = source()
+
+    companion object {
+        /** A larger message would hold its whole length in memory twice. */
+        const val PART = 2 * 1024 * 1024
+    }
+}
 
 /**
  * Reads picked files for an `attachFiles` step. A still image is encoded again, which drops its
@@ -21,9 +32,21 @@ internal class PageFile(val name: String, val mime: String, val bytes: ByteArray
 internal class PageFiles(private val resolver: ContentResolver) {
     companion object {
         const val MAX_BYTES = 16 * 1024 * 1024
+        /** Files the app made are sent in parts, so they may be larger than picked ones. */
+        const val MAX_OFFERED = 256L * 1024 * 1024
         private const val SOURCE_BYTES = 32 * 1024 * 1024
         private const val EDGE = 4096
         private val PHOTOS = setOf("image/jpeg", "image/png", "image/webp", "image/heic", "image/heif")
+    }
+
+    /** A file the app made itself. It is sent as it is. */
+    @Throws(IOException::class)
+    fun own(file: File, index: Int): PageFile {
+        val size = file.length()
+        if (!file.isFile || size <= 0) throw IOException("Unreadable")
+        val extension = file.extension.lowercase()
+        val mime = MimeTypeMap.getSingleton().getMimeTypeFromExtension(extension) ?: "application/octet-stream"
+        return PageFile("file-${index + 1}.$extension", mime, size, file::inputStream)
     }
 
     @Throws(IOException::class)

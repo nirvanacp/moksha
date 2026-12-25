@@ -161,6 +161,8 @@ class Session private constructor(private val client: NativeSession, private val
 class Files internal constructor(private val client: NativeSession) {
     fun pick(types: List<String>, multiple: Boolean): CompletableFuture<List<FileGrant>> = client.files.pick(types, multiple)
     fun preview(file: FileGrant, width: Int, height: Int): CompletableFuture<android.graphics.Bitmap> = client.files.preview(file, width, height)
+    /** Lends files this app made itself, in its private storage, to `attachFiles` in [context]. They must stay there until released. */
+    fun offer(context: String, files: List<java.io.File>): CompletableFuture<List<FileGrant>> = client.files.offer(context, files)
     fun release(file: FileGrant): CompletableFuture<Boolean> = client.files.release(file)
 }
 

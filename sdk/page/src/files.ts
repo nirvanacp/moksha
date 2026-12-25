@@ -3,8 +3,8 @@ import { PageError } from "./errors.js";
 /**
  * Receives picked files the shell posts to this page for `attachFiles`. The bytes come straight
  * from the shell through the page's bridge, never through the host: per file, a header
- * `{"type":"moksha.file", token, index, name, mime, size, chunks?}` and then either one
- * `ArrayBuffer` message or `chunks` messages `{"type":"moksha.fileChunk", token, index, seq, data}`
+ * `{"type":"moksha.file", token, index, name, mime, size, parts?, chunks?}` and then either `parts`
+ * `ArrayBuffer` messages (one when left out) or `chunks` messages `{"type":"moksha.fileChunk", token, index, seq, data}`
  * of base64 text; the transfer ends with `{"type":"moksha.filesEnd", token}`. The shell answers
  * `page.files` only after the end message, so the finished transfer is here when it resolves.
  */
@@ -24,6 +24,7 @@ interface Header {
   name: string;
   mime: string;
   size: number;
+  parts?: number;
   chunks?: number;
 }
 
@@ -32,20 +33,24 @@ export function createFileReceiver(): FileReceiver {
   let files: File[] = [];
   let header: Header | null = null;
   let chunks: string[] = [];
+  let parts: ArrayBuffer[] = [];
   let finished: File[] | null = null;
 
-  const add = (parts: BlobPart[]) => {
+  const add = (body: BlobPart[]) => {
     if (!header) return;
-    files[header.index] = new File(parts, header.name, { type: header.mime });
+    files[header.index] = new File(body, header.name, { type: header.mime });
     header = null;
     chunks = [];
+    parts = [];
   };
 
   return {
     handle(event) {
       const data = event.data;
       if (data instanceof ArrayBuffer) {
-        if (header && header.chunks === undefined) add([data]);
+        if (!header || header.chunks !== undefined) return;
+        parts.push(data);
+        if (parts.length === (header.parts ?? 1)) add(parts);
         return;
       }
       if (typeof data !== "string" || !data.startsWith(FILE_MESSAGE_PREFIX)) return;
@@ -57,10 +62,12 @@ export function createFileReceiver(): FileReceiver {
         files = [];
         header = null;
         chunks = [];
+        parts = [];
       }
       switch (message.type) {
         case "moksha.file":
           header = message as Header;
+          parts = [];
           if (header.chunks === 0) add([]);
           break;
         case "moksha.fileChunk":
