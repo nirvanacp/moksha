@@ -34,6 +34,8 @@ const READS = new Set(["info", "read", "inspect", "watch.open", "watch.close", "
 const INPUTS = new Set(["click", "longPress", "hover", "unhover", "focus", "blur", "fill", "type", "press", "select", "check", "scroll", "submit", "attachFiles"]);
 /** History moves arrive in a later task, but never take long when the entry belongs to this document. */
 const VISIT_MS = 1000;
+/** How many history entries keep the address they were made for. */
+const ENTRIES_MAX = 64;
 const WATCH_ID = /^[A-Za-z0-9][A-Za-z0-9_.:-]{0,63}$/;
 
 let running = false;
@@ -322,6 +324,11 @@ function serve(connection: Connection, module: PageModule | undefined, view: Vie
   const entry = (): string | undefined => (window as { navigation?: { currentEntry?: { key: string } | null } }).navigation?.currentEntry?.key;
   /** The address each entry was made for. The site may have rewritten it since, such as /reels/ to /reels/abc/. */
   const askedFor = new Map<string | undefined, string>([[entry(), address()]]);
+  const remember = (path: string) => {
+    askedFor.set(entry(), path);
+    // The history of a long session keeps growing, and only its latest entries are gone back to.
+    if (askedFor.size > ENTRIES_MAX) askedFor.delete(askedFor.keys().next().value);
+  };
 
   /**
    * Moves a single-page site to another of its addresses without loading a document, and answers
@@ -347,7 +354,7 @@ function serve(connection: Connection, module: PageModule | undefined, view: Vie
       if (back === true) history.back();
       else {
         history.pushState({}, "", target.href);
-        askedFor.set(entry(), wanted);
+        remember(wanted);
         dispatchEvent(new PopStateEvent("popstate", { state: history.state }));
       }
       const arrived = await waitUntil(there, VISIT_MS, stop);

@@ -92,16 +92,14 @@ export async function runSequence(sequence: Sequence, context: SequenceContext):
       void context.progress("navigating", completed).catch(() => {});
     }
   });
-  // A granted step is prepared twice, and its files must be read and sent once.
-  const once = <T>(ask: ((ids: string[]) => Promise<T>) | undefined) => {
-    const answers = new Map<string, Promise<T>>();
-    return ask && ((ids: string[]) => {
-      const key = ids.join();
-      let answer = answers.get(key);
-      if (!answer) answers.set(key, answer = ask(ids));
-      return answer;
-    });
-  };
+  // A granted step is prepared twice, and its files must be read and sent once. The next step asks
+  // again, because the files may have been released since.
+  let answers = new Map<unknown, Promise<unknown>>();
+  const once = <T>(ask: ((ids: string[]) => Promise<T>) | undefined) => ask && ((ids: string[]) => {
+    let answer = answers.get(ask) as Promise<T> | undefined;
+    if (!answer) answers.set(ask, answer = ask(ids));
+    return answer;
+  });
   const inner: InputContext = {
     records: context.records, stop, origins: context.origins,
     files: once(context.files), describeFiles: once(context.describeFiles),
@@ -111,6 +109,7 @@ export async function runSequence(sequence: Sequence, context: SequenceContext):
 
   try {
     for (const step of steps) {
+      answers = new Map();
       if (context.stop()) return retired();
       if (!dispatched && context.cancelled()) return result("cancelled");
       if (Date.now() >= deadline) return result(dispatched ? "unknown" : "failed", "DEADLINE", "The steps did not finish in time");

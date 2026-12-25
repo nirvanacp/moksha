@@ -649,6 +649,15 @@ export function createWatches(host: WatchHost): Watches {
     }
   }
 
+  /** Ends a load that failed before it had anything to show, so that the next `syncLoads` starts it once more. */
+  function loadAgain(compiled: CompiledFeed) {
+    const abort = loads.get(compiled.id);
+    const state = compiled.state();
+    if (!abort || state.published || !state.failed) return;
+    loads.delete(compiled.id);
+    abort();
+  }
+
   /** Runs one watch's step of a batch; a throw becomes that watch's error, and the other watches go on. */
   function isolated(watch: Watch, run: () => void) {
     try {
@@ -742,6 +751,7 @@ export function createWatches(host: WatchHost): Watches {
         watch.sending = undefined;
         watch.dirty = false;
         watch.snapshot = true;
+        if (watch.compiled.kind === "feed") loadAgain(watch.compiled);
         if (kept && id !== undefined && watch.compiled.kind === "list" && watch.compiled.virtualized) {
           // Read from nothing, as in a new view, so the rows on the page decide whether the list continues.
           watch.elements = new Map();
