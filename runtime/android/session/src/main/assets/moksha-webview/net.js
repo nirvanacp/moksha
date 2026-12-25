@@ -35,7 +35,9 @@
 // - `block`: sends the rule to the shell, which answers matching requests of this hidden page with
 //   an empty response (`types` image through WebView's image switch, media and font by request;
 //   `urls` as `*` globs on the whole URL). The rule replaces the last one, holds for this document,
-//   and is lifted while the website is shown. An array is taken as `{ types }`.
+//   and is lifted while the website is shown. An array is taken as `{ types }`. While films are
+//   blocked, the page's own `fetch` for a film file learns of it BLOCKED_MS late, or as soon as
+//   the page gives up. Some players ask again the moment they get nothing, and would never rest.
 //
 // The page agent reads `window.__mokshaNet` once at document start (`startAgent` in the SDK's
 // page agent) and deletes it. The property is non-enumerable and removes itself on that first read,
@@ -49,6 +51,7 @@
 
   const BODY_MAX = 4 * 1024 * 1024;
   const EARLY_MS = 10000;
+  const BLOCKED_MS = 10000;
   const EARLY_MAX = 8 * 1024 * 1024;
   const BLOCK_MESSAGE = "moksha.net.block";
   const DOCUMENT_MESSAGE = "moksha.net.document";
@@ -71,12 +74,19 @@
   const split = String.prototype.split;
   const NativeURL = URL;
   const NativeRequest = window.Request;
+  const NativePromise = Promise;
   const reject = Promise.reject.bind(Promise);
+  // Whether films are blocked, and the answers about them that wait for their turn.
+  let blocksMedia = false;
+  const FILM = /^[^?#]*\.(?:mp4|m4v|m4s|m4a|mov|webm|mkv|ogg|ogv|oga|opus|mp3|aac|wav|flac|ts)(?:[?#]|$)/i;
+  const isMatch = RegExp.prototype.test;
+  const resting = new Set();
   const NativeProxy = Proxy;
   const NativeWeakMap = WeakMap;
   const mapGet = WeakMap.prototype.get;
   const mapSet = WeakMap.prototype.set;
   const addListener = EventTarget.prototype.addEventListener;
+  const removeListener = EventTarget.prototype.removeEventListener;
   const xhrProto = XMLHttpRequest.prototype;
   const xhrOpen = xhrProto.open;
   const xhrSend = xhrProto.send;
@@ -160,6 +170,9 @@
   const headersOf = requestGet("headers");
   const urlOf = requestGet("url");
   const methodOf = requestGet("method");
+  const signalOf = requestGet("signal");
+  const abortedOf = Object.getOwnPropertyDescriptor(AbortSignal.prototype, "aborted").get;
+  const reasonOf = Object.getOwnPropertyDescriptor(AbortSignal.prototype, "reason").get;
   const wantsBody = url => {
     for (let i = 0; i < taps.length; i++) if (taps[i].requestBody && matches(url, taps[i].patterns)) return true;
     return false;
@@ -303,9 +316,28 @@
       try {
         if (wanted(url)) call(then, result, response => copyFetch(response, url, method, sentAt, requestBody), () => { /* The page sees the same failure. */ });
       } catch (error) { fail("a fetch copy failed", error); }
-      return result;
+      if (!blocksMedia || method !== "GET" || !call(isMatch, FILM, url)) return result;
+      return call(then, result, response => call(responseStatus, response) === 204 ? rest(request, () => response) : response,
+        error => rest(request, () => { throw error; }));
     });
   } catch (error) { fail("fetch not wrapped", error); }
+
+  // A blocked film: the page gets `outcome` only after a rest. To a page of another origin than the film's, it is a failure.
+  function rest(request, outcome) {
+    const signal = call(signalOf, request);
+    return call(then, new NativePromise(resolve => {
+      if (call(abortedOf, signal)) return resolve();
+      const wake = () => {
+        cancelLater(timer);
+        resting.delete(wake);
+        call(removeListener, signal, "abort", wake);
+        resolve();
+      };
+      const timer = later(wake, BLOCKED_MS);
+      resting.add(wake);
+      call(addListener, signal, "abort", wake);
+    }), () => { if (call(abortedOf, signal)) throw call(reasonOf, signal); return outcome(); });
+  }
 
   function copyFetch(response, url, method, sentAt, requestBody) {
     try {
@@ -403,7 +435,6 @@
   // navigation may have replaced a document while the website was already revealed.
   const pause = HTMLMediaElement.prototype.pause;
   const select = Document.prototype.querySelectorAll;
-  const removeListener = EventTarget.prototype.removeEventListener;
   let hold = false;
   let covered = false;
   const pausedByHold = () => hold && covered && !document.fullscreenElement;
@@ -419,7 +450,10 @@
     if (pausedByHold()) pauseMedia(event.target);
   }
   function visibility(event) {
-    if (event.data === '{"type":"moksha.media.shown"}') covered = false;
+    if (event.data === '{"type":"moksha.media.shown"}') {
+      covered = false;
+      for (const wake of [...resting]) wake();
+    }
     if (event.data === '{"type":"moksha.media.covered"}') {
       covered = true;
       pausePlaying();
@@ -469,6 +503,7 @@
       const given = Array.isArray(rule) ? { types: rule } : rule || {};
       const types = Array.from(given.types || [], String).filter(type => BLOCKABLE.includes(type));
       const urls = Array.from(given.urls || [], String).filter(Boolean);
+      blocksMedia = types.includes("media");
       send({ type: BLOCK_MESSAGE, types, urls });
     },
   };
