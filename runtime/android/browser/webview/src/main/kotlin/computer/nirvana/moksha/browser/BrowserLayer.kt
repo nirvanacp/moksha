@@ -121,9 +121,11 @@ class BrowserLayer private constructor(
                 if (!left) return
                 taking = true
                 invalidate()
-                postOnAnimation { postOnAnimation(this) }
+                postOnAnimation(next)
             }
         }
+        /** The frame that draws the pixel comes first, then the one after it leaves the site out. */
+        private val next: Runnable = Runnable { postOnAnimation(take) }
 
         private fun await() {
             if (waiting) return
@@ -144,6 +146,7 @@ class BrowserLayer private constructor(
         override fun onDetachedFromWindow() {
             viewTreeObserver.removeOnDrawListener(watch)
             removeCallbacks(take)
+            removeCallbacks(next)
             taking = false
             left = false
             waiting = false
