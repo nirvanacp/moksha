@@ -88,11 +88,13 @@ internal class AppletSheet(context: Context, private val foreground: View, @Colo
 
     /**
      * The surface paints every pixel itself, as an opaque background of its own promises, so painting
-     * under it would only cost the graphics chip a second full window for each frame.
+     * under it would only cost the graphics chip a second full window for each frame. A clip or an
+     * old-style animation leaves part of the window bare without making the surface less opaque.
      */
     private var filled = false
     private val watch = ViewTreeObserver.OnPreDrawListener {
         val fills = covers && foreground.visibility == VISIBLE && foreground.isOpaque && foreground.matrix.isIdentity &&
+            foreground.clipBounds == null && !foreground.clipToOutline && foreground.animation == null &&
             foreground.left == 0 && foreground.top == 0 && foreground.width == width && foreground.height == height
         if (fills != filled) {
             filled = fills
