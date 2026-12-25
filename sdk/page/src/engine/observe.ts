@@ -116,8 +116,9 @@ export function observe(onChanges: (changes: Change[]) => void): Observer {
 
 /**
  * Calls `onUrl` after every same-document navigation: `pushState` and `replaceState` (patched on
- * the prototype, before any website script runs), `popstate` and `hashchange`. It stays
- * installed for the document's lifetime, since the website keeps the patched methods.
+ * the prototype, before any website script runs), `popstate`, `hashchange` and the Navigation API.
+ * It stays installed for the document's lifetime, since the website keeps the patched methods.
+ * One navigation can call `onUrl` more than once.
  */
 export function watchNavigation(onUrl: () => void) {
   for (const name of ["pushState", "replaceState"] as const) {
@@ -130,4 +131,6 @@ export function watchNavigation(onUrl: () => void) {
   }
   addEventListener("popstate", onUrl);
   addEventListener("hashchange", onUrl);
+  // `navigation.navigate` moves the document through none of the above, and says so only here.
+  (globalThis as { navigation?: EventTarget }).navigation?.addEventListener("currententrychange", onUrl);
 }
