@@ -2,6 +2,7 @@ package computer.nirvana.moksha.browser
 
 import android.app.Activity
 import android.graphics.Canvas
+import android.net.Uri
 import android.os.Handler
 import android.os.Looper
 import android.os.Message
@@ -119,8 +120,9 @@ class BrowserLayer private constructor(
         checkMain()
         check(!closed && active == null)
         val next = object : WebView(root.context) {
-            // Some services read views marked as not important too, so a covered site has nothing to give.
-            override fun getAccessibilityNodeProvider() = if (uncovered) super.getAccessibilityNodeProvider() else null
+            // Some services read views marked as not important too, so a site covered by the applet or
+            // by its own window has nothing to give.
+            override fun getAccessibilityNodeProvider() = if (uncovered && popup == null) super.getAccessibilityNodeProvider() else null
         }
         active = next
         uncovered = false
@@ -194,14 +196,15 @@ class BrowserLayer private constructor(
         site.settings.setSupportMultipleWindows(true)
         site.webChromeClient = object : WebChromeClient() {
             override fun onCreateWindow(view: WebView, dialog: Boolean, gesture: Boolean, result: Message): Boolean {
-                if (view !== active || closed) return false
+                // Only a person looking at the site may send it elsewhere or open a window.
+                if (view !== active || closed || popup != null || !gesture || !view.isFocusable ||
+                    !view.isAttachedToWindow || !lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) return false
                 val hit = view.hitTestResult
-                val link = hit.extra?.takeIf { hit.type == WebView.HitTestResult.SRC_ANCHOR_TYPE && it.startsWith("https:") }
+                val link = hit.extra?.takeIf { hit.type == WebView.HitTestResult.SRC_ANCHOR_TYPE && secure(it) }
                 if (link != null) {
                     view.loadUrl(link)
                     return false
                 }
-                if (!gesture || !view.isFocusable || popup != null) return false
                 hideKeyboard()
                 val next = SitePopup(root.context, configure, windows)
                 popup = next
@@ -215,6 +218,10 @@ class BrowserLayer private constructor(
                 return true
             }
         }
+    }
+
+    private fun secure(link: String) = Uri.parse(link).let {
+        it.scheme.equals("https", ignoreCase = true) && !it.host.isNullOrEmpty() && it.userInfo == null
     }
 
     /** The keyboard belongs to the window that had it, so it must not stay up for the next one. */

@@ -523,6 +523,7 @@ class WebsiteStage(private val activity: Activity, private val controls: Browser
 
     private fun actions(visit: Visit) = object : WebsiteChrome.Actions {
         override fun close() {
+            if (shown === visit && visit.link == null && layer.closePopup()) return
             if (shown === visit && visit.link?.file != null) decline(visit.link) else if (shown === visit) cover() else if (opening === visit) cancel() else if (failed === visit) dismiss()
         }
 

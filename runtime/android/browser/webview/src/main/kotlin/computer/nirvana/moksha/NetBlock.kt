@@ -3,7 +3,6 @@ package computer.nirvana.moksha
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import java.io.ByteArrayInputStream
-import java.util.regex.Pattern
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -20,14 +19,14 @@ class NetBlock private constructor(
     private val fonts: Boolean,
     private val globs: List<String>
 ) {
-    private val urls = globs.map(::pattern)
+    private val urls = globs.map { it.split('*') }
 
     /** Whether a subresource request of the hidden page is blocked. Images are left to the image switch. */
     fun blocks(request: WebResourceRequest): Boolean {
         val uri = request.url
         if (uri.scheme != "https" && uri.scheme != "http") return false
         val url = uri.toString()
-        if (urls.any { it.matcher(url).matches() }) return true
+        if (urls.any { matches(url, it) }) return true
         if (!media && !fonts) return false
         val extension = uri.path.orEmpty().substringAfterLast('/').substringAfterLast('.', "").lowercase()
         val accept = header(request, "Accept")
@@ -56,17 +55,36 @@ class NetBlock private constructor(
         )
         private val FONTS = setOf("woff", "woff2", "ttf", "otf", "eot")
 
-        fun of(message: JSONObject): NetBlock {
+        private const val GLOBS_MAX = 64
+        private const val GLOB_CHARS_MAX = 512
+        private const val GLOB_STARS_MAX = 8
+
+        /** The rule in [message], or null when its patterns are past what the network script accepts. */
+        fun of(message: JSONObject): NetBlock? {
+            if ((message.optJSONArray("urls")?.length() ?: 0) > GLOBS_MAX) return null
             val kinds = strings(message.optJSONArray("types"))
             val globs = strings(message.optJSONArray("urls")).filter { it.isNotEmpty() }
+            if (globs.any { glob -> glob.length > GLOB_CHARS_MAX || glob.count { it == '*' } > GLOB_STARS_MAX }) return null
             val block = NetBlock("image" in kinds, "media" in kinds, "font" in kinds, globs)
             return if (block.images || block.media || block.fonts || globs.isNotEmpty()) block else NONE
         }
 
         private fun strings(values: JSONArray?) = (0 until (values?.length() ?: 0)).map { values!!.optString(it) }
 
-        private fun pattern(glob: String): Pattern =
-            Pattern.compile(glob.split('*').joinToString(".*") { Pattern.quote(it) }, Pattern.DOTALL)
+        /** Whether [url] is the [parts] of a glob in order, with anything between them. The first find of each part is enough. */
+        private fun matches(url: String, parts: List<String>): Boolean {
+            if (parts.size == 1) return url == parts[0]
+            val last = parts.last()
+            if (!url.startsWith(parts[0]) || !url.endsWith(last)) return false
+            val end = url.length - last.length
+            var at = parts[0].length
+            for (index in 1 until parts.lastIndex) {
+                val found = url.indexOf(parts[index], at)
+                if (found < 0) return false
+                at = found + parts[index].length
+            }
+            return at <= end
+        }
 
         private fun header(request: WebResourceRequest, name: String) = request.requestHeaders.orEmpty().entries
             .firstOrNull { it.key.equals(name, ignoreCase = true) }?.value.orEmpty().lowercase()

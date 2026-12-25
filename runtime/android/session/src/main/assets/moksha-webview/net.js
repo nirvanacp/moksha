@@ -393,6 +393,8 @@
       const given = Array.isArray(rule) ? { types: rule } : rule || {};
       const types = Array.from(given.types || [], String).filter(type => BLOCKABLE.includes(type));
       const urls = Array.from(given.urls || [], String).filter(Boolean);
+      if (urls.length > 64 || urls.some(url => url.length > 512 || url.split("*").length > 9))
+        throw new RangeError("net.block takes at most 64 URL patterns of 512 characters, with 8 wildcards each");
       send({ type: BLOCK_MESSAGE, types, urls });
     },
   };

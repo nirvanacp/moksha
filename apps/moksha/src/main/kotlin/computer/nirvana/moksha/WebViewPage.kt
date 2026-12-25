@@ -674,7 +674,7 @@ internal class WebViewPage private constructor(
             blocking =
                 if (NetBlock.BLOCK == message.optString("type")) NetBlock.of(
                     message
-                ) else NetBlock.NONE
+                ) ?: blocking else NetBlock.NONE
         } catch (error: JSONException) {
             blocking = NetBlock.NONE
         }

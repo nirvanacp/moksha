@@ -137,7 +137,10 @@ export type BlockType = "image" | "media" | "font";
 /** What `net.block` cancels. Each call replaces the previous rule; `{}` stops blocking. */
 export interface BlockRule {
   types?: BlockType[];
-  /** URL match patterns, such as "https://video.twimg.com/*", cancelled whatever their type. */
+  /**
+   * URL match patterns, such as "https://video.twimg.com/*", cancelled whatever their type. At most
+   * 64, each up to 512 characters with 8 wildcards; `net.block` throws past that.
+   */
   urls?: string[];
 }
 
