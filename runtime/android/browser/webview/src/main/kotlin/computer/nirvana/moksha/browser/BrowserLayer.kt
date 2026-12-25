@@ -6,8 +6,10 @@ import android.net.Uri
 import android.os.Handler
 import android.os.Looper
 import android.os.Message
+import android.os.SystemClock
 import android.view.View
 import android.view.ViewGroup
+import android.view.ViewTreeObserver
 import android.view.inputmethod.InputMethodManager
 import android.webkit.RenderProcessGoneDetail
 import android.webkit.WebChromeClient
@@ -36,6 +38,9 @@ class BrowserLayer private constructor(
     private val popups: ((WebView) -> Unit)?
 ) : DefaultLifecycleObserver, AutoCloseable {
     companion object {
+        /** How long the window has to be still, in milliseconds, before a covered site may take part in a frame. */
+        private const val STILL = 500L
+
         fun attach(
             activity: Activity,
             container: FrameLayout,
@@ -78,9 +83,72 @@ class BrowserLayer private constructor(
          * The applet shares its frames with the site, so a covered site that has painted is not drawn.
          * It stays laid out and visible to itself, and its scripts and slower frames go on.
          */
-        override fun drawChild(canvas: Canvas, child: View, drawingTime: Long) =
-            if (child === active && sheet.covers && load?.busy != true) false
-            else super.drawChild(canvas, child, drawingTime)
+        override fun drawChild(canvas: Canvas, child: View, drawingTime: Long): Boolean {
+            if (child !== active) return super.drawChild(canvas, child, drawingTime)
+            val leave = sheet.covers && load?.busy != true
+            // The last frame drawn before the cover may still leave one waiting.
+            if (leave && !left) await()
+            left = leave
+            if (!leave) return super.drawChild(canvas, child, drawingTime)
+            if (!taking) return false
+            val saved = canvas.save()
+            canvas.clipRect(0, 0, 1, 1)
+            return super.drawChild(canvas, child, drawingTime).also { canvas.restoreToCount(saved) }
+        }
+
+        /**
+         * WebView asks for every screen refresh until its last frame is drawn. A site that is left out would
+         * keep the main thread busy with that. So once the window has been still for a moment, one pixel of
+         * the frame is drawn under the sheet. While the applet moves, its frames stay its own.
+         */
+        private var taking = false
+        private var left = false
+        private var waiting = false
+        private var drawn = 0L
+        private val watch = ViewTreeObserver.OnDrawListener { drawn = SystemClock.uptimeMillis() }
+        private val take = object : Runnable {
+            override fun run() {
+                if (taking) {
+                    // The pixel is drawn, so the site is left out again.
+                    taking = false
+                    invalidate()
+                    if (waiting) postDelayed(this, STILL)
+                    return
+                }
+                val wait = drawn + STILL - SystemClock.uptimeMillis()
+                if (wait > 0) { postDelayed(this, wait); return }
+                waiting = false
+                if (!left) return
+                taking = true
+                invalidate()
+                postOnAnimation { postOnAnimation(this) }
+            }
+        }
+
+        private fun await() {
+            if (waiting) return
+            waiting = true
+            if (!taking) postDelayed(take, STILL)
+        }
+
+        override fun onDescendantInvalidated(child: View, target: View) {
+            super.onDescendantInvalidated(child, target)
+            if (child === active && left) await()
+        }
+
+        override fun onAttachedToWindow() {
+            super.onAttachedToWindow()
+            viewTreeObserver.addOnDrawListener(watch)
+        }
+
+        override fun onDetachedFromWindow() {
+            viewTreeObserver.removeOnDrawListener(watch)
+            removeCallbacks(take)
+            taking = false
+            left = false
+            waiting = false
+            super.onDetachedFromWindow()
+        }
 
         // Input that a command sends goes to the page itself, so it does not pass through here.
         override fun onInterceptTouchEvent(event: android.view.MotionEvent) = inPlace == InPlace.PICTURE
