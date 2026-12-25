@@ -156,7 +156,8 @@ class EmbeddedAssets private constructor(
                 dispatchInput = if (commands.isEmpty()) null else { events ->
                     computer.nirvana.moksha.Input.dispatch(page, events)
                 }, network = site::network,
-                files = if (window.files.enabled && commands.isNotEmpty()) window.files::forPage else null)
+                files = if (window.files.enabled && commands.isNotEmpty()) window.files::forPage else null,
+                routed = (manifest.optJSONArray("websiteRoutes")?.length() ?: 0) > 0)
             site.port = port
             val feeds = specs("feeds").filterValues { it.has("launchFields") }
             if (feeds.isNotEmpty()) {
@@ -189,14 +190,24 @@ class EmbeddedSite internal constructor(
     internal var generation = 0L
     internal var port: WebsitePort? = null
     internal lateinit var layer: computer.nirvana.moksha.browser.BrowserLayer
+    private var speaker: JavaScriptReplyProxy? = null
     private var held: JavaScriptReplyProxy? = null
 
-    /** A message of the network script. A new document starts without rules. */
+    /**
+     * A message of the network script. A new document starts without rules, and only it sets them
+     * until the next one. A message that says nothing sensible leaves the rules as they are.
+     */
     internal fun network(raw: String, channel: JavaScriptReplyProxy) {
-        val message = try { JSONObject(raw) } catch (_: org.json.JSONException) { return clearRules() }
-        when (message.optString("type")) {
-            NetBlock.DOCUMENT -> clearRules()
-            NetBlock.BLOCK -> layer.blocking = NetBlock.of(message)
+        val message = try { JSONObject(raw) } catch (_: org.json.JSONException) { return }
+        val type = message.optString("type")
+        if (type == NetBlock.DOCUMENT) {
+            clearRules()
+            speaker = channel
+            return
+        }
+        if (channel !== speaker) return
+        when (type) {
+            NetBlock.BLOCK -> layer.blocking = NetBlock.of(message) ?: return
             NetBlock.HOLD_MEDIA -> {
                 held = channel.takeIf { message.optBoolean("on") }
                 tellMedia()
@@ -205,6 +216,7 @@ class EmbeddedSite internal constructor(
     }
 
     internal fun clearRules() {
+        speaker = null
         held = null
         layer.blocking = NetBlock.NONE
     }

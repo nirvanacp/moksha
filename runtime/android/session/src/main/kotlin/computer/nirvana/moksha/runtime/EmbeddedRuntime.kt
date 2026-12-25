@@ -353,13 +353,13 @@ class EmbeddedRuntime @JvmOverloads constructor(
 
         /**
          * Move a single-page site to [path] without loading a document. True means that it arrived and
-         * the account there is proven. On false the caller falls back to [loadPath].
+         * the account there is proven. A newer move ends this one. On false the caller falls back to [loadPath].
          */
-        fun openPath(context: String, path: String, back: Boolean, done: (Boolean) -> Unit) {
+        fun openPath(context: String, path: String, back: Boolean, wanted: () -> Boolean, done: (Boolean) -> Unit) {
             check(Looper.myLooper() == Looper.getMainLooper())
             val site = actions[context]
             if (!rooted(path) || site == null || layers[context]?.layer?.available != true) return done(false)
-            site.open(path, back, done)
+            site.open(path, back, wanted, done)
         }
 
         /** Only a root-relative GET on the origin packaged for this context. */

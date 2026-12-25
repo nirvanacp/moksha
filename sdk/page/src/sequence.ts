@@ -79,8 +79,9 @@ export async function runSequence(sequence: Sequence, context: SequenceContext):
   };
   const failure = (error: unknown) => {
     const body = errorBody(error);
-    // The shell refuses trusted input before dispatching any of it; if no earlier step had an effect, nothing did.
-    const none = !dispatched || (body.code === "INPUT_UNAVAILABLE" && effects === 0);
+    // The shell refuses trusted input before dispatching any of it, and files that did not arrive were
+    // never attached; if no earlier step had an effect, nothing did.
+    const none = !dispatched || (effects === 0 && (body.code === "INPUT_UNAVAILABLE" || body.code === "FILE_UNAVAILABLE"));
     return result(none ? "failed" : "unknown", body.code, body.message, body.details?.reason);
   };
   const off = context.onPagehide(() => {
@@ -89,14 +90,20 @@ export async function runSequence(sequence: Sequence, context: SequenceContext):
       void context.progress("navigating", completed).catch(() => {});
     }
   });
-  const transfers = new Map<string, Promise<File[]>>();
-  const inner: InputContext = { records: context.records, stop, origins: context.origins, files: context.files && (ids => {
-    // A granted step is prepared twice, and its files must be sent once.
-    const key = ids.join();
-    let sent = transfers.get(key);
-    if (!sent) transfers.set(key, sent = context.files!(ids));
-    return sent;
-  }) };
+  // A granted step is prepared twice, and its files must be read and sent once.
+  const once = <T>(ask: ((ids: string[]) => Promise<T>) | undefined) => {
+    const answers = new Map<string, Promise<T>>();
+    return ask && ((ids: string[]) => {
+      const key = ids.join();
+      let answer = answers.get(key);
+      if (!answer) answers.set(key, answer = ask(ids));
+      return answer;
+    });
+  };
+  const inner: InputContext = {
+    records: context.records, stop, origins: context.origins,
+    files: once(context.files), describeFiles: once(context.describeFiles),
+  };
   // The document is retiring: stop where we are. The agent drops the answer; the host answers the call.
   const retired = () => result(dispatched ? "unknown" : "failed", "RETIRED", "The page was retired");
 
@@ -125,8 +132,8 @@ export async function runSequence(sequence: Sequence, context: SequenceContext):
         dispatchedView = context.view();
         navigating = navigates;
       }
+      const expired = () => stop() || context.view() !== dispatchedView || Date.now() >= deadline;
       if (context.requiresGrant) {
-        const expired = () => stop() || context.view() !== dispatchedView || Date.now() >= deadline;
         if (expired()) return retired();
         await context.progress(navigating ? "navigating" : "dispatched", completed);
         if (expired()) return retired();
@@ -142,8 +149,19 @@ export async function runSequence(sequence: Sequence, context: SequenceContext):
       } else if (first) {
         void context.progress("dispatched", completed);
       }
-      if (sequence.guard && !sequence.guard(prepared.element ?? null, completed)) {
-        return result(effects ? "unknown" : "failed", "CONTEXT_REPLACED", "The action target changed");
+      const changed = () => sequence.guard && !sequence.guard(prepared.element ?? null, completed)
+        ? result(effects ? "unknown" : "failed", "CONTEXT_REPLACED", "The action target changed") : null;
+      let refused = changed();
+      if (refused) return refused;
+      if (prepared.load) {
+        await prepared.load();
+        // The transfer takes a while, and the account or the target may be another one by now.
+        if (expired()) return retired();
+        if (prepared.element && !prepared.element.isConnected) {
+          return result(effects ? "unknown" : "failed", "CONTEXT_REPLACED", "The action target is gone");
+        }
+        refused = changed();
+        if (refused) return refused;
       }
       await prepared.run(deadline);
       effects++;

@@ -36,8 +36,8 @@ internal class Attached(private val assets: EmbeddedAssets, private val window: 
     }
 
     override fun loadPath(context: String, path: String) = window.loadPath(context, path)
-    override fun openPath(context: String, path: String, back: Boolean, done: (Boolean) -> Unit) =
-        window.openPath(context, path, back, done)
+    override fun openPath(context: String, path: String, back: Boolean, wanted: () -> Boolean, done: (Boolean) -> Unit) =
+        window.openPath(context, path, back, wanted, done)
     override var placement: ((String, Float, Placement) -> Unit)?
         get() = window.placement
         set(value) { window.placement = value }

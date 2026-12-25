@@ -20,6 +20,10 @@ import org.json.JSONArray
 
 private const val MAX_PENDING_EVENTS = 16
 private const val DRAIN_RETRY_MS = 2010L
+private const val VISIT_MS = 5000L
+/** One account read, which can take five seconds, and the short retries before it. */
+private const val PROOF_MS = 6000L
+private const val GREETINGS = 5
 
 /** One delayed read per failed snapshot. Never replay an action or a rejected patch. */
 internal class SnapshotRetry(private val handler: android.os.Handler, private val delayMs: Long = DRAIN_RETRY_MS) {
@@ -65,9 +69,11 @@ internal class WebsitePort(
     private val commands: Set<String> = emptySet(),
     private val hidden: () -> Boolean = { false },
     private val publish: suspend (String, String) -> String = bridge::report,
-    private val dispatchInput: ((JSONArray) -> Unit)? = null,
     private val network: (String, JavaScriptReplyProxy) -> Unit = { _, _ -> },
-    private val files: (suspend (List<String>) -> List<PageFile>?)? = null
+    private val files: (suspend (List<String>) -> PickedFiles?)? = null,
+    /** The applet declared website routes, which Moksha matches against the path. */
+    private val routed: Boolean = false,
+    private val dispatchInput: ((JSONArray) -> Unit)? = null
 ) : Closeable {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val serialEvents = Mutex()
@@ -111,6 +117,9 @@ internal class WebsitePort(
     private var revocation: Closeable? = null
     private var serial = 0L
     private var turn = 0L
+    /** Added to the page's own count of views, for the addresses it left before its hello was answered. */
+    private var base = 0L
+    private val salt = java.util.UUID.randomUUID().toString()
     private val injection: androidx.webkit.ScriptHandler
 
     private inner class Watch(val ticket: JSONObject, val spec: JSONObject, val proof: OwnerGate.Proof?) {
@@ -133,9 +142,10 @@ internal class WebsitePort(
                 if (!closed && main && source.toString() == origin && msg.type == WebMessageCompat.TYPE_STRING) {
                     heard = true
                     val raw = msg.data ?: return@addWebMessageListener
-                    if (raw.startsWith(NetBlock.MESSAGE)) return@addWebMessageListener network(raw, channel)
                     if (raw.length > Versions.MAX_BYTES || raw.toByteArray().size > Versions.MAX_BYTES) {
                         failure("overload")
+                    } else if (raw.startsWith(NetBlock.MESSAGE)) {
+                        network(raw, channel)
                     } else {
                         try {
                             enqueue { receive(JSONObject(raw), channel) }
@@ -327,6 +337,8 @@ internal class WebsitePort(
         var index = 0
         var completed = -1
         var permitted = false
+        /** Files read for the next step. They reach the page only once that step is allowed. */
+        var staged: Pair<List<String>, PickedFiles>? = null
     }
     private var active: Execution? = null
 
@@ -374,51 +386,83 @@ internal class WebsitePort(
         }, { outcome ->
             if (active?.id == id) {
                 active = null
-                reply?.postMessage(JSONObject().put("type", "event").put("documentId", document)
-                    .put("name", "cancel").put("data", JSONObject().put("callId", id)).toString())
+                cancelCall(id)
             }
             done(outcome)
         }))
     }
 
-    private class Visit(val id: String, val done: (Boolean) -> Unit)
+    private class Visit(val id: String, val generation: Long, val wanted: () -> Boolean,
+                        val done: (OwnerGate.Proof?) -> Unit)
     private var visiting: Visit? = null
 
-    /** Ask the document to move itself. A newer visit answers false for the one before it. */
-    fun visit(path: String, back: Boolean, done: (Boolean) -> Unit) {
-        if (reply == null || !acceptsInput) return done(false)
-        val visit = Visit((++serial).toString(), done)
-        endVisit(visiting, false)
+    /**
+     * Ask the document to move itself, then prove the account at the address it reached. The visit
+     * lasts until that proof, so a newer one, another page or a further move ends it with null.
+     */
+    fun visit(path: String, back: Boolean, wanted: () -> Boolean, done: (OwnerGate.Proof?) -> Unit) {
+        if (reply == null || !acceptsInput || !wanted()) return done(null)
+        val visit = Visit((++serial).toString(), generation, wanted, done)
+        endVisit(visiting, null)
         visiting = visit
-        main.postAtTime({ endVisit(visit, false) }, visit, android.os.SystemClock.uptimeMillis() + 5000)
-        call("visit", JSONObject().put("path", path).put("back", back), visit.id)
+        expire(visit, VISIT_MS)
+        call("visit", JSONObject().put("path", path).put("back", back)
+            .put("before", System.currentTimeMillis() + VISIT_MS), visit.id)
     }
 
-    private fun endVisit(visit: Visit?, moved: Boolean) {
+    private fun expire(visit: Visit, delay: Long) {
+        main.removeCallbacksAndMessages(visit)
+        main.postAtTime({ endVisit(visit, null) }, visit, android.os.SystemClock.uptimeMillis() + delay)
+    }
+
+    private fun endVisit(visit: Visit?, proof: OwnerGate.Proof?) {
         if (visit == null || visiting !== visit) return
         visiting = null
         main.removeCallbacksAndMessages(visit)
-        visit.done(moved && acceptsInput)
+        // The page may not have started yet, and must not move for a caller who has gone.
+        if (proof == null && !closed && visit.generation == generation) cancelCall(visit.id)
+        visit.done(proof?.takeIf { acceptsInput })
     }
 
     private fun finishVisit(params: JSONObject): Boolean {
         val visit = visiting ?: return false
         if (params.opt("callId") != visit.id) return false
         val view = params.optJSONObject("value")
-        if (!params.optBoolean("ok") || view == null) {
-            endVisit(visit, false)
+        val url = view?.opt("url") as? String
+        if (!params.optBoolean("ok") || url == null) {
+            endVisit(visit, null)
             return true
         }
-        val url = view.getString("url")
-        val incarnation = generation
+        val next = view.getLong("n") + base
         scope.launch {
             // The page answers before the WebView has reported its new address to this process.
             withTimeoutOrNull(1000) { while (page.url != url) delay(16) }
-            val moved = generation == incarnation && visiting === visit &&
-                try { observe(url, view.getLong("n")) } catch (_: ProviderFailure) { false }
-            endVisit(visit, moved)
+            val moved = visiting === visit && visit.generation == generation &&
+                try { observe(url, next) } catch (_: ProviderFailure) { false }
+            if (!moved) return@launch endVisit(visit, null)
+            if (visiting !== visit) return@launch
+            expire(visit, PROOF_MS)
+            proveVisit(visit, url, 0)
         }
         return true
+    }
+
+    /** A site can take its account control away for a moment while it draws the next screen. */
+    private fun proveVisit(visit: Visit, url: String, attempt: Int) {
+        fun there() = visit.generation == generation && page.url == url && acceptsInput && visit.wanted()
+        if (visiting !== visit) return
+        if (!there()) return endVisit(visit, null)
+        confirmAccount { proof ->
+            if (visiting !== visit) return@confirmAccount
+            if (proof != null || attempt == 3 || !there()) endVisit(visit, proof.takeIf { there() })
+            else main.postAtTime({ proveVisit(visit, url, attempt + 1) }, visit,
+                android.os.SystemClock.uptimeMillis() + 150)
+        }
+    }
+
+    private fun cancelCall(id: String) {
+        reply?.postMessage(JSONObject().put("type", "event").put("documentId", document)
+            .put("name", "cancel").put("data", JSONObject().put("callId", id)).toString())
     }
 
     private fun authorize(params: JSONObject, trusted: Boolean): Boolean {
@@ -445,21 +489,44 @@ internal class WebsitePort(
         }
     }
 
-    /** Send picked files to the page of the running action, and only to that page. */
+    /**
+     * Picked files for the running action. The page first asks to have them described, which reads
+     * them here and tells it their names and types. Their bytes go out only after the page reported
+     * the step and the action was allowed it, because the website could see them from then on.
+     */
     private suspend fun answerFiles(request: Long, params: JSONObject, channel: JavaScriptReplyProxy) {
         val action = active
         val ids = params.optJSONArray("ids")?.let { list -> (0 until list.length()).map(list::optString) }.orEmpty()
         fun current() = !closed && reply === channel && active === action && action != null && action.readId == null &&
             action.id == params.optString("callId") && action.url == page.url && action.turn == turn && hidden()
-        val picked = if (current()) files?.invoke(ids) else null
+        var result: JSONObject? = null
+        if (action != null && current()) {
+            if (params.optBoolean("describe")) {
+                action.staged = null
+                val picked = files?.invoke(ids)
+                if (picked != null && current()) {
+                    action.staged = ids to picked
+                    result = JSONObject().put("files", JSONArray(picked.files.map {
+                        JSONObject().put("name", it.name).put("type", it.mime).put("size", it.bytes.size)
+                    }))
+                }
+            } else {
+                val picked = action.staged?.takeIf { it.first == ids }?.second
+                action.staged = null
+                val permitted = action.permitted
+                action.permitted = false
+                if (picked != null && permitted && picked.live()) try {
+                    if (action.lease.step(action.index++) { postFiles(picked.files, channel) })
+                        result = JSONObject().put("count", picked.files.size)
+                } catch (_: Exception) {
+                    action.finish()
+                }
+            }
+        }
         if (closed || reply !== channel) return
         val answer = JSONObject().put("type", "response").put("documentId", document).put("requestId", request)
-        if (picked == null || !current()) {
-            answer.put("error", JSONObject().put("code", "FILE_UNAVAILABLE").put("message", "The picked files are not available"))
-        } else {
-            postFiles(picked, channel)
-            answer.put("result", JSONObject().put("count", picked.size))
-        }
+        if (result != null) answer.put("result", result)
+        else answer.put("error", JSONObject().put("code", "FILE_UNAVAILABLE").put("message", "The picked files are not available"))
         channel.postMessage(answer.toString())
     }
 
@@ -754,7 +821,7 @@ internal class WebsitePort(
         val uri = Uri.parse(url)
         if ("${uri.scheme}://${uri.encodedAuthority}" != origin || page.url != url || next < turn) return false
         val event = JSONObject().put("kind", "observed").put("generation", generation)
-            .put("turn", next).put("url", url)
+            .put("turn", next).put("url", if (bridge.remote == null) url else opaque(url))
         val incarnation = generation
         if (JSONObject(bridge.report(context, event.toString())).has("transportError") ||
             closed || incarnation != generation || page.url != url || next < turn) return false
@@ -768,12 +835,23 @@ internal class WebsitePort(
         return true
     }
 
+    /**
+     * The address as Moksha's own process learns it. It needs the origin, and to tell one address
+     * from another, but not which post or search the person has open. Declared website routes match
+     * on the path, so an applet that has them shares that much.
+     */
+    private fun opaque(url: String): String {
+        if (routed) return origin + (Uri.parse(url).encodedPath ?: "/")
+        val digest = java.security.MessageDigest.getInstance("SHA-256").digest((salt + url).toByteArray())
+        return "$origin/" + digest.joinToString("") { "%02x".format(it) }
+    }
+
     /** Invalidate the old channel before trusting a hello from the next document. */
     fun navigating(nextGeneration: Long) {
         // An unanswered hello counts too: reusing its generation would have the next page refused.
         if (closed || !heard) return
         require(nextGeneration > generation)
-        endVisit(visiting, false)
+        endVisit(visiting, null)
         lockAccount()
         launches.toList().forEach { it.close() }
         // The renderer may not know a document whose handshake is unfinished, and refuses its loss.
@@ -782,6 +860,7 @@ internal class WebsitePort(
         heard = false
         active = null
         turn = 0L
+        base = 0L
         generation = nextGeneration
         binding = if (bridge.remote == null) bindDocument() else JSONObject()
         document = binding.optString("documentId")
@@ -806,10 +885,7 @@ internal class WebsitePort(
                 validateOrigin()
                 document = fresh.getString("documentId")
             }
-            // A single-page site can move with the history API before its hello is read. The same
-            // document then reports its old address, so bind it at the current one. observe checks the origin.
-            val url = page.url ?: message.getString("url")
-            if (reply != null || message.getInt("protocol") != Versions.PROTOCOL || !observe(url, 0)) return
+            if (reply != null || message.getInt("protocol") != Versions.PROTOCOL || !greet(message)) return
             reply = channel
             binding.getJSONObject("limits").put("trustedInput", dispatchInput != null)
                 .put("pageFiles", files != null && WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_ARRAY_BUFFER))
@@ -847,12 +923,32 @@ internal class WebsitePort(
         channel.postMessage(response.toString())
     }
 
+    /**
+     * A single-page site can move with the history API before its hello is read, or while Moksha is
+     * being told. The same document then reports its old address, so bind it at the current one. The
+     * hello comes only once, and an address already told keeps its turn, so each retry takes the next.
+     */
+    private suspend fun greet(message: JSONObject): Boolean {
+        val incarnation = generation
+        fun current() = !closed && generation == incarnation && reply == null
+        repeat(GREETINGS) {
+            val url = page.url ?: message.getString("url")
+            // The page went to another site, and the next document speaks for itself.
+            if (Uri.parse(url).let { "${it.scheme}://${it.encodedAuthority}" } != origin) return false
+            if (observe(url, base)) return current()
+            if (!current()) return false
+            base++
+        }
+        failure("unavailable")
+        return false
+    }
+
     private suspend fun emit(params: JSONObject): Boolean {
         val id = params.getString("stream")
         val watch = watches[id] ?: return false
         val view = params.getJSONObject("view")
         if (params.getLong("incarnation") != generation || view.getLong("generation") != generation ||
-            !observe(view.getString("url"), view.getLong("n"))) return false
+            !observe(view.getString("url"), view.getLong("n") + base)) return false
         if (watch.proof != null && owner?.accepts(watch.proof) != true) return false
         val seq = params.getLong("seq")
         if (seq <= watch.sequence) return false
@@ -949,7 +1045,7 @@ internal class WebsitePort(
         closed = true
         scope.cancel()
         pendingReaders.clear()
-        endVisit(visiting, false)
+        endVisit(visiting, null)
         lockAccount()
         launches.toList().forEach { it.close() }
         if (reply != null) bridge.signal(context, """{"kind":"lost","generation":$generation}""")

@@ -1,7 +1,5 @@
 package computer.nirvana.moksha.runtime
 
-import android.os.Handler
-import android.os.Looper
 import android.os.SystemClock
 import computer.nirvana.moksha.contracts.Versions
 import org.json.JSONObject
@@ -18,7 +16,6 @@ internal class SiteActions(
 ) : Closeable {
     private var owner: OwnerGate.Proof? = null
     private var closed = false
-    private val main = Handler(Looper.getMainLooper())
 
     fun verify(done: (Boolean) -> Unit) {
         if (closed || !port.acceptsInput) return done(false)
@@ -30,18 +27,27 @@ internal class SiteActions(
 
     /**
      * Move the hidden site to [path] inside its document, then prove the account there. An action
-     * still running keeps its page, because moving away would leave its outcome unknown.
+     * still running keeps its page, because moving away would leave its outcome unknown. Only the
+     * newest move waits for it, and it never starts once [wanted] is false.
      */
-    fun open(path: String, back: Boolean, done: (Boolean) -> Unit) = lane.whenIdle {
-        if (closed) done(false)
-        else port.visit(path, back) { moved -> if (moved) settle(0, done) else done(false) }
+    fun open(path: String, back: Boolean, wanted: () -> Boolean, done: (Boolean) -> Unit) {
+        val move = Move(done)
+        val earlier = waiting
+        waiting = move
+        earlier?.done?.invoke(false)
+        lane.whenIdle {
+            if (waiting !== move) return@whenIdle
+            waiting = null
+            if (closed) done(false)
+            else port.visit(path, back, wanted) { proof ->
+                if (proof != null && !closed) owner = proof
+                done(proof != null && !closed)
+            }
+        }
     }
 
-    /** A site can take its account control away for a moment while it draws the next screen. */
-    private fun settle(attempt: Int, done: (Boolean) -> Unit): Unit = verify { proven ->
-        if (proven || attempt == 3 || closed) done(proven)
-        else main.postDelayed({ settle(attempt + 1, done) }, 150)
-    }
+    private class Move(val done: (Boolean) -> Unit)
+    private var waiting: Move? = null
 
     fun revision(command: String, target: String, done: (String?) -> Unit) {
         val reader = commands[command]?.opt("evidenceReader") as? String
@@ -82,6 +88,9 @@ internal class SiteActions(
     override fun close() {
         closed = true
         owner = null
+        val move = waiting
+        waiting = null
+        move?.done?.invoke(false)
         lane.close()
     }
 }

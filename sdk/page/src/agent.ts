@@ -6,6 +6,7 @@ import {
   type ActionResult,
   type InspectResult,
   type PageCallEvent,
+  type PageFileDetails,
   type PageInfo,
   type PageResultParams,
   type Step,
@@ -227,6 +228,7 @@ function serve(connection: Connection, module: PageModule | undefined, view: Vie
       view: () => view.current().n,
       trusted: limits.trustedInput ? events => connection.request("page.input", { callId, events }).then(() => {}) : undefined,
       files: limits.userActions || limits.pageFiles ? ids => connection.request<{ count: number }>("page.files", { callId, ids }).then(({ count }) => received.take(count)) : undefined,
+      describeFiles: limits.pageFiles ? ids => connection.request<PageFileDetails>("page.files", { callId, ids, describe: true }).then(({ files }) => files) : undefined,
     };
   }
 
@@ -301,27 +303,32 @@ function serve(connection: Connection, module: PageModule | undefined, view: Vie
       return runSequence({ steps: args.steps, until: args.until, navigates: args.navigates === true, deadline: Math.min(deadline, own) }, sequenceContext(call));
     }
     if (op === "invoke") return invoke(call, deadline);
-    if (op === "visit") return visit(args, () => call.stopped || stopped);
+    if (op === "visit") return visit(args, () => call.cancelled || call.stopped || stopped);
     throw new PageError("UNKNOWN_OPERATION", `Unknown operation ${op}`);
   }
 
   /**
    * Moves a single-page site to another of its addresses without loading a document, and answers
    * with the view it reached. `back` returns to the entry before this one, which must be `path`.
+   * A cancelled visit, or one that starts after `before`, moves nothing.
    */
-  async function visit(args: PageCallEvent["args"], stop: () => boolean): Promise<{ url: string; n: number }> {
-    const { path, back } = args;
+  async function visit(args: PageCallEvent["args"], stop: () => boolean): Promise<{ url: string; n: number } | ActionResult> {
+    const { path, back, before } = args;
     if (typeof path !== "string" || !path.startsWith("/")) throw new PageError("INVALID_ARGUMENT", "path must start with /");
     const target = new URL(path, location.origin);
     if (target.origin !== location.origin) throw new PageError("INVALID_ARGUMENT", "path must stay on this site");
     const there = () => location.pathname + location.search === target.pathname + target.search;
+    // Nobody waits for a late visit any more, and the person may have moved on.
+    if (stop() || (typeof before === "number" && Date.now() >= before)) return { outcome: "cancelled" };
     if (!there()) {
       if (back === true) history.back();
       else {
         history.pushState({}, "", target.href);
         dispatchEvent(new PopStateEvent("popstate", { state: history.state }));
       }
-      if (!await waitUntil(there, VISIT_MS, stop)) throw new PageError("DEADLINE", "The site did not move to this address");
+      const arrived = await waitUntil(there, VISIT_MS, stop);
+      if (stop()) return { outcome: "cancelled" };
+      if (!arrived) throw new PageError("DEADLINE", "The site did not move to this address");
     }
     return { url: location.href, n: view.current().n };
   }

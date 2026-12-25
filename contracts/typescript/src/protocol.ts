@@ -270,10 +270,20 @@ export interface ShareInput {
   url?: string;
 }
 
-/** Params of `page.files`, sent by the page agent for an open call. Answers `{count}`. */
+/**
+ * Params of `page.files`, sent by the page agent for an open call. Answers `{count}` after posting
+ * the bytes. An embedded session wants `describe` first, which reads the files, keeps them for the
+ * call and answers `PageFileDetails`; it posts them only once the step has been allowed.
+ */
 export interface PageFiles {
   callId: string;
   ids: string[];
+  describe?: boolean;
+}
+
+/** The answer to `page.files` with `describe`: what the page would receive, without any bytes. */
+export interface PageFileDetails {
+  files: { name: string; type: string; size: number }[];
 }
 
 /**

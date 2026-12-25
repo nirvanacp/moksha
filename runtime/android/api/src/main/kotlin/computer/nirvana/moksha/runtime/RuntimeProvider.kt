@@ -75,8 +75,11 @@ interface RuntimeWindow {
     var presentation: ((String, Boolean) -> Unit)?
     fun mount(context: String, container: FrameLayout, foreground: View, color: Int, error: (String) -> Unit)
     fun loadPath(context: String, path: String): Boolean
-    /** Moves the site within its document, or back to [path], and answers whether the account is proven there. */
-    fun openPath(context: String, path: String, back: Boolean, done: (Boolean) -> Unit)
+    /**
+     * Moves the site within its document, or back to [path], and answers whether the account is
+     * proven there. A newer move ends this one, and it never starts once [wanted] is false.
+     */
+    fun openPath(context: String, path: String, back: Boolean, wanted: () -> Boolean, done: (Boolean) -> Unit)
     /** Where a toolkit's own foreground belongs while a page is in front, in pixels down from its place. */
     var placement: ((String, Float, Placement) -> Unit)?
     /**
