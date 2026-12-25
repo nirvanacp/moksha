@@ -88,6 +88,8 @@ class WebsiteStage(private val activity: Activity, private val controls: Browser
     /** A page is in front, or on its way there. */
     val uncovered get() = sheet.open
     val active get() = opening != null || shown != null || failed != null
+    /** The same, or a page can still be seen behind the applet that returns over it. */
+    val engaged get() = active || leaving != null
 
     init {
         sheet.moved = {
@@ -113,11 +115,11 @@ class WebsiteStage(private val activity: Activity, private val controls: Browser
         controls.edges = { arrange() }
     }
 
-    /** A visit in progress keeps the page. The applet's layout takes it back when the visit ends. */
+    /** A page in front has the whole window. The applet's layout takes its page back when that one has left. */
     fun place(next: InPlace) {
         check(!closed)
         inPlace = next
-        if (!siteVisible && layer.available) layer.place(next, autoplay)
+        if (shown == null && leaving == null) layer.place(next, autoplay)
     }
     private var inPlace = InPlace.NO
 
@@ -306,33 +308,36 @@ class WebsiteStage(private val activity: Activity, private val controls: Browser
     private fun present(visit: Visit) {
         opening = null
         dismiss()
-        // Whoever waits for the applet hears about it only while the applet covers everything.
-        if (leaving != null) {
-            sheet.reset()
-            settleBack()
-        }
-        val previous = shown
-        if (previous != null) {
-            release(previous)
-            settleBack()
-        }
         val page = checkNotNull(visit.page)
-        shown = visit
-        if (visit.link != null) {
-            visit.link.frame.bringToFront()
-            sheet.bringToFront()
-        }
         val look = look(visit.style)
-        layer.root.setBackgroundColor(look.paper)
-        if (visit.link == null) layer.place(InPlace.NO, autoplay)
-        sheet.visibility = View.VISIBLE
-        sheet.describe(visit.style.title, visit.style.detail, look)
-        if (visit.link == null) layer.focus(true) else {
-            layer.leaveApplet()
-            page.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_AUTO
-            page.isFocusable = true
-            page.isFocusableInTouchMode = true
-            page.requestFocus()
+        layer.together {
+            // Whoever waits for the applet hears about it only while the applet covers everything.
+            if (leaving != null) {
+                sheet.reset()
+                settleBack()
+            }
+            val previous = shown
+            if (previous != null) {
+                release(previous)
+                settleBack()
+            }
+            shown = visit
+            if (visit.link != null) {
+                visit.link.frame.bringToFront()
+                sheet.bringToFront()
+            }
+            layer.root.setBackgroundColor(look.paper)
+            // The layout's own page would keep the sheet away and take the touches meant for this one.
+            layer.place(InPlace.NO, autoplay)
+            sheet.visibility = View.VISIBLE
+            sheet.describe(visit.style.title, visit.style.detail, look)
+            if (visit.link == null) layer.focus(true) else {
+                layer.leaveApplet()
+                page.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_AUTO
+                page.isFocusable = true
+                page.isFocusableInTouchMode = true
+                page.requestFocus()
+            }
         }
         chrome.show(WebsiteChrome.Mode.PAGE, name(visit.address), look, actions(visit))
         chrome.follow(sheet.position)
@@ -380,7 +385,7 @@ class WebsiteStage(private val activity: Activity, private val controls: Browser
         visit.page?.setOnScrollChangeListener(null)
         visit.page?.setOnTouchListener { _, _ -> true }
         if (visit.link == null) {
-            if (layer.available) layer.focus(false) else layer.returnToApplet()
+            if (layer.available) layer.focus(false, leaving = true) else layer.returnToApplet()
         } else {
             hide(visit.link.view)
             layer.returnToApplet()
@@ -426,10 +431,10 @@ class WebsiteStage(private val activity: Activity, private val controls: Browser
             if (layer.available) {
                 layer.page.setOnTouchListener(null)
                 place(layer.page, 0, 0)
-                layer.place(inPlace, autoplay)
             }
             host.site(false)
         }
+        if (!layer.closed) layer.place(inPlace, autoplay)
         val current = returning.toList()
         returning.clear()
         current.forEach { it() }

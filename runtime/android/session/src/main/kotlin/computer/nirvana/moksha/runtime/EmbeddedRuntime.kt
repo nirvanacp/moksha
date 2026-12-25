@@ -285,7 +285,7 @@ class EmbeddedRuntime @JvmOverloads constructor(
             check(Looper.myLooper() == Looper.getMainLooper())
             require(context in lazy) { "Only a lazy context can be unmounted" }
             val surface = layers[context] ?: return true
-            if (surface.stage.uncovered || actions[context]?.busy == true) return false
+            if (surface.stage.engaged || surface.layer.uncovered || actions[context]?.busy == true) return false
             layers.remove(context)
             surface.close()
             asked.remove(context)

@@ -106,8 +106,11 @@ class BrowserLayer private constructor(
         }
     /** The site is in front of the applet, and not only a part of its layout. */
     @Volatile private var front = false
+    /** The applet is on its way back over the site, which can still be seen until it arrives. */
+    @Volatile private var leaving = false
     /** The person can see the site, in front or in its place in the applet's layout. */
-    val uncovered get() = front || inPlace != InPlace.NO
+    val uncovered get() = front || leaving || inPlace != InPlace.NO
+    private var together = false
     var onUncovered: (() -> Unit)? = null
     val page: WebView get() = checkNotNull(active) { "No active browser document" }
     val available: Boolean get() = active != null
@@ -137,6 +140,7 @@ class BrowserLayer private constructor(
         }
         active = next
         front = false
+        leaving = false
         blocking = NetBlock.NONE
         val progress = PageLoad(next) {
             if (next === active) {
@@ -320,6 +324,7 @@ class BrowserLayer private constructor(
         checkMain()
         check(!closed)
         inPlace = next
+        leaving = false
         this.autoplay = autoplay
         val page = active ?: return
         val used = next == InPlace.TOUCH
@@ -334,19 +339,31 @@ class BrowserLayer private constructor(
         shown()
     }
 
+    /** What [change] does to the page counts once, so its media does not stop between two of its places. */
+    internal fun together(change: () -> Unit) {
+        together = true
+        try { change() } finally { together = false }
+        shown()
+    }
+
     private fun shown() {
+        if (together) return
         applyImages()
         onUncovered?.invoke()
     }
 
-    /** Input and accessibility follow the surface in front. Its movement is a separate concern. */
-    internal fun focus(show: Boolean) {
+    /**
+     * Input and accessibility follow the surface in front. Its movement is a separate concern. A site
+     * that is [leaving] counts as uncovered until [place] says where it goes.
+     */
+    internal fun focus(show: Boolean, leaving: Boolean = false) {
         if (show && !page.isFocusable) leaveApplet()
         page.importantForAccessibility = if (show) View.IMPORTANT_FOR_ACCESSIBILITY_AUTO
             else View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
         page.isFocusable = show
         page.isFocusableInTouchMode = show
         front = show
+        this.leaving = leaving
         shown()
         if (show) page.requestFocus() else returnToApplet()
     }
