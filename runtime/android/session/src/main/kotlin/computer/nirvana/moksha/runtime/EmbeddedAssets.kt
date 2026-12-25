@@ -85,7 +85,7 @@ class EmbeddedAssets private constructor(
 
     @SuppressLint("SetJavaScriptEnabled", "RequiresFeature")
     fun mount(window: EmbeddedRuntime.Window, context: String, container: FrameLayout,
-              foreground: View, background: Int, failure: (String) -> Unit): EmbeddedSite {
+              foreground: View, background: Int, desktop: DesktopPage? = null, failure: (String) -> Unit): EmbeddedSite {
         check(window.configuration == configuration)
         val manifest = JSONObject(configuration)
         val contexts = manifest.getJSONArray("contexts")
@@ -112,7 +112,7 @@ class EmbeddedAssets private constructor(
                 request.url.scheme != "https" || request.url.userInfo != null
 
             override fun onPageStarted(view: WebView, url: String, favicon: android.graphics.Bitmap?) {
-                site.port?.navigating(++site.generation)
+                site.port?.navigating(window.nextGeneration(context))
                 window.online(context)
                 val target = Uri.parse(url)
                 if (target.scheme != "https" || target.encodedAuthority != uri.encodedAuthority) {
@@ -145,12 +145,13 @@ class EmbeddedAssets private constructor(
             WebViewCompat.setProfile(page, profile)
             window.cookies = WebViewCompat.getProfile(page).cookieManager
             harden(page)
+            desktop?.let { DesktopSite.apply(page, it, origin) }
             val gate = reader?.let { OwnerGate(profile, context, origin, it) { window.files.clear(context) } }
             gate?.changed = { epoch, verified ->
                 window.signal?.invoke("account", JSONObject().put("context", context)
                     .put("ownerEpoch", epoch.toString()).put("verified", verified))
             }
-            val port = WebsitePort(page, window.bridge, context, ++site.generation, origin,
+            val port = WebsitePort(page, window.bridge, context, window.nextGeneration(context), origin,
                 module, window::deliver, failure, gate, profile, commands.keys,
                 hidden = { window.visible && !page.isFocusable && !window.inSight(context) && page.isAttachedToWindow && page.isShown },
                 dispatchInput = if (commands.isEmpty()) null else { events ->
@@ -177,6 +178,7 @@ class EmbeddedAssets private constructor(
             links = "$profile-links", popups = { page ->
                 WebViewCompat.setProfile(page, profile)
                 harden(page)
+                desktop?.let { DesktopSite.apply(page, it, null) }
             })
         site.layer.onUncovered = site::tellMedia
         return site
@@ -186,7 +188,6 @@ class EmbeddedAssets private constructor(
 class EmbeddedSite internal constructor(
     private val window: EmbeddedRuntime.Window, private val context: String, private val url: String
 ) {
-    internal var generation = 0L
     internal var port: WebsitePort? = null
     internal lateinit var layer: computer.nirvana.moksha.browser.BrowserLayer
     private var held: JavaScriptReplyProxy? = null

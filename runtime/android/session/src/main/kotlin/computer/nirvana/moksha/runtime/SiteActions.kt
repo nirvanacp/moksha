@@ -77,6 +77,8 @@ internal class SiteActions(
         if (!started) done(ActionLane.Result(null, "overload"))
     }
 
+    val busy get() = lane.busy
+
     fun cancel(identity: Submission) = lane.cancel(identity.attempt())
 
     override fun close() {

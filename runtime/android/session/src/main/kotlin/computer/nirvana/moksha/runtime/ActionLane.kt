@@ -54,12 +54,14 @@ internal class ActionLane(private val gate: OwnerGate, private val store: Receip
         return true
     }
 
+    val busy get() = running != null || queue.isNotEmpty()
+
     private val idle = mutableListOf<() -> Unit>()
 
     /** Runs [task] once every submitted action has settled. Closing the lane counts as settled. */
     fun whenIdle(task: () -> Unit) {
         checkMain()
-        if (running == null && queue.isEmpty()) task() else idle.add(task)
+        if (!busy) task() else idle.add(task)
     }
 
     private var reviewing = false

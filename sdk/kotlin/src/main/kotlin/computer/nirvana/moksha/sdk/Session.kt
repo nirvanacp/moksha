@@ -9,6 +9,7 @@ import computer.nirvana.moksha.runtime.RuntimeProvider
 import computer.nirvana.moksha.runtime.ProviderFailure
 import computer.nirvana.moksha.runtime.LocalService
 import computer.nirvana.moksha.runtime.Submission
+import computer.nirvana.moksha.runtime.DesktopPage
 import computer.nirvana.moksha.runtime.FileGrant
 import computer.nirvana.moksha.runtime.WebsiteSheet
 import kotlinx.coroutines.*
@@ -97,6 +98,18 @@ class Session private constructor(private val client: NativeSession, val failure
                       error: (String) -> Unit): Unit = withContext(Dispatchers.Main.immediate) {
         client.mount(context, container, foreground, color, error)
     }
+
+    /** Mounts a context that lays its website out as a desktop browser would. */
+    suspend fun mount(context: String, container: FrameLayout, foreground: View, color: Int, desktop: DesktopPage,
+                      error: (String) -> Unit): Unit = withContext(Dispatchers.Main.immediate) {
+        client.mount(context, container, foreground, color, desktop, error)
+    }
+
+    /**
+     * Retires the page of a context declared `lazy` and frees its memory. Mount it again when it is next
+     * needed. False while its page is in front or an action runs in it.
+     */
+    suspend fun unmount(context: String): Boolean = client.unmount(context).awaitResult()
 
     suspend fun <T> observe(query: Query, range: Bounds, decode: Decoder<T>): Subscription<T> {
         val current = MutableStateFlow<FeedState<T>>(FeedState.Loading)

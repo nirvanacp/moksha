@@ -63,6 +63,14 @@ data class WebsiteSheet @JvmOverloads constructor(
     val until: String = ""
 )
 
+/**
+ * Lays a website out as a desktop browser would, for what a site offers only there. The page is fitted
+ * to the screen and can be zoomed. Its website sees the installed engine as a desktop browser.
+ */
+data class DesktopPage @JvmOverloads constructor(val widthCssPx: Int = 1280) {
+    init { require(widthCssPx in 960..1600) { "A desktop page is 960 to 1600 CSS pixels wide" } }
+}
+
 /** The applet's surface slides away from a page and back over it. */
 enum class Placement { COVERING, LEAVING, AWAY, RETURNING }
 
@@ -73,7 +81,13 @@ interface RuntimeWindow {
     val closed: Boolean
     var signal: ((String, JSONObject) -> Unit)?
     var presentation: ((String, Boolean) -> Unit)?
-    fun mount(context: String, container: FrameLayout, foreground: View, color: Int, error: (String) -> Unit)
+    fun mount(context: String, container: FrameLayout, foreground: View, color: Int, desktop: DesktopPage?,
+              error: (String) -> Unit)
+    /**
+     * Retires a lazy context's page and frees its renderer. The browser profile and receipts stay, and
+     * the context can be mounted again. False while its page is in front or an action runs in it.
+     */
+    fun unmount(context: String): Boolean
     fun loadPath(context: String, path: String): Boolean
     /** Moves the site within its document, or back to [path], and answers whether the account is proven there. */
     fun openPath(context: String, path: String, back: Boolean, done: (Boolean) -> Unit)

@@ -239,6 +239,29 @@ class EmbeddedRuntime @JvmOverloads constructor(
         }
 
         private val layers = mutableMapOf<String, Surface>()
+        private val generations = mutableMapOf<String, Long>()
+
+        /** Every document of a context gets a higher number, also after the context is mounted again. */
+        internal fun nextGeneration(context: String): Long =
+            ((generations[context] ?: 0L) + 1).also { generations[context] = it }
+
+        private val lazy by lazy {
+            val entries = org.json.JSONObject(configuration).getJSONArray("contexts")
+            (0 until entries.length()).map(entries::getJSONObject).filter { it.optBoolean("lazy") }
+                .map { it.getString("id") }.toSet()
+        }
+
+        /** Retire one lazy context's page. Its profile, receipts and subscriptions stay for the next mount. */
+        fun unmount(context: String): Boolean {
+            check(Looper.myLooper() == Looper.getMainLooper())
+            require(context in lazy) { "Only a lazy context can be unmounted" }
+            val surface = layers[context] ?: return true
+            if (surface.stage.uncovered || actions[context]?.busy == true) return false
+            layers.remove(context)
+            surface.close()
+            asked.remove(context)
+            return true
+        }
         val closed get() = owner == null
         private var eventSink: ((String) -> Unit)? = null
         private var retired: (() -> Unit)? = null

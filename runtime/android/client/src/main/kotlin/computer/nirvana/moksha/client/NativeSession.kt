@@ -171,11 +171,19 @@ class NativeSession private constructor(
     val closed get() = feeds.frames.isClosed
 
     /** Mount on the Activity thread after opening. Only the site URL from the packaged manifest can start. */
-    fun mount(context: String, container: FrameLayout, foreground: View, color: Int, error: (String) -> Unit) {
+    fun mount(context: String, container: FrameLayout, foreground: View, color: Int, error: (String) -> Unit) =
+        mount(context, container, foreground, color, null, error)
+
+    /** The same, laid out as a desktop browser would when [desktop] is given. */
+    fun mount(context: String, container: FrameLayout, foreground: View, color: Int, desktop: DesktopPage?,
+              error: (String) -> Unit) {
         check(Looper.myLooper() == main.looper)
         if (closed) throw ClientFailure(FailureCode.contextReplaced)
-        window.mount(context, container, foreground, color) { if (!closed) error(it) }
+        window.mount(context, container, foreground, color, desktop) { if (!closed) error(it) }
     }
+
+    /** Retires a lazy context's page. False while it is in front or an action runs in it. */
+    fun unmount(context: String): CompletableFuture<Boolean> = onWindow { it.complete(window.unmount(context)) }
 
     fun loadPath(context: String, path: String): CompletableFuture<Boolean> =
         onWindow { it.complete(window.loadPath(context, path)) }

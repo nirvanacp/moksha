@@ -11,6 +11,7 @@ import computer.nirvana.moksha.runtime.RuntimeProvider
 import computer.nirvana.moksha.runtime.ProviderFailure
 import computer.nirvana.moksha.runtime.LocalService
 import computer.nirvana.moksha.runtime.Submission
+import computer.nirvana.moksha.runtime.DesktopPage
 import computer.nirvana.moksha.runtime.FileGrant
 import computer.nirvana.moksha.runtime.WebsiteSheet
 import java.io.Closeable
@@ -74,6 +75,12 @@ class Session private constructor(private val client: NativeSession, private val
 
     fun mount(context: String, container: FrameLayout, foreground: View, color: Int, error: Consumer<String>): Unit =
         client.mount(context, container, foreground, color, error::accept)
+    /** Mounts a context that lays its website out as a desktop browser would. */
+    fun mount(context: String, container: FrameLayout, foreground: View, color: Int, desktop: DesktopPage,
+              error: Consumer<String>): Unit =
+        client.mount(context, container, foreground, color, desktop, error::accept)
+    /** Retires the page of a context declared `lazy`. False while it is in front or an action runs in it. */
+    fun unmount(context: String): CompletableFuture<Boolean> = client.unmount(context)
     fun loadPath(context: String, path: String): CompletableFuture<Boolean> = client.loadPath(context, path)
     /** Moves the site to [path] within its document and answers true once the account is proven there. On false use [loadPath]. */
     @JvmOverloads fun openPath(context: String, path: String, back: Boolean = false): CompletableFuture<Boolean> =

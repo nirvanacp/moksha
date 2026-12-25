@@ -31,9 +31,12 @@ internal class Attached(private val assets: EmbeddedAssets, private val window: 
         get() = window.presentation
         set(value) { window.presentation = value }
 
-    override fun mount(context: String, container: FrameLayout, foreground: View, color: Int, error: (String) -> Unit) {
-        assets.mount(window, context, container, foreground, color, error).start()
+    override fun mount(context: String, container: FrameLayout, foreground: View, color: Int, desktop: DesktopPage?,
+                       error: (String) -> Unit) {
+        assets.mount(window, context, container, foreground, color, desktop, error).start()
     }
+
+    override fun unmount(context: String) = window.unmount(context)
 
     override fun loadPath(context: String, path: String) = window.loadPath(context, path)
     override fun openPath(context: String, path: String, back: Boolean, done: (Boolean) -> Unit) =
