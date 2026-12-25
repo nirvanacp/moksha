@@ -129,6 +129,12 @@ internal class WebsitePort(
     private var turn = 0L
     /** Added to the page's own count of views, for the addresses it left before its hello was answered. */
     private var base = 0L
+    /** The address of this document and [turn] that Moksha has accepted. */
+    private var told: String? = null
+    /** Whose account this document has shown. Its page may still hold what it read for them. */
+    private var shown: String? = null
+    /** The document is about to be replaced and proves nothing more. */
+    private var restarting = false
     private val salt = java.util.UUID.randomUUID().toString()
     private val injection: androidx.webkit.ScriptHandler
 
@@ -417,9 +423,12 @@ internal class WebsitePort(
             return {}
         }
         val visit = Visit((++serial).toString(), path, generation, wanted, done)
-        endVisit(visiting, null)
+        val older = visiting
         visiting = visit
         expire(visit, VISIT_MS)
+        older?.let { settle(it, null) }
+        // The answer above can bring another move, which is then the newest.
+        if (visiting !== visit) return {}
         call("visit", JSONObject().put("path", path).put("back", back)
             .put("before", System.currentTimeMillis() + VISIT_MS), visit.id)
         return { endVisit(visit, null) }
@@ -433,6 +442,10 @@ internal class WebsitePort(
     private fun endVisit(visit: Visit?, proof: OwnerGate.Proof?) {
         if (visit == null || visiting !== visit) return
         visiting = null
+        settle(visit, proof)
+    }
+
+    private fun settle(visit: Visit, proof: OwnerGate.Proof?) {
         main.removeCallbacksAndMessages(visit)
         // The page may not have started yet, and must not move for a caller who has gone.
         if (proof == null && !closed && visit.generation == generation) cancelCall(visit.id)
@@ -455,9 +468,10 @@ internal class WebsitePort(
             if (visiting !== visit) return@launch
             if (visit.generation != generation) return@launch endVisit(visit, null)
             if (turn > next) return@launch checkVisit(visit)
-            val moved = try { observe(url, next) } catch (_: ProviderFailure) { false }
-            if (!moved) return@launch endVisit(visit, null)
+            val moved = try { observe(url, next) } catch (_: ProviderFailure) { return@launch endVisit(visit, null) }
             if (visiting !== visit) return@launch
+            // The site can change its address between the page's answer and this check.
+            if (!moved) return@launch if (visit.generation == generation) checkVisit(visit) else endVisit(visit, null)
             expire(visit, PROOF_MS)
             proveVisit(visit, url, next, android.os.SystemClock.uptimeMillis() + SETTLE_MS)
         }
@@ -479,8 +493,9 @@ internal class WebsitePort(
         /** Null once this step is over, whether the visit ended or went back to the page. */
         fun there(): Unit? {
             if (visiting !== visit) return null
-            if (visit.generation == generation && turn > reached) checkVisit(visit)
-            else if (visit.generation != generation || page.url != url || !acceptsInput || !visit.wanted()) endVisit(visit, null)
+            if (visit.generation != generation || !acceptsInput || !visit.wanted()) endVisit(visit, null)
+            // The WebView can know of a new address before the page has said so.
+            else if (turn > reached || page.url != url) checkVisit(visit)
             else return Unit
             return null
         }
@@ -531,7 +546,7 @@ internal class WebsitePort(
         val action = active
         val ids = params.optJSONArray("ids")?.let { list -> (0 until list.length()).map(list::optString) }.orEmpty()
         var lent: Lent? = null
-        fun current() = lent?.live?.invoke() != false && !closed && reply === channel && active === action && action != null && action.readId == null &&
+        fun current() = lent?.live?.invoke() != false && action?.lease?.live() == true && !closed && reply === channel && active === action && action.readId == null &&
             action.id == params.optString("callId") && action.url == page.url && action.turn == turn && hidden()
         var result: JSONObject? = null
         if (action != null && current()) {
@@ -581,13 +596,12 @@ internal class WebsitePort(
                     val input = java.io.DataInputStream(opened)
                     repeat(file.parts) { part ->
                         val length = minOf(PageFile.PART.toLong(), file.size - part.toLong() * PageFile.PART).toInt()
-                        val bytes = ByteArray(length)
-                        withContext(Dispatchers.IO) { input.readFully(bytes) }
+                        val bytes = withContext(Dispatchers.IO) { ByteArray(length).also(input::readFully) }
                         if (!current()) return false
                         channel.postMessage(bytes)
                     }
                     if (!withContext(Dispatchers.IO) { file.intact(opened) } || !current()) return false
-                } finally { source?.close() }
+                } finally { source?.let { withContext(NonCancellable + Dispatchers.IO) { it.close() } } }
             }
             if (!current()) return false
             channel.postMessage(text("moksha.filesEnd"))
@@ -727,7 +741,7 @@ internal class WebsitePort(
 
     private fun prove(reset: Boolean, done: (OwnerGate.Proof?) -> Unit) {
         val gate = owner ?: return done(null)
-        if (!acceptsProof || account != null) return done(null)
+        if (!acceptsProof || account != null || restarting) return done(null)
         if (reset) lockAccount()
         val url = page.url
         if (reply == null || url == null) return done(null)
@@ -854,9 +868,19 @@ internal class WebsitePort(
             lockAccount()
             return true
         }
+        val person = (params.opt("value") as? String)?.takeIf { it.isNotBlank() }
+        if (person != null && shown != null && person != shown) {
+            // Another account in the same document. Its feeds, their loads and the module's own memory
+            // can still hold the previous one's rows, and only a new document is sure to have none.
+            restarting = true
+            lockAccount()
+            page.reload()
+            return true
+        }
         main.removeCallbacksAndMessages(pending)
         account = null
-        val proof = gate.observed(pending.challenge, gate.approvedReader, params.opt("value") as? String)
+        val proof = gate.observed(pending.challenge, gate.approvedReader, person)
+        if (proof != null) shown = person
         if (proof != null && proof !== verified) {
             val result = try {
                 JSONObject(bridge.report(context, JSONObject().put("kind", "owner").put("epoch", proof.epoch)
@@ -907,6 +931,8 @@ internal class WebsitePort(
     private suspend fun observe(url: String, next: Long): Boolean {
         val uri = Uri.parse(url)
         if ("${uri.scheme}://${uri.encodedAuthority}" != origin || page.url != url || next < turn) return false
+        // Every batch of rows names its address, and most name the one already told.
+        if (url == told && next == turn) return true
         val event = JSONObject().put("kind", "observed").put("generation", generation)
             .put("turn", next).put("url", if (bridge.remote == null) url else opaque(url))
         val incarnation = generation
@@ -919,6 +945,7 @@ internal class WebsitePort(
             it.revision = 0
         }
         turn = next
+        told = url
         return true
     }
 
@@ -959,6 +986,9 @@ internal class WebsitePort(
         active = null
         turn = 0L
         base = 0L
+        told = null
+        shown = null
+        restarting = false
         generation = nextGeneration
         binding = if (bridge.remote == null) bindDocument() else JSONObject()
         document = binding.optString("documentId")

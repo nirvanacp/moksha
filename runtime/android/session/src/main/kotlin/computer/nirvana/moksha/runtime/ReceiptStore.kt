@@ -108,7 +108,7 @@ internal class InputLease(
     fun step(index: Int, input: () -> Unit): Boolean {
         check(Looper.myLooper() == Looper.getMainLooper())
         if (retired || index != next) return false
-        if (!gate.accepts(owner) || SystemClock.elapsedRealtime() >= deadline || !active()) {
+        if (!live()) {
             retired = true
             return false
         }
@@ -121,6 +121,9 @@ internal class InputLease(
         }
         return true
     }
+
+    /** Whether the action still stands. Work that goes on after its step asks this and uses up nothing. */
+    fun live() = !retired && gate.accepts(owner) && SystemClock.elapsedRealtime() < deadline && active()
 
     fun retire() { retired = true }
 }

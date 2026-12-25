@@ -50,6 +50,8 @@
   if (!bridge || typeof bridge.postMessage !== "function") return;
 
   const BODY_MAX = 4 * 1024 * 1024;
+  /** Socket messages of one socket that wait for a blob to be read. */
+  const QUEUED_MAX = 4 * BODY_MAX;
   const EARLY_MS = 10000;
   const BLOCKED_MS = 10000;
   const EARLY_MAX = 8 * 1024 * 1024;
@@ -389,8 +391,9 @@
       const url = call(split, call(socketUrl, socket), "?")[0];
       // Reading a blob takes a moment, so whatever comes after it waits its turn.
       let last = null;
+      let queued = 0;
       const listening = () => socketTaps.filter(tap => matches(url, tap.patterns));
-      const next = (event, data, taps = listening()) => {
+      const next = (event, data, taps = listening(), size = 0) => {
         const blob = data instanceof Blob;
         if (!last && !blob) return tell(url, event, data, taps);
         const before = last;
@@ -400,6 +403,7 @@
             await before;
             tell(url, event, await read, taps);
           } catch (error) { fail("a socket copy failed", error); }
+          queued -= size;
           if (last === turn) last = null;
         })();
       };
@@ -413,7 +417,13 @@
           const data = call(messageData, event);
           const buffer = data instanceof ArrayBuffer;
           const size = typeof data === "string" ? textBytes(data) : buffer ? call(byteLength, data) : call(blobSize, data);
-          if (size <= BODY_MAX) next("message", buffer ? call(bufferSlice, data, 0) : data, taps);
+          if (size > BODY_MAX) return;
+          if (last || !(typeof data === "string" || buffer)) {
+            // A burst of blobs is copied faster than it is read.
+            if (queued + size > QUEUED_MAX) return fail("a socket message was not copied", "too many are waiting");
+            queued += size;
+          }
+          next("message", buffer ? call(bufferSlice, data, 0) : data, taps, size);
         } catch (error) { fail("a socket copy failed", error); }
       });
     };

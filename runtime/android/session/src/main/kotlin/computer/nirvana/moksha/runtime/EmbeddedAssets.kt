@@ -20,7 +20,7 @@ import java.security.MessageDigest
 /** APK build inputs. Read and check assets off the UI thread before creating a browser. */
 class EmbeddedAssets private constructor(
     val configuration: String, val applet: String, private val module: String,
-    private val packaged: Set<String>, private val schema: String
+    private val packaged: Set<String>, private val schema: String, private val manifest: JSONObject
 ) {
     fun bindServices(context: android.content.Context, supplied: Map<String, LocalService>): Map<String, LocalService> {
         require(packaged.none { it in supplied })
@@ -90,7 +90,7 @@ class EmbeddedAssets private constructor(
             // The network script comes first, so that it copies the website's earliest responses.
             val net = assets.open("moksha-webview/net.js").use { it.readBytes().decodeToString() }
             val script = PageBridge.of(agent).script(net) + "\n;\n" + agent
-            return EmbeddedAssets(config, manifest.getString("appletId"), script, packaged, configurationHash + moduleHash)
+            return EmbeddedAssets(config, manifest.getString("appletId"), script, packaged, configurationHash + moduleHash, manifest)
         }
     }
 
@@ -112,7 +112,6 @@ class EmbeddedAssets private constructor(
               foreground: View, background: Int, options: SiteOptions,
               failure: (String) -> Unit): EmbeddedSite {
         check(window.configuration == configuration)
-        val manifest = JSONObject(configuration)
         val contexts = manifest.getJSONArray("contexts")
         val entry = (0 until contexts.length()).map(contexts::getJSONObject).single { it.getString("id") == context }
         val url = entry.getString("startUrl")

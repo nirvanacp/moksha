@@ -18,6 +18,7 @@ import java.util.UUID
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.asExecutor
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 
@@ -56,6 +57,8 @@ class WindowFiles internal constructor(
     private val entries = ConcurrentHashMap<String, Entry>()
     private val loads = mutableMapOf<CompletableFuture<Bitmap>, String>()
     @Volatile private var closed = false
+    /** Counts the accounts that ended, for work that began under one of them. */
+    private var cleared = 0
     private val queue = MediaQueue({ !closed }) { handle, limit, cancel ->
         val entry = current(handle) ?: return@MediaQueue null
         resolver.openInputStream(entry.uri)?.use { input ->
@@ -190,15 +193,38 @@ class WindowFiles internal constructor(
     }
 
     override fun offer(context: String, files: List<File>): CompletableFuture<List<FileGrant>> = runOnMain { result ->
-        if ("files" !in capabilities) throw FileFailure(FailureCode.permissionDenied)
-        if (files.size > 20 || entries.size + files.size > 40) throw FileFailure(FailureCode.overload)
-        // Following links first keeps a name inside the storage from leading out of it.
-        val own = files.map { it.canonicalFile }
-        if (own.any { file -> !file.isFile || storage.none(file::startsWith) }) throw FileFailure(FailureCode.permissionDenied)
-        val marked = own.map { OwnFile.of(it) ?: throw FileFailure(FailureCode.unavailable) }
-        result.complete(Collections.unmodifiableList(own.zip(marked) { file, mark ->
-            admit { Entry(Uri.fromFile(file), it, mark, context) }
-        }))
+        fun admissible() {
+            if ("files" !in capabilities) throw FileFailure(FailureCode.permissionDenied)
+            if (files.size > 20 || entries.size + files.size > 40) throw FileFailure(FailureCode.overload)
+        }
+        admissible()
+        val since = cleared
+        runOnDisk(result, {
+            // Following links first keeps a name inside the storage from leading out of it.
+            val own = files.map { it.canonicalFile }
+            if (own.any { file -> !file.isFile || storage.none(file::startsWith) }) throw FileFailure(FailureCode.permissionDenied)
+            own.map { it to (OwnFile.of(it) ?: throw FileFailure(FailureCode.unavailable)) }
+        }) { marked ->
+            // The account these were made for can have ended meanwhile.
+            if (cleared != since) throw FileFailure(FailureCode.cancelled)
+            admissible()
+            val grants = marked.map { (file, mark) -> admit { Entry(Uri.fromFile(file), it, mark, context) } }
+            if (!result.complete(Collections.unmodifiableList(grants))) grants.forEach { revoke(it.handle) }
+        }
+    }
+
+    /** Read on another thread, then go on with [next] on this one while [result] is still wanted. */
+    private fun <R, T> runOnDisk(result: CompletableFuture<T>, read: () -> R, next: (R) -> Unit) {
+        Dispatchers.IO.asExecutor().execute {
+            val value = runCatching(read)
+            main.post {
+                if (result.isDone) return@post
+                if (closed) result.completeExceptionally(FileFailure(FailureCode.contextReplaced))
+                else try { next(value.getOrThrow()) }
+                catch (fault: FileFailure) { result.completeExceptionally(fault) }
+                catch (_: Exception) { result.completeExceptionally(FileFailure(FailureCode.unavailable)) }
+            }
+        }
     }
 
     /** Check again on the UI thread before delivering an asynchronously encoded preview. */
@@ -258,6 +284,7 @@ class WindowFiles internal constructor(
 
     /** The account of [context] ended. Files lent to another context belong to that one's account. */
     internal fun clear(context: String? = null) {
+        cleared++
         holds.clear()
         deferred.clear()
         val pending = waiting
