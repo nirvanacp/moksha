@@ -5,7 +5,8 @@ import { PageError } from "./errors.js";
  * from the shell through the page's bridge, never through the host: per file, a header
  * `{"type":"moksha.file", token, index, name, mime, size, parts?, chunks?}` and then either `parts`
  * `ArrayBuffer` messages (one when left out) or `chunks` messages `{"type":"moksha.fileChunk", token, index, seq, data}`
- * of base64 text; the transfer ends with `{"type":"moksha.filesEnd", token}`. The shell answers
+ * of base64 text; the transfer ends with `{"type":"moksha.filesEnd", token}`, or with
+ * `{"type":"moksha.filesCancel", token}` when it broke off. The shell answers
  * `page.files` only after the end message, so the finished transfer is here when it resolves.
  */
 export interface FileReceiver {
@@ -13,6 +14,8 @@ export interface FileReceiver {
   handle(event: { data: unknown }): void;
   /** The files of the last finished transfer, once; `FILE_UNAVAILABLE` unless there are `count` of them. */
   take(count: number): File[];
+  /** Forgets every file and part, for a transfer nobody waits for any more. */
+  clear(): void;
 }
 
 /** A transfer message starts with this text, so other listeners can skip it without parsing. */
@@ -44,7 +47,17 @@ export function createFileReceiver(): FileReceiver {
     parts = [];
   };
 
+  const clear = () => {
+    token = null;
+    files = [];
+    header = null;
+    chunks = [];
+    parts = [];
+    finished = null;
+  };
+
   return {
+    clear,
     handle(event) {
       const data = event.data;
       if (data instanceof ArrayBuffer) {
@@ -57,12 +70,13 @@ export function createFileReceiver(): FileReceiver {
       let message: any;
       try { message = JSON.parse(data); } catch { return; }
       if (typeof message?.token !== "number") return;
+      if (message.type === "moksha.filesCancel") {
+        if (message.token === token) clear();
+        return;
+      }
       if (message.token !== token) {
+        clear();
         token = message.token;
-        files = [];
-        header = null;
-        chunks = [];
-        parts = [];
       }
       switch (message.type) {
         case "moksha.file":

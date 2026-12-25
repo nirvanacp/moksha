@@ -19,6 +19,8 @@ import org.json.JSONObject
 import org.json.JSONArray
 
 private const val MAX_PENDING_EVENTS = 16
+/** How often a site may move on while one visit settles. */
+private const val MAX_CHECKS = 4
 private const val DRAIN_RETRY_MS = 2010L
 
 /** One delayed read per failed snapshot. Never replay an action or a rejected patch. */
@@ -67,7 +69,7 @@ internal class WebsitePort(
     private val publish: suspend (String, String) -> String = bridge::report,
     private val dispatchInput: ((JSONArray) -> Unit)? = null,
     private val network: (String, JavaScriptReplyProxy) -> Unit = { _, _ -> },
-    private val files: (suspend (List<String>) -> List<PageFile>?)? = null
+    private val files: (suspend (List<String>) -> Lent?)? = null
 ) : Closeable {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val serialEvents = Mutex()
@@ -381,13 +383,13 @@ internal class WebsitePort(
         }))
     }
 
-    private class Visit(val id: String, val done: (Boolean) -> Unit)
+    private class Visit(var id: String, val path: String, val done: (Boolean) -> Unit) { var checks = 0 }
     private var visiting: Visit? = null
 
     /** Ask the document to move itself. A newer visit answers false for the one before it. */
     fun visit(path: String, back: Boolean, done: (Boolean) -> Unit) {
         if (reply == null || !acceptsInput) return done(false)
-        val visit = Visit((++serial).toString(), done)
+        val visit = Visit((++serial).toString(), path, done)
         endVisit(visiting, false)
         visiting = visit
         main.postAtTime({ endVisit(visit, false) }, visit, android.os.SystemClock.uptimeMillis() + 5000)
@@ -413,12 +415,15 @@ internal class WebsitePort(
         val incarnation = generation
         scope.launch {
             // The page answers before the WebView has reported its new address to this process.
-            // A site may also rewrite the address it was sent to, and then its newer view has been reported instead.
             val turned = view.getLong("n")
             withTimeoutOrNull(1000) { while (page.url != url && turn <= turned) delay(16) }
-            val moved = generation == incarnation && visiting === visit &&
-                (turn > turned || try { observe(url, turned) } catch (_: ProviderFailure) { false })
-            endVisit(visit, moved)
+            if (generation != incarnation || visiting !== visit) return@launch endVisit(visit, false)
+            if (turn > turned && visit.checks++ < MAX_CHECKS) {
+                // The site moved once more. Only the page can tell an address rewritten in place from another screen.
+                visit.id = (++serial).toString()
+                return@launch call("visit", JSONObject().put("path", visit.path).put("check", true), visit.id)
+            }
+            endVisit(visit, try { observe(url, turned) } catch (_: ProviderFailure) { false })
         }
         return true
     }
@@ -451,9 +456,11 @@ internal class WebsitePort(
     private suspend fun answerFiles(request: Long, params: JSONObject, channel: JavaScriptReplyProxy) {
         val action = active
         val ids = params.optJSONArray("ids")?.let { list -> (0 until list.length()).map(list::optString) }.orEmpty()
-        fun current() = !closed && reply === channel && active === action && action != null && action.readId == null &&
+        var lent: Lent? = null
+        fun current() = lent?.live?.invoke() != false && !closed && reply === channel && active === action && action != null && action.readId == null &&
             action.id == params.optString("callId") && action.url == page.url && action.turn == turn && hidden()
-        val picked = if (current()) files?.invoke(ids) else null
+        if (current()) lent = files?.invoke(ids)
+        val picked = lent?.files
         if (closed || reply !== channel) return
         val answer = JSONObject().put("type", "response").put("documentId", document).put("requestId", request)
         if (picked == null || !current() || !postFiles(picked, channel, ::current)) {
@@ -469,24 +476,37 @@ internal class WebsitePort(
         val token = ++serial
         // The page knows these messages by how they start, so the type is written first.
         fun text(type: String, body: JSONObject = JSONObject()) = """{"type":"$type",""" + body.put("token", token).toString().drop(1)
+        var sent = false
         try {
             picked.forEachIndexed { index, file ->
+                if (!current()) return false
                 channel.postMessage(text("moksha.file", JSONObject().put("index", index).put("name", file.name)
                     .put("mime", file.mime).put("size", file.size).put("parts", file.parts)))
-                val source = withContext(Dispatchers.IO) { file.open() }
+                var source: java.io.InputStream? = null
                 try {
+                    // Kept from inside, so that a cancelled wait still leaves the stream to close.
+                    withContext(Dispatchers.IO) { source = file.open() }
+                    if (!current()) return false
+                    val input = java.io.DataInputStream(source)
                     repeat(file.parts) { part ->
                         val length = minOf(PageFile.PART.toLong(), file.size - part.toLong() * PageFile.PART).toInt()
                         val bytes = ByteArray(length)
-                        withContext(Dispatchers.IO) { java.io.DataInputStream(source).readFully(bytes) }
+                        withContext(Dispatchers.IO) { input.readFully(bytes) }
                         if (!current()) return false
                         channel.postMessage(bytes)
                     }
-                } finally { source.close() }
+                } finally { source?.close() }
             }
-        } catch (_: java.io.IOException) { return false }
-        channel.postMessage(text("moksha.filesEnd"))
-        return true
+            if (!current()) return false
+            channel.postMessage(text("moksha.filesEnd"))
+            sent = true
+            return true
+        } catch (_: java.io.IOException) {
+            return false
+        } finally {
+            // The page would otherwise keep the parts it already has.
+            if (!sent && !closed && reply === channel) channel.postMessage(text("moksha.filesCancel"))
+        }
     }
 
     private fun finishCommand(params: JSONObject): Boolean {

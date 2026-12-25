@@ -6,10 +6,13 @@ import android.graphics.BitmapFactory
 import android.graphics.Matrix
 import android.media.ExifInterface
 import android.net.Uri
+import android.system.ErrnoException
+import android.system.Os
 import android.webkit.MimeTypeMap
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.File
+import java.io.FileInputStream
 import java.io.IOException
 
 /** A picked file as a website receives it. The name says nothing about the original. */
@@ -22,6 +25,33 @@ internal class PageFile(val name: String, val mime: String, val size: Long, priv
     companion object {
         /** A larger message would hold its whole length in memory twice. */
         const val PART = 2 * 1024 * 1024
+    }
+}
+
+/** The files of one step, and whether every grant they came from still stands. Ask it on the main thread. */
+internal class Lent(val files: List<PageFile>, val live: () -> Boolean)
+
+/** A file the app made, as it was when it was offered. Another one under the same name is not it. */
+internal class OwnFile private constructor(private val file: File, private val mark: List<Any>) {
+    val size = mark.last() as Long
+    val extension = file.extension.lowercase()
+
+    @Throws(IOException::class)
+    fun open(): FileInputStream {
+        val input = file.inputStream()
+        val same = try { mark(Os.fstat(input.fd)) == mark } catch (_: ErrnoException) { false }
+        if (!same) {
+            input.close()
+            throw IOException("Changed")
+        }
+        return input
+    }
+
+    companion object {
+        private fun mark(stat: android.system.StructStat): List<Any> =
+            listOf(stat.st_dev, stat.st_ino, stat.st_mtime, stat.st_size)
+
+        fun of(file: File): OwnFile? = try { OwnFile(file, mark(Os.stat(file.path))) } catch (_: ErrnoException) { null }
     }
 }
 
@@ -41,30 +71,30 @@ internal class PageFiles(private val resolver: ContentResolver) {
 
     /** A file the app made itself. It is sent as it is. */
     @Throws(IOException::class)
-    fun own(file: File, index: Int): PageFile {
-        val size = file.length()
-        if (!file.isFile || size <= 0) throw IOException("Unreadable")
-        val extension = file.extension.lowercase()
-        val mime = MimeTypeMap.getSingleton().getMimeTypeFromExtension(extension) ?: "application/octet-stream"
-        return PageFile("file-${index + 1}.$extension", mime, size, file::inputStream)
+    fun own(file: OwnFile, index: Int): PageFile {
+        if (file.size <= 0) throw IOException("Unreadable")
+        val mime = MimeTypeMap.getSingleton().getMimeTypeFromExtension(file.extension) ?: "application/octet-stream"
+        return PageFile("file-${index + 1}.${file.extension}", mime, file.size, file::open)
     }
 
+    /** [budget] is what this file may weigh once it is ready. A photo may be larger before that. */
     @Throws(IOException::class)
-    fun read(uri: Uri, index: Int): PageFile {
+    fun read(uri: Uri, index: Int, budget: Long): PageFile {
         val mime = resolver.getType(uri) ?: "application/octet-stream"
-        val source = resolver.openInputStream(uri)?.use(::bytes) ?: throw IOException("Unreadable")
+        val limit = if (mime in PHOTOS) SOURCE_BYTES else minOf(budget, SOURCE_BYTES.toLong()).toInt()
+        val source = resolver.openInputStream(uri)?.use { bytes(it, limit) } ?: throw IOException("Unreadable")
         if (mime in PHOTOS && !animated(source)) return photo(source, index)
         val extension = MimeTypeMap.getSingleton().getExtensionFromMimeType(mime) ?: "bin"
         return PageFile("file-${index + 1}.$extension", mime, source)
     }
 
-    private fun bytes(input: java.io.InputStream): ByteArray {
+    private fun bytes(input: java.io.InputStream, limit: Int): ByteArray {
         val out = ByteArrayOutputStream()
         val buffer = ByteArray(64 * 1024)
         while (true) {
             val count = input.read(buffer)
             if (count < 0) return out.toByteArray()
-            if (out.size() + count > SOURCE_BYTES) throw IOException("Too large")
+            if (out.size() + count > limit) throw IOException("Too large")
             out.write(buffer, 0, count)
         }
     }

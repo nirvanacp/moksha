@@ -51,7 +51,7 @@ class WindowFiles internal constructor(
     }
 
     /** [context] is set for a file the app lent to one context itself. */
-    private class Entry(val uri: Uri, val grant: FileGrant, val file: File? = null, val context: String? = null)
+    private class Entry(val uri: Uri, val grant: FileGrant, val file: OwnFile? = null, val context: String? = null)
     private val entries = ConcurrentHashMap<String, Entry>()
     private val loads = mutableMapOf<CompletableFuture<Bitmap>, String>()
     @Volatile private var closed = false
@@ -75,9 +75,10 @@ class WindowFiles internal constructor(
 
     /**
      * Read live grants for a page this window's owner proved. Null when one is gone, unreadable or
-     * the files are too large together. A grant that ends while its file is read is not delivered.
+     * the files are too large together. A grant can end while its file is read or sent, so ask
+     * [Lent.live] before each part goes out.
      */
-    internal suspend fun forPage(context: String, handles: List<String>): List<PageFile>? {
+    internal suspend fun forPage(context: String, handles: List<String>): Lent? {
         check(Looper.myLooper() == main.looper)
         if (holds.isNotEmpty() || handles.size !in 1..20) return null
         val picked = handles.map { handle ->
@@ -89,14 +90,14 @@ class WindowFiles internal constructor(
                 var size = 0L
                 var offered = 0L
                 picked.mapIndexed { index, entry ->
-                    if (entry.file != null) reader.own(entry.file, index).also { offered += it.size }
-                    else reader.read(entry.uri, index).also { size += it.size }
-                }.also {
+                    val file = if (entry.file != null) reader.own(entry.file, index).also { offered += it.size }
+                        else reader.read(entry.uri, index, PageFiles.MAX_BYTES - size).also { size += it.size }
                     if (size > PageFiles.MAX_BYTES || offered > PageFiles.MAX_OFFERED) throw IOException("Too large")
+                    file
                 }
             }
         } catch (_: IOException) { return null } catch (_: SecurityException) { return null }
-        return files.takeIf { holds.isEmpty() && handles.indices.all { current(handles[it]) === picked[it] } }
+        return Lent(files) { holds.isEmpty() && handles.indices.all { current(handles[it]) === picked[it] } }.takeIf { it.live() }
     }
 
     private fun current(handle: String) =
@@ -191,8 +192,9 @@ class WindowFiles internal constructor(
         // Following links first keeps a name inside the storage from leading out of it.
         val own = files.map { it.canonicalFile }
         if (own.any { file -> !file.isFile || storage.none(file::startsWith) }) throw FileFailure(FailureCode.permissionDenied)
-        result.complete(Collections.unmodifiableList(own.map { file ->
-            admit { Entry(Uri.fromFile(file), it, file, context) }
+        val marked = own.map { OwnFile.of(it) ?: throw FileFailure(FailureCode.unavailable) }
+        result.complete(Collections.unmodifiableList(own.zip(marked) { file, mark ->
+            admit { Entry(Uri.fromFile(file), it, mark, context) }
         }))
     }
 
