@@ -183,9 +183,10 @@ class NativeSession private constructor(
     /**
      * Moves a single-page site to [path] without loading a new document, and answers true once the
      * account is proven there. With [back] the site returns to its previous address, which must be
-     * [path]. Running actions finish first, and a newer call ends this one. Rows already received stay valid to show while this runs.
-     * False means that the site did not move or the account was not proven: use loadPath instead. A
-     * context without an account reader always answers false.
+     * [path]. Running actions finish first. A newer call can end this one.
+     * False includes missing account proof even if the site moved. A context without an account
+     * reader always answers false. Only fall back to [loadPath] for a still-current request and
+     * verify the account again before showing private rows.
      */
     fun openPath(context: String, path: String, back: Boolean): CompletableFuture<Boolean> =
         onSurface { window.openPath(context, path, back, { !it.isDone }, it::complete) }

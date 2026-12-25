@@ -75,7 +75,11 @@ class Session private constructor(private val client: NativeSession, private val
     fun mount(context: String, container: FrameLayout, foreground: View, color: Int, error: Consumer<String>): Unit =
         client.mount(context, container, foreground, color, error::accept)
     fun loadPath(context: String, path: String): CompletableFuture<Boolean> = client.loadPath(context, path)
-    /** Moves the site to [path] within its document and answers true once the account is proven there. On false use [loadPath]. */
+    /**
+     * Moves within the document and returns true only after account proof at [path].
+     * With [back], [path] must be the previous address. A newer move can end this one.
+     * On false use [loadPath] only if this destination is still wanted, then verify again.
+     */
     @JvmOverloads fun openPath(context: String, path: String, back: Boolean = false): CompletableFuture<Boolean> =
         client.openPath(context, path, back)
     /** Completes with true once the page has painted and is in front. Call it right after [loadPath]. */

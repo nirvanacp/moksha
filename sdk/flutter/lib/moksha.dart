@@ -345,7 +345,9 @@ final class MokshaSession {
       (await _call('loadPath', {'context': context, 'path': path}))['handled'];
 
   /// Moves the site to [path] within its document and completes with true once
-  /// the account is proven there. On false use [loadPath].
+  /// the account is proven there. With [back], supply the previous address.
+  /// A newer move can end this one. On false use [loadPath] only if this
+  /// destination is still wanted, then verify again.
   Future<bool> openPath(String context, String path,
           {bool back = false}) async =>
       (await _call('openPath', {

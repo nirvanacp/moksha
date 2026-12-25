@@ -354,7 +354,7 @@ class EmbeddedRuntime @JvmOverloads constructor(
         /**
          * Move a single-page site to [path] without loading a document. True means that it arrived and
          * the account there is proven. A newer move ends this one, and so does calling the
-         * result. On false the caller falls back to [loadPath].
+         * result. A caller may fall back to [loadPath] only for a still-current request.
          */
         fun openPath(context: String, path: String, back: Boolean, wanted: () -> Boolean, done: (Boolean) -> Unit): () -> Unit {
             check(Looper.myLooper() == Looper.getMainLooper())
