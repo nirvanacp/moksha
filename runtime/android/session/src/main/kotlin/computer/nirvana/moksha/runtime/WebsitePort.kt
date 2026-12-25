@@ -67,9 +67,9 @@ internal class WebsitePort(
     private val commands: Set<String> = emptySet(),
     private val hidden: () -> Boolean = { false },
     private val publish: suspend (String, String) -> String = bridge::report,
-    private val dispatchInput: ((JSONArray) -> Unit)? = null,
     private val network: (String, JavaScriptReplyProxy) -> Unit = { _, _ -> },
-    private val files: (suspend (List<String>) -> Lent?)? = null
+    private val files: (suspend (List<String>) -> Lent?)? = null,
+    private val dispatchInput: ((JSONArray) -> Unit)? = null
 ) : Closeable {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val serialEvents = Mutex()

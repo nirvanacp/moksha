@@ -151,13 +151,16 @@ class EmbeddedAssets private constructor(
                 window.signal?.invoke("account", JSONObject().put("context", context)
                     .put("ownerEpoch", epoch.toString()).put("verified", verified))
             }
+            val lend: (suspend (List<String>) -> Lent?)? = if (window.files.enabled && commands.isNotEmpty()) {
+                { handles -> window.files.forPage(context, handles) }
+            } else null
             val port = WebsitePort(page, window.bridge, context, window.nextGeneration(context), origin,
                 module, window::deliver, failure, gate, profile, commands.keys,
                 hidden = { window.visible && !page.isFocusable && !window.inSight(context) && page.isAttachedToWindow && page.isShown },
                 dispatchInput = if (commands.isEmpty()) null else { events ->
                     computer.nirvana.moksha.Input.dispatch(page, events)
                 }, network = site::network,
-                files = if (window.files.enabled && commands.isNotEmpty()) { handles: List<String> -> window.files.forPage(context, handles) } else null)
+                files = lend)
             site.port = port
             val feeds = specs("feeds").filterValues { it.has("launchFields") }
             if (feeds.isNotEmpty()) {
