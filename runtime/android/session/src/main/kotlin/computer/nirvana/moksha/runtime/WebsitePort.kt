@@ -649,6 +649,8 @@ internal class WebsitePort(
             return true
         }
         if (action.id != callId || action.readId != null) return false
+        // The website redrew its control after the step was allowed, for one, and nothing was pressed.
+        if (params.optBoolean("ok") && params.optJSONObject("value")?.opt("outcome") == "failed") action.lease.giveBack()
         if (action.reader != null && params.optBoolean("ok") && action.lease.inputPossible &&
             action.url == page.url && action.turn == turn && hidden()) {
             readEvidence(action)

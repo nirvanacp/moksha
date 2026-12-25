@@ -101,7 +101,8 @@ internal class InputLease(
 ) {
     private var next = 0
     private var retired = false
-    val inputPossible get() = next > 0
+    private var unused = false
+    val inputPossible get() = next > 0 && !unused
 
     init { check(grant.proof === owner && grant.identity == attempt && grant.status == "dispatched" && grant.claim()) }
 
@@ -126,4 +127,10 @@ internal class InputLease(
     fun live() = !retired && gate.accepts(owner) && SystemClock.elapsedRealtime() < deadline && active()
 
     fun retire() { retired = true }
+
+    /** The page was allowed one step and answered that it did not take it. Later steps leave this unknown. */
+    fun giveBack() {
+        retired = true
+        unused = next == 1
+    }
 }

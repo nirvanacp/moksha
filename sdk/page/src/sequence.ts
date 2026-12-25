@@ -22,6 +22,9 @@ import { prepareTrusted, TRUSTED_OPS, type SendInput } from "./trusted.js";
 /** A picker gives up to 16 files. An app may lend up to 20 of its own. */
 const ATTACH_MAX = 20;
 
+/** How long a target may be away between the grant and the effect. */
+const REDRAW_MS = 400;
+
 export interface SequenceContext extends InputContext {
   compile(spec: ReadSpec): Compiled;
   requiresGrant?: boolean;
@@ -52,7 +55,8 @@ export interface Sequence {
  * Runs the steps in order inside the page, with a host check before each journaled effect.
  *
  * - Before the first step with an effect it reports `dispatched` (or, in a navigating sequence,
- *   awaits `navigating`), and from then on a failure is `unknown`, never `failed`.
+ *   awaits `navigating`). Once a step has begun its effect a failure is `unknown`. `failed` always
+ *   means that the website was not touched, so the same thing may be asked for again.
  * - A `pagehide` during an effect reports `navigating`, so the client judges the destination.
  * - Without a navigation, it waits for `until` until the deadline: `observed` or `unknown`.
  */
@@ -68,6 +72,8 @@ export async function runSequence(sequence: Sequence, context: SequenceContext):
   let dispatched = false;
   let navigating = false;
   let effects = 0;
+  // A site can redraw its target after the grant, and then nothing was pressed yet.
+  let touched = false;
   // The view when the first effect went out; a same-document navigation during the steps changes it.
   let dispatchedView = 0;
   const stop = () => context.stop() || ((!dispatched || !!context.requiresGrant) && context.cancelled());
@@ -83,7 +89,7 @@ export async function runSequence(sequence: Sequence, context: SequenceContext):
     const body = errorBody(error);
     // The shell refuses trusted input before dispatching any of it, and files that did not arrive were
     // never attached; if no earlier step had an effect, nothing did.
-    const none = !dispatched || (effects === 0 && (body.code === "INPUT_UNAVAILABLE" || body.code === "FILE_UNAVAILABLE"));
+    const none = !touched || (effects === 0 && (body.code === "INPUT_UNAVAILABLE" || body.code === "FILE_UNAVAILABLE"));
     return result(none ? "failed" : "unknown", body.code, body.message, body.details?.reason);
   };
   const off = context.onPagehide(() => {
@@ -105,18 +111,18 @@ export async function runSequence(sequence: Sequence, context: SequenceContext):
     files: once(context.files), describeFiles: once(context.describeFiles),
   };
   // The document is retiring: stop where we are. The agent drops the answer; the host answers the call.
-  const retired = () => result(dispatched ? "unknown" : "failed", "RETIRED", "The page was retired");
+  const retired = () => result(touched ? "unknown" : "failed", "RETIRED", "The page was retired");
 
   try {
     for (const step of steps) {
       answers = new Map();
       if (context.stop()) return retired();
       if (!dispatched && context.cancelled()) return result("cancelled");
-      if (Date.now() >= deadline) return result(dispatched ? "unknown" : "failed", "DEADLINE", "The steps did not finish in time");
+      if (Date.now() >= deadline) return result(touched ? "unknown" : "failed", "DEADLINE", "The steps did not finish in time");
       if (step.op === "wait") {
         const ok = await waitUntil(() => holds(step.for, context), Math.min(step.timeoutMs, deadline - Date.now()), stop);
         if (!dispatched && context.cancelled()) return result("cancelled");
-        if (!ok) return result(dispatched ? "unknown" : "failed", "DEADLINE", "The page did not reach the awaited state in time");
+        if (!ok) return result(touched ? "unknown" : "failed", "DEADLINE", "The page did not reach the awaited state in time");
         completed++;
         continue;
       }
@@ -138,9 +144,10 @@ export async function runSequence(sequence: Sequence, context: SequenceContext):
         if (expired()) return retired();
         await context.progress(navigating ? "navigating" : "dispatched", completed);
         if (expired()) return retired();
-        // Wait for availability before requesting permission. After the grant the
-        // target has to exist now, even if the first lookup allowed polling.
-        prepared = await prepareStep(withDeadline(step, 0));
+        // Wait for availability before requesting permission. A step that allowed polling gets
+        // a moment more after the grant, for a target that the site is just drawing again.
+        // The call, the view and the guard are all checked after it.
+        prepared = await prepareStep(withDeadline(step, Math.min(deadline, Date.now() + REDRAW_MS)));
         if (expired()) return retired();
         if (prepared.noop) { completed++; continue; }
       } else if (first && navigates) {
@@ -151,7 +158,7 @@ export async function runSequence(sequence: Sequence, context: SequenceContext):
         void context.progress("dispatched", completed);
       }
       const changed = () => sequence.guard && !sequence.guard(prepared.element ?? null, completed)
-        ? result(effects ? "unknown" : "failed", "CONTEXT_REPLACED", "The action target changed") : null;
+        ? result(touched ? "unknown" : "failed", "CONTEXT_REPLACED", "The action target changed") : null;
       let refused = changed();
       if (refused) return refused;
       if (prepared.load) {
@@ -159,11 +166,12 @@ export async function runSequence(sequence: Sequence, context: SequenceContext):
         // The transfer takes a while, and the account or the target may be another one by now.
         if (expired()) return retired();
         if (prepared.element && !prepared.element.isConnected) {
-          return result(effects ? "unknown" : "failed", "CONTEXT_REPLACED", "The action target is gone");
+          return result(touched ? "unknown" : "failed", "CONTEXT_REPLACED", "The action target is gone");
         }
         refused = changed();
         if (refused) return refused;
       }
+      touched = true;
       await prepared.run(deadline);
       effects++;
       completed++;
