@@ -125,7 +125,7 @@ interface RuntimeWindow {
     }
     /**
      * Retires a lazy context's page and frees its renderer. The browser profile and receipts stay, and
-     * the context can be mounted again. False while its page is in front or an action runs in it.
+     * the context can be mounted again. False while its page is in front or in place, or an action runs in it.
      */
     fun unmount(context: String): Boolean
     fun loadPath(context: String, path: String): Boolean

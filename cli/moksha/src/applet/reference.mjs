@@ -37,25 +37,25 @@ export function generateReference(root) {
     const java = target === 'java';
     const source = read(file);
     const groups = {
-      Session: 'mount observe verifyAccount perform lookup actionRevision markReviewed navigate back loadPath openPath showWebsite openLink diagnostic get put call onSignal close',
+      Session: 'mount unmount place control observe verifyAccount perform lookup actionRevision markReviewed navigate back loadPath openPath showWebsite openLink diagnostic get put call onSignal close',
       Subscription: 'refresh setVisibleRange close',
       ActionHandle: java ? 'cancel' : 'await cancel',
     };
     if (java) {
       groups.Builder = 'slot restore service open';
-      groups.Files = 'pick preview release';
+      groups.Files = 'pick preview offer release';
       groups.Feed = 'argument field publicCache privateCache';
-    } else groups.Session += ' open pickFiles preview release';
+    } else groups.Session += ' open removeProfile accountScope flushProfile pickFiles preview offerFiles release';
 
     const declarations = {};
     for (const [owner, methods] of Object.entries(groups)) {
       const block = source.match(new RegExp('^( *)class ' + owner + '\\b[^]*?^\\1}', 'm'))?.[0];
       if (!block) throw Error('Missing ' + target + ' SDK type ' + owner);
       const signatures = block.match(/^ +(?:@JvmOverloads )?(?:override |suspend )?fun (?:<[^>]+> )?\w+\((?:.*,\n)*.*?\): [^={\n]+/gm)?.map(compact) ?? [];
-      declarations[owner] = methods.split(' ').map(name => {
-        const signature = signatures.find(line => line.includes(' ' + name + '('));
-        if (!signature) throw Error('Missing ' + target + ' declaration ' + owner + '.' + name);
-        return signature;
+      declarations[owner] = methods.split(' ').flatMap(name => {
+        const overloads = signatures.filter(line => line.includes(' ' + name + '('));
+        if (!overloads.length) throw Error('Missing ' + target + ' declaration ' + owner + '.' + name);
+        return overloads;
       });
       for (const property of block.matchAll(/^    val \w+: [^=\n]+?(?= get\(\)| =)/gm)) {
         declarations[owner].push(compact(property[0]));
@@ -64,7 +64,7 @@ export function generateReference(root) {
     const client = 'runtime/android/client/src/main/kotlin/computer/nirvana/moksha/client/NativeSession.kt';
     declarations.SessionSignal = pick(client, /^sealed interface SessionSignal[^]*?^}/gm);
     declarations.values = pick(client, /^(?:data class (?:Document|Destination)|enum class Mode|fun interface Decoder|interface Codec).*$/gm);
-    declarations.values.push(...pick('runtime/android/api/src/main/kotlin/computer/nirvana/moksha/runtime/RuntimeProvider.kt', /^data class WebsiteSheet[^]*?^\)$/gm));
+    declarations.values.push(...pick('runtime/android/api/src/main/kotlin/computer/nirvana/moksha/runtime/RuntimeProvider.kt', /^(?:data class (?:WebsiteSheet|SiteOptions)[^]*?^\)|enum class PagePlace[^]*?^}|data class DesktopPage.*(?= \{$))/gm));
     declarations.values.push(...pick('runtime/android/api/src/main/kotlin/computer/nirvana/moksha/runtime/RuntimeTypes.kt',
       /^data class (?:FileGrant\(.*\)$|Submission\([^]*?^\))/gm));
     const motion = 'runtime/android/client/src/main/kotlin/computer/nirvana/moksha/client/Pages.kt';

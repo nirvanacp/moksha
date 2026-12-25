@@ -12,6 +12,7 @@ import computer.nirvana.moksha.runtime.ProviderFailure
 import computer.nirvana.moksha.runtime.LocalService
 import computer.nirvana.moksha.runtime.Submission
 import computer.nirvana.moksha.runtime.SiteOptions
+import computer.nirvana.moksha.runtime.PagePlace
 import computer.nirvana.moksha.runtime.FileGrant
 import computer.nirvana.moksha.runtime.WebsiteSheet
 import java.io.Closeable
@@ -80,10 +81,18 @@ class Session private constructor(private val client: NativeSession, private val
               error: Consumer<String>): Unit =
         client.mount(context, container, foreground, color, options, error::accept)
     /**
-     * Retires the page of a context declared `lazy`. False while it is in front or an action runs in it. Any
+     * Retires the page of a context declared `lazy`. False while it is in front or in place, or an action runs in it. Any
      * other context fails with `invalidInput`. Prove the account again after the next mount.
      */
     fun unmount(context: String): CompletableFuture<Boolean> = client.unmount(context)
+    /**
+     * Draws a mounted page inside the applet's own layout, or covers it again. The applet sizes and
+     * clips the container it mounted the page in.
+     */
+    fun place(context: String, place: PagePlace): CompletableFuture<Boolean> = client.place(context, place)
+    /** Calls one of the page module's `controls`, for playback only. It checks no account. */
+    fun <A, R> control(context: String, name: String, arguments: A, codec: Codec<A>, decoder: Decoder<R>): CompletableFuture<R> =
+        encode { client.control(context, name, arguments, codec, decoder) }
     fun loadPath(context: String, path: String): CompletableFuture<Boolean> = client.loadPath(context, path)
     /**
      * Moves within the document and returns true only after account proof at [path].

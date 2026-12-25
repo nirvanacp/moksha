@@ -144,8 +144,8 @@ class Session private constructor(private val client: NativeSession, val failure
 
     /**
      * Retires the page of a context declared `lazy` and frees its memory. Mount it again when it is next
-     * needed, and prove its account again before reading from it. False while its page is in front or an
-     * action runs in it. Any other context fails with `invalidInput`: its page stays for the session.
+     * needed, and prove its account again before reading from it. False while its page is in front or
+     * in place, or an action runs in it. Any other context fails with `invalidInput`: its page stays for the session.
      */
     suspend fun unmount(context: String): Boolean = client.unmount(context).awaitResult()
 
