@@ -24,11 +24,8 @@ export type Holder = "owner" | "away" | "other";
  * Rows that a page shows before its reader can name anybody belong to the first account it names.
  */
 export interface Account {
-  /**
-   * `read` runs the reader the host proves the account with. `changed` resolves once the host
-   * knows, and gives up when `wanted` no longer holds.
-   */
-  bind(read: (() => unknown) | undefined, changed: (change: AccountChange, wanted: () => boolean) => Promise<void>): void;
+  /** `read` runs the reader the host proves the account with. `changed` resolves once the host knows. */
+  bind(read: (() => unknown) | undefined, changed: (change: AccountChange) => Promise<void>): void;
   /** Stops looking. The document may be bound again. */
   release(): void;
   /** Whether the document may send what it holds now. Otherwise `again` runs once that may have changed. */
@@ -38,7 +35,7 @@ export interface Account {
 
 export function createAccount(): Account {
   let read: (() => unknown) | undefined;
-  let changed: ((change: AccountChange, wanted: () => boolean) => Promise<void>) | undefined;
+  let changed: ((change: AccountChange) => Promise<void>) | undefined;
   let owner: string | undefined;
   let stale = false;
   let waiting: (() => void) | undefined;
@@ -72,7 +69,10 @@ export function createAccount(): Account {
     if (stale) return "other";
     if (!read) return "owner";
     const person = now();
-    if (typeof person !== "string" && owner !== undefined) {
+    // A sign-out that was seen has to reach the host first, also when the same account is back sooner:
+    // until then a grant given before it may still arrive, and a new proof would be ended with the old one.
+    const telling = absent?.told === "telling" && person === owner;
+    if (telling || typeof person !== "string" && owner !== undefined) {
       if (!absent) {
         absent = { since: Date.now(), told: "no" };
         look(ASK_MS);
@@ -80,14 +80,14 @@ export function createAccount(): Account {
       const gone = absent;
       if (gone.told === "no" && (person === false || Date.now() - gone.since >= LOST_MS)) {
         gone.told = "telling";
-        void changed?.("lost", () => absent === gone).then(() => { gone.told = "yes"; });
+        void changed?.("lost").then(() => { gone.told = "yes"; });
       }
       return "away";
     }
     absent = undefined;
     if (typeof person === "string" && owner !== undefined && person !== owner) {
       stale = true;
-      void changed?.("replaced", () => true);
+      void changed?.("replaced");
       return "other";
     }
     if (typeof person !== "string") return "away";
@@ -100,7 +100,7 @@ export function createAccount(): Account {
       read = reader;
       changed = listener;
       absent = undefined;
-      if (stale) void listener("replaced", () => true);
+      if (stale) void listener("replaced");
       else observe();
       if (reader && !stale) look(LOOK_MS);
     },

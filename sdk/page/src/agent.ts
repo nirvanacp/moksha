@@ -213,10 +213,10 @@ function serve(connection: Connection, module: PageModule | undefined, view: Vie
     open: again => account.open(again),
   });
   const accountReader = limits.accountReader;
-  account.bind(accountReader === undefined ? undefined : () => readOnce(compileSpec({ reader: accountReader })), async (state, wanted) => {
+  account.bind(accountReader === undefined ? undefined : () => readOnce(compileSpec({ reader: accountReader })), async state => {
     if (debug.on) debug.add(`account.${state}`);
     // The host drops requests while it is busy, and this one must arrive.
-    while (!stopped && wanted()) {
+    while (!stopped) {
       try {
         await connection.request("page.account", { state });
         return;
