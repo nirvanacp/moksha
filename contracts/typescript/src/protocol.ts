@@ -38,6 +38,8 @@ export interface Limits {
   userActions?: boolean;
   /** A command can attach picked files to its page (`attachFiles`), without the other user actions. */
   pageFiles?: boolean;
+  /** The value reader that names the account of the page. The page watches it and reports `page.account`. Absent without account proof. */
+  accountReader?: string;
   /** The foreground can let a hidden page use one website feature once (`context.grant`). Absent in an older Moksha. */
   grants?: boolean;
   /** The host rests covered contexts and takes `context.hold`. Absent in an older Moksha. */
@@ -188,7 +190,7 @@ export type ForegroundMethod =
   | "shell.setBars"
   | "files.pick" | "files.release" | "downloads.save" | "share.open" | "links.openExternal" | "notifications.enable"
   | "debug.log";
-export type ContextMethod = "page.result" | "page.progress" | "page.emit" | "page.input" | "page.files" | "page.share" | "debug.log";
+export type ContextMethod = "page.result" | "page.progress" | "page.emit" | "page.input" | "page.files" | "page.account" | "page.share" | "debug.log";
 export type Method = ForegroundMethod | ContextMethod;
 
 export type ForegroundEventName =

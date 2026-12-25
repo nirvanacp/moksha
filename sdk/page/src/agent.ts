@@ -14,6 +14,7 @@ import {
 } from "@moksha/contracts";
 import { connect, MokshaError, type BridgeObject, type Connection } from "@moksha/core/bridge";
 import { takeLegacyBridge } from "@moksha/core/legacy";
+import { createAccount, type Account } from "./account.js";
 import { waitUntil } from "./actionable.js";
 import { errorBody, messageOf, PageError } from "./errors.js";
 import { createBlobSender } from "./downloads.js";
@@ -61,6 +62,7 @@ export function startAgent(module?: PageModule): void {
   // The module's start goes next, before the host binds: a network tap it opens catches the
   // website's first requests. Its feeds outlive every binding of this document.
   const feeds = createFeeds(module);
+  const account = createAccount(module);
   if (module?.start) {
     try {
       module.start({
@@ -88,7 +90,7 @@ export function startAgent(module?: PageModule): void {
   installShare(() => connected);
   view.onChange(() => current?.viewChanged());
   const bind = () => connect(bridge, location.href).then(
-    connection => { connected = connection; current = serve(connection, module, view, files, feeds); },
+    connection => { connected = connection; current = serve(connection, module, view, files, feeds, account); },
     error => console.error("Moksha could not bind this page", error),
   );
   void bind();
@@ -160,7 +162,7 @@ interface Call {
   stopped: boolean;
 }
 
-function serve(connection: Connection, module: PageModule | undefined, view: ViewTracker, received: FileReceiver, feeds: Feeds): Session {
+function serve(connection: Connection, module: PageModule | undefined, view: ViewTracker, received: FileReceiver, feeds: Feeds, account: Account): Session {
   const { limits, generation, compat } = connection.bound;
   view.bind(generation, connection.bound.url);
   startPageDebug(connection);
@@ -208,6 +210,11 @@ function serve(connection: Connection, module: PageModule | undefined, view: Vie
     compile: compileSpec,
     emit: params => connection.request("page.emit", params),
     feeds,
+    open: again => account.open(again),
+  });
+  account.bind(limits.accountReader, () => {
+    if (debug.on) debug.add("account.replaced");
+    connection.request("page.account", {}).catch(() => {});
   });
 
   function sequenceContext(call: Call): SequenceContext {
@@ -244,6 +251,8 @@ function serve(connection: Connection, module: PageModule | undefined, view: Vie
       case "info": return info();
       case "read":
         validateReadSpec(args.spec, "spec");
+        // A document that has changed hands proves nothing and answers for nobody.
+        if (!account.open()) return null;
         return readOnce(compileSpec(args.spec));
       case "inspect":
         validateLocator(args.target, "target");
@@ -372,6 +381,7 @@ function serve(connection: Connection, module: PageModule | undefined, view: Vie
     if (typeof name !== "string") throw new PageError("INVALID_ARGUMENT", "command must be a string");
     const command = module?.commands?.[name];
     if (!command) throw new PageError("NOT_FOUND", `The page module has no command ${name}`);
+    if (!account.open()) return { outcome: "failed", code: "PRECONDITION_FAILED", message: "The page does not say whose it is" } satisfies ActionResult;
     let element: Element | null = null;
     if (args.target !== undefined) {
       validateLocator(args.target, "target");

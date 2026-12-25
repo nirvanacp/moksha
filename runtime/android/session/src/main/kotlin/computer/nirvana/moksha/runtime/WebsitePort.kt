@@ -138,6 +138,8 @@ internal class WebsitePort(
     private var shown: String? = null
     /** The document is about to be replaced and proves nothing more. */
     private var restarting = false
+    /** Somebody else signed in to this document. It is replaced as soon as nobody is using it. */
+    private var stale = false
     private val salt = java.util.UUID.randomUUID().toString()
     private val injection: androidx.webkit.ScriptHandler
 
@@ -348,13 +350,13 @@ internal class WebsitePort(
         val lease: InputLease,
         val attempt: ReceiptStore.Attempt,
         val reader: String?,
-        val complete: (ActionLane.Observation?) -> Unit
-    ) {
         /** Asks the page to run the command as the call [id]. */
         val invoke: (Execution) -> Unit,
+        val complete: (ActionLane.Observation?) -> Unit
+    ) {
+        var rounds = 0
         var readId: String? = null
         var retries = 0
-        var rounds = 0
         fun finish() = complete(null)
         var index = 0
         var completed = -1
@@ -776,7 +778,8 @@ internal class WebsitePort(
 
     private fun prove(reset: Boolean, done: (OwnerGate.Proof?) -> Unit) {
         val gate = owner ?: return done(null)
-        if (!acceptsProof || account != null || restarting) return done(null)
+        if (stale) replaceDocument()
+        if (!acceptsProof || account != null || restarting || stale) return done(null)
         if (reset) lockAccount()
         val url = page.url
         if (reply == null || url == null) return done(null)
@@ -894,6 +897,19 @@ internal class WebsitePort(
         waiting.forEach { it(null) }
     }
 
+    /**
+     * Another account in the same document. Its feeds, their loads and the module's own memory can
+     * still hold the previous one's rows, and only a new document is sure to have none. While the
+     * person has the website open, perhaps to sign in, the document stays until they are back.
+     */
+    private fun replaceDocument() {
+        stale = true
+        lockAccount()
+        if (restarting || !acceptsProof) return
+        restarting = true
+        page.reload()
+    }
+
     private suspend fun finishAccount(params: JSONObject): Boolean {
         val pending = account ?: return false
         if (params.optString("callId") != pending.call) return false
@@ -905,11 +921,7 @@ internal class WebsitePort(
         }
         val person = (params.opt("value") as? String)?.takeIf { it.isNotBlank() }
         if (person != null && shown != null && person != shown) {
-            // Another account in the same document. Its feeds, their loads and the module's own memory
-            // can still hold the previous one's rows, and only a new document is sure to have none.
-            restarting = true
-            lockAccount()
-            page.reload()
+            replaceDocument()
             return true
         }
         main.removeCallbacksAndMessages(pending)
@@ -1024,6 +1036,7 @@ internal class WebsitePort(
         told = null
         shown = null
         restarting = false
+        stale = false
         generation = nextGeneration
         binding = if (bridge.remote == null) bindDocument() else JSONObject()
         document = binding.optString("documentId")
@@ -1054,6 +1067,7 @@ internal class WebsitePort(
             // The page counts its moves from the address it was bound at.
             binding.put("url", bound)
             binding.getJSONObject("limits").put("trustedInput", dispatchInput != null)
+                .put("accountReader", owner?.approvedReader)
                 .put("pageFiles", files != null && WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_ARRAY_BUFFER))
             channel.postMessage(binding.put("generation", generation).toString())
             watches.forEach { (id, watch) -> open(id, watch.spec) }
@@ -1072,6 +1086,10 @@ internal class WebsitePort(
             "page.progress" -> authorize(params, false)
             "page.input" -> authorize(params, true)
             "page.emit" -> emit(params)
+            "page.account" -> {
+                replaceDocument()
+                true
+            }
             "page.result" -> {
                 if (!finishControl(params) && !finishVisit(params) && !finishAccount(params) && !finishCommand(params) && !params.getBoolean("ok")) failure("readerFailed")
                 true

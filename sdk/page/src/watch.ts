@@ -36,6 +36,8 @@ export interface WatchHost {
   emit(params: PageEmitParams): Promise<unknown>;
   /** The module's feeds; a change emits to their watches at once, without the DOM batch delay. */
   feeds?: Feeds;
+  /** Whether what the page holds may be sent now; otherwise `again` runs once that may have changed. */
+  open?(again: () => void): boolean;
 }
 
 /** What a watch read last. List records are `{ key, data }` in page order. */
@@ -510,7 +512,7 @@ export function createWatches(host: WatchHost): Watches {
         watch.dirty = false;
         if (dirty && !stopped && watches.get(watch.id) === watch && !watch.idle && !unpublished(watch)) {
           if (host.view().n !== view.n) watch.snapshot = true;
-          isolated(watch, () => update(watch));
+          if (mayEmit()) isolated(watch, () => update(watch));
         }
       }
     }
@@ -560,8 +562,16 @@ export function createWatches(host: WatchHost): Watches {
   /** Emits sent since the last batch began, for the debug log. */
   let emitted = 0;
 
-  function flush() {
+  /** False while nobody can say whose rows these are. Everything is then read again later. */
+  const mayEmit = () => !host.open || host.open(() => {
     if (stopped) return;
+    overflow = true;
+    batch.schedule();
+    scheduleFeeds();
+  });
+
+  function flush() {
+    if (stopped || !mayEmit()) return;
     const started = debug.on ? performance.now() : 0;
     emitted = 0;
     const changes = pending;
@@ -612,7 +622,8 @@ export function createWatches(host: WatchHost): Watches {
     const changed = feedsChanged;
     feedsScheduled = false;
     feedsChanged = new Set();
-    if (stopped) return;
+    // Asked for every publish, so that the page knows whose rows its feeds hold before anybody watches.
+    if (stopped || !mayEmit()) return;
     const started = debug.on ? performance.now() : 0;
     emitted = 0;
     for (const watch of watches.values()) {
@@ -729,7 +740,7 @@ export function createWatches(host: WatchHost): Watches {
       reindex();
       if (compiled.kind !== "feed") startObserving();
       observeScopes();
-      if (active(watch) && !unpublished(watch)) {
+      if (active(watch) && !unpublished(watch) && mayEmit()) {
         snapshot(watch, checked);
         measure();
       }
