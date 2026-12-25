@@ -104,7 +104,11 @@ export function createAccount(): Account {
       else observe();
       if (reader && !stale) look(LOOK_MS);
     },
-    release() { clearTimeout(clock); },
+    release() {
+      clearTimeout(clock);
+      // It belongs to a feed that stops too, and would keep a feed of the next binding from waiting.
+      waiting = undefined;
+    },
     open(again) {
       observe();
       if (stale) return false;
