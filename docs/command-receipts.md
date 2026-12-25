@@ -4,9 +4,15 @@ Every `perform` needs receipt tracking, even when the command only scrolls or op
 
 Before each `perform`, persist `context`, `command`, `target`, `submissionId`, `attemptId` and `beforeRevision` under the verified owner. Use fresh IDs for each new gesture. Keep the original context open and its owner verified for lookup and review.
 
-Keep the page reader named by `accountReader` fast and free of side effects. It runs every second, every 250 ms while a known owner is missing and before each press. Return a nonblank account name, or `false` only for confirmed sign-out. That ends proof immediately. If the reader returns `null` or `undefined` or throws, Moksha waits up to three seconds for the name to return. Public feeds can continue after proof ends. A different name triggers a reload.
+The evidence reader must return `revision` as an unsigned 64-bit integer in decimal text, such as `"42"`, without a sign or leading zeros. Moksha discards invalid revisions, so `actionRevision` gets no answer. Confirmation or rejection requires a revision greater than `beforeRevision`.
 
-Each granted step needs the current owner's name at the moment of input. Use `timeoutMs` to wait for a control before the grant, within the command deadline. Let the locator report a missing control during redraw. Reserve a false `guard` result for a wrong target. A guard refusal or wrong account gives `PRECONDITION_FAILED` and stops the command.
+Keep the reader named by `accountReader` fast and free of side effects. It runs once a second even on an idle page. Return a nonblank account name or `false` for confirmed sign-out. A different name triggers a reload.
+
+When a known name disappears, the page checks every 250 ms. It sends no rows and runs no granted steps during this wait. It reports sign-out as soon as it sees `false`. If the reader returns `null` or `undefined` or throws, the page waits three seconds for the name to return before reporting the loss.
+
+Once the page reports a loss, it waits for the host to end proof and acknowledge the report, even if the same account returns sooner. Public feeds can then resume and checks return to once a second. Verify the account again before resuming private work.
+
+Each granted step needs the current owner's name at the moment of input. Use `timeoutMs` to wait for a control before the grant, within the command deadline. Let the locator report a missing control during redraw. Reserve a false `guard` result for a wrong target. If the guard refuses or the reader names another account, the page stops the command with `PRECONDITION_FAILED`. The app may receive `ownerChanged` if the account switch ends the action first.
 
 If the first granted step fails before any input, Moksha can restart the command under the same submission and deadline. Only `NOT_FOUND`, `TARGET_NOT_FOUND`, `NOT_ACTIONABLE`, `DEADLINE` and `INVALID_STEPS` qualify. Keep command planning free of side effects. Never add a retry around `perform`.
 
