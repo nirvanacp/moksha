@@ -13,11 +13,15 @@ class SharedProvider : RuntimeProvider {
         val target = trusted(assets)
         return object : WindowAssets(packaged) {
             override fun attach(activity: Activity, slot: String, restore: Set<String>,
-                                services: Map<String, LocalService>): CompletableFuture<RuntimeWindow> {
+                                services: Map<String, LocalService>) = attach(activity, slot, restore, services, null)
+
+            override fun attach(activity: Activity, slot: String, restore: Set<String>,
+                                services: Map<String, LocalService>,
+                                profile: String?): CompletableFuture<RuntimeWindow> {
                 return SharedOpening(activity, target, configurationHash, slot, { remote ->
                     val runtime = EmbeddedRuntime(packaged.configuration, restore,
                         packaged.bindServices(activity, services))
-                    runtime.attach(activity, slot, remote)
+                    runtime.attach(activity, slot, remote, profile)
                 }, packaged).start()
             }
         }

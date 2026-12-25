@@ -1,6 +1,7 @@
 package computer.nirvana.moksha.runtime
 
 import android.app.Activity
+import android.content.Context
 import android.content.res.AssetManager
 import android.graphics.Bitmap
 import android.view.View
@@ -49,6 +50,38 @@ interface AppletAssets {
      * resources if cancellation wins the race to complete this future. */
     fun attach(activity: Activity, slot: String, restore: Set<String>,
                services: Map<String, LocalService>): CompletableFuture<RuntimeWindow>
+
+    /** The same, in a separate browser profile. A provider without profiles must refuse a named one. */
+    fun attach(activity: Activity, slot: String, restore: Set<String>, services: Map<String, LocalService>,
+               profile: String?): CompletableFuture<RuntimeWindow> {
+        if (profile != null) throw ProviderFailure(FailureCode.incompatible)
+        return attach(activity, slot, restore, services)
+    }
+
+    /**
+     * Erases a named browser profile and the rows kept for it. False while a page still uses it, so
+     * do this at process start, before opening a session. Call it off the main thread.
+     */
+    fun removeProfile(context: Context, profile: String): Boolean = throw ProviderFailure(FailureCode.incompatible)
+}
+
+/** Choices for one mounted page. The applet makes them. The page and the manifest cannot. */
+data class SiteOptions @JvmOverloads constructor(
+    /**
+     * The page may start sound and video without a touch inside it, but only while it is in place.
+     * Use it for a player that the applet's own buttons start.
+     */
+    val autoplay: Boolean = false
+)
+
+/** How a page takes part in the applet's own layout. A visit to the site is separate from this. */
+enum class PagePlace {
+    /** Under the applet's views. */
+    COVERED,
+    /** Drawn where it is mounted. Touches and focus stay with the applet, so commands keep working. */
+    PICTURE,
+    /** Drawn where it is mounted, and the person uses it directly. Commands are refused meanwhile. */
+    TOUCH
 }
 
 /**
@@ -74,6 +107,12 @@ interface RuntimeWindow {
     var signal: ((String, JSONObject) -> Unit)?
     var presentation: ((String, Boolean) -> Unit)?
     fun mount(context: String, container: FrameLayout, foreground: View, color: Int, error: (String) -> Unit)
+    /** The same with choices. A provider that does not know them must refuse any but the usual ones. */
+    fun mount(context: String, container: FrameLayout, foreground: View, color: Int, options: SiteOptions,
+              error: (String) -> Unit) {
+        if (options != SiteOptions()) throw ProviderFailure(FailureCode.incompatible)
+        mount(context, container, foreground, color, error)
+    }
     fun loadPath(context: String, path: String): Boolean
     /**
      * Moves the site within its document, or back to [path], and answers whether the account is
@@ -81,6 +120,10 @@ interface RuntimeWindow {
      * [wanted] is false.
      */
     fun openPath(context: String, path: String, back: Boolean, wanted: () -> Boolean, done: (Boolean) -> Unit): () -> Unit
+    /** Returns false for a context without a page. */
+    fun place(context: String, place: PagePlace): Boolean = false
+    /** Runs one of the page module's controls and answers with its JSON, or null when it could not run. */
+    fun control(context: String, name: String, arguments: String, done: (String?) -> Unit) = done(null)
     /** Where a toolkit's own foreground belongs while a page is in front, in pixels down from its place. */
     var placement: ((String, Float, Placement) -> Unit)?
     /**
@@ -97,6 +140,13 @@ interface RuntimeWindow {
     /** The page controls and the notice, for a toolkit that keeps them above its own views. */
     fun controls(context: String): View
     fun verifyAccount(context: String, done: (Boolean) -> Unit)
+    /**
+     * The same check. Answers with an opaque name for the account that was read, or null. The name is
+     * the same for that account in this profile every time, and differs in every other profile.
+     */
+    fun accountScope(context: String, done: (String?) -> Unit) = done(null)
+    /** Asks the browser to write this profile's session to disk. Android does not say when it has. */
+    fun flushProfile(done: (Boolean) -> Unit) = done(false)
     fun revision(context: String, command: String, target: String, done: (String?) -> Unit)
     fun action(identity: Submission, arguments: String?, consume: Boolean, done: (String?, String?) -> Unit)
     fun cancel(identity: Submission): Boolean

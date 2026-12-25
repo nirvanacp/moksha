@@ -30,7 +30,7 @@ import { trackView, type ViewTracker } from "./view.js";
 import { createWatches } from "./watch.js";
 import { debug, startPageDebug } from "./debug.js";
 
-const READS = new Set(["info", "read", "inspect", "watch.open", "watch.close", "watch.resync", "wait"]);
+const READS = new Set(["info", "read", "inspect", "watch.open", "watch.close", "watch.resync", "wait", "control"]);
 const INPUTS = new Set(["click", "longPress", "hover", "unhover", "focus", "blur", "fill", "type", "press", "select", "check", "scroll", "submit", "attachFiles"]);
 /** History moves arrive in a later task, but never take long when the entry belongs to this document. */
 const VISIT_MS = 1000;
@@ -236,7 +236,7 @@ function serve(connection: Connection, module: PageModule | undefined, view: Vie
 
   async function read(call: Call): Promise<unknown> {
     const { op, args } = call.event;
-    switch (op) {
+    switch (op as string) {
       case "info": return info();
       case "read":
         validateReadSpec(args.spec, "spec");
@@ -252,6 +252,14 @@ function serve(connection: Connection, module: PageModule | undefined, view: Vie
         watches.open(id, args.spec, args.when, typeof args.incarnation === "number" ? args.incarnation : undefined);
         if (debug.on) debug.add("watch.open", { watch: id });
         return {};
+      }
+      case "control": {
+        const name = args.name;
+        const controls = module?.controls;
+        if (typeof name !== "string" || !controls || !Object.hasOwn(controls, name)) {
+          throw new PageError("NOT_FOUND", "The page module has no such control");
+        }
+        return controls[name]!(args.args, document);
       }
       case "watch.close":
         if (typeof args.id !== "string") throw new PageError("INVALID_ARGUMENT", "id must be a string");

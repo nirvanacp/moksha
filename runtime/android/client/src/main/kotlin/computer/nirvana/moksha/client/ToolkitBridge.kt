@@ -189,7 +189,8 @@ class ToolkitBridge(private val activity: Activity, private val host: ToolkitHos
                         else failure?.code ?: FailureCode.invalidInput))
                     return@post
                 }
-                val attaching = NativeSession.open(activity, "toolkit", loaded, services, restore, { name, data -> emit(name, data) }) { fault ->
+                val attaching = NativeSession.open(activity, "toolkit", loaded, services, restore,
+                    signal = { name, data -> emit(name, data) }) { fault ->
                     main.post { if (!closed) { emit("retired", fault.code.name); close() } }
                 }
                 startup = attaching

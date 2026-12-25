@@ -20,6 +20,9 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
 import computer.nirvana.moksha.NetBlock
 
+/** Whether a page is part of the applet's own layout, and who gets its touches. */
+enum class InPlace { NO, PICTURE, TOUCH }
+
 /** One window owns both surfaces. Covering keeps the document laid out and running. */
 class BrowserLayer private constructor(
     activity: Activity,
@@ -72,7 +75,14 @@ class BrowserLayer private constructor(
         override fun drawChild(canvas: Canvas, child: View, drawingTime: Long) =
             if (child === active && sheet.covers && load?.busy != true) false
             else super.drawChild(canvas, child, drawingTime)
+
+        // Input that a command sends goes to the page itself, so it does not pass through here.
+        override fun onInterceptTouchEvent(event: android.view.MotionEvent) = inPlace == InPlace.PICTURE
     }
+    /** Kept across a replaced document. A visit to the site covers it for a while. */
+    @Volatile internal var inPlace = InPlace.NO
+        private set
+    private var autoplay = false
     internal val sheet = AppletSheet(activity, foreground, background)
     private var active: WebView? = null
     /** Follows the active document. A replacement document starts over. */
@@ -94,9 +104,10 @@ class BrowserLayer private constructor(
             field = value
             applyImages()
         }
-    /** The person can reach the site. */
-    @Volatile var uncovered = false
-        private set
+    /** The site is in front of the applet, and not only a part of its layout. */
+    @Volatile private var front = false
+    /** The person can see the site, in front or in its place in the applet's layout. */
+    val uncovered get() = front || inPlace != InPlace.NO
     var onUncovered: (() -> Unit)? = null
     val page: WebView get() = checkNotNull(active) { "No active browser document" }
     val available: Boolean get() = active != null
@@ -122,10 +133,10 @@ class BrowserLayer private constructor(
         val next = object : WebView(root.context) {
             // Some services read views marked as not important too, so a site covered by the applet or
             // by its own window has nothing to give.
-            override fun getAccessibilityNodeProvider() = if (uncovered && popup?.decided != true) super.getAccessibilityNodeProvider() else null
+            override fun getAccessibilityNodeProvider() = if ((front || inPlace == InPlace.TOUCH) && popup?.decided != true) super.getAccessibilityNodeProvider() else null
         }
         active = next
-        uncovered = false
+        front = false
         blocking = NetBlock.NONE
         val progress = PageLoad(next) {
             if (next === active) {
@@ -182,6 +193,7 @@ class BrowserLayer private constructor(
             // A page of its own can still be in front or on its way out. The sheet belongs to that one.
             if (!sheet.open && !sheet.hasFocus()) sheet.requestFocus()
             if (!lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) next.onPause()
+            if (inPlace != InPlace.NO) place(inPlace, autoplay)
         } catch (error: Throwable) {
             if (active === next) detach(next, lost = false)
             throw error
@@ -198,7 +210,7 @@ class BrowserLayer private constructor(
         site.webChromeClient = object : WebChromeClient() {
             override fun onCreateWindow(view: WebView, dialog: Boolean, gesture: Boolean, result: Message): Boolean {
                 // Only a person looking at the site may send it elsewhere or open a window.
-                if (view !== active || closed || popup != null || !gesture || !view.isFocusable ||
+                if (view !== active || closed || popup != null || !gesture || !front ||
                     !view.isAttachedToWindow || !lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) return false
                 val hit = view.hitTestResult
                 val link = hit.extra?.takeIf { hit.type == WebView.HitTestResult.SRC_ANCHOR_TYPE && secure(it) }
@@ -300,6 +312,33 @@ class BrowserLayer private constructor(
         if (!show && !sheet.hasFocus()) sheet.requestFocus()
     }
 
+    /**
+     * Draw the page where the applet mounted it. It takes no part in focus unless the person uses it
+     * directly, so nothing here moves the applet's own focus to a page.
+     */
+    internal fun place(next: InPlace, autoplay: Boolean) {
+        checkMain()
+        check(!closed)
+        inPlace = next
+        this.autoplay = autoplay
+        val page = active ?: return
+        val used = next == InPlace.TOUCH
+        if (!used && page.hasFocus()) page.clearFocus()
+        page.isFocusable = used
+        page.isFocusableInTouchMode = used
+        page.importantForAccessibility = if (used) View.IMPORTANT_FOR_ACCESSIBILITY_AUTO
+            else View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
+        page.settings.mediaPlaybackRequiresUserGesture = !autoplay || next == InPlace.NO
+        sheet.visibility = if (next == InPlace.NO) View.VISIBLE else View.GONE
+        root.invalidate()
+        shown()
+    }
+
+    private fun shown() {
+        applyImages()
+        onUncovered?.invoke()
+    }
+
     /** Input and accessibility follow the surface in front. Its movement is a separate concern. */
     internal fun focus(show: Boolean) {
         if (show && !page.isFocusable) leaveApplet()
@@ -307,9 +346,8 @@ class BrowserLayer private constructor(
             else View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
         page.isFocusable = show
         page.isFocusableInTouchMode = show
-        uncovered = show
-        applyImages()
-        onUncovered?.invoke()
+        front = show
+        shown()
         if (show) page.requestFocus() else returnToApplet()
     }
 

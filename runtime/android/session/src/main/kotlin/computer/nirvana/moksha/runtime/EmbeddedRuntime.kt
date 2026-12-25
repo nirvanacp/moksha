@@ -6,6 +6,7 @@ import android.os.Looper
 import android.view.View
 import android.view.ViewGroup
 import computer.nirvana.moksha.browser.BrowserControls
+import computer.nirvana.moksha.browser.InPlace
 import computer.nirvana.moksha.browser.R
 import computer.nirvana.moksha.browser.SheetStyle
 import computer.nirvana.moksha.browser.WebsiteStage
@@ -29,7 +30,8 @@ class EmbeddedRuntime @JvmOverloads constructor(
     private val recoverable = safeScreens.toSet()
 
     /** Each distinct window slot has independent navigation and renderer authority. */
-    @JvmOverloads fun attach(activity: Activity, slot: String, remote: RemoteRenderer? = null): Window {
+    @JvmOverloads fun attach(activity: Activity, slot: String, remote: RemoteRenderer? = null,
+                             profile: String? = null): Window {
         check(Looper.myLooper() == Looper.getMainLooper())
         require(activity is SavedStateRegistryOwner)
         require(activity.lifecycle.currentState != Lifecycle.State.DESTROYED)
@@ -58,7 +60,7 @@ class EmbeddedRuntime @JvmOverloads constructor(
         val window = try {
             val documents = AppDocuments(activity, configuration, services)
             try {
-                Window(activity, key, bridge, configuration, documents)
+                Window(activity, key, bridge, configuration, documents, profile)
             } catch (error: Throwable) {
                 documents.close()
                 throw error
@@ -84,7 +86,8 @@ class EmbeddedRuntime @JvmOverloads constructor(
         private val key: String,
         internal val bridge: RendererBridge,
         internal val configuration: String,
-        private val documents: AppDocuments
+        private val documents: AppDocuments,
+        internal val profile: String?
     ) : DefaultLifecycleObserver, android.content.ComponentCallbacks2, Closeable {
         private val packageName = (owner as Activity).packageName
         fun diagnostics() = DebugRuns.current(packageName)
@@ -109,12 +112,14 @@ class EmbeddedRuntime @JvmOverloads constructor(
         override fun onLowMemory() = files.trim()
         override fun onTrimMemory(level: Int) = files.trim()
 
-        // Each APK owns one profile for this applet. Keep the browser's jar
-        // inside WebView and never read or copy individual cookies.
+        // Each window uses one profile. Keep the browser's jar inside WebView
+        // and never read or copy individual cookies.
         internal var cookies: android.webkit.CookieManager? = null
-        private fun flushProfile() {
-            val profile = cookies ?: return
-            java.util.concurrent.CompletableFuture.runAsync { profile.flush() }
+        fun flushProfile(done: (Boolean) -> Unit = {}) {
+            val jar = cookies ?: return done(false)
+            val main = android.os.Handler(Looper.getMainLooper())
+            java.util.concurrent.CompletableFuture.runAsync { jar.flush() }
+                .whenComplete { _, error -> main.post { done(error == null) } }
         }
 
         override fun onStart(owner: LifecycleOwner) {
@@ -132,10 +137,10 @@ class EmbeddedRuntime @JvmOverloads constructor(
         }
 
         private inner class Surface(val context: String, val controls: BrowserControls, val layer: BrowserLayer,
-                                    background: Int, links: String?) : Closeable, WebsiteStage.Host {
+                                    background: Int, links: String?, autoplay: Boolean) : Closeable, WebsiteStage.Host {
             var offline = false
             private var back: OnBackPressedCallback? = null
-            val stage = WebsiteStage(owner as Activity, controls, layer, background, links, this)
+            val stage = WebsiteStage(owner as Activity, controls, layer, background, links, this, autoplay)
 
             override fun site(visible: Boolean) {
                 if (visible) bridge.lockAccounts(context)
@@ -188,6 +193,30 @@ class EmbeddedRuntime @JvmOverloads constructor(
             launches[context]?.request(privateRows)
 
         internal val actions = mutableMapOf<String, SiteActions>()
+        internal val ports = mutableMapOf<String, WebsitePort>()
+
+        fun place(context: String, place: PagePlace): Boolean {
+            check(Looper.myLooper() == Looper.getMainLooper())
+            val surface = layers[context]?.takeIf { it.layer.available } ?: return false
+            surface.stage.place(when (place) {
+                PagePlace.COVERED -> InPlace.NO
+                PagePlace.PICTURE -> InPlace.PICTURE
+                PagePlace.TOUCH -> InPlace.TOUCH
+            })
+            return true
+        }
+
+        fun control(context: String, name: String, arguments: String, done: (String?) -> Unit) {
+            check(Looper.myLooper() == Looper.getMainLooper())
+            require(arguments.length <= computer.nirvana.moksha.contracts.Versions.MAX_BYTES / 2)
+            val input = org.json.JSONObject(arguments)
+            ports[context]?.control(name, input, done) ?: done(null)
+        }
+
+        fun accountScope(context: String, done: (String?) -> Unit) {
+            check(Looper.myLooper() == Looper.getMainLooper())
+            actions[context]?.scope(done) ?: done(null)
+        }
 
         fun verifyAccount(context: String, done: (Boolean) -> Unit) {
             check(Looper.myLooper() == Looper.getMainLooper())
@@ -278,6 +307,7 @@ class EmbeddedRuntime @JvmOverloads constructor(
             container: FrameLayout,
             foreground: View,
             background: Int,
+            options: SiteOptions = SiteOptions(),
             configure: (WebView) -> Unit,
             retire: () -> Unit,
             onLost: () -> Unit = {},
@@ -310,7 +340,7 @@ class EmbeddedRuntime @JvmOverloads constructor(
                     browserEvent(context, DebugStage.CRASH)
                     onLost()
                 }
-                layers[context] = Surface(context, controls, layer, background, links)
+                layers[context] = Surface(context, controls, layer, background, links, options.autoplay)
                 return layer
             } catch (failure: Throwable) {
                 container.removeView(controls)

@@ -47,6 +47,8 @@ flowchart LR
 
 A site can accept a submission and navigate away before the adapter confirms it. If the result is uncertain, check the original submission without sending it again. See the [session and page reference](sdk/README.md#website-sessions) for navigation, network responses, attachments and limits.
 
+For local playback or page navigation, a [Kotlin session](sdk/README.md#kotlin-sessions) can call a page control directly. For example, pausing a video needs no account check. Saving it to a playlist requires a command.
+
 ## Quick start
 
 You need Node.js 24.15 or later, JDK 17 and Android SDK 37, with `ANDROID_HOME` set to the SDK directory.

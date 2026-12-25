@@ -1,6 +1,7 @@
 package computer.nirvana.moksha.sdk
 
 import android.app.Activity
+import android.content.Context
 import android.view.View
 import android.widget.FrameLayout
 import computer.nirvana.moksha.client.*
@@ -11,6 +12,8 @@ import computer.nirvana.moksha.runtime.LocalService
 import computer.nirvana.moksha.runtime.Submission
 import computer.nirvana.moksha.runtime.FileGrant
 import computer.nirvana.moksha.runtime.WebsiteSheet
+import computer.nirvana.moksha.runtime.PagePlace
+import computer.nirvana.moksha.runtime.SiteOptions
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
 import java.io.Closeable
@@ -53,9 +56,32 @@ class Subscription<T> internal constructor(private val handle: FeedClient.Watch,
 /** One Activity slot. Observe from a lifecycle-bound coroutine and close the subscription on disposal. */
 class Session private constructor(private val client: NativeSession, val failure: StateFlow<ClientFailure?>) : Closeable {
     companion object {
+        /**
+         * Erases a browser profile that [open] used: its sign-in, its site data and the rows kept for it.
+         * Returns false while a page still uses it. Call it at process start, before opening a session.
+         */
+        suspend fun removeProfile(context: Context, configurationHash: String, moduleHash: String,
+                                  profile: String): Boolean = withContext(Dispatchers.IO) {
+            try {
+                RuntimeProvider.load(context.assets, configurationHash, moduleHash, emptySet())
+                    .removeProfile(context.applicationContext, profile)
+            } catch (error: ProviderFailure) { throw ClientFailure(error.code) }
+        }
+
         suspend fun open(activity: Activity, configurationHash: String, moduleHash: String,
                          slot: String = "main", services: Map<String, LocalService> = emptyMap(),
-                         restore: Set<String> = emptySet()): Session {
+                         restore: Set<String> = emptySet()): Session =
+            open(activity, configurationHash, moduleHash, slot, services, restore, profile = null)
+
+        /**
+         * [profile] names a separate browser profile, so each person who signs in keeps their own
+         * session. Make it from 16 random bytes, written as 32 lowercase hexadecimal digits, and store
+         * it. Never derive it from an account. Without it the applet uses its one ordinary profile.
+         */
+        suspend fun open(activity: Activity, configurationHash: String, moduleHash: String,
+                         slot: String = "main", services: Map<String, LocalService> = emptyMap(),
+                         restore: Set<String> = emptySet(),
+                         profile: String?): Session {
             val assets = withContext(Dispatchers.IO) {
                 try { RuntimeProvider.load(activity.assets, configurationHash, moduleHash, services.keys) }
                 catch (error: CancellationException) { throw error }
@@ -66,7 +92,7 @@ class Session private constructor(private val client: NativeSession, val failure
             var acquired: NativeSession? = null
             try {
                 return withContext(Dispatchers.Main.immediate) {
-                    val pending = NativeSession.open(activity, slot, assets, services, restore) { failure.value = it }
+                    val pending = NativeSession.open(activity, slot, assets, services, restore, profile) { failure.value = it }
                     val opened = pending.awaitResult { it.close() }
                     acquired = opened
                     Session(opened, failure.asStateFlow())
@@ -88,9 +114,19 @@ class Session private constructor(private val client: NativeSession, val failure
     val closed: Boolean get() = client.closed
 
     suspend fun mount(context: String, container: FrameLayout, foreground: View, color: Int,
+                      error: (String) -> Unit): Unit = mount(context, container, foreground, color, SiteOptions(), error)
+    suspend fun mount(context: String, container: FrameLayout, foreground: View, color: Int, options: SiteOptions,
                       error: (String) -> Unit): Unit = withContext(Dispatchers.Main.immediate) {
-        client.mount(context, container, foreground, color, error)
+        client.mount(context, container, foreground, color, options, error)
     }
+    /**
+     * Draws a mounted page inside the applet's own layout, or covers it again. The applet sizes and
+     * clips the container it mounted the page in.
+     */
+    suspend fun place(context: String, place: PagePlace): Boolean = client.place(context, place).awaitResult()
+    /** Calls one of the page module's `controls`, for playback only. It checks no account. */
+    suspend fun <A, R> control(context: String, name: String, arguments: A, codec: Codec<A>, decoder: Decoder<R>): R =
+        client.control(context, name, arguments, codec, decoder).awaitResult()
 
     suspend fun <T> observe(query: Query, range: Bounds, decode: Decoder<T>): Subscription<T> {
         val current = MutableStateFlow<FeedState<T>>(FeedState.Loading)
@@ -135,6 +171,13 @@ class Session private constructor(private val client: NativeSession, val failure
         client.actionRevision(context, command, target).awaitResult()
 
     suspend fun verifyAccount(context: String): Boolean = client.verifyAccount(context).awaitResult()
+    /**
+     * The same check. Returns an opaque name for the account, or null. Key the applet's own stored
+     * data by it. It stays the same for that account and profile and says nothing about the person.
+     */
+    suspend fun accountScope(context: String): String? = client.accountScope(context).awaitResult()
+    /** Call this after sign-in. Until the browser writes the session, a killed process can lose it. */
+    suspend fun flushProfile(): Boolean = client.flushProfile().awaitResult()
     suspend fun lookup(identity: Submission): Receipt? = client.lookup(identity).awaitResult()
     suspend fun markReviewed(identity: Submission): Receipt? = client.markReviewed(identity).awaitResult()
     fun <T> perform(identity: Submission, arguments: T, codec: Codec<T>): ActionHandle =
