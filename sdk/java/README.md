@@ -10,10 +10,12 @@ A missing document is `Optional.empty()`. Pass a null expected revision only for
 
 ## Command receipts
 
-Save the full `Submission` before `session.perform`. Follow [receipt recovery](../../docs/command-receipts.md) even for commands that only navigate. Chain the futures from `session.lookup(key)` and `session.markReviewed(key)`. A successful lookup can return a null receipt.
+Save the full `Submission` before `session.perform`. Follow [receipt recovery](../../docs/command-receipts.md) even for commands that only navigate. Chain the futures from `session.lookup(key)` and `session.markReviewed(key)`. A successful lookup returns an `Optional<Receipt>`. If it is empty, check that the action is no longer in flight before dropping the saved entry.
 
 ## Temporary pages and files
 
-For a desktop layout, pass `new SiteOptions(false, new DesktopPage())` between the color and error callback in `mount`. Only a context declared lazy can be unmounted. Check the result of `session.unmount(context)`. A false result means the page is visible or an action is running. Verify the account again after remounting.
+For a [desktop layout](../README.md#mount-a-desktop-page), pass `new SiteOptions(false, new DesktopPage())` between the color and error callback in `mount`. Both types are in `computer.nirvana.moksha.runtime`. Only a lazy context accepts `session.unmount(context)`. If the future resolves to false, cover the page and let any running action finish before trying again. Verify the account after remounting.
 
-With the `files` capability, `session.getFiles().offer(context, files)` returns a future of grants for files under the app's `filesDir` or `cacheDir`. The site receives the bytes unchanged, including metadata. Keep the files unchanged until attachment finishes. Calling `session.getFiles().release(grant)` stops a transfer still in progress. It leaves the local file in place and cannot recall bytes the site already received.
+Use `session.openPath(context, path, true)` for [same-document Back](../README.md#move-within-a-site). Supply the expected previous path and query. A false result can mean the page moved without proof.
+
+With the `files` capability, `session.getFiles().pick(types, multiple)` and `session.getFiles().offer(context, files)` return futures of grants. Follow the [file limits and attachment steps](../README.md#attach-files). Keep offered files unchanged until release. `session.getFiles().release(grant)` stops a transfer still in progress and leaves the local file in place.
