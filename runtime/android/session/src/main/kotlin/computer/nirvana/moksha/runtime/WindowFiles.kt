@@ -62,8 +62,8 @@ class WindowFiles internal constructor(
     private val loads = mutableMapOf<CompletableFuture<Bitmap>, String>()
     @Volatile private var closed = false
     /** Counts the accounts that ended, for work that began under one of them. */
-    private var clearings = 0
-    private val clearedIn = mutableMapOf<String, Int>()
+    @Volatile private var clearings = 0
+    private val clearedIn = ConcurrentHashMap<String, Int>()
     private fun cleared(context: String) = clearings + (clearedIn[context] ?: 0)
     private val queue = MediaQueue({ !closed }) { handle, limit, cancel ->
         val entry = current(handle) ?: return@MediaQueue null
@@ -198,21 +198,24 @@ class WindowFiles internal constructor(
         return grant
     }
 
-    override fun offer(context: String, files: List<File>): CompletableFuture<List<FileGrant>> = runOnMain { result ->
+    override fun offer(context: String, files: List<File>): CompletableFuture<List<FileGrant>> =
+        // Counted by the caller, as the account can end before this thread gets to the work.
+        offer(context, files, cleared(context))
+
+    private fun offer(context: String, files: List<File>, since: Int) = runOnMain<List<FileGrant>> { result ->
         fun admissible() {
+            // The account these were made for can have ended meanwhile.
+            if (cleared(context) != since) throw FileFailure(FailureCode.cancelled)
             if ("files" !in capabilities) throw FileFailure(FailureCode.permissionDenied)
             if (files.size > 20 || entries.size + files.size > 40) throw FileFailure(FailureCode.overload)
         }
         admissible()
-        val since = cleared(context)
         runOnDisk(result, {
             // Following links first keeps a name inside the storage from leading out of it.
             val own = files.map { it.canonicalFile }
             if (own.any { file -> !file.isFile || storage.none(file::startsWith) }) throw FileFailure(FailureCode.permissionDenied)
             own.map { it to (OwnFile.of(it) ?: throw FileFailure(FailureCode.unavailable)) }
         }) { marked ->
-            // The account these were made for can have ended meanwhile.
-            if (cleared(context) != since) throw FileFailure(FailureCode.cancelled)
             admissible()
             val grants = marked.map { (file, mark) -> admit { Entry(Uri.fromFile(file), it, mark, context) } }
             if (!result.complete(Collections.unmodifiableList(grants))) grants.forEach { revoke(it.handle) }
