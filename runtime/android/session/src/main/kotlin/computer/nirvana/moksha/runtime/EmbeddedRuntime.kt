@@ -197,7 +197,9 @@ class EmbeddedRuntime @JvmOverloads constructor(
 
         fun place(context: String, place: PagePlace): Boolean {
             check(Looper.myLooper() == Looper.getMainLooper())
-            val surface = layers[context]?.takeIf { it.layer.available } ?: return false
+            val surface = layers[context] ?: return false
+            // A page that has crashed can still be put away.
+            if (!surface.layer.available && place != PagePlace.COVERED) return false
             surface.stage.place(when (place) {
                 PagePlace.COVERED -> InPlace.NO
                 PagePlace.PICTURE -> InPlace.PICTURE
@@ -285,7 +287,9 @@ class EmbeddedRuntime @JvmOverloads constructor(
             check(Looper.myLooper() == Looper.getMainLooper())
             require(context in lazy) { "Only a lazy context can be unmounted" }
             val surface = layers[context] ?: return true
-            if (surface.stage.engaged || surface.layer.uncovered || actions[context]?.busy == true) return false
+            // A page that has crashed is not on screen, whatever place it had.
+            val seen = surface.layer.available && surface.layer.uncovered
+            if (surface.stage.engaged || seen || actions[context]?.busy == true) return false
             layers.remove(context)
             surface.close()
             asked.remove(context)
