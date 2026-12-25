@@ -122,7 +122,7 @@ class BrowserLayer private constructor(
         val next = object : WebView(root.context) {
             // Some services read views marked as not important too, so a site covered by the applet or
             // by its own window has nothing to give.
-            override fun getAccessibilityNodeProvider() = if (uncovered && popup == null) super.getAccessibilityNodeProvider() else null
+            override fun getAccessibilityNodeProvider() = if (uncovered && popup?.decided != true) super.getAccessibilityNodeProvider() else null
         }
         active = next
         uncovered = false
@@ -202,17 +202,14 @@ class BrowserLayer private constructor(
                     !view.isAttachedToWindow || !lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) return false
                 val hit = view.hitTestResult
                 val link = hit.extra?.takeIf { hit.type == WebView.HitTestResult.SRC_ANCHOR_TYPE && secure(it) }
-                hideKeyboard()
                 val next = SitePopup(root.context, configure, windows, link)
                 popup = next
                 next.view.setBackgroundColor(android.graphics.Color.WHITE)
-                if (link != null) next.view.alpha = 0f
+                next.view.visibility = View.INVISIBLE
                 root.addView(next.view, root.indexOfChild(view) + 1, FrameLayout.LayoutParams(view.layoutParams as FrameLayout.LayoutParams))
-                view.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
-                next.view.requestFocus()
+                if (next.decided) showPopup(next)
                 (result.obj as WebView.WebViewTransport).webView = next.view
                 result.sendToTarget()
-                if (next.decided) popped?.invoke()
                 return true
             }
         }
@@ -240,8 +237,7 @@ class BrowserLayer private constructor(
         override fun decided(popup: SitePopup, link: String?) {
             if (popup !== this@BrowserLayer.popup) return
             if (link == null) {
-                popup.view.alpha = 1f
-                popped?.invoke()
+                showPopup(popup)
                 return
             }
             closePopup()
@@ -251,6 +247,15 @@ class BrowserLayer private constructor(
             // The browser is still inside the callback that ended it.
             if (popup === this@BrowserLayer.popup) closePopup() else main.post(popup::close)
         }
+    }
+
+    /** Until this the site keeps the person's touches, focus and keyboard. */
+    private fun showPopup(popup: SitePopup) {
+        hideKeyboard()
+        active?.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
+        popup.view.visibility = View.VISIBLE
+        popup.view.requestFocus()
+        popped?.invoke()
     }
 
     /** Return to the site that opened the window. Answers false when there is none. */

@@ -30,19 +30,23 @@ internal class SitePopup(context: Context, configure: (WebView) -> Unit, private
     /** It is known what the window is for. Until then the person still sees the site. */
     val decided get() = link == null
 
-    /** Answers true when the first page is the tapped link, which the site opens itself. */
-    private fun follows(url: String): Boolean {
+    /**
+     * Answers true when the first page is the tapped link, which the site opens itself. [asked] is null
+     * for a window that is wanted for itself.
+     */
+    private fun decide(asked: String?): Boolean {
         val tapped = link ?: return false
         link = null
         if (closed) return false
-        owner.decided(this, tapped.takeIf { it == url })
-        return tapped == url
+        val follows = tapped == asked
+        owner.decided(this, tapped.takeIf { follows })
+        return follows
     }
 
     init {
         configure(view)
         // A window the site writes into itself may never ask for a page.
-        if (link != null) view.postDelayed({ follows("") }, DECIDE_MS)
+        if (link != null) view.postDelayed({ decide(null) }, DECIDE_MS)
         view.webChromeClient = object : WebChromeClient() {
             override fun onCloseWindow(window: WebView) {
                 if (!closed) owner.ended(this@SitePopup)
@@ -50,12 +54,15 @@ internal class SitePopup(context: Context, configure: (WebView) -> Unit, private
         }
         view.webViewClient = object : WebViewClient() {
             override fun onPageStarted(view: WebView, url: String, favicon: android.graphics.Bitmap?) {
-                if (!follows(url)) load.started()
+                // WebView asks about a plain link first. A page that started unasked, such as a form
+                // sent to the link's address, would lose what it carries if the site opened it again.
+                decide(null)
+                load.started()
             }
             override fun onPageCommitVisible(view: WebView, url: String) = load.committed()
             override fun onPageFinished(view: WebView, url: String) = load.finished()
             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest) =
-                request.isForMainFrame && follows(request.url.toString()) ||
+                request.isForMainFrame && decide(request.url.toString().takeIf { request.method == "GET" }) ||
                     request.url.scheme != "https" || request.url.userInfo != null
 
             override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
