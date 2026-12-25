@@ -6,6 +6,7 @@ import android.graphics.BitmapFactory
 import android.graphics.Matrix
 import android.media.ExifInterface
 import android.net.Uri
+import android.os.Build
 import android.system.ErrnoException
 import android.system.Os
 import android.webkit.MimeTypeMap
@@ -16,11 +17,14 @@ import java.io.FileInputStream
 import java.io.IOException
 
 /** A picked file as a website receives it. The name says nothing about the original. */
-internal class PageFile(val name: String, val mime: String, val size: Long, private val source: () -> java.io.InputStream) {
-    constructor(name: String, mime: String, bytes: ByteArray) : this(name, mime, bytes.size.toLong(), { bytes.inputStream() })
+internal class PageFile(val name: String, val mime: String, val size: Long, private val same: (java.io.InputStream) -> Boolean = { true },
+                        private val source: () -> java.io.InputStream) {
+    constructor(name: String, mime: String, bytes: ByteArray) : this(name, mime, bytes.size.toLong(), source = { bytes.inputStream() })
 
     val parts = ((size + PART - 1) / PART).toInt()
     fun open() = source()
+    /** Whether what was read from [input], which [open] gave, is still the file that was lent. Ask it after the last part. */
+    fun intact(input: java.io.InputStream) = same(input)
 
     companion object {
         /** A larger message would hold its whole length in memory twice. */
@@ -39,17 +43,20 @@ internal class OwnFile private constructor(private val file: File, private val m
     @Throws(IOException::class)
     fun open(): FileInputStream {
         val input = file.inputStream()
-        val same = try { mark(Os.fstat(input.fd)) == mark } catch (_: ErrnoException) { false }
-        if (!same) {
+        if (!same(input)) {
             input.close()
             throw IOException("Changed")
         }
         return input
     }
 
+    /** A file written to while it was read keeps its place, but not its time. */
+    fun same(input: java.io.InputStream) = try { input is FileInputStream && mark(Os.fstat(input.fd)) == mark } catch (_: ErrnoException) { false } catch (_: IOException) { false }
+
     companion object {
-        private fun mark(stat: android.system.StructStat): List<Any> =
-            listOf(stat.st_dev, stat.st_ino, stat.st_mtime, stat.st_size)
+        /** Android 8.0 tells the time of a change only to the second. */
+        private fun mark(stat: android.system.StructStat): List<Any> = listOf(stat.st_dev, stat.st_ino,
+            if (Build.VERSION.SDK_INT >= 27) stat.st_mtim.run { tv_sec to tv_nsec } else stat.st_mtime, stat.st_size)
 
         fun of(file: File): OwnFile? = try { OwnFile(file, mark(Os.stat(file.path))) } catch (_: ErrnoException) { null }
     }
@@ -74,7 +81,7 @@ internal class PageFiles(private val resolver: ContentResolver) {
     fun own(file: OwnFile, index: Int): PageFile {
         if (file.size <= 0) throw IOException("Unreadable")
         val mime = MimeTypeMap.getSingleton().getMimeTypeFromExtension(file.extension) ?: "application/octet-stream"
-        return PageFile("file-${index + 1}.${file.extension}", mime, file.size, file::open)
+        return PageFile("file-${index + 1}.${file.extension}", mime, file.size, file::same, file::open)
     }
 
     /** [budget] is what this file may weigh once it is ready. A photo may be larger before that. */

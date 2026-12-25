@@ -485,9 +485,9 @@ internal class WebsitePort(
                 var source: java.io.InputStream? = null
                 try {
                     // Kept from inside, so that a cancelled wait still leaves the stream to close.
-                    withContext(Dispatchers.IO) { source = file.open() }
+                    val opened = withContext(Dispatchers.IO) { file.open().also { source = it } }
                     if (!current()) return false
-                    val input = java.io.DataInputStream(source)
+                    val input = java.io.DataInputStream(opened)
                     repeat(file.parts) { part ->
                         val length = minOf(PageFile.PART.toLong(), file.size - part.toLong() * PageFile.PART).toInt()
                         val bytes = ByteArray(length)
@@ -495,6 +495,7 @@ internal class WebsitePort(
                         if (!current()) return false
                         channel.postMessage(bytes)
                     }
+                    if (!withContext(Dispatchers.IO) { file.intact(opened) } || !current()) return false
                 } finally { source?.close() }
             }
             if (!current()) return false
