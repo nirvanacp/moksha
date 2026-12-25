@@ -45,7 +45,7 @@ flowchart LR
 3. When the user taps a control, the screen sends a command. The adapter finds the matching control and the browser performs the interaction.
 4. The website sends its own request to its servers. The adapter reads the page again to learn the outcome.
 
-A delivered tap does not prove that the server accepted a change. Check the result before repeating an action.
+A delivered tap does not prove that the server accepted a change. Check the result and [review the command receipt](docs/command-receipts.md) before offering another attempt.
 
 ## Quick start
 

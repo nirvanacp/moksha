@@ -8,6 +8,10 @@ A feed delivers the latest complete visible window to its executor. Intermediate
 
 A missing document is `Optional.empty()`. Pass a null expected revision only for creation. To update, supply the last revision you read. On a conflict, reload and reconcile before submitting another update. Inspect the `ClientFailure` cause for the code, recovery and any current revision.
 
+## Command receipts
+
+Save the full `Submission` before `session.perform`. Follow [receipt recovery](../../docs/command-receipts.md) even for commands that only navigate. Chain the futures from `session.lookup(key)` and `session.markReviewed(key)`. A successful lookup can return a null receipt.
+
 ## Temporary pages and files
 
 For a desktop layout, pass a `DesktopPage` between the color and error callback in `mount`. Only a context declared lazy can be unmounted. Check the result of `session.unmount(context)`. A false result means the page is visible or an action is running. Verify the account again after remounting.
