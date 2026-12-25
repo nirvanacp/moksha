@@ -22,9 +22,6 @@ import { prepareTrusted, TRUSTED_OPS, type SendInput } from "./trusted.js";
 /** A picker gives up to 16 files. An app may lend up to 20 of its own. */
 const ATTACH_MAX = 20;
 
-/** How long a target may be away between the grant and the effect. */
-const REDRAW_MS = 400;
-
 export interface SequenceContext extends InputContext {
   compile(spec: ReadSpec): Compiled;
   requiresGrant?: boolean;
@@ -55,8 +52,8 @@ export interface Sequence {
  * Runs the steps in order inside the page, with a host check before each journaled effect.
  *
  * - Before the first step with an effect it reports `dispatched` (or, in a navigating sequence,
- *   awaits `navigating`). Once a step has begun its effect a failure is `unknown`. `failed` always
- *   means that the website was not touched, so the same thing may be asked for again.
+ *   awaits `navigating`). Once a step has begun its effect a failure is `unknown`. `failed` means
+ *   that no step began its effect, though its target may have been scrolled into view.
  * - A `pagehide` during an effect reports `navigating`, so the client judges the destination.
  * - Without a navigation, it waits for `until` until the deadline: `observed` or `unknown`.
  */
@@ -74,6 +71,8 @@ export async function runSequence(sequence: Sequence, context: SequenceContext):
   let effects = 0;
   // A site can redraw its target after the grant, and then nothing was pressed yet.
   let touched = false;
+  // The shell is asked once for a trusted step, and refuses it before doing any of it.
+  let asked = false;
   // The view when the first effect went out; a same-document navigation during the steps changes it.
   let dispatchedView = 0;
   const stop = () => context.stop() || ((!dispatched || !!context.requiresGrant) && context.cancelled());
@@ -87,10 +86,9 @@ export async function runSequence(sequence: Sequence, context: SequenceContext):
   };
   const failure = (error: unknown) => {
     const body = errorBody(error);
-    // The shell refuses trusted input before dispatching any of it, and files that did not arrive were
-    // never attached; if no earlier step had an effect, nothing did.
-    const none = !touched || (effects === 0 && (body.code === "INPUT_UNAVAILABLE" || body.code === "FILE_UNAVAILABLE"));
-    return result(none ? "failed" : "unknown", body.code, body.message, body.details?.reason);
+    // Elsewhere an error code cannot tell whether a step that had begun did something.
+    const refused = asked && effects === 0 && body.code === "INPUT_UNAVAILABLE";
+    return result(touched && !refused ? "unknown" : "failed", body.code, body.message, body.details?.reason);
   };
   const off = context.onPagehide(() => {
     if (dispatched && !navigating) {
@@ -144,10 +142,10 @@ export async function runSequence(sequence: Sequence, context: SequenceContext):
         if (expired()) return retired();
         await context.progress(navigating ? "navigating" : "dispatched", completed);
         if (expired()) return retired();
-        // Wait for availability before requesting permission. A step that allowed polling gets
-        // a moment more after the grant, for a target that the site is just drawing again.
-        // The call, the view and the guard are all checked after it.
-        prepared = await prepareStep(withDeadline(step, Math.min(deadline, Date.now() + REDRAW_MS)));
+        // After the grant the target has to exist now, even if the first lookup allowed polling: a
+        // press that waits could come after the action was withdrawn. When the site is just drawing
+        // the target again the step fails untouched, and the host starts the command over.
+        prepared = await prepareStep(withDeadline(step, 0));
         if (expired()) return retired();
         if (prepared.noop) { completed++; continue; }
       } else if (first && navigates) {
@@ -172,6 +170,7 @@ export async function runSequence(sequence: Sequence, context: SequenceContext):
         if (refused) return refused;
       }
       touched = true;
+      asked = isTrusted(step);
       await prepared.run(deadline);
       effects++;
       completed++;

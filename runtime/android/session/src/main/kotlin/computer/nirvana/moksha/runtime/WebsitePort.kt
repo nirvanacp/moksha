@@ -28,6 +28,9 @@ private const val SETTLE_MS = 3000L
 /** One account read, which can take five seconds, and the short retries before it. */
 private const val PROOF_MS = SETTLE_MS + 5000L
 private const val GREETINGS = 5
+/** How often a command starts over when the site redrew its control before the press, and the pause before each. */
+private const val ROUNDS = 8
+private const val ROUND_MS = 120L
 /** The longest address the host accepts. */
 private const val ADDRESS_MAX = 8192
 
@@ -339,7 +342,7 @@ internal class WebsitePort(
     }
 
     private class Execution(
-        val id: String,
+        var id: String,
         val url: String,
         val turn: Long,
         val lease: InputLease,
@@ -347,8 +350,11 @@ internal class WebsitePort(
         val reader: String?,
         val complete: (ActionLane.Observation?) -> Unit
     ) {
+        /** Asks the page to run the command as the call [id]. */
+        val invoke: (Execution) -> Unit,
         var readId: String? = null
         var retries = 0
+        var rounds = 0
         fun finish() = complete(null)
         var index = 0
         var completed = -1
@@ -376,36 +382,58 @@ internal class WebsitePort(
         val encoded = arguments.toString()
         if (closed || reply == null || !hidden() || owner?.accepts(proof) != true || attempt.command !in commands ||
             encoded.toByteArray().size > Versions.MAX_BYTES / 2) return false
-        val id = (++serial).toString()
-        val args = JSONObject(encoded).put("receipt", id).put("target", attempt.target)
+        val args = JSONObject(encoded).put("target", attempt.target)
             .put("submissionId", attempt.submission).put("attemptId", attempt.attempt)
         return lane.submit(ActionLane.Job(proof, attempt, toggle, deadline, {
             !closed && reply != null && turn == expectedTurn && page.url == url &&
                 page.isAttachedToWindow && hidden()
         }, { lease, finish ->
             check(active == null)
-            active = Execution(id, url, expectedTurn, lease, attempt, evidenceReader, finish)
+            val action = Execution((++serial).toString(), url, expectedTurn, lease, attempt, evidenceReader, {
+                call("invoke", JSONObject().put("command", attempt.command).put("args", args.put("receipt", it.id)), it.id)
+            }, finish)
+            active = action
+            // The page must hear at once that the action ended. Its journal is written only after that.
+            lease.onRetire = {
+                if (active === action) {
+                    active = null
+                    cancelCall(action.id)
+                }
+            }
             fun dispatch(current: OwnerGate.Proof?) {
-                if (active?.id != id) return
+                if (active !== action) return
                 if (current !== proof || closed || page.url != url || turn != expectedTurn || !hidden() ||
                     !page.isAttachedToWindow || android.os.SystemClock.elapsedRealtime() >= deadline) {
                     finish(null)
-                } else call("invoke", JSONObject().put("command", attempt.command).put("args", args), id)
+                } else action.invoke(action)
             }
             if (revalidate && evidenceReader != null) {
                 revision(evidenceReader, attempt.target, proof) {
-                    if (active?.id == id) {
+                    if (active === action) {
                         if (it == attempt.beforeRevision) recheck(::dispatch) else finish(null)
                     }
                 }
             } else if (revalidate) recheck(::dispatch) else dispatch(proof)
-        }, { outcome ->
-            if (active?.id == id) {
-                active = null
-                cancelCall(id)
-            }
-            done(outcome)
-        }))
+        }, done))
+    }
+
+    /**
+     * Starts a command over that ended before any step took effect: the website redrew its control
+     * between the look at it and the press. The page plans it again from what is there then, under
+     * the same submission, and only for as long as the action stands. False when it has to end.
+     */
+    private fun startOver(action: Execution): Boolean {
+        fun stands() = active === action && action.lease.live() && action.url == page.url && action.turn == turn && hidden()
+        if (action.rounds == ROUNDS || !stands() || !action.lease.giveBack()) return false
+        action.rounds++
+        action.index = 0
+        action.completed = -1
+        action.permitted = false
+        action.staged = null
+        // A late message of the round that ended must not count for the next one.
+        action.id = (++serial).toString()
+        main.postDelayed({ if (stands()) action.invoke(action) else if (active === action) action.finish() }, ROUND_MS)
+        return true
     }
 
     private class Visit(var id: String, val path: String, val generation: Long, val wanted: () -> Boolean,
@@ -649,8 +677,13 @@ internal class WebsitePort(
             return true
         }
         if (action.id != callId || action.readId != null) return false
-        // The website redrew its control after the step was allowed, for one, and nothing was pressed.
-        if (params.optBoolean("ok") && params.optJSONObject("value")?.opt("outcome") == "failed") action.lease.giveBack()
+        val failed = params.optBoolean("ok") && params.optJSONObject("value")?.opt("outcome") == "failed"
+        // Before any grant the command itself found no target, which starting over seldom changes. Once
+        // it had found one, a round that cannot plan its steps means that the control is still away.
+        val away = failed && action.lease.inputPossible ||
+            action.rounds > 0 && !action.lease.inputPossible && (failed || !params.optBoolean("ok"))
+        if (away && startOver(action)) return true
+        if (failed) action.lease.giveBack()
         if (action.reader != null && params.optBoolean("ok") && action.lease.inputPossible &&
             action.url == page.url && action.turn == turn && hidden()) {
             readEvidence(action)
