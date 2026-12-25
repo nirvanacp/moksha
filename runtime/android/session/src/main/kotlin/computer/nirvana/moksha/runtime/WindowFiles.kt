@@ -46,7 +46,11 @@ class WindowFiles internal constructor(
     }
 
     internal fun resume(context: String) {
-        if (!holds.remove(context) || holds.isNotEmpty()) return
+        if (holds.remove(context)) settle()
+    }
+
+    private fun settle() {
+        if (holds.isNotEmpty()) return
         val replies = deferred.values.toList()
         deferred.clear()
         replies.forEach { it() }
@@ -58,7 +62,9 @@ class WindowFiles internal constructor(
     private val loads = mutableMapOf<CompletableFuture<Bitmap>, String>()
     @Volatile private var closed = false
     /** Counts the accounts that ended, for work that began under one of them. */
-    private var cleared = 0
+    private var clearings = 0
+    private val clearedIn = mutableMapOf<String, Int>()
+    private fun cleared(context: String) = clearings + (clearedIn[context] ?: 0)
     private val queue = MediaQueue({ !closed }) { handle, limit, cancel ->
         val entry = current(handle) ?: return@MediaQueue null
         resolver.openInputStream(entry.uri)?.use { input ->
@@ -198,7 +204,7 @@ class WindowFiles internal constructor(
             if (files.size > 20 || entries.size + files.size > 40) throw FileFailure(FailureCode.overload)
         }
         admissible()
-        val since = cleared
+        val since = cleared(context)
         runOnDisk(result, {
             // Following links first keeps a name inside the storage from leading out of it.
             val own = files.map { it.canonicalFile }
@@ -206,7 +212,7 @@ class WindowFiles internal constructor(
             own.map { it to (OwnFile.of(it) ?: throw FileFailure(FailureCode.unavailable)) }
         }) { marked ->
             // The account these were made for can have ended meanwhile.
-            if (cleared != since) throw FileFailure(FailureCode.cancelled)
+            if (cleared(context) != since) throw FileFailure(FailureCode.cancelled)
             admissible()
             val grants = marked.map { (file, mark) -> admit { Entry(Uri.fromFile(file), it, mark, context) } }
             if (!result.complete(Collections.unmodifiableList(grants))) grants.forEach { revoke(it.handle) }
@@ -282,15 +288,24 @@ class WindowFiles internal constructor(
 
     internal fun trim() = queue.trim()
 
-    /** The account of [context] ended. Files lent to another context belong to that one's account. */
+    /**
+     * The account of [context] ended, or of every context without one. Picked files belong to no
+     * context, so they go with any of them. What was lent to another context stays with that one's
+     * account, and waits on while others are still to prove theirs.
+     */
     internal fun clear(context: String? = null) {
-        cleared++
-        holds.clear()
-        deferred.clear()
+        if (context == null) {
+            clearings++
+            holds.clear()
+        } else {
+            clearedIn[context] = (clearedIn[context] ?: 0) + 1
+            holds.remove(context)
+        }
         val pending = waiting
         detachPicker()
         pending?.completeExceptionally(FileFailure(FailureCode.cancelled))
         entries.filterValues { context == null || it.context == null || it.context == context }.keys.forEach(::revoke)
+        settle()
         queue.trim()
     }
 
