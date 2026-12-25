@@ -43,7 +43,12 @@ class NativeSession private constructor(
             Destination(value.getString("name"), value.getJSONObject("parameters").toString())
 
         fun open(activity: Activity, slot: String, assets: AppletAssets, services: Map<String, LocalService>,
-                 restore: Set<String>, profile: String? = null, signal: ((String, JSONObject) -> Unit)? = null,
+                 restore: Set<String>, signal: ((String, JSONObject) -> Unit)? = null,
+                 terminal: (ClientFailure) -> Unit): CompletableFuture<NativeSession> =
+            open(activity, slot, assets, services, restore, profile = null, signal, terminal)
+
+        fun open(activity: Activity, slot: String, assets: AppletAssets, services: Map<String, LocalService>,
+                 restore: Set<String>, profile: String?, signal: ((String, JSONObject) -> Unit)? = null,
                  terminal: (ClientFailure) -> Unit): CompletableFuture<NativeSession> {
             check(Looper.myLooper() == main.looper)
             val ready = CompletableFuture<NativeSession>()

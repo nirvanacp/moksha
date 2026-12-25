@@ -68,6 +68,11 @@ class Session private constructor(private val client: NativeSession, val failure
             } catch (error: ProviderFailure) { throw ClientFailure(error.code) }
         }
 
+        suspend fun open(activity: Activity, configurationHash: String, moduleHash: String,
+                         slot: String = "main", services: Map<String, LocalService> = emptyMap(),
+                         restore: Set<String> = emptySet()): Session =
+            open(activity, configurationHash, moduleHash, slot, services, restore, profile = null)
+
         /**
          * [profile] names a separate browser profile, so each person who signs in keeps their own
          * session. Make it from 16 random bytes, written as 32 lowercase hexadecimal digits, and store
@@ -76,7 +81,7 @@ class Session private constructor(private val client: NativeSession, val failure
         suspend fun open(activity: Activity, configurationHash: String, moduleHash: String,
                          slot: String = "main", services: Map<String, LocalService> = emptyMap(),
                          restore: Set<String> = emptySet(),
-                         profile: String? = null): Session {
+                         profile: String?): Session {
             val assets = withContext(Dispatchers.IO) {
                 try { RuntimeProvider.load(activity.assets, configurationHash, moduleHash, services.keys) }
                 catch (error: CancellationException) { throw error }
@@ -109,7 +114,8 @@ class Session private constructor(private val client: NativeSession, val failure
     val closed: Boolean get() = client.closed
 
     suspend fun mount(context: String, container: FrameLayout, foreground: View, color: Int,
-                      options: SiteOptions = SiteOptions(),
+                      error: (String) -> Unit): Unit = mount(context, container, foreground, color, SiteOptions(), error)
+    suspend fun mount(context: String, container: FrameLayout, foreground: View, color: Int, options: SiteOptions,
                       error: (String) -> Unit): Unit = withContext(Dispatchers.Main.immediate) {
         client.mount(context, container, foreground, color, options, error)
     }

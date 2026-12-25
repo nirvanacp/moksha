@@ -34,6 +34,8 @@ internal class Attached(private val assets: EmbeddedAssets, private val window: 
         get() = window.presentation
         set(value) { window.presentation = value }
 
+    override fun mount(context: String, container: FrameLayout, foreground: View, color: Int, error: (String) -> Unit) =
+        mount(context, container, foreground, color, SiteOptions(), error)
     override fun mount(context: String, container: FrameLayout, foreground: View, color: Int, options: SiteOptions,
                        error: (String) -> Unit) {
         assets.mount(window, context, container, foreground, color, options, error).start()

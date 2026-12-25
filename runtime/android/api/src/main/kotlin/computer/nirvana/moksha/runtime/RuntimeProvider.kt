@@ -106,13 +106,18 @@ interface RuntimeWindow {
     val closed: Boolean
     var signal: ((String, JSONObject) -> Unit)?
     var presentation: ((String, Boolean) -> Unit)?
+    fun mount(context: String, container: FrameLayout, foreground: View, color: Int, error: (String) -> Unit)
+    /** The same with choices. A provider that does not know them must refuse any but the usual ones. */
     fun mount(context: String, container: FrameLayout, foreground: View, color: Int, options: SiteOptions,
-              error: (String) -> Unit)
+              error: (String) -> Unit) {
+        if (options != SiteOptions()) throw ProviderFailure(FailureCode.incompatible)
+        mount(context, container, foreground, color, error)
+    }
     fun loadPath(context: String, path: String): Boolean
     /** Returns false for a context without a page. */
-    fun place(context: String, place: PagePlace): Boolean
+    fun place(context: String, place: PagePlace): Boolean = false
     /** Runs one of the page module's controls and answers with its JSON, or null when it could not run. */
-    fun control(context: String, name: String, arguments: String, done: (String?) -> Unit)
+    fun control(context: String, name: String, arguments: String, done: (String?) -> Unit) = done(null)
     /** Where a toolkit's own foreground belongs while a page is in front, in pixels down from its place. */
     var placement: ((String, Float, Placement) -> Unit)?
     /**
@@ -133,9 +138,9 @@ interface RuntimeWindow {
      * The same check. Answers with an opaque name for the account that was read, or null. The name is
      * the same for that account in this profile every time, and differs in every other profile.
      */
-    fun accountScope(context: String, done: (String?) -> Unit)
+    fun accountScope(context: String, done: (String?) -> Unit) = done(null)
     /** Asks the browser to write this profile's session to disk. Android does not say when it has. */
-    fun flushProfile(done: (Boolean) -> Unit)
+    fun flushProfile(done: (Boolean) -> Unit) = done(false)
     fun revision(context: String, command: String, target: String, done: (String?) -> Unit)
     fun action(identity: Submission, arguments: String?, consume: Boolean, done: (String?, String?) -> Unit)
     fun cancel(identity: Submission): Boolean
