@@ -190,7 +190,8 @@ class BrowserLayer private constructor(
 
     /**
      * Only a tap on a site the person can see opens a window. A link loads in place, as it does
-     * without windows, because it has nothing to report back.
+     * without windows, because it has nothing to report back. The site may open something else when
+     * a link is tapped, so the window stays unseen until it asks for that link or for another page.
      */
     private fun openWindows(site: WebView, configure: (WebView) -> Unit) {
         site.settings.setSupportMultipleWindows(true)
@@ -201,20 +202,17 @@ class BrowserLayer private constructor(
                     !view.isAttachedToWindow || !lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) return false
                 val hit = view.hitTestResult
                 val link = hit.extra?.takeIf { hit.type == WebView.HitTestResult.SRC_ANCHOR_TYPE && secure(it) }
-                if (link != null) {
-                    view.loadUrl(link)
-                    return false
-                }
                 hideKeyboard()
-                val next = SitePopup(root.context, configure, windows)
+                val next = SitePopup(root.context, configure, windows, link)
                 popup = next
                 next.view.setBackgroundColor(android.graphics.Color.WHITE)
+                if (link != null) next.view.alpha = 0f
                 root.addView(next.view, root.indexOfChild(view) + 1, FrameLayout.LayoutParams(view.layoutParams as FrameLayout.LayoutParams))
                 view.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
                 next.view.requestFocus()
                 (result.obj as WebView.WebViewTransport).webView = next.view
                 result.sendToTarget()
-                popped?.invoke()
+                if (next.decided) popped?.invoke()
                 return true
             }
         }
@@ -238,6 +236,16 @@ class BrowserLayer private constructor(
     private val windows = object : SitePopup.Owner {
         override fun loading(popup: SitePopup) {
             if (popup === this@BrowserLayer.popup) popped?.invoke()
+        }
+        override fun decided(popup: SitePopup, link: String?) {
+            if (popup !== this@BrowserLayer.popup) return
+            if (link == null) {
+                popup.view.alpha = 1f
+                popped?.invoke()
+                return
+            }
+            closePopup()
+            active?.loadUrl(link)
         }
         override fun ended(popup: SitePopup) {
             // The browser is still inside the callback that ended it.

@@ -51,7 +51,7 @@ class WebsiteStage(private val activity: Activity, private val controls: Browser
         val waiting = mutableListOf<Caller>()
         val wanted get() = waiting.any { it.wanted() }
         /** A window the site opened stands in for it until that closes. */
-        private val popup get() = if (link == null && shown === this) layer.popup else null
+        private val popup get() = if (link == null && shown === this) layer.popup?.takeIf { it.decided } else null
         val page: WebView? get() = link?.view ?: popup?.view ?: if (layer.available) layer.page else null
         val load: PageLoad? get() = link?.load ?: popup?.load ?: layer.load
         /** Which of the applet's requests this visit is for. */
