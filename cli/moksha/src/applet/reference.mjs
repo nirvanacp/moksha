@@ -42,7 +42,8 @@ export function generateReference(root) {
       ActionHandle: java ? 'cancel' : 'await cancel',
     };
     if (java) {
-      groups.Builder = 'slot restore service open';
+      groups.Builder = 'slot profile restore service open';
+      groups.Session += ' accountScope flushProfile';
       groups.Files = 'pick preview offer release';
       groups.Feed = 'argument field publicCache privateCache';
     } else groups.Session += ' observeObjects open removeProfile accountScope flushProfile pickFiles preview offerFiles release';

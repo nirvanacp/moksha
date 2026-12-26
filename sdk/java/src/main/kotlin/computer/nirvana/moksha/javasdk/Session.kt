@@ -29,9 +29,12 @@ import java.util.function.Consumer
 class Session private constructor(private val client: NativeSession, private val background: Executor) : Closeable {
     class Builder(private val configHash: String, private val moduleHash: String) {
         private var slot = "main"
+        private var profile: String? = null
         private val services = mutableMapOf<String, LocalService>()
         private val restore = mutableSetOf<String>()
 
+        /** Use a persistent random handle of 16 bytes encoded as 32 lowercase hex digits per browser profile. */
+        fun profile(handle: String): Builder = apply { profile = handle }
         fun slot(name: String): Builder = apply { slot = name }
         fun restore(screen: String): Builder = apply { restore.add(screen) }
         fun service(name: String, handler: LocalService): Builder = apply { services[name] = handler }
@@ -42,6 +45,7 @@ class Session private constructor(private val client: NativeSession, private val
             val bindings = services.toMap()
             val screens = restore.toSet()
             val key = slot
+            val browserProfile = profile
             try {
                 background.execute {
                     if (result.isDone) return@execute
@@ -53,7 +57,7 @@ class Session private constructor(private val client: NativeSession, private val
                     }
                     main.post {
                         if (result.isDone) return@post
-                        val pending = NativeSession.open(activity, key, assets, bindings, screens) { fault ->
+                        val pending = NativeSession.open(activity, key, assets, bindings, screens, browserProfile) { fault ->
                             main.post { if (!result.isCancelled) terminal.accept(fault) }
                         }
                         result.whenComplete { _, _ -> if (result.isCancelled) pending.cancel(false) }
@@ -115,6 +119,13 @@ class Session private constructor(private val client: NativeSession, private val
         client.actionRevision(context, command, target)
 
     fun verifyAccount(context: String): CompletableFuture<Boolean> = client.verifyAccount(context)
+    /** An opaque storage key for the verified account in this profile, empty while unverified. */
+    fun accountScope(context: String): CompletableFuture<Optional<String>> =
+        map(client.accountScope(context)) { Optional.ofNullable(it) }
+
+    /** Ask the browser to persist the active profile after sign-in. */
+    fun flushProfile(): CompletableFuture<Boolean> = client.flushProfile()
+
     fun <T> perform(identity: Submission, arguments: T, codec: Codec<T>): ActionHandle =
         ActionHandle(client.perform(identity, arguments, codec))
     fun lookup(identity: Submission): CompletableFuture<Optional<Receipt>> = map(client.lookup(identity)) { Optional.ofNullable(it) }
