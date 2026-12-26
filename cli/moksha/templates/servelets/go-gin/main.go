@@ -9,7 +9,7 @@ import (
 
 func init() {
 	if err := servelet.Migrate(schemaV1); err != nil {
-		panic(err)
+		panic("could not initialize notes storage")
 	}
 	gin.SetMode(gin.ReleaseMode)
 	r := gin.New()

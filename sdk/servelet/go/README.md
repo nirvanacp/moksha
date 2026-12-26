@@ -36,7 +36,7 @@ var schema = []string{
 
 func init() {
 	if err := servelet.Migrate(schema...); err != nil {
-		panic(err)
+		panic("could not initialize notes storage")
 	}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /health", func(w http.ResponseWriter, r *http.Request) {
@@ -54,7 +54,7 @@ func init() {
 			return
 		}
 		if err != nil {
-			servelet.Fail(w, http.StatusInternalServerError, "INTERNAL", err.Error())
+			servelet.Fail(w, http.StatusInternalServerError, "INTERNAL", "could not save the note")
 			return
 		}
 		servelet.JSON(w, http.StatusCreated, note)
@@ -67,7 +67,7 @@ func init() {
 			return
 		}
 		if err != nil {
-			servelet.Fail(w, http.StatusInternalServerError, "INTERNAL", err.Error())
+			servelet.Fail(w, http.StatusInternalServerError, "INTERNAL", "could not read the note")
 			return
 		}
 		servelet.JSON(w, http.StatusOK, map[string]string{"id": r.PathValue("id"), "text": text})
@@ -81,6 +81,8 @@ func init() {
 
 func main() {}
 ```
+
+Use a fixed message for each failure. The applet receives the text passed to `Fail`. The SDK also returns the panic value if it recovers a handler panic. Return a stable error instead of panicking with an underlying error. Keep SQL, request data and account details out of messages and logs.
 
 Register everything in `init` and keep `main` empty. Moksha initializes the module once and then calls its handler for each request.
 
