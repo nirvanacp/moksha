@@ -6,7 +6,7 @@ The standing checklist for a platform change that reaches a device. Run the buil
 
 Use the emulator skill and the root device rules. Choose this thread's emulator and substitute its verified serial for `<serial>` everywhere. Set `adb="$ANDROID_HOME/platform-tools/adb"`. Physical devices require explicit current permission. Let the operator sign in. Only start a backend when explicitly asked, using the applet's instructions and selected serial.
 
-Run every check on Moksha (Dev), `computer.nirvana.moksha.dev`, with the install commands of the emulator skill. Pass `--application computer.nirvana.moksha.dev` to every `dev install` and `dev status`. The checks that need the production app say so. Run those only when the developer explicitly names the production app in the current request, otherwise report them as skipped.
+Check the applet using its default Dev APK. For shell checks use Moksha (Dev) with the install commands of the emulator skill. Pass `--application computer.nirvana.moksha.dev` to every `dev install` and `dev status`. The checks that need the production app say so. Run those only when the developer explicitly names the production app in the current request, otherwise report them as skipped.
 
 Prefer an in-place upgrade with the same signer. For a clean run use an empty disposable emulator. Never remove or clear pre-existing data or replace a signer without the specific approval required by the root rules. This applies to erase, remove and replacement scenarios below. Use disposable data for those checks.
 
@@ -21,10 +21,10 @@ Use a disposable Dev reference and the same signer. Check the package, version c
 ## Checks by owner
 
 - Moksha app. Run `shell-direct` and `manager` on a disposable emulator with an empty Dev slot. Check the launcher, rejection of hosted files, repository authentication boundaries, search, issue drafts and all four themes. Preserve backups, the Git account store and explicit deletion controls.
-- Applet. Use the selected provider for daily work. Check launch, public content, focus, large text, keyboard, Back, rotation, resumption, website reveal, offline recovery and diagnostics export without private data. Verify gestures and accessibility actions reach the same outcome.
+- Applet. Verify the exact default Dev package and confirm it launches independently. Check launch, public content, focus, large text, keyboard, Back, rotation, resumption, website reveal, offline recovery and diagnostics export without private data. Verify gestures and accessibility actions reach the same outcome.
 - Browser and SDK. Run `embedded` for lifecycle, input grants, picker cancellation and media ownership. Check `adapter` for DOM extraction and quiet feed recovery, `cache` for account proof and expiry, `receipts` for input uncertainty, `debug` for retention and redaction, and `react-sdk` for subscription cleanup. Use only local fixtures for mutations.
-- Provider changes and releases. Run `provider-service`, `provider`, `native-matrix` and `optimized-providers`. Use empty sample and service slots. Confirm consent, rejection, process loss, revocation, missing Moksha and explicit reconnect. Confirm the badge appears only on the Lite icon. Hide it and show it again in Moksha under Settings, Runtime, Applets that use Moksha, and open the applet each time. Confirm Dev builds show "(Dev)" and the white badge, and release builds show the plain name and the maroon badge. Confirm Standalone still opens independently. Inspect each release artifact for the correct ID, certificate policy, provider and native libraries.
-- Measure performance with diagnostics disabled on the same emulator. Alternate cold and warm launches. Record visible feedback, readiness, CPU, PSS, missed frames, transfer sizes and failures. Include the service process for Lite. Record installed bytes separately using `installed-size`.
+- Packaging. Check the applet's package ID, version, signing policy, bundled renderer, native libraries and launcher entry. Verify the Dev name ends in "(Dev)". Inspect release artifacts offline only when requested.
+- Measure performance with diagnostics disabled on the same emulator. Alternate cold and warm launches. Record visible feedback, readiness, CPU, PSS, missed frames, transfer sizes and failures. Record installed bytes separately using `installed-size`.
 
 ## Contract matrix
 

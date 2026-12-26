@@ -1,7 +1,7 @@
-# Distribution and identity
+# Applet identity
 
-Choose the distribution at build time. Use one screen implementation and client API. [How it works](../../README.md#how-it-works) explains where the renderer runs.
+An applet includes its renderer and runs independently. Use the default build. Keep one screen implementation and client API. See [how it works](../../README.md#how-it-works).
 
-- **Names and icons.** Every Dev build adds "(Dev)" to its app name, as in Moksha (Dev). Production builds use the plain name. The Moksha icon and the Lite badge are a white wheel on maroon in production and a maroon wheel on beige in Dev, drawn from the [chakra logo](../../brand/README.md). Keep this for every new applet and never add "Lite" or "Standalone" to a name.
+Keep the product name. Dev builds append "(Dev)" and production builds use the plain name. Check the launcher mask in both color schemes. The Moksha app uses a maroon wheel on beige in Dev and a white wheel on maroon in production. Follow the [logo reference](../../brand/README.md).
 
-Users can hide the Lite badge per applet in Settings, Runtime. Check the launcher mask, both color schemes and the toggle. Compare package ID, signer and version code before proposing an upgrade. Installing another variant creates separate sessions, files and drafts. See [builds](../../docs/building.md) and the [device checklist](../skills/moksha-verify/device-checklist.md).
+Match the exact application ID printed by the default build, signer and version code before upgrading. A label or suffix alone cannot identify the package. Switching IDs creates separate sessions, files and drafts. Never install a second copy to work around an upgrade problem. See the [device checklist](../skills/moksha-verify/device-checklist.md).

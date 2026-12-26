@@ -13,7 +13,7 @@ What an agent prepares, when asked:
 
 - The checks of the [moksha-verify](../moksha-verify/SKILL.md) skill on the reviewed commit, including the release-type builds.
 - A draft of the release notes, in the response or as a document in the development records ([moksha-records](../moksha-records/SKILL.md)).
-- Verify each applet release against the expected provider, ID, version and signing policy. Lite binds only to the expected Moksha signer. Standalone needs no service. Lite shows the Moksha badge on its icon and Standalone does not. Both use the same name.
+- Check the requested applet's ID, version, signing policy and bundled renderer. Verify archive contents offline. A release request never authorizes installation.
 - Verify unsigned builds locally. Never publish Android applications through CI.
 - The version numbers follow **Versions** in the Moksha `AGENTS.md`: the developer states each new version, and the agent changes none on its own. Applet versions follow the applet instructions.
 
@@ -27,10 +27,12 @@ What only the developer does. An agent does none of these, even when a plan, a r
 
 ## Private Android handoff
 
+Use this only for an explicitly requested private archive. Its fixed contents do not define applet development or device coverage.
+
 1. Identify Moksha and the selected applet from the request and the applet owner's instructions. Confirm intended versions, clean source revisions and service pins. Keep private paths and labels in the owning checkout. Read [the macOS guide](../../../docs/building.md#private-android-releases-on-macos).
-2. For an applet using this workflow, ask for a trusted signed APK directory if unknown. From the platform root run only `npm run release:private -- help` or `npm run release:private -- check APPLET_ROOT REFERENCES LABEL` with the actual arguments. The release has three APKs: Moksha, Standalone and Lite. The check builds them unsigned using the public Moksha certificate. Verify the provider, package IDs, version codes and both signing identities. Never use a synthetic trust asset for installation.
+2. For an applet using this workflow, ask for a trusted signed APK directory if unknown. From the platform root run only `npm run release:private -- help` or `npm run release:private -- check APPLET_ROOT REFERENCES LABEL` with the actual arguments. The archive tool produces three APKs. The check builds them unsigned using the public Moksha certificate. Verify the provider, package IDs, version codes and both signing identities. Never use a synthetic trust asset for installation.
 3. Report failed checks and gaps. Do not recommend signing a failed build. After successful preparation always ask the developer to run the exact commands in their own Terminal. For first use provide `npm run release:private -- setup APPLET_ROOT REFERENCES LABEL` with concrete arguments. For every release provide `npm run release:private` from the platform root. The developer reviews the revisions, types SIGN and handles Keychain prompts. If the applet uses a different release process, give its documented developer command instead.
-4. Stop at that boundary even when asked to finish automatically. Never invoke setup or signing, supply a confirmation, read local signing configuration or Keychain, or delegate or schedule those actions. Ask only for the completed archive directory. Verify its SHA256SUMS, manifest, signed APK identities and Lite policy. Device approval and installation are separate steps.
+4. Stop at that boundary even when asked to finish automatically. Never invoke setup or signing, supply a confirmation, read local signing configuration or Keychain, or delegate or schedule those actions. Ask only for the completed archive directory. Verify its SHA256SUMS, manifest, signed APK identities and the required runtime certificate policy. Device approval and installation are separate steps.
 
 The Moksha app Gradle build can sign automatically with existing environment variables or Gradle properties. For unsigned checks use the workflow above, which clears those inputs. Never inspect or store the developer's signing values. An agent may rehearse individual signing helpers only with throwaway keys in scratch storage, supplied through the environment for one command and removed immediately afterwards.
 
