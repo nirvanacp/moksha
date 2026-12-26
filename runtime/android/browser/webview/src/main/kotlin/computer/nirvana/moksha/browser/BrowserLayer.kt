@@ -220,10 +220,11 @@ class BrowserLayer private constructor(
             // by its own window has nothing to give.
             override fun getAccessibilityNodeProvider() = if ((front || inPlace == InPlace.TOUCH) && popup?.decided != true) super.getAccessibilityNodeProvider() else null
         }
+        // Reset while active is null so the setter cannot read settings before profile selection.
+        blocking = NetBlock.NONE
         active = next
         front = false
         leaving = false
-        blocking = NetBlock.NONE
         val progress = PageLoad(next) {
             if (next === active) {
                 root.invalidate()
