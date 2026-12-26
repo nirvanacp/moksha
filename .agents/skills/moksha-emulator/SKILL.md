@@ -11,7 +11,16 @@ The rules in **Devices** of the Moksha `AGENTS.md` always apply: one emulator pe
 
 Within authorized scope identify the assigned device, installed variants, version codes, intended changes and final inventory. Match the exact application ID from the default build. Do not inspect production without explicit permission. Ask separately for each phone operation and before any data loss under the root rules. Keep temporary checks identifiable. At completion compare the authorized inventory to the intended state, remove temporary installs within permissions and report retained apps and any outstanding cleanup.
 
-## 1. Run the cleanup when it is due
+## 1. Reserve capacity before starting an emulator
+
+Run at most **three Android emulators per host** across all threads and worktrees. Count every running or starting Android emulator, including offline ones and AVDs outside Moksha. Powered-off AVDs and physical devices do not count. A phone requires an explicit request and separate approval for each install, upgrade or removal.
+
+1. Call `device_list`. Reuse your own running emulator. A handoff name alone does not establish ownership of a booted device. If more than three are already running, report the excess and defer new starts. Never stop another thread's emulator.
+2. Before cleanup, creation or any start (including a restart), serialize these steps on the device host. Run `mkdir "$HOME/.android/.moksha-emulator-start"` once. Only the thread whose command succeeds holds the lock. If it already exists, continue independent work and retry later. Never remove another thread's lock. Report a suspected abandoned lock to the developer.
+3. While holding the lock, refresh `device_list` and check host emulator processes for starts or offline devices missing from discovery. Count each instance once. If discovery is incomplete or the count is uncertain, defer. At three, do not create or start another AVD, even if a powered-off one is available. Release the lock, continue non-device work and recheck before verification. Report pending checks if capacity stays full.
+4. Below three, keep the lock through cleanup, selection and `device_open`. After a timeout, check whether the process started before retrying. Release your lock with `rmdir "$HOME/.android/.moksha-emulator-start"` as soon as the instance is counted or the launch has definitively failed. Release it on every exit before launch too. Never hold it during app testing. If a launch remains pending and invisible, keep the lock and report the unresolved start.
+
+### Run the cleanup when it is due
 
 Each emulator takes several gigabytes, so the verification AVDs expire on a 3-day cycle: every 3 days the two most recently used ones stay and the rest are deleted. The cycle covers only `Moksha_Verify_API_37_<n>`; never delete any other AVD, such as `Medium_Phone`.
 
@@ -20,14 +29,13 @@ Each emulator takes several gigabytes, so the verification AVDs expire on a 3-da
 3. Exclude any name that does not match `^Moksha_Verify_API_37_[0-9]+$` exactly. Keep the first two. Delete each other one with `"$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" delete avd -n <name>`, unless it is booted: an AVD that `adb -s <serial> emu avd name` reports for a serial in `adb devices` belongs to a running thread and stays until the next cycle.
 4. `touch ~/.android/avd/.moksha-avd-cleanup` to start the next 3-day cycle, and name the deleted AVDs in the response.
 
-A deleted AVD loses its installs and signed-in sessions.
+A deleted AVD loses its installs and signed-in sessions. Exclude starting and offline instances from deletion too. Skip cleanup if you cannot identify every running instance.
 
 ## 2. Get an emulator
 
-- If your thread already has one open (`open` in `device_list`), or your workspace reference names one, reuse it.
-- Otherwise call `device_list`, pick an Android emulator with `booted: false` and `physical: false`, and open it with `device_open`.
+- Only after the capacity check, pick a stopped Android emulator with `booted: false` and `physical: false`. Exclude starting and offline instances. Prefer the assigned AVD when available. Open it with `device_open`.
 - An emulator is in use when it is booted and not open in your own thread's Device panel. Treat it as another thread's, or the developer's, even when it looks idle.
-- When every emulator is in use, create a new one instead of sharing: a new AVD named `Moksha_Verify_API_37_<n>`, using the next free `<n>` among the `Moksha_Verify_API_37_*` AVDs, with this system image and device profile:
+- If every emulator is in use and fewer than three are running or starting, create a new AVD named `Moksha_Verify_API_37_<n>`, using the next free `<n>` among the `Moksha_Verify_API_37_*` AVDs, with this system image and device profile:
 
   ```sh
   "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd -n Moksha_Verify_API_37_<n> -k "system-images;android-37.0;google_apis_playstore;arm64-v8a" -d medium_phone
