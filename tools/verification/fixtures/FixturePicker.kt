@@ -27,7 +27,10 @@
             else -> null
         }
         window.decorView.post {
-            checkNotNull(page(window.decorView)).evaluateJavascript("document.body.dataset.owner='second'") {
+            // The simulated sign-in survives replacement of the current document.
+            checkNotNull(page(window.decorView)).evaluateJavascript(
+                "sessionStorage.fixtureOwner='second'; document.body.dataset.owner='second'"
+            ) {
                 check(activityResultRegistry.dispatchResult(requestCode, RESULT_OK, android.content.Intent().setData(uri)))
             }
         }

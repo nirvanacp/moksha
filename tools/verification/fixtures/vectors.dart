@@ -3,9 +3,9 @@ void check(bool ok) {
   if (!ok) throw StateError(step);
 }
 
-Future<void> until(bool Function() ready) async {
+Future<void> until(FutureOr<bool> Function() ready) async {
   for (var i = 0; i < 300; i++) {
-    if (ready()) return;
+    if (await ready()) return;
     await Future<void>.delayed(const Duration(milliseconds: 20));
   }
   throw StateError(step);
@@ -175,7 +175,9 @@ Future<void> vectors() async {
     check(e.fault.code == 'permissionDenied');
   }
   step = 'owner';
-  check(await client.verifyAccount('main'));
+  // The old document loses proof before the replacement can answer.
+  await until(() => accounts.length >= 2 && !accounts.last.verified);
+  await until(() => client.verifyAccount('main'));
   await until(() => accounts.length >= 3 && accounts.last.verified);
   check(
     !accounts[accounts.length - 2].verified &&
