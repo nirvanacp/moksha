@@ -155,7 +155,9 @@ class EndpointTest {
             assertTrue(ready.get(30, TimeUnit.SECONDS))
             lateinit var port: WebsitePort
             lateinit var bridge: RendererBridge
-            val live = CompletableFuture<Unit>()
+            val live = java.util.concurrent.LinkedBlockingQueue<String>()
+            val owner = java.util.concurrent.atomic.AtomicReference("a")
+            fun awaitPage() = assertEquals("Live", live.poll(10, TimeUnit.SECONDS))
             val privateEvent = CompletableFuture<JSONObject>()
             val terminal = mutableListOf<JSONObject>()
             lateinit var session: String
@@ -184,19 +186,32 @@ class EndpointTest {
                 port = WebsitePort(page, bridge, "main", 1, origin, script, { event ->
                     val body = event.getJSONObject("body")
                     if (event.getString("operation") == "status") terminal.add(event)
-                    else if (body.getLong("ownerEpoch") == 0L) live.complete(Unit) else privateEvent.complete(body)
+                    else if (body.getLong("ownerEpoch") == 0L) {
+                        live.offer(body.getJSONObject("upserts").getJSONObject("first").getString("label"))
+                    } else privateEvent.complete(body)
                 },
-                    { error -> live.completeExceptionally(IllegalStateException(error)) }, gate, "local", hidden = { page.isShown })
+                    { error -> live.offer(error) }, gate, "local", hidden = { page.isShown })
                 assertTrue(JSONObject(bridge.request("""{
                   "contract":1,"id":"2","kind":"request","operation":"observe","timeoutMs":1000,"session":"$session",
                   "body":{"query":{"context":"main","feed":"rows","arguments":{},"ownerScope":"memory",
                   "projection":["label"],"cache":"memory"},"range":{"start":0,"end":1}}
                 }""")).has("body"))
                 assertEquals("ownerChanged", subscribe(3).getJSONObject("body").getString("code"))
-                page.loadDataWithBaseURL("$origin/", "<body data-owner='a'><main>Live</main></body>", "text/html", "UTF-8", "$origin/")
+                // Serve the current identity on reload, just as a site would after switching accounts.
+                page.webViewClient = object : android.webkit.WebViewClient() {
+                    private var generation = 1L
+                    override fun onPageStarted(view: android.webkit.WebView, url: String, icon: android.graphics.Bitmap?) {
+                        port.navigating(++generation)
+                    }
+
+                    override fun shouldInterceptRequest(view: android.webkit.WebView, request: android.webkit.WebResourceRequest) =
+                        android.webkit.WebResourceResponse("text/html", "UTF-8",
+                            "<body data-owner='${owner.get()}'><main>Live</main></body>".byteInputStream())
+                }
+                page.loadUrl("$origin/")
             }
             try {
-                live.get(10, TimeUnit.SECONDS)
+                awaitPage()
                 val initial = CompletableFuture<String?>()
                 val late = CompletableFuture<String?>()
                 scenario.onActivity { activity ->
@@ -207,9 +222,10 @@ class EndpointTest {
                     port.confirmAccount { proof -> late.complete(proof?.owner) }
                 }
                 assertEquals("a", initial.get(10, TimeUnit.SECONDS))
-                assertEquals("b", late.get(10, TimeUnit.SECONDS))
-                change("a")
+                assertNull(late.get(10, TimeUnit.SECONDS))
+                awaitPage()
                 val first = checkNotNull(verify())
+                assertEquals("a", first.owner)
                 LaunchCache(instr.targetContext, app, gate).use { cache ->
                     assertTrue(cache.save(query, first, "1", rows, null))
                     val retired = CompletableFuture<OwnerGate.Proof?>()
@@ -258,8 +274,12 @@ class EndpointTest {
                         assertEquals("ownerChanged", event.getJSONObject("body").getString("code"))
                         assertEquals(1, cleared)
                     }
+                    owner.set("b")
                     change("b")
+                    assertNull(verify())
+                    awaitPage()
                     val other = checkNotNull(verify())
+                    assertEquals("b", other.owner)
                     scenario.onActivity {
                         assertEquals(1, cleared)
                         assertFalse(active.applyFeed(body, null))

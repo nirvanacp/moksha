@@ -1103,7 +1103,7 @@ class HostData(context: Context, private val ui: Ui, private val previews: Previ
             return item
         }
 
-        /** "hacker-news #42 · 2 h ago". */
+        /** "news-reader #42 · 2 h ago". */
         private fun place(repo: String?, number: Int, at: Long): String {
             val ago = Copy.ago(at)
             return shortName(repo) + " #" + number + (if (ago == null) "" else " · " + ago)

@@ -1,12 +1,13 @@
-// The network tap and resource blocking for a website context in Android WebView. `WebViewPage`
-// puts this script in front of the applet's page agent in one document-start script, on the
-// context's declared origins only, so it runs in every top-level document there before the agent
-// and before any website script.
+// The network tap and resource blocking for a website context in Android WebView. `WebViewPage` in
+// the Moksha app and `EmbeddedAssets` in a native applet put this script in front of the applet's
+// page agent in one document-start script, on the context's declared origins only, so it runs in
+// every top-level document there before the agent and before any website script.
 //
 // Contract, the same as GeckoView's `bridge.js` gives:
 //
 //   window.__mokshaNet = {
 //     tap(patterns: string[], handler: (r: { url, method, status, body: string }) => void): () => void,
+//     tapSocket(patterns: string[], handler: (e: { url, event: "open" | "message" | "close", data? }) => void): () => void,
 //     holdMedia(on: boolean): void,  // Pause audio and video only while covered.
 //     block(rule: { types?: ("image" | "media" | "font")[], urls?: string[] }): void,
 //   }
@@ -26,10 +27,18 @@
 // - Early responses: from document start responses are kept, up to 8 MiB. The early window ends
 //   when the agent script has run, or after 10 s; then each tap made by that time gets its
 //   matches, in arrival order.
+// - `tapSocket`: `handler` gets a copy of what this document's own WebSockets receive, in order for
+//   each socket, when the address without its query contains one of `patterns`. `data` is a string
+//   or an ArrayBuffer of its own. What the page sends is never copied. A tap sees sockets made
+//   before and after it, from then on; nothing is kept for later. A message over 4 MiB, or one that
+//   arrives or would be handed over while the page shows a protected field, is dropped. While reading
+//   blobs, each socket queues up to 1,024 messages and 16 MiB. WebView only.
 // - `block`: sends the rule to the shell, which answers matching requests of this hidden page with
 //   an empty response (`types` image through WebView's image switch, media and font by request;
 //   `urls` as `*` globs on the whole URL). The rule replaces the last one, holds for this document,
-//   and is lifted while the website is shown. An array is taken as `{ types }`.
+//   and is lifted while the website is shown. An array is taken as `{ types }`. While films are
+//   blocked and the website is covered, the page's own `fetch` for a film file learns of it BLOCKED_MS
+//   late, or as soon as the page gives up, the website is shown or the rule goes. Some players ask again the moment they get nothing, and would never rest.
 //
 // The page agent reads `window.__mokshaNet` once at document start (`startAgent` in the SDK's
 // page agent) and deletes it. The property is non-enumerable and removes itself on that first read,
@@ -42,7 +51,11 @@
   if (!bridge || typeof bridge.postMessage !== "function") return;
 
   const BODY_MAX = 4 * 1024 * 1024;
+  /** Socket messages of one socket that wait for a blob to be read. */
+  const QUEUED_MAX = 4 * BODY_MAX;
+  const QUEUED_MESSAGES_MAX = 1024;
   const EARLY_MS = 10000;
+  const BLOCKED_MS = 10000;
   const EARLY_MAX = 8 * 1024 * 1024;
   const BLOCK_MESSAGE = "moksha.net.block";
   const DOCUMENT_MESSAGE = "moksha.net.document";
@@ -62,14 +75,22 @@
   const includes = String.prototype.includes;
   const toLowerCase = String.prototype.toLowerCase;
   const toUpperCase = String.prototype.toUpperCase;
+  const split = String.prototype.split;
   const NativeURL = URL;
   const NativeRequest = window.Request;
+  const NativePromise = Promise;
   const reject = Promise.reject.bind(Promise);
+  // Whether films are blocked, and the answers about them that wait for their turn.
+  let blocksMedia = false;
+  const FILM = /^[^?#]*\.(?:mp4|m4v|m4s|m4a|mov|webm|mkv|ogg|ogv|oga|opus|mp3|aac|wav|flac|ts)(?:[?#]|$)/i;
+  const isMatch = RegExp.prototype.test;
+  const resting = new Set();
   const NativeProxy = Proxy;
   const NativeWeakMap = WeakMap;
   const mapGet = WeakMap.prototype.get;
   const mapSet = WeakMap.prototype.set;
   const addListener = EventTarget.prototype.addEventListener;
+  const removeListener = EventTarget.prototype.removeEventListener;
   const xhrProto = XMLHttpRequest.prototype;
   const xhrOpen = xhrProto.open;
   const xhrSend = xhrProto.send;
@@ -99,7 +120,8 @@
   const blobText = Blob.prototype.text;
   const byteLength = Object.getOwnPropertyDescriptor(ArrayBuffer.prototype, "byteLength").get;
 
-  const fail = (what, error) => { try { call(logError, console, "Moksha net: " + what, error); } catch { /* Nothing to log to. */ } };
+  // Errors can include a response body. Only log the fixed operation label.
+  const fail = what => { try { call(logError, console, "Moksha net: " + what); } catch { /* Nothing to log to. */ } };
   const absolute = url => { try { return new NativeURL(String(url), location.href).href; } catch { return ""; } };
   const has = (text, part) => call(includes, text, part);
 
@@ -153,6 +175,9 @@
   const headersOf = requestGet("headers");
   const urlOf = requestGet("url");
   const methodOf = requestGet("method");
+  const signalOf = requestGet("signal");
+  const abortedOf = Object.getOwnPropertyDescriptor(AbortSignal.prototype, "aborted").get;
+  const reasonOf = Object.getOwnPropertyDescriptor(AbortSignal.prototype, "reason").get;
   const wantsBody = url => {
     for (let i = 0; i < taps.length; i++) if (taps[i].requestBody && matches(url, taps[i].patterns)) return true;
     return false;
@@ -196,8 +221,8 @@
           copy.requestBody = request.body;
         }
         const result = tap.handler(copy);
-        if (result && typeof result.then === "function") call(then, result, undefined, error => fail("a tap handler failed", error));
-      } catch (error) { fail("a tap handler failed", error); }
+        if (result && typeof result.then === "function") call(then, result, undefined, () => fail("a tap handler failed"));
+      } catch { fail("a tap handler failed"); }
     }
   };
   function endEarly() {
@@ -257,15 +282,15 @@
               const url = call(xhrUrl, self) || request.url;
               if (!wanted(url)) return;
               const body = xhrBody(self);
-              if (typeof body === "string") later(() => { try { deliver(url, request.method, status, body, sentAt, requestBody); } catch (error) { fail("an XHR copy failed", error); } }, 0);
+              if (typeof body === "string") later(() => { try { deliver(url, request.method, status, body, sentAt, requestBody); } catch { fail("an XHR copy failed"); } }, 0);
               else if (body) call(then, body, text => deliver(url, request.method, status, text, sentAt, requestBody), () => { /* Not copied. */ });
-            } catch (error) { fail("an XHR copy failed", error); }
+            } catch { fail("an XHR copy failed"); }
           }, { once: true });
         }
       } catch { /* Not copied. */ }
       return apply(target, self, args);
     });
-  } catch (error) { fail("XMLHttpRequest not wrapped", error); }
+  } catch { fail("XMLHttpRequest not wrapped"); }
 
   // The response as text, a promise of it for a blob, or null. Binary types only when the server
   // calls the body text; a document response is not copied.
@@ -295,10 +320,30 @@
       const result = apply(target, self, [request]);
       try {
         if (wanted(url)) call(then, result, response => copyFetch(response, url, method, sentAt, requestBody), () => { /* The page sees the same failure. */ });
-      } catch (error) { fail("a fetch copy failed", error); }
-      return result;
+      } catch { fail("a fetch copy failed"); }
+      if (!blocksMedia || method !== "GET" || !call(isMatch, FILM, url)) return result;
+      return call(then, result, response => call(responseStatus, response) === 204 ? rest(request, () => response) : response,
+        error => rest(request, () => { throw error; }));
     });
-  } catch (error) { fail("fetch not wrapped", error); }
+  } catch { fail("fetch not wrapped"); }
+
+  // A blocked film: the page gets `outcome` only after a rest. To a page of another origin than the film's, it is a failure.
+  function rest(request, outcome) {
+    if (!pacing()) return outcome();
+    const signal = call(signalOf, request);
+    return call(then, new NativePromise(resolve => {
+      if (call(abortedOf, signal)) return resolve();
+      const wake = () => {
+        cancelLater(timer);
+        resting.delete(wake);
+        call(removeListener, signal, "abort", wake);
+        resolve();
+      };
+      const timer = later(wake, BLOCKED_MS);
+      resting.add(wake);
+      call(addListener, signal, "abort", wake);
+    }), () => { if (call(abortedOf, signal)) throw call(reasonOf, signal); return outcome(); });
+  }
 
   function copyFetch(response, url, method, sentAt, requestBody) {
     try {
@@ -312,8 +357,109 @@
       if (call(responseBody, response) === null) { deliver(finalUrl, method, status, "", sentAt, requestBody); return; }
       const copy = call(responseClone, response);
       readCapped(call(responseBody, copy), text => deliver(finalUrl, method, status, text, sentAt, requestBody));
-    } catch (error) { fail("a fetch copy failed", error); }
+    } catch { fail("a fetch copy failed"); }
   }
+
+  // WebSocket: the page gets the browser's own socket, with one listener added. Its binaryType is
+  // read from each message and never set.
+  const socketTaps = [];
+  try {
+    const NativeSocket = window.WebSocket;
+    const construct = Reflect.construct;
+    const socketUrl = Object.getOwnPropertyDescriptor(NativeSocket.prototype, "url").get;
+    const messageData = Object.getOwnPropertyDescriptor(MessageEvent.prototype, "data").get;
+    const bufferSlice = ArrayBuffer.prototype.slice;
+    const blobBuffer = Blob.prototype.arrayBuffer;
+    const charCodeAt = String.prototype.charCodeAt;
+    const tell = (url, event, data, taps) => {
+      if (event === "message" && !safeDocument()) return;
+      for (const tap of taps) {
+        if (!socketTaps.includes(tap)) continue;
+        try {
+          const result = tap.handler(event === "message" ? { url, event, data: typeof data === "string" ? data : call(bufferSlice, data, 0) } : { url, event });
+          if (result && typeof result.then === "function") call(then, result, undefined, () => fail("a socket tap handler failed"));
+        }
+        catch { fail("a socket tap handler failed"); }
+      }
+    };
+    // The length of a text in UTF-8, counted no further than needed to know whether it is too long.
+    const textBytes = (text, exact = false) => {
+      if (text.length > BODY_MAX || !exact && text.length * 3 <= BODY_MAX) return text.length;
+      let bytes = text.length;
+      for (let i = 0; i < text.length && bytes <= BODY_MAX; i++) {
+        const unit = call(charCodeAt, text, i);
+        // Half of a pair is two of the four bytes the pair takes.
+        if (unit > 0x7f) bytes += unit > 0x7ff && (unit < 0xd800 || unit > 0xdfff) ? 2 : 1;
+      }
+      return bytes;
+    };
+    const watchSocket = socket => {
+      const url = call(split, call(socketUrl, socket), "?")[0];
+      // Reading a blob takes a moment, so whatever comes after it waits its turn.
+      let last = null;
+      let queued = 0;
+      let messages = 0;
+      let warned = false;
+      const listening = () => socketTaps.filter(tap => matches(url, tap.patterns));
+      const next = (event, data, taps = listening(), size = 0) => {
+        const blob = data instanceof Blob;
+        if (!last && !blob) return tell(url, event, data, taps);
+        if (event === "message") {
+          if (messages >= QUEUED_MESSAGES_MAX || queued + size > QUEUED_MAX) {
+            if (!warned) fail("socket queue full, dropping copies");
+            warned = true;
+            return;
+          }
+          // Only delayed deliveries need a snapshot before the site can change its buffer.
+          if (data instanceof ArrayBuffer) data = call(bufferSlice, data, 0);
+          messages++;
+          queued += size;
+        }
+        const before = last;
+        const turn = last = (async () => {
+          try {
+            await before;
+            tell(url, event, blob ? await call(blobBuffer, data) : data, taps);
+          } catch { fail("a socket copy failed"); }
+          finally {
+            if (event === "message") {
+              queued -= size;
+              messages--;
+            }
+            if (last === turn) {
+              last = null;
+              warned = false;
+            }
+          }
+        })();
+      };
+      call(addListener, socket, "open", () => next("open"));
+      call(addListener, socket, "close", () => next("close"));
+      call(addListener, socket, "message", event => {
+        try {
+          // Who may have a message, and whether, is settled as it arrives. It may wait its turn after that.
+          const taps = listening();
+          if (taps.length === 0 || !safeDocument()) return;
+          const data = call(messageData, event);
+          const buffer = data instanceof ArrayBuffer;
+          const waits = last || !(typeof data === "string" || buffer);
+          const size = typeof data === "string" ? textBytes(data, waits) : buffer ? call(byteLength, data) : call(blobSize, data);
+          if (size > BODY_MAX) return;
+          next("message", data, taps, size);
+        } catch { fail("a socket copy failed"); }
+      });
+    };
+    const Socket = new NativeProxy(NativeSocket, {
+      construct(target, args, newTarget) {
+        const socket = construct(target, args, newTarget === Socket ? target : newTarget);
+        try { watchSocket(socket); } catch { fail("a socket is not copied"); }
+        return socket;
+      },
+    });
+    call(mapSet, masks, Socket, NativeSocket);
+    window.WebSocket = Socket;
+    NativeSocket.prototype.constructor = Socket;
+  } catch { fail("WebSocket not wrapped"); }
 
   function readCapped(stream, done) {
     const reader = call(getReader, stream);
@@ -331,16 +477,16 @@
   }
 
   // Blocking goes to the shell on the bridge, as the page agent's own messages do.
-  const send = message => { try { call(post, bridge, stringify(message)); } catch (error) { fail("the shell is not reachable", error); } };
+  const send = message => { try { call(post, bridge, stringify(message)); } catch { fail("the shell is not reachable"); } };
   send({ type: DOCUMENT_MESSAGE });
 
   // Subscribe only for documents that opt in. Wait for the shell's first answer: a
   // navigation may have replaced a document while the website was already revealed.
   const pause = HTMLMediaElement.prototype.pause;
   const select = Document.prototype.querySelectorAll;
-  const removeListener = EventTarget.prototype.removeEventListener;
   let hold = false;
   let covered = false;
+  let listening = false;
   const pausedByHold = () => hold && covered && !document.fullscreenElement;
   function pauseMedia(element) {
     if (element instanceof HTMLMediaElement && !element.paused) call(pause, element);
@@ -354,29 +500,43 @@
     if (pausedByHold()) pauseMedia(event.target);
   }
   function visibility(event) {
-    if (event.data === '{"type":"moksha.media.shown"}') covered = false;
+    if (event.data === '{"type":"moksha.media.shown"}') {
+      covered = false;
+      wakeAll();
+    }
     if (event.data === '{"type":"moksha.media.covered"}') {
       covered = true;
       pausePlaying();
     }
   }
+  // A blocked film is answered late only while nobody sees the page.
+  function pacing() { return blocksMedia && covered; }
+  function wakeAll() { for (const wake of [...resting]) wake(); }
   function subscribe() {
-    send({ type: "moksha.net.holdMedia", on: hold });
+    send({ type: "moksha.net.holdMedia", on: listening });
   }
   function restored(event) { if (event.persisted) subscribe(); }
+  // Both the hold and the rest need to know whether the website is covered.
+  function listen() {
+    const on = hold || blocksMedia;
+    if (on === listening) return;
+    listening = on;
+    covered = false;
+    call(on ? addListener : removeListener, window, "pageshow", restored);
+    if (on) bridge.addEventListener("message", visibility);
+    else bridge.removeEventListener("message", visibility);
+    subscribe();
+  }
 
   const api = {
     holdMedia(on) {
       if (hold === on) return;
       hold = on;
-      covered = false;
-      const listen = hold ? addListener : removeListener;
-      call(listen, document, "play", onPlay, true);
-      call(listen, document, "fullscreenchange", pausePlaying, true);
-      call(listen, window, "pageshow", restored);
-      if (hold) bridge.addEventListener("message", visibility);
-      else bridge.removeEventListener("message", visibility);
-      subscribe();
+      const change = hold ? addListener : removeListener;
+      call(change, document, "play", onPlay, true);
+      call(change, document, "fullscreenchange", pausePlaying, true);
+      listen();
+      pausePlaying();
     },
     tap(patterns, handler, options) {
       if (typeof handler !== "function" || !Array.isArray(patterns)) return () => {};
@@ -389,11 +549,27 @@
         if (at >= 0) taps.splice(at, 1);
       };
     },
+    tapSocket(patterns, handler) {
+      if (typeof handler !== "function" || !Array.isArray(patterns)) return () => {};
+      const list = patterns.filter(pattern => typeof pattern === "string" && pattern !== "");
+      if (list.length === 0) return () => {};
+      const tap = { patterns: list, handler };
+      socketTaps.push(tap);
+      return () => {
+        const at = socketTaps.indexOf(tap);
+        if (at >= 0) socketTaps.splice(at, 1);
+      };
+    },
     block(rule) {
       const given = Array.isArray(rule) ? { types: rule } : rule || {};
       const types = Array.from(given.types || [], String).filter(type => BLOCKABLE.includes(type));
       const urls = Array.from(given.urls || [], String).filter(Boolean);
+      if (urls.length > 64 || urls.some(url => url.length > 512 || url.split("*").length > 9))
+        throw new RangeError("net.block takes at most 64 URL patterns of 512 characters, with 8 wildcards each");
+      blocksMedia = types.includes("media");
       send({ type: BLOCK_MESSAGE, types, urls });
+      if (!blocksMedia) wakeAll();
+      listen();
     },
   };
 

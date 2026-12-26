@@ -14,7 +14,7 @@ Setup installs locked dependencies, builds local packages and installs branch ho
 
 ## Build a native Android applet
 
-Standalone is the default. Lite uses the same screen and page adapter. Its separate app ID and profile allow both builds to coexist. The CLI still uses `--mode embedded` to select native project generation. Select the renderer with `--runtime embedded` for Standalone or `--runtime shared` for Lite. For rollout and release checks use `--runtime all`. A Lite release requires the public SHA-256 fingerprint of the installed Moksha app’s signing certificate in `MOKSHA_RUNTIME_RELEASE_SHA256`. Use lowercase hexadecimal without separators.
+Use the default build for development and verification. It bundles the renderer and produces one Dev APK. Keep the generated application ID stable so updates preserve data.
 
 Set `ANDROID_HOME` to your Android SDK directory. Start from the prepared checkout. Choose a new target directory. Use `kotlin` for Compose, `java` for Views, `react-native` for React Native or `flutter` for Dart. Install JDK 17 and Android SDK 37. React Native uses NDK 28.2.13676358 and CMake 3.22.1. Flutter needs the `flutter` command with Dart 3.6 or later. Run `npm run build:local` before generating projects.
 
@@ -33,7 +33,7 @@ For Kotlin and Java, edit the Activity in `src/main/java/applet/`. Run `applet b
 
 For confirmed actions, call `verifyAccount` and then `actionRevision` for the command and target. The evidence reader must return the current decimal revision before input. After input it must independently read a newer revision, target, submission ID, attempt ID and acceptance. Keep the full submission identity for recovery. An uncertain outcome requires reconciliation before another attempt.
 
-Run `npm run check:sdks` from Moksha to build all four standalone sample apps in temporary directories. For the combined emulator gate, assemble Moksha (Dev) first. Use an assigned disposable emulator with empty Dev and sample slots. The runner installs and removes its own samples and exercises the generated Android projects, upgrades and invalid replacements.
+Run `npm run check:sdks` from Moksha to build all four sample apps in temporary directories. For the combined emulator gate, assemble Moksha (Dev) first. Use an assigned disposable emulator with empty Dev and sample slots. The runner installs and removes its own samples and exercises the generated Android projects, upgrades and invalid replacements.
 
 ```sh
 ANDROID_SERIAL="$serial" npm run verify:android -- --suite sdks --device "$serial" --application computer.nirvana.moksha.dev
@@ -49,9 +49,9 @@ Build the default Kotlin and Java samples in different empty directories. Verify
 MOKSHA_DISPOSABLE_SAMPLES=1 ANDROID_SERIAL="$serial" npm run verify:android -- --suite consumers --device "$serial" --application computer.nirvana.moksha.dev
 ```
 
-For Kotlin and Java, run `applet build` first and then use `android/gradlew -p <sample-directory> assembleRelease` to build an unsigned release APK. Keep signing and distribution separate.
+Use the [release procedure](.agents/skills/moksha-release/SKILL.md) only for an explicit release request.
 
-### Standalone session isolation
+### Applet session isolation
 
 Build the Moksha (Dev) APK first. On the assigned API 37 emulator, leave the Dev slot empty. The isolation suite builds two disposable apps and uses a local HTML page to set a synthetic session in one profile. It checks the other profile before and after installing the Moksha app, rotates the display, opens split screen and checks that one app keeps working after the others are removed. The runner removes its own installs. No packager or website login is needed.
 
@@ -89,13 +89,13 @@ Unit tests stay beside the code they cover. See [integration checks](tests/READM
 
 ## Testing on a device
 
-Develop and test in Moksha (Dev), and leave the production app alone. Pass `--application computer.nirvana.moksha.dev` to the platform verification driver. For rollout and release checks run the `native-matrix`, `provider`, `provider-service` and `shell` suites on a disposable emulator. Use one relevant provider for daily feature checks.
+Install only the default applet Dev APK for an applet check. Leave production alone. Pass `--application computer.nirvana.moksha.dev` to the platform verification driver. Install Moksha (Dev) only for shell checks or a platform suite that requires it.
 
 Use an emulator. An Android 8.0 or later image works; the team tests on API 37 Google Play images. Pass the serial to every command (`adb -s <serial>`, `--device <serial>`, `ANDROID_SERIAL=<serial>` for Gradle), because Gradle installs on every connected device otherwise. Keep remote inspection out of release builds.
 
 ### Optimized provider verification
 
-For provider packaging changes and release checks, run
+For SDK packaging changes on an empty disposable emulator, run
 `npm run verify:android -- --suite optimized-providers --device "$ANDROID_SERIAL" --application computer.nirvana.moksha.dev`.
 This launches disposable minified Kotlin and Java Dev apps on the selected emulator
 and checks the provider registration in each unsigned release APK offline.

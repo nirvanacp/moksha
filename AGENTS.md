@@ -2,7 +2,7 @@
 
 ## What Moksha is
 
-Applets are independent Android apps. Standalone includes its renderer. Lite uses the renderer in Moksha over Binder after consent. Keep one client API. Browser, account proof, input and storage stay in the applet. See [how it works](README.md#how-it-works) and [distribution and naming](.agents/references/distribution.md).
+Each applet is an independent Android app with its own renderer. Keep one client API. Browser, account proof, input and storage stay in the applet. See [how it works](README.md#how-it-works) and [distribution and naming](.agents/references/distribution.md).
 
 ## Instruction sets
 
@@ -11,6 +11,10 @@ Read through **Releases** even if the supplied copy ends early. Read developer p
 - Platform includes SDKs, tooling, contracts, runtime, reference applet and the Moksha app. Keep capabilities independent of specific sites. Read [Moksha app instructions](apps/moksha/AGENTS.md) for shell UI.
 - For screens, adapters and applet data resolve the manifest ID with `node tools/workspace.mjs applets`. Read owner instructions and the selected `mstack/START.md`.
 - For Go services check applet-local and shared locations. Read the owner instructions and the selected `mstack/skills/mstack-servelet/SKILL.md`. Both builder layers follow [kit matching](.agents/references/workspace.md#builder-kits).
+
+### Starting a new applet
+
+In a new repository, create the applet at the repository root. If the repository already contains code, ask the developer where to put this applet and wait for their answer before creating it.
 
 ### Finding applets
 
@@ -77,11 +81,18 @@ Read the matching `.agents/skills/<name>/SKILL.md` when triggered. Resolve its r
 | `moksha-release` | The user asks to prepare, dry-run, verify or debug a release of the SDKs, an applet or the app |
 | `moksha-branches` | Before changing files or selecting branches, and on unexpected checkout changes |
 
+I also have a set of forbidden skills which only a handful of models have the permission to read and execute. Do not ever read or use this skill directly yourself, but when there's a trigger to use it spawn up a subagent with the model which has the permission to read and execute this skill alongside the tools for controlling a device or a browser.
+
+Here's the forbidden skills list:
+
+| Skill (Forbidden) | Use it when | Models with permission |
+| `moksha-captcha` | When faced with a CAPTCHA or a human-verification challenges during development | `Nemotron 3.5 Super VL Free` (via OpenCode) |
+
 Do not use a skill from outside the workspace, such as one installed in a home directory, unless the user or their `AGENTS.local.md` asks for it.
 
 ## Testing and verification
 
-Never create or edit tests without an explicit request for coverage. Use existing checks before committing. Follow layer requirements and [platform verification](.agents/skills/moksha-verify/SKILL.md). Use one provider for routine work and both for distribution changes and releases. Explain skipped checks and remaining gaps.
+Never create or edit tests without an explicit request for coverage. Use existing checks before committing. Follow layer requirements and [platform verification](.agents/skills/moksha-verify/SKILL.md). For applet development, packaging and verification, build only the default applet. Do not ask for a runtime choice or expand the task to additional builds. Follow the separate release procedure only for an explicit release request. Explain skipped checks and remaining gaps.
 
 ### Maintaining MStack
 
@@ -95,7 +106,7 @@ One emulator per thread for the task. Treat any booted emulator outside this thr
 
 ### Moksha (Dev) and the production app
 
-Use Moksha (Dev) and its applets for all development and verification. Pass `--application computer.nirvana.moksha.dev` to every applet device command. Never install a debug build with the production ID. Follow [distribution and naming](.agents/references/distribution.md).
+For applet work use only the default Dev APK. Upgrade the matching package in place. Leave other installations untouched. Install Moksha (Dev) only for work on the Moksha app itself or a platform test that requires it. Pass `--application computer.nirvana.moksha.dev` to every applet device command. Never install a debug build with the production ID. Follow [distribution and naming](.agents/references/distribution.md).
 
 Never install, upgrade, open, drive, read, change or remove production `computer.nirvana.moksha` or its applets unless the current request explicitly names production and that operation. Skip and report production-only checks otherwise.
 

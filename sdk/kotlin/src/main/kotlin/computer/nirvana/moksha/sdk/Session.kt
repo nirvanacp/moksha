@@ -1,6 +1,7 @@
 package computer.nirvana.moksha.sdk
 
 import android.app.Activity
+import android.content.Context
 import android.view.View
 import android.widget.FrameLayout
 import computer.nirvana.moksha.client.*
@@ -11,11 +12,14 @@ import computer.nirvana.moksha.runtime.LocalService
 import computer.nirvana.moksha.runtime.Submission
 import computer.nirvana.moksha.runtime.FileGrant
 import computer.nirvana.moksha.runtime.WebsiteSheet
+import computer.nirvana.moksha.runtime.PagePlace
+import computer.nirvana.moksha.runtime.SiteOptions
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
 import java.io.Closeable
 import java.util.Collections
 import java.util.concurrent.CompletableFuture
+import org.json.JSONObject
 import kotlin.coroutines.resumeWithException
 
 private suspend fun <T> CompletableFuture<T>.awaitResult(release: (T) -> Unit = {}): T =
@@ -53,9 +57,36 @@ class Subscription<T> internal constructor(private val handle: FeedClient.Watch,
 /** One Activity slot. Observe from a lifecycle-bound coroutine and close the subscription on disposal. */
 class Session private constructor(private val client: NativeSession, val failure: StateFlow<ClientFailure?>) : Closeable {
     companion object {
+        /**
+         * Erases a browser profile that [open] used: its sign-in, its site data and the rows kept for it.
+         * Returns false while a page still uses it. Call it at process start, before opening a session.
+         */
+        suspend fun removeProfile(context: Context, configurationHash: String, moduleHash: String,
+                                  profile: String): Boolean = withContext(Dispatchers.IO) {
+            try {
+                // Nothing here calls a service, so it does not matter which ones the applet supplies itself.
+                val declared = context.assets.open("moksha.json").use { JSONObject(it.readBytes().decodeToString()) }
+                    .getJSONArray("services")
+                val services = (0 until declared.length()).map(declared::getString).toSet()
+                RuntimeProvider.load(context.assets, configurationHash, moduleHash, services)
+                    .removeProfile(context.applicationContext, profile)
+            } catch (error: ProviderFailure) { throw ClientFailure(error.code) }
+        }
+
         suspend fun open(activity: Activity, configurationHash: String, moduleHash: String,
                          slot: String = "main", services: Map<String, LocalService> = emptyMap(),
-                         restore: Set<String> = emptySet()): Session {
+                         restore: Set<String> = emptySet()): Session =
+            open(activity, configurationHash, moduleHash, slot, services, restore, profile = null)
+
+        /**
+         * [profile] names a separate browser profile, so each person who signs in keeps their own
+         * session. Make it from 16 random bytes, written as 32 lowercase hexadecimal digits, and store
+         * it. Never derive it from an account. Without it the applet uses its one ordinary profile.
+         */
+        suspend fun open(activity: Activity, configurationHash: String, moduleHash: String,
+                         slot: String = "main", services: Map<String, LocalService> = emptyMap(),
+                         restore: Set<String> = emptySet(),
+                         profile: String?): Session {
             val assets = withContext(Dispatchers.IO) {
                 try { RuntimeProvider.load(activity.assets, configurationHash, moduleHash, services.keys) }
                 catch (error: CancellationException) { throw error }
@@ -66,7 +97,7 @@ class Session private constructor(private val client: NativeSession, val failure
             var acquired: NativeSession? = null
             try {
                 return withContext(Dispatchers.Main.immediate) {
-                    val pending = NativeSession.open(activity, slot, assets, services, restore) { failure.value = it }
+                    val pending = NativeSession.open(activity, slot, assets, services, restore, profile) { failure.value = it }
                     val opened = pending.awaitResult { it.close() }
                     acquired = opened
                     Session(opened, failure.asStateFlow())
@@ -82,15 +113,46 @@ class Session private constructor(private val client: NativeSession, val failure
         client.files.pick(types, multiple).awaitResult { grants -> grants.forEach { client.files.release(it) } }
     suspend fun preview(file: FileGrant, width: Int, height: Int): android.graphics.Bitmap =
         client.files.preview(file, width, height).awaitResult()
+    /**
+     * Lends files this app made itself, such as an edited video, to `attachFiles` in [context]. Each must
+     * be a file below the app's `filesDir` or `cacheDir`; another folder answers `permissionDenied`.
+     *
+     * The page receives the bytes as they are, with any location or other metadata in them, under a
+     * neutral name that keeps the extension. A step takes at most 20 files and 256 MiB of offered ones.
+     * At most 20 are offered at once, and a window holds 40 grants.
+     *
+     * Leave a file as it is until its grant ends: one that changed is not sent. A grant ends when it is
+     * [release]d, after five minutes, or with the account it was made for. That also stops a transfer
+     * under way. The file itself is never deleted.
+     */
+    suspend fun offerFiles(context: String, files: List<java.io.File>): List<FileGrant> =
+        client.files.offer(context, files).awaitResult { grants -> grants.forEach { client.files.release(it) } }
     suspend fun release(file: FileGrant): Boolean = client.files.release(file).awaitResult()
 
     val initial: Destination get() = client.initial
     val closed: Boolean get() = client.closed
 
     suspend fun mount(context: String, container: FrameLayout, foreground: View, color: Int,
+                      error: (String) -> Unit): Unit = mount(context, container, foreground, color, SiteOptions(), error)
+    suspend fun mount(context: String, container: FrameLayout, foreground: View, color: Int, options: SiteOptions,
                       error: (String) -> Unit): Unit = withContext(Dispatchers.Main.immediate) {
-        client.mount(context, container, foreground, color, error)
+        client.mount(context, container, foreground, color, options, error)
     }
+    /**
+     * Draws a mounted page inside the applet's own layout, or covers it again. The applet sizes and
+     * clips the container it mounted the page in.
+     */
+    suspend fun place(context: String, place: PagePlace): Boolean = client.place(context, place).awaitResult()
+    /** Calls one of the page module's `controls`, for playback only. It checks no account. */
+    suspend fun <A, R> control(context: String, name: String, arguments: A, codec: Codec<A>, decoder: Decoder<R>): R =
+        client.control(context, name, arguments, codec, decoder).awaitResult()
+
+    /**
+     * Retires the page of a context declared `lazy` and frees its memory. Mount it again when it is next
+     * needed, and prove its account again before reading from it. False while its page is in front or
+     * in place, or an action runs in it. Any other context fails with `invalidInput`: its page stays for the session.
+     */
+    suspend fun unmount(context: String): Boolean = client.unmount(context).awaitResult()
 
     suspend fun <T> observe(query: Query, range: Bounds, decode: Decoder<T>): Subscription<T> {
         val current = MutableStateFlow<FeedState<T>>(FeedState.Loading)
@@ -108,6 +170,13 @@ class Session private constructor(private val client: NativeSession, val failure
     suspend fun diagnostic(category: String, elapsedMs: Int): Unit = client.diagnostic(category, elapsedMs).awaitResult()
     suspend fun back(): Boolean = client.back().awaitResult()
     suspend fun loadPath(context: String, path: String): Boolean = client.loadPath(context, path).awaitResult()
+    /**
+     * Moves within the document and returns true only after account proof at [path].
+     * With [back], [path] must be the previous address. A newer move can end this one.
+     * On false use [loadPath] only if this destination is still wanted, then verify again.
+     */
+    suspend fun openPath(context: String, path: String, back: Boolean = false): Boolean =
+        client.openPath(context, path, back).awaitResult()
     /** Returns true once the page has painted and is in front. Call it right after [loadPath]. */
     suspend fun showWebsite(context: String, visible: Boolean = true): Boolean =
         client.showWebsite(context, visible).awaitResult()
@@ -128,6 +197,13 @@ class Session private constructor(private val client: NativeSession, val failure
         client.actionRevision(context, command, target).awaitResult()
 
     suspend fun verifyAccount(context: String): Boolean = client.verifyAccount(context).awaitResult()
+    /**
+     * The same check. Returns an opaque name for the account, or null. Key the applet's own stored
+     * data by it. It stays the same for that account and profile and says nothing about the person.
+     */
+    suspend fun accountScope(context: String): String? = client.accountScope(context).awaitResult()
+    /** Call this after sign-in. Until the browser writes the session, a killed process can lose it. */
+    suspend fun flushProfile(): Boolean = client.flushProfile().awaitResult()
     suspend fun lookup(identity: Submission): Receipt? = client.lookup(identity).awaitResult()
     suspend fun markReviewed(identity: Submission): Receipt? = client.markReviewed(identity).awaitResult()
     fun <T> perform(identity: Submission, arguments: T, codec: Codec<T>): ActionHandle =

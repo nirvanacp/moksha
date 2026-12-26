@@ -19,7 +19,9 @@ android {
     sourceSets.getByName("main").jniLibs.srcDir("../../../runtime/android/session/build/generated/moksha/developer/jniLibs")
     sourceSets.getByName("androidTest").assets.srcDir("../../../contracts/test/traces")
     sourceSets.getByName("androidTest").assets.srcDir("build/probe-adapter")
+    sourceSets.getByName("androidTest").assets.srcDir("../../../runtime/android/session/src/main/assets")
     sourceSets.getByName("main").assets.srcDir("build/probe-adapter")
+    sourceSets.getByName("main").assets.srcDir("../../../runtime/android/session/src/main/assets")
     defaultConfig {
         applicationId = "computer.nirvana.moksha.probe.embedded.dev"
         minSdk = 26

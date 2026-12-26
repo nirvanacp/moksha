@@ -1,6 +1,7 @@
 package computer.nirvana.moksha.runtime
 
 import android.content.Context
+import android.database.DatabaseUtils
 import android.database.sqlite.SQLiteDatabase
 import android.os.Looper
 import android.os.SystemClock
@@ -50,6 +51,20 @@ internal class LaunchCache(
             return Base64.encodeToString(MessageDigest.getInstance("SHA-256").digest(bytes),
                 Base64.NO_WRAP or Base64.URL_SAFE or Base64.NO_PADDING)
         }
+        /** The key goes last. Rows left behind by a failure stay unreadable without it. */
+        fun erase(context: Context, applet: String, profile: String): Boolean {
+            worker()
+            val owner = digest(applet, profile)
+            val file = File(context.noBackupFilesDir, "launch-${digest(applet)}.db")
+            if (file.exists()) SQLiteDatabase.openDatabase(file.path, null, SQLiteDatabase.OPEN_READWRITE).use { db ->
+                val made = DatabaseUtils.longForQuery(db,
+                    "SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name='snapshots'", null) > 0
+                db.rawQuery("PRAGMA secure_delete=ON", null).use { it.moveToFirst() }
+                if (made) db.delete("snapshots", "profile=?", arrayOf(owner))
+            }
+            KeyStore.getInstance(KEYSTORE).apply { load(null) }.deleteEntry("moksha.launch.$owner")
+            return true
+        }
         private fun worker() = check(Looper.myLooper() != Looper.getMainLooper())
     }
 
@@ -83,7 +98,9 @@ internal class LaunchCache(
         return generator.generateKey()
     }
 
-    private fun slot(q: LaunchQuery) = digest(profile, q.id, q.schema, q.privateRows, q.fields.sorted())
+    // Two accounts can share a profile, such as two channels. Each keeps its own rows.
+    private fun slot(q: LaunchQuery, proof: OwnerGate.Proof?) =
+        digest(profile, q.id, q.schema, q.privateRows, q.fields.sorted(), proof?.owner.orEmpty())
     private fun aad(id: String, saved: Long, expiry: Long, tick: Long, owner: String) =
         JSONArray(listOf(id, profile, saved, expiry, tick, boot, owner)).toString().toByteArray()
 
@@ -131,7 +148,7 @@ internal class LaunchCache(
         document.put("truncated", batch.length() < rows.length()).put("next", batch.length())
         val plain = document.toString().toByteArray()
         if (plain.size > MAX_QUERY || batch.length() == 0 && rows.length() > 0) return false
-        val id = slot(q)
+        val id = slot(q, proof)
         val cipher = Cipher.getInstance(ALGORITHM)
         cipher.init(Cipher.ENCRYPT_MODE, key(true))
         cipher.updateAAD(aad(id, saved, expiry, tick, proof?.owner.orEmpty()))
@@ -164,7 +181,7 @@ internal class LaunchCache(
         worker()
         prune()
         if (boot < 0 || !authorized(q, proof)) return null
-        val id = slot(q)
+        val id = slot(q, proof)
         val result = db.rawQuery("""SELECT saved,expires,tick,payload FROM snapshots
             WHERE id=? AND profile=? AND privateRow=? AND length(payload)<=?""",
             arrayOf(id, profile, if (q.privateRows) "1" else "0", (MAX_QUERY + 28).toString())).use {

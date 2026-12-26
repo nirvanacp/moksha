@@ -44,11 +44,16 @@ class NativeSession private constructor(
 
         fun open(activity: Activity, slot: String, assets: AppletAssets, services: Map<String, LocalService>,
                  restore: Set<String>, signal: ((String, JSONObject) -> Unit)? = null,
+                 terminal: (ClientFailure) -> Unit): CompletableFuture<NativeSession> =
+            open(activity, slot, assets, services, restore, profile = null, signal, terminal)
+
+        fun open(activity: Activity, slot: String, assets: AppletAssets, services: Map<String, LocalService>,
+                 restore: Set<String>, profile: String?, signal: ((String, JSONObject) -> Unit)? = null,
                  terminal: (ClientFailure) -> Unit): CompletableFuture<NativeSession> {
             check(Looper.myLooper() == main.looper)
             val ready = CompletableFuture<NativeSession>()
             val pending = try {
-                assets.attach(activity, slot, restore, services)
+                assets.attach(activity, slot, restore, services, profile)
             } catch (error: Exception) {
                 ready.completeExceptionally(openFailure(error))
                 return ready
@@ -171,14 +176,32 @@ class NativeSession private constructor(
     val closed get() = feeds.frames.isClosed
 
     /** Mount on the Activity thread after opening. Only the site URL from the packaged manifest can start. */
-    fun mount(context: String, container: FrameLayout, foreground: View, color: Int, error: (String) -> Unit) {
+    fun mount(context: String, container: FrameLayout, foreground: View, color: Int, error: (String) -> Unit) =
+        mount(context, container, foreground, color, SiteOptions(), error)
+
+    fun mount(context: String, container: FrameLayout, foreground: View, color: Int, options: SiteOptions,
+              error: (String) -> Unit) {
         check(Looper.myLooper() == main.looper)
         if (closed) throw ClientFailure(FailureCode.contextReplaced)
-        window.mount(context, container, foreground, color) { if (!closed) error(it) }
+        window.mount(context, container, foreground, color, options) { if (!closed) error(it) }
     }
+
+    /** Retires a lazy context's page. False while it is in front or an action runs in it. */
+    fun unmount(context: String): CompletableFuture<Boolean> = onWindow { it.complete(window.unmount(context)) }
 
     fun loadPath(context: String, path: String): CompletableFuture<Boolean> =
         onWindow { it.complete(window.loadPath(context, path)) }
+
+    /**
+     * Moves a single-page site to [path] without loading a new document, and answers true once the
+     * account is proven there. With [back] the site returns to its previous address, which must be
+     * [path]. Running actions finish first. A newer call can end this one.
+     * False includes missing account proof even if the site moved. A context without an account
+     * reader always answers false. Only fall back to [loadPath] for a still-current request and
+     * verify the account again before showing private rows.
+     */
+    fun openPath(context: String, path: String, back: Boolean): CompletableFuture<Boolean> =
+        onSurface { window.openPath(context, path, back, { !it.isDone }, it::complete) }
 
     /**
      * Shows the site once its current document has painted, so a caller can follow loadPath with this
@@ -218,7 +241,7 @@ class NativeSession private constructor(
     @JvmOverloads fun openLink(context: String, url: String, sheet: WebsiteSheet? = null): CompletableFuture<Boolean> =
         onSurface { window.openLink(context, url, sheet, { !it.isDone }, it::complete) }
 
-    /** A cancelled request must not bring a page to the front later. */
+    /** A cancelled request must not move the site or bring a page to the front later. */
     private fun onSurface(start: (CompletableFuture<Boolean>) -> (() -> Unit)?): CompletableFuture<Boolean> {
         val result = CompletableFuture<Boolean>()
         main.post {
@@ -311,6 +334,24 @@ class NativeSession private constructor(
         }
         return result
     }
+
+    /** Draws a mounted page in the applet's own layout, or covers it again. */
+    fun place(context: String, place: PagePlace): CompletableFuture<Boolean> =
+        onWindow { it.complete(window.place(context, place)) }
+
+    fun <A, R> control(context: String, name: String, arguments: A, codec: Codec<A>, decode: Decoder<R>): CompletableFuture<R> =
+        onWindow { result ->
+            window.control(context, name, codec.encode(arguments)) { raw ->
+                if (raw == null) result.completeExceptionally(ClientFailure(FailureCode.unavailable))
+                else try { result.complete(decode.decode(json(JSONObject(raw).get("value")))) }
+                catch (_: Exception) { result.completeExceptionally(ClientFailure(FailureCode.invalidInput)) }
+            }
+        }
+
+    fun accountScope(context: String): CompletableFuture<String?> =
+        onWindow { window.accountScope(context, it::complete) }
+
+    fun flushProfile(): CompletableFuture<Boolean> = onWindow { window.flushProfile(it::complete) }
 
     fun verifyAccount(context: String): CompletableFuture<Boolean> =
         onWindow { window.verifyAccount(context, it::complete) }

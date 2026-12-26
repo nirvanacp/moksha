@@ -4,7 +4,7 @@ let step = 'handshake';
 function check(ok) { if (!ok) throw Error(step); }
 async function until(test) {
   for (let i = 0; i < 300; i++) {
-    if (test()) return;
+    if (await test()) return;
     await new Promise(resolve => setTimeout(resolve, 20));
   }
   throw Error(step);
@@ -88,7 +88,9 @@ async function vectors() {
   await client.invoke('releaseFile', { handle: file.handle });
   check(await client.preview(file, 8, 8).then(() => false, e => e.fault.code === 'permissionDenied'));
   step = 'owner';
-  check(await client.verifyAccount('main'));
+  // The old document loses proof before the replacement can answer.
+  await until(() => accounts.length >= 2 && !accounts.at(-1).verified);
+  await until(() => client.verifyAccount('main'));
   await until(() => accounts.length >= 3 && accounts.at(-1).verified);
   check(!accounts.at(-2).verified && accounts.at(-1).ownerEpoch !== accounts[0].ownerEpoch);
   step = 'website';

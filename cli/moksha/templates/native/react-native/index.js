@@ -1,5 +1,5 @@
 import React, { useEffect, useState, useRef } from 'react';
-import { AppRegistry, FlatList, Pressable, Text, View } from 'react-native';
+import { AppRegistry, NativeModules, FlatList, Pressable, Text, View } from 'react-native';
 import { MokshaProvider, openNative, onAttachment, projectedStore, useRenderer, useRow, useSelection } from '@moksha/react-native';
 
 function Row({ store, id }) {
@@ -66,6 +66,7 @@ function Reader() {
     <Text accessibilityRole="header" style={{ fontSize: 28, fontWeight: '700' }}>Reading room</Text>
     <Text accessibilityLiveRegion="polite">{status}</Text>
     {store && <Entries store={store} retry={() => setAttempt(value => value + 1)} />}
+    <Button label="Accessibility settings" onPress={() => NativeModules.AppletSettings.open()} />
     <Button label="Toggle bookmark" disabled={saving} onPress={toggle} />
     <Button label="View website" onPress={() => client.showWebsite('main')
       .catch(() => setStatus('Website unavailable'))} />

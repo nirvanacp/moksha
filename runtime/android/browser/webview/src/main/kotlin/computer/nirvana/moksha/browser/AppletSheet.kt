@@ -17,6 +17,7 @@ import android.view.VelocityTracker
 import android.view.View
 import android.view.ViewConfiguration
 import android.view.ViewOutlineProvider
+import android.view.ViewTreeObserver
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
@@ -65,10 +66,11 @@ internal class AppletSheet(context: Context, private val foreground: View, @Colo
     var peek = 0
         private set
     val overlap get() = corner.toInt()
+    /** Nothing of what is behind the sheet can be seen. */
+    val covers get() = visibility == View.VISIBLE && position == 0f && !open
     private val travel get() = (height - peek).coerceAtLeast(0)
 
     init {
-        setBackground(ColorDrawable(background))
         isClickable = true
         isFocusableInTouchMode = true
         // The sheet only parks focus. The default highlight would tint the whole applet grey.
@@ -82,6 +84,38 @@ internal class AppletSheet(context: Context, private val foreground: View, @Colo
             }
         }
         build()
+    }
+
+    /**
+     * The surface paints every pixel itself, as an opaque background of its own promises, so painting
+     * under it would only cost the graphics chip a second full window for each frame. A clip or an
+     * old-style animation leaves part of the window bare without making the surface less opaque.
+     */
+    private var filled = false
+    private val watch = ViewTreeObserver.OnPreDrawListener {
+        val fills = covers && foreground.visibility == VISIBLE && foreground.isOpaque && foreground.matrix.isIdentity &&
+            foreground.clipBounds == null && !foreground.clipToOutline && foreground.animation == null &&
+            foreground.left == 0 && foreground.top == 0 && foreground.width == width && foreground.height == height
+        if (fills != filled) {
+            filled = fills
+            invalidate()
+        }
+        true
+    }
+
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        viewTreeObserver.addOnPreDrawListener(watch)
+    }
+
+    override fun onDetachedFromWindow() {
+        viewTreeObserver.removeOnPreDrawListener(watch)
+        super.onDetachedFromWindow()
+    }
+
+    override fun dispatchDraw(canvas: Canvas) {
+        if (!filled) canvas.drawColor(background)
+        super.dispatchDraw(canvas)
     }
 
     private fun radius() = corner * (position * 6f).coerceAtMost(1f)
@@ -154,6 +188,7 @@ internal class AppletSheet(context: Context, private val foreground: View, @Colo
     }
 
     private fun place(value: Float) {
+        val covered = covers
         position = value
         translationY = if (tucked && open) height.toFloat() else travel * value
         header.alpha = (value * 2.5f).coerceAtMost(1f)
@@ -162,6 +197,8 @@ internal class AppletSheet(context: Context, private val foreground: View, @Colo
         elevation = if (value > 0f) context.dp(12f) else 0f
         invalidateOutline()
         invalidate()
+        // Moving the sheet alone does not make the parent draw again.
+        if (covers != covered) (parent as? View)?.invalidate()
         moved?.invoke()
     }
 
@@ -182,6 +219,7 @@ internal class AppletSheet(context: Context, private val foreground: View, @Colo
     fun move(show: Boolean, done: () -> Unit = {}) {
         release()
         open = show
+        (parent as? View)?.invalidate()
         foreground.importantForAccessibility = if (show) IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
             else IMPORTANT_FOR_ACCESSIBILITY_AUTO
         // The close control above the page is the one way back that assistive technology needs.
@@ -223,6 +261,7 @@ internal class AppletSheet(context: Context, private val foreground: View, @Colo
         visibility = View.VISIBLE
         foreground.importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_AUTO
         importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_AUTO
+        (parent as? View)?.invalidate()
         place(0f)
     }
 

@@ -54,7 +54,7 @@ object DemoData {
             "Hacker News",
             "#FF6600",
             "0.4.0",
-            "nirvana-applets/hacker-news",
+            "example/news-reader",
             "github",
             "Read Hacker News, vote and keep saved stories in folders.",
             12.6,
@@ -399,7 +399,7 @@ object DemoData {
             servelet.schema = 6
             servelet.sizeBytes = mb(2.4)
             servelet.buildSha = "9c1e…4a7f"
-            servelet.sourceRepo = "nirvana-applets/bookmark-servelet"
+            servelet.sourceRepo = "moksha-apps/servelet.generic-bookmarks"
             servelet.sourceCommit = "7d2a91c"
             servelet.requestsToday = 1284
             servelet.errorsToday = 2
@@ -739,7 +739,7 @@ object DemoData {
     fun repos(): MutableList<Models.Repo> {
         val list: MutableList<Models.Repo> = ArrayList<Models.Repo>()
         val hn = repo(
-            "nirvana-applets/hacker-news",
+            "example/news-reader",
             "Applet",
             "Hacker News reader with saved folders",
             2,
@@ -764,7 +764,7 @@ object DemoData {
         hn.serveletRefs.add(
             arrayOf<String?>(
                 "bookmarks",
-                "From nirvana-applets/bookmark-servelet @ 7d2a91c"
+                "From moksha-apps/servelet.generic-bookmarks @ 7d2a91c"
             )
         )
         list.add(hn)
@@ -786,7 +786,7 @@ object DemoData {
         list.add(mine)
 
         val servelet = repo(
-            "nirvana-applets/bookmark-servelet",
+            "moksha-apps/servelet.generic-bookmarks",
             "Servelet",
             "Shared bookmarks database",
             0,
@@ -852,7 +852,7 @@ object DemoData {
     fun pulls(): MutableList<Models.Pull> {
         val list: MutableList<Models.Pull> = ArrayList<Models.Pull>()
         val folders = pull(
-            "nirvana-applets/hacker-news",
+            "example/news-reader",
             42,
             "Saved: folders sync with servelet",
             "feature/folders",
@@ -909,7 +909,7 @@ object DemoData {
         list.add(folders)
 
         val ask = pull(
-            "nirvana-applets/hacker-news",
+            "example/news-reader",
             43,
             "Feed: fix comment count on Ask HN",
             "fix/ask-hn-comments",
@@ -936,9 +936,9 @@ object DemoData {
         list.add(ask)
 
         val release = pull(
-            "nirvana-applets/hacker-news",
+            "example/news-reader",
             44,
-            "Release hacker-news v0.5.0",
+            "Release news-reader v0.5.0",
             "develop",
             "main",
             Models.CheckStatus.PASSING
@@ -1023,7 +1023,7 @@ object DemoData {
     fun issues(): MutableList<Models.Issue> {
         val list: MutableList<Models.Issue> = ArrayList<Models.Issue>()
         val upvote = issue(
-            "nirvana-applets/hacker-news",
+            "example/news-reader",
             57,
             "Upvote fails with NOT_FOUND on item pages",
             "bug",
@@ -1055,14 +1055,14 @@ object DemoData {
         )
         list.add(upvote)
 
-        val dark = issue("nirvana-applets/hacker-news", 55, "Add dark mode to Saved", "enhancement")
+        val dark = issue("example/news-reader", 55, "Add dark mode to Saved", "enhancement")
         dark.ago = "3 days ago"
         dark.meta = "Opened 3 days ago"
         dark.body = "Saved ignores the Dusk theme."
         list.add(dark)
 
         val scroll = issue(
-            "nirvana-applets/hacker-news",
+            "example/news-reader",
             51,
             "Search results lose scroll position",
             "bug",
@@ -1092,7 +1092,7 @@ object DemoData {
         list.add(comment)
 
         val servelet = issue(
-            "nirvana-applets/bookmark-servelet",
+            "moksha-apps/servelet.generic-bookmarks",
             9,
             "Compact the database after large deletes",
             "enhancement"
@@ -1125,7 +1125,7 @@ object DemoData {
                 "failing",
                 "Checks failing on #43",
                 "Feed: fix comment count on Ask HN",
-                "nirvana-applets/hacker-news",
+                "example/news-reader",
                 43
             )
         )
@@ -1142,8 +1142,8 @@ object DemoData {
             Models.ProjectItem(
                 "release",
                 "Release v0.5.0 is ready",
-                "hacker-news · checks passed",
-                "nirvana-applets/hacker-news",
+                "news-reader · checks passed",
+                "example/news-reader",
                 44
             )
         )
@@ -1156,8 +1156,8 @@ object DemoData {
             Models.ProjectItem(
                 "passed",
                 "applet-check passed on develop",
-                "hacker-news · 7d2a91c · 2 h ago",
-                "nirvana-applets/hacker-news",
+                "news-reader · 7d2a91c · 2 h ago",
+                "example/news-reader",
                 0
             )
         )
@@ -1165,8 +1165,8 @@ object DemoData {
             Models.ProjectItem(
                 "merged",
                 "Merged #41 \"Saved: swipe to remove\"",
-                "hacker-news · 5 h ago",
-                "nirvana-applets/hacker-news",
+                "news-reader · 5 h ago",
+                "example/news-reader",
                 41
             )
         )
@@ -1175,7 +1175,7 @@ object DemoData {
                 "issue",
                 "New issue #57 from Assistant",
                 "Upvote fails with NOT_FOUND on item pages",
-                "nirvana-applets/hacker-news",
+                "example/news-reader",
                 57
             )
         )
@@ -1200,7 +1200,7 @@ object DemoData {
         upvote.id = "demo-upvote"
         upvote.kind = "bug"
         upvote.title = "Upvote fails on item pages"
-        upvote.repo = "nirvana-applets/hacker-news"
+        upvote.repo = "example/news-reader"
         upvote.appletId = "hn-bookmarks"
         upvote.happened = "Tapping upvote on a story does nothing."
         upvote.steps = "Open a story, tap the arrow."
@@ -1212,7 +1212,7 @@ object DemoData {
         weekly.id = "demo-weekly"
         weekly.kind = "feature"
         weekly.title = "Saved stories grouped by week"
-        weekly.repo = "nirvana-applets/hacker-news"
+        weekly.repo = "example/news-reader"
         weekly.appletId = "hn-bookmarks"
         weekly.happened = "Group saved stories under week headings."
         weekly.updatedAt = System.currentTimeMillis() - 26L * 60 * 60 * 1000

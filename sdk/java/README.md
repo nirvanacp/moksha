@@ -7,3 +7,21 @@ Use `thenAcceptAsync` or `whenCompleteAsync` with `activity::runOnUiThread` to u
 A feed delivers the latest complete visible window to its executor. Intermediate windows can be replaced while the executor is busy. Close the subscription when the screen stops consuming it. Close the session on disposal. Cancelling a pending open or observation releases any late resource. Cancelling a future stops waiting. It cannot undo a dispatched website action, local service or committed write.
 
 A missing document is `Optional.empty()`. Pass a null expected revision only for creation. To update, supply the last revision you read. On a conflict, reload and reconcile before submitting another update. Inspect the `ClientFailure` cause for the code, recovery and any current revision.
+
+## Command receipts
+
+Save the full `Submission` before `session.perform`. Follow [receipt recovery](../../docs/command-receipts.md) even for commands that only navigate. Chain the futures from `session.lookup(key)` and `session.markReviewed(key)`. A successful lookup returns an `Optional<Receipt>`. If it is empty, check that the action is no longer in flight before dropping the saved entry.
+
+## Temporary pages and files
+
+For a [desktop layout](../README.md#mount-a-desktop-page), pass `new SiteOptions(false, new DesktopPage())` between the color and error callback in `mount`. Both types are in `computer.nirvana.moksha.runtime`. Only a lazy context accepts `session.unmount(context)`. If the future resolves to false, dismiss any site, link or failure notice. Wait for the visit to close, cover the page and let any running action finish before trying again. Verify the account after remounting.
+
+Use `session.openPath(context, path, true)` for [same-document Back](../README.md#move-within-a-site). Supply the expected previous path and query. A false result can mean the page moved without proof.
+
+With the `files` capability, `session.getFiles().pick(types, multiple)` and `session.getFiles().offer(context, files)` return futures of grants. Follow the [file limits and attachment steps](../README.md#attach-files). Keep offered files unchanged and retain each grant through its last attachment step. `session.getFiles().release(grant)` stops a transfer still in progress and leaves the local file in place.
+
+## Playback
+
+Use [page placement](../README.md#show-a-page-inside-the-applet) to display a player. `session.place(context, PagePlace.PICTURE)` returns a `CompletableFuture<Boolean>`. Use `PagePlace.COVERED` before unmounting.
+
+For playback only, call `session.control(context, name, arguments, codec, decoder)`. Encode the arguments as a JSON object. The future returns the decoded result. Controls skip account checks and command receipts.

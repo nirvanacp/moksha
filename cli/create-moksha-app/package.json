@@ -1,6 +1,6 @@
 {
   "name": "create-moksha-app",
-  "version": "0.11.0",
+  "version": "0.12.0",
   "type": "module",
   "private": true,
   "license": "MIT",
@@ -12,6 +12,6 @@
     "create-moksha-app": "bin/create-moksha-app.mjs"
   },
   "dependencies": {
-    "@moksha/cli": "0.11.0"
+    "@moksha/cli": "0.12.0"
   }
 }

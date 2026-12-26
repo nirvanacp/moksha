@@ -11,6 +11,8 @@ import computer.nirvana.moksha.runtime.RuntimeProvider
 import computer.nirvana.moksha.runtime.ProviderFailure
 import computer.nirvana.moksha.runtime.LocalService
 import computer.nirvana.moksha.runtime.Submission
+import computer.nirvana.moksha.runtime.SiteOptions
+import computer.nirvana.moksha.runtime.PagePlace
 import computer.nirvana.moksha.runtime.FileGrant
 import computer.nirvana.moksha.runtime.WebsiteSheet
 import java.io.Closeable
@@ -74,7 +76,31 @@ class Session private constructor(private val client: NativeSession, private val
 
     fun mount(context: String, container: FrameLayout, foreground: View, color: Int, error: Consumer<String>): Unit =
         client.mount(context, container, foreground, color, error::accept)
+    /** The same with choices, such as a desktop layout. */
+    fun mount(context: String, container: FrameLayout, foreground: View, color: Int, options: SiteOptions,
+              error: Consumer<String>): Unit =
+        client.mount(context, container, foreground, color, options, error::accept)
+    /**
+     * Retires the page of a context declared `lazy`. False while it is in front or in place, or an action runs in it. Any
+     * other context fails with `invalidInput`. Prove the account again after the next mount.
+     */
+    fun unmount(context: String): CompletableFuture<Boolean> = client.unmount(context)
+    /**
+     * Draws a mounted page inside the applet's own layout, or covers it again. The applet sizes and
+     * clips the container it mounted the page in.
+     */
+    fun place(context: String, place: PagePlace): CompletableFuture<Boolean> = client.place(context, place)
+    /** Calls one of the page module's `controls`, for playback only. It checks no account. */
+    fun <A, R> control(context: String, name: String, arguments: A, codec: Codec<A>, decoder: Decoder<R>): CompletableFuture<R> =
+        encode { client.control(context, name, arguments, codec, decoder) }
     fun loadPath(context: String, path: String): CompletableFuture<Boolean> = client.loadPath(context, path)
+    /**
+     * Moves within the document and returns true only after account proof at [path].
+     * With [back], [path] must be the previous address. A newer move can end this one.
+     * On false use [loadPath] only if this destination is still wanted, then verify again.
+     */
+    @JvmOverloads fun openPath(context: String, path: String, back: Boolean = false): CompletableFuture<Boolean> =
+        client.openPath(context, path, back)
     /** Completes with true once the page has painted and is in front. Call it right after [loadPath]. */
     fun showWebsite(context: String, visible: Boolean): CompletableFuture<Boolean> = client.showWebsite(context, visible)
     /** The same, with the applet's header naming what the person was reading. */
@@ -158,6 +184,19 @@ class Session private constructor(private val client: NativeSession, private val
 class Files internal constructor(private val client: NativeSession) {
     fun pick(types: List<String>, multiple: Boolean): CompletableFuture<List<FileGrant>> = client.files.pick(types, multiple)
     fun preview(file: FileGrant, width: Int, height: Int): CompletableFuture<android.graphics.Bitmap> = client.files.preview(file, width, height)
+    /**
+     * Lends files this app made itself to `attachFiles` in [context]. Each must be a file below the app's
+     * `filesDir` or `cacheDir`; another folder answers `permissionDenied`.
+     *
+     * The page receives the bytes as they are, with any location or other metadata in them, under a neutral
+     * name that keeps the extension. A step takes at most 20 files and 256 MiB of offered ones. At most 20
+     * are offered at once, and a window holds 40 grants.
+     *
+     * Leave a file as it is until its grant ends: one that changed is not sent. A grant ends when it is
+     * released, after five minutes, or with the account it was made for. That also stops a transfer under
+     * way. The file itself is never deleted.
+     */
+    fun offer(context: String, files: List<java.io.File>): CompletableFuture<List<FileGrant>> = client.files.offer(context, files)
     fun release(file: FileGrant): CompletableFuture<Boolean> = client.files.release(file)
 }
 

@@ -65,9 +65,7 @@ import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.IOException
 import java.util.ArrayDeque
-import java.util.Collections
 import java.util.function.Consumer
-import java.util.regex.Pattern
 import kotlin.concurrent.Volatile
 
 /**
@@ -666,17 +664,17 @@ internal class WebViewPage private constructor(
         try {
             val message = JSONObject(data)
             val type = message.optString("type")
-            if ("moksha.net.document" == type) mediaSubscriber = null
-            if ("moksha.net.holdMedia" == type) {
+            if (NetBlock.DOCUMENT == type) mediaSubscriber = null
+            if (NetBlock.HOLD_MEDIA == type) {
                 mediaSubscriber = if (message.optBoolean("on")) sender else null
                 notifyMedia()
                 return
             }
             if (!EngineFeatures.netBlock(WebViewSites.ENGINE)) return
             blocking =
-                if (NetBlock.Companion.BLOCK == message.optString("type")) NetBlock.of(
+                if (NetBlock.BLOCK == message.optString("type")) NetBlock.of(
                     message
-                ) else NetBlock.NONE
+                ) ?: blocking else NetBlock.NONE
         } catch (error: JSONException) {
             blocking = NetBlock.NONE
         }
@@ -696,7 +694,7 @@ internal class WebViewPage private constructor(
     @SuppressLint("RequiresFeature")
     private fun notifyMedia() {
         if (mediaSubscriber == null || rendererLost || destroyed) return
-        mediaSubscriber!!.postMessage(if (shown) "{\"type\":\"moksha.media.shown\"}" else "{\"type\":\"moksha.media.covered\"}")
+        mediaSubscriber!!.postMessage(if (shown) NetBlock.SHOWN else NetBlock.COVERED)
     }
 
     override fun configurationChanged() {
@@ -1243,151 +1241,6 @@ internal class WebViewPage private constructor(
 
         override fun onCloseWindow(window: WebView?) {
             if (page.opener != null) listener.closeWindow(page)
-        }
-    }
-
-    /**
-     * A page module's resource block for one document of a hidden website: `image` through WebView's
-     * image switch, so lifting it loads the images the document already references; `media` and
-     * `font` by request, from the file extension or the headers WebView's loaders send; `urls` as
-     * globs on the whole URL, where `*` matches any run of characters. Immutable, so WebView's
-     * network thread reads it without a lock.
-      */
-    internal class NetBlock private constructor(
-        val images: Boolean,
-        private val media: Boolean,
-        private val fonts: Boolean,
-        private val globs: MutableList<String?>?,
-        private val urls: MutableList<Pattern>
-    ) {
-        /** Whether a subresource request of the hidden page is blocked. Images are left to the image switch. */
-        fun blocks(request: WebResourceRequest): Boolean {
-            val uri = request.getUrl()
-            val scheme = uri.getScheme()
-            if ("https" != scheme && "http" != scheme) return false
-            val url = uri.toString()
-            for (pattern in urls) if (pattern.matcher(url).matches()) return true
-            if (!media && !fonts) return false
-            val path = if (uri.getPath() == null) "" else uri.getPath()
-            val dot = path!!.lastIndexOf('.')
-            val extension =
-                if (dot < 0 || dot < path.lastIndexOf('/')) "" else path.substring(dot + 1)
-                    .lowercase()
-            val accept: String = header(request, "Accept")
-            if (fonts && (FONTS.contains(extension) || accept.startsWith("font/") || accept.startsWith(
-                    "application/font"
-                ))
-            ) return true
-            if (media) {
-                if (MEDIA.contains(extension) || accept.startsWith("video/") || accept.startsWith("audio/")) return true
-                // Chromium's media loader asks for a byte range with no compression.
-                if (!header(request, "Range").isEmpty() && header(
-                        request,
-                        "Accept-Encoding"
-                    ).startsWith("identity;q=1")
-                ) return true
-            }
-            return false
-        }
-
-        fun describe(): String {
-            val types: MutableList<String?> = ArrayList<String?>()
-            if (images) types.add("image")
-            if (media) types.add("media")
-            if (fonts) types.add("font")
-            return types.toString() + " " + globs
-        }
-
-        companion object {
-            /** The start of the network script's messages on the bridge; the page agent's messages never start so. */
-            const val MESSAGE: String = PageBridge.MESSAGE + "net."
-            const val BLOCK: String = "moksha.net.block"
-            val NONE: NetBlock = WebViewPage.NetBlock(
-                false,
-                false,
-                false,
-                mutableListOf<String?>(),
-                mutableListOf<Pattern>()
-            )
-            private val MEDIA = mutableSetOf<String?>(
-                "mp4", "m4v", "m4s", "m4a", "mov", "webm", "mkv", "ogg", "ogv", "oga",
-                "opus", "mp3", "aac", "wav", "flac", "m3u8", "mpd", "ts"
-            )
-            private val FONTS = mutableSetOf<String?>("woff", "woff2", "ttf", "otf", "eot")
-
-            fun of(message: JSONObject): NetBlock {
-                val types = message.optJSONArray("types")
-                val patterns = message.optJSONArray("urls")
-                val kinds: MutableSet<String?> = HashSet<String?>()
-                run {
-                    var i = 0
-                    while (types != null && i < types.length()) {
-                        kinds.add(types.optString(i))
-                        i++
-                    }
-                }
-                val globs: MutableList<String?> = ArrayList<String?>()
-                val urls: MutableList<Pattern> = ArrayList<Pattern>()
-                var i = 0
-                while (patterns != null && i < patterns.length()) {
-                    val glob = patterns.optString(i)
-                    if (glob.isEmpty()) {
-                        i++
-                        continue
-                    }
-                    globs.add(glob)
-                    urls.add(glob(glob))
-                    i++
-                }
-                val images = kinds.contains("image")
-                val media = kinds.contains("media")
-                val fonts = kinds.contains("font")
-                if (!images && !media && !fonts && urls.isEmpty()) return NONE
-                return NetBlock(
-                    images,
-                    media,
-                    fonts,
-                    Collections.unmodifiableList<String?>(globs),
-                    Collections.unmodifiableList<Pattern>(urls)
-                )
-            }
-
-            private fun glob(glob: String): Pattern {
-                val regex = StringBuilder()
-                val parts: Array<String> = glob.split("\\*".toRegex()).toTypedArray()
-                for (i in parts.indices) {
-                    if (i > 0) regex.append(".*")
-                    regex.append(Pattern.quote(parts[i]))
-                }
-                return Pattern.compile(regex.toString(), Pattern.DOTALL)
-            }
-
-            private fun header(request: WebResourceRequest, name: String): String {
-                val headers = request.getRequestHeaders()
-                if (headers == null) return ""
-                for (entry in headers.entries) {
-                    if (name.equals(
-                            entry.key,
-                            ignoreCase = true
-                        ) && entry.value != null
-                    ) return entry.value!!.lowercase()
-                }
-                return ""
-            }
-
-            /** The answer to a blocked request: no content, as if the server had nothing. */
-            fun empty(): WebResourceResponse {
-                return WebResourceResponse(
-                    "text/plain",
-                    "utf-8",
-                    204,
-                    "No Content",
-                    mutableMapOf<String?, String?>(),
-                    ByteArrayInputStream(
-                        ByteArray(0)
-                    )
-                )
-            }
         }
     }
 

@@ -16,6 +16,7 @@ import computer.nirvana.moksha.WebViewSites.Companion.profilesSupported
  * | Separate sign-in | only with WebView multi-profile | yes | Applet info row |
  * | Renderer termination | GET_WEB_VIEW_RENDERER and WEB_VIEW_RENDERER_TERMINATE, otherwise Reload prompt only | Reload prompt only | stalled page |
  * | Network tap (`netTap`) | yes: the document-start script `moksha-webview/net.js` | yes: the extension's `bridge.js` | never lacking |
+ * | Socket tap (`tapSocket`) | yes: `net.js` | no: does nothing there | never: the applet keeps another way to refresh |
  * | Resource blocking (`netBlock`) | yes: `shouldInterceptRequest` and the image switch | yes: `webRequest` in `background.js` | never lacking |
  *
  * Both engines give a context's page agent `window.__mokshaNet` with the same contract (`tap`,

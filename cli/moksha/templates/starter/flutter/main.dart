@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:math';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:moksha/moksha.dart' as sdk;
 
 // The app's one screen. It opens a session, which loads the website behind it.
@@ -205,6 +206,10 @@ class _HomeState extends State<Home> {
                         onPressed: _session == null ? null : _openSite,
                         child: const Text('Visit $site'),
                       ),
+                TextButton(
+                  onPressed: () => const MethodChannel('applet/settings').invokeMethod<void>('accessibility'),
+                  child: const Text('Accessibility settings'),
+                ),
               ],
             ),
           ),

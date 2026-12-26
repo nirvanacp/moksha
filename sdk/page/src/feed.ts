@@ -1,4 +1,4 @@
-import type { ErrorBody } from "@moksha/contracts";
+import { isErrorCode, type ErrorBody } from "@moksha/contracts";
 import { debug } from "./debug.js";
 import { errorBody, messageOf } from "./errors.js";
 import type { PageRecord } from "./engine/diff.js";
@@ -10,7 +10,9 @@ import {
   NET_BODY_MAX,
   type BlockRule,
   type FeedHandle,
+  type FeedLoad,
   type NetResponse,
+  type SocketEvent,
   type PageModule,
   type PageRecordInput,
   type PageRuntime,
@@ -40,6 +42,7 @@ interface FeedDefinition {
   shape: "list" | "value";
   keyed: boolean;
   max: number;
+  load?: FeedLoad;
 }
 
 export interface Feeds {
@@ -52,6 +55,11 @@ export interface Feeds {
   get(name: string, key?: string): FeedState | undefined;
   /** The handle `start` writes the feed `name` (entity `key`) with. */
   handle(name: string, key?: string): FeedHandle;
+  /**
+   * Starts the feed's `load` for the entity `key`. Returns the function that aborts it, or
+   * undefined when the feed has no `load` or the module's `start` failed.
+   */
+  load(name: string, key: string): (() => void) | undefined;
   /** Calls `listener` with the feed's id (`feedId`) after it changes. Returns an unsubscribe. */
   listen(listener: (id: string) => void): () => void;
   /**
@@ -75,7 +83,7 @@ export function createFeeds(module?: PageModule): Feeds {
   for (const [name, reader] of Object.entries(module?.readers ?? {})) {
     if (reader.kind !== "feed") continue;
     const shape = reader.shape ?? "list";
-    definitions.set(name, { shape, keyed: reader.keyed === true, max: reader.max ?? FEED_RECORDS_MAX });
+    definitions.set(name, { shape, keyed: reader.keyed === true, max: reader.max ?? FEED_RECORDS_MAX, load: reader.load });
     if (reader.keyed) entities.set(name, new Map());
     else states.set(name, empty(shape));
   }
@@ -104,7 +112,8 @@ export function createFeeds(module?: PageModule): Feeds {
     if (typeof found === "string") throw new Error(found);
     const { shape, max } = definitions.get(name)!;
     const id = feedId(name, key);
-    const label = key === undefined ? name : `${name} (${key})`;
+    // A key can hold what the person typed, so errors and warnings name the feed alone.
+    const label = name;
     // The entity's current state: after an eviction, a write starts a new one.
     const state = () => lookup(name, key) as FeedState;
     return {
@@ -148,6 +157,40 @@ export function createFeeds(module?: PageModule): Feeds {
       return typeof found === "string" ? undefined : found;
     },
     handle,
+    load(name, key) {
+      const run = definitions.get(name)?.load;
+      if (!run || failure) return undefined;
+      const abort = new AbortController();
+      const { signal } = abort;
+      const target = handle(name, key);
+      const feed: FeedHandle = {
+        publish(records, options) { if (!signal.aborted) target.publish(records, options); },
+        set(value) { if (!signal.aborted) target.set(value); },
+      };
+      const failed = (error: unknown) => {
+        if (signal.aborted) return;
+        // A plain fetch error or an aborted request has no code of ours. Its message can quote the page or what the
+        // person typed, so only the kind of error is told. An error with one of our codes was worded by the module.
+        const code = (error as { code?: unknown })?.code;
+        const known = isErrorCode(code);
+        console.error(`Moksha: the load of the feed ${name} failed (${known ? code : kindOf(error)})`);
+        const state = lookup(name, key) as FeedState;
+        if (state.published) return;
+        state.failed = known ? { code, message: messageOf(error) } : { code: "SERVICE_FAILURE", message: `The feed ${name} could not load` };
+        changed(feedId(name, key));
+      };
+      try {
+        Promise.resolve(run(key, signal, feed)).catch(failed);
+      } catch (error) {
+        failed(error);
+      }
+      return () => {
+        abort.abort();
+        // The next watch loads again instead of starting with this attempt's error.
+        const state = entities.get(name)?.get(key);
+        if (state && !state.published) state.failed = undefined;
+      };
+    },
     listen(listener) {
       listeners.add(listener);
       return () => { listeners.delete(listener); };
@@ -174,6 +217,9 @@ function empty(shape: "list" | "value"): FeedState {
   return { shape, published: false, records: [], value: null };
 }
 
+/** The kind of an error, without its words. */
+const kindOf = (error: unknown): string => error instanceof Error ? error.name : typeof error;
+
 /**
  * The records a watch keeps, `{ key, data }`, checked. Always new record objects: the watch's diff
  * compares their JSON with what it sent, so a value the module changed in place is still seen.
@@ -181,25 +227,25 @@ function empty(shape: "list" | "value"): FeedState {
 function toRecords(label: string, input: PageRecordInput[]): PageRecord[] {
   if (!Array.isArray(input)) throw new Error(`The feed ${label} takes an array of { key, value } records`);
   const seen = new Set<string>();
-  return input.map(record => {
+  return input.map((record, index) => {
     const key = record?.key;
     if (typeof key !== "string" || key === "") throw new Error(`A record of the feed ${label} needs a non-empty string key`);
-    if (seen.has(key)) throw new Error(`The feed ${label} has the key ${key} twice`);
+    if (seen.has(key)) throw new Error(`The feed ${label} has the key of record ${index} twice`);
     seen.add(key);
     return { key, data: record.value === undefined ? null : record.value };
   });
 }
 
-/** The records whose JSON fits `FEED_RECORD_BYTES_MAX`; one warning names the ones dropped. */
+/** The records whose JSON fits `FEED_RECORD_BYTES_MAX`; one warning says where the dropped ones stood. */
 function withoutLarge(label: string, records: PageRecord[]): PageRecord[] {
-  const large: string[] = [];
-  const kept = records.filter(record => {
+  const large: number[] = [];
+  const kept = records.filter((record, index) => {
     const size = jsonBytes(record);
     if (size === null || size <= FEED_RECORD_BYTES_MAX) return true;
-    large.push(record.key);
+    large.push(index);
     return false;
   });
-  if (large.length) console.warn(`Moksha: the feed ${label} dropped ${large.length} records larger than ${FEED_RECORD_BYTES_MAX} bytes: ${large.join(", ")}`);
+  if (large.length) console.warn(`Moksha: the feed ${label} dropped ${large.length} records larger than ${FEED_RECORD_BYTES_MAX} bytes, at ${large.join(", ")}`);
   return kept;
 }
 
@@ -221,7 +267,7 @@ function trim(label: string, records: PageRecord[], max: number, from: "start" |
   let kept = records.length > max ? (from === "end" ? records.slice(0, max) : records.slice(records.length - max)) : records;
   const sizes = kept.map(record => {
     const size = jsonBytes(record);
-    if (size === null) throw new Error(`The record ${record.key} of the feed ${label} is not JSON data`);
+    if (size === null) throw new Error(`A record of the feed ${label} is not JSON data`);
     return size + 1;
   });
   let total = sizes.reduce((sum, size) => sum + size, 2);
@@ -248,15 +294,30 @@ function jsonBytes(value: unknown): number | null {
 /** The page's own network, as the engine's bridge offers it (`window.__mokshaNet`). */
 interface NativeNet {
   tap(patterns: string[], handler: (response: unknown) => void, options?: { requestBody?: boolean }): () => void;
+  tapSocket?(patterns: string[], handler: (event: SocketEvent) => void): () => void;
   block(rule: { types: string[]; urls: string[] }): void;
   holdMedia?(on: boolean): void;
 }
 
 const BLOCKABLE = new Set(["image", "media", "font"]);
 
+// A parser exception can quote private response text. Keep delivery synchronous and
+// contain rejections too, even on engines that ignore the callback's return value.
+function guardedTap<T>(handler: (value: T) => void, label: string) {
+  const failed = () => console.error(label);
+  return (value: T) => {
+    try {
+      const result: unknown = handler(value);
+      if (result != null) void Promise.resolve(result).catch(failed);
+    } catch {
+      failed();
+    }
+  };
+}
+
 /** `PageRuntime.net` over the engine's bridge, or a no-op with `supported: false` without one. */
 export function createNet(native: NativeNet | undefined): PageRuntime["net"] {
-  if (!native) return { supported: false, tap: () => () => {}, block() {}, holdMedia() {} };
+  if (!native) return { supported: false, tap: () => () => {}, tapSocket: () => () => {}, block() {}, holdMedia() {} };
   return {
     supported: true,
     tap(patterns, handler, options) {
@@ -265,15 +326,19 @@ export function createNet(native: NativeNet | undefined): PageRuntime["net"] {
         throw new Error("net.tap takes an array of non-empty strings");
       }
       if (typeof handler !== "function") throw new Error("net.tap takes a handler function");
+      const deliver = guardedTap(handler, "Moksha: a net.tap handler failed");
       return native.tap([...patterns], raw => {
         const response = toResponse(raw, requestBody);
-        if (!response) return;
-        try {
-          handler(response);
-        } catch (error) {
-          console.error("Moksha: a net.tap handler failed", error);
-        }
+        if (response) deliver(response);
       }, { requestBody });
+    },
+    tapSocket(patterns, handler) {
+      if (!Array.isArray(patterns) || patterns.some(pattern => typeof pattern !== "string" || pattern === "")) {
+        throw new Error("net.tapSocket takes an array of non-empty strings");
+      }
+      if (typeof handler !== "function") throw new Error("net.tapSocket takes a handler function");
+      const deliver = guardedTap(handler, "Moksha: a net.tapSocket handler failed");
+      return native.tapSocket?.([...patterns], deliver) ?? (() => {});
     },
     holdMedia(on) {
       native.holdMedia?.(on);

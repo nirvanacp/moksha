@@ -100,8 +100,9 @@ public class JavaTest {
                         web.stopLoading();
                         web.loadDataWithBaseURL(url, "<meta name=viewport content='width=device-width'>"
                             + "<body data-owner=first><main>Java</main><button style='position:fixed;inset:0;"
-                            + "width:100%;height:100%' data-count=1 onclick='if(event.isTrusted)"
-                            + "this.dataset.count=String(Number(this.dataset.count)+1)'>Tap</button>",
+                            + "width:100%;height:100%' data-count=1 onclick='if(event.isTrusted){"
+                            + "sessionStorage.taps=Number(sessionStorage.taps||0)+1;"
+                            + "this.dataset.count=String(Number(this.dataset.count)+1)}'>Tap</button>",
                             "text/html", "UTF-8", url);
                     });
                     assertEquals("Java", await(shown));
@@ -127,10 +128,11 @@ public class JavaTest {
                     ExecutionException refused = assertThrows(ExecutionException.class,
                         () -> await(session.perform(next, "", args).getOutcome()));
                     assertEquals(FailureCode.ownerChanged, ((ClientFailure)refused.getCause()).getCode());
+                    // A rejected command must not tap again, even if the document was replaced.
                     CompletableFuture<String> taps = new CompletableFuture<>();
                     scenario.onActivity(host -> browser.get().evaluateJavascript(
-                        "Number(document.querySelector('button').dataset.count)", taps::complete));
-                    assertEquals("2", await(taps));
+                        "Number(sessionStorage.taps)", taps::complete));
+                    assertEquals("1", await(taps));
                 }
                 assertTrue(rows.getClosed());
                 ExecutionException error = assertThrows(ExecutionException.class, () -> await(rows.refresh()));

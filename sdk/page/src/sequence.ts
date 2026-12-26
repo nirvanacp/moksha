@@ -1,5 +1,4 @@
 import {
-  FILES_MAX,
   InvalidSpecError,
   matchesGuard,
   TEXT_MAX,
@@ -13,12 +12,16 @@ import {
   type ReadSpec,
   type WaitFor,
 } from "@moksha/contracts";
+import { LOST_MS, type Holder } from "./account.js";
 import { waitUntil } from "./actionable.js";
 import { errorBody, PageError } from "./errors.js";
 import { prepare, type InputContext } from "./input.js";
 import { locate } from "./locate.js";
 import { isVisible, readOnce, type Compiled } from "./read.js";
 import { prepareTrusted, TRUSTED_OPS, type SendInput } from "./trusted.js";
+
+/** A picker gives up to 16 files. An app may lend up to 20 of its own. */
+const ATTACH_MAX = 20;
 
 export interface SequenceContext extends InputContext {
   compile(spec: ReadSpec): Compiled;
@@ -29,6 +32,8 @@ export interface SequenceContext extends InputContext {
   /** Sends pending watch changes, so records reach the client before the result. */
   flush(): void;
   cancelled(): boolean;
+  /** Who a granted step would act for now. */
+  holder(): Holder;
   /** The current view's `n`. */
   view(): number;
   /** Sends trusted input for this call; absent when the shell cannot. */
@@ -50,7 +55,8 @@ export interface Sequence {
  * Runs the steps in order inside the page, with a host check before each journaled effect.
  *
  * - Before the first step with an effect it reports `dispatched` (or, in a navigating sequence,
- *   awaits `navigating`), and from then on a failure is `unknown`, never `failed`.
+ *   awaits `navigating`). Once a step has begun its effect a failure is `unknown`. `failed` means
+ *   that no step began its effect, though its target may have been scrolled into view.
  * - A `pagehide` during an effect reports `navigating`, so the client judges the destination.
  * - Without a navigation, it waits for `until` until the deadline: `observed` or `unknown`.
  */
@@ -66,6 +72,10 @@ export async function runSequence(sequence: Sequence, context: SequenceContext):
   let dispatched = false;
   let navigating = false;
   let effects = 0;
+  // A site can redraw its target after the grant, and then nothing was pressed yet.
+  let touched = false;
+  // The shell is asked once for a trusted step, and refuses it before doing any of it.
+  let asked = false;
   // The view when the first effect went out; a same-document navigation during the steps changes it.
   let dispatchedView = 0;
   const stop = () => context.stop() || ((!dispatched || !!context.requiresGrant) && context.cancelled());
@@ -79,9 +89,9 @@ export async function runSequence(sequence: Sequence, context: SequenceContext):
   };
   const failure = (error: unknown) => {
     const body = errorBody(error);
-    // The shell refuses trusted input before dispatching any of it; if no earlier step had an effect, nothing did.
-    const none = !dispatched || (body.code === "INPUT_UNAVAILABLE" && effects === 0);
-    return result(none ? "failed" : "unknown", body.code, body.message, body.details?.reason);
+    // Elsewhere an error code cannot tell whether a step that had begun did something.
+    const refused = asked && effects === 0 && body.code === "INPUT_UNAVAILABLE";
+    return result(touched && !refused ? "unknown" : "failed", body.code, body.message, body.details?.reason);
   };
   const off = context.onPagehide(() => {
     if (dispatched && !navigating) {
@@ -89,22 +99,37 @@ export async function runSequence(sequence: Sequence, context: SequenceContext):
       void context.progress("navigating", completed).catch(() => {});
     }
   });
-  const inner: InputContext = { records: context.records, stop, origins: context.origins, files: context.files };
+  // A granted step is prepared twice, and its files must be read and sent once. The next step asks
+  // again, because the files may have been released since.
+  let answers = new Map<unknown, Promise<unknown>>();
+  const once = <T>(ask: ((ids: string[]) => Promise<T>) | undefined) => ask && ((ids: string[]) => {
+    let answer = answers.get(ask) as Promise<T> | undefined;
+    if (!answer) answers.set(ask, answer = ask(ids));
+    return answer;
+  });
+  const inner: InputContext = {
+    records: context.records, stop, origins: context.origins,
+    files: once(context.files), describeFiles: once(context.describeFiles),
+  };
   // The document is retiring: stop where we are. The agent drops the answer; the host answers the call.
-  const retired = () => result(dispatched ? "unknown" : "failed", "RETIRED", "The page was retired");
+  const retired = () => result(touched ? "unknown" : "failed", "RETIRED", "The page was retired");
 
   try {
     for (const step of steps) {
+      answers = new Map();
       if (context.stop()) return retired();
       if (!dispatched && context.cancelled()) return result("cancelled");
-      if (Date.now() >= deadline) return result(dispatched ? "unknown" : "failed", "DEADLINE", "The steps did not finish in time");
+      if (Date.now() >= deadline) return result(touched ? "unknown" : "failed", "DEADLINE", "The steps did not finish in time");
       if (step.op === "wait") {
         const ok = await waitUntil(() => holds(step.for, context), Math.min(step.timeoutMs, deadline - Date.now()), stop);
         if (!dispatched && context.cancelled()) return result("cancelled");
-        if (!ok) return result(dispatched ? "unknown" : "failed", "DEADLINE", "The page did not reach the awaited state in time");
+        if (!ok) return result(touched ? "unknown" : "failed", "DEADLINE", "The page did not reach the awaited state in time");
         completed++;
         continue;
       }
+      // The site may be drawing its account again after an earlier step.
+      if (context.requiresGrant && context.holder() === "away")
+        await waitUntil(() => context.holder() !== "away", Math.min(LOST_MS, deadline - Date.now()), stop);
       let prepared = await prepareStep(withDeadline(step, deadline));
       if (context.stop()) return retired();
       if (prepared.noop) {
@@ -118,13 +143,14 @@ export async function runSequence(sequence: Sequence, context: SequenceContext):
         dispatchedView = context.view();
         navigating = navigates;
       }
+      const expired = () => stop() || context.view() !== dispatchedView || Date.now() >= deadline;
       if (context.requiresGrant) {
-        const expired = () => stop() || context.view() !== dispatchedView || Date.now() >= deadline;
         if (expired()) return retired();
         await context.progress(navigating ? "navigating" : "dispatched", completed);
         if (expired()) return retired();
-        // Wait for availability before requesting permission. After the grant the
-        // target has to exist now, even if the first lookup allowed polling.
+        // After the grant the target has to exist now, even if the first lookup allowed polling: a
+        // press that waits could come after the action was withdrawn. When the site is just drawing
+        // the target again the step fails untouched, and the host starts the command over.
         prepared = await prepareStep(withDeadline(step, 0));
         if (expired()) return retired();
         if (prepared.noop) { completed++; continue; }
@@ -135,9 +161,31 @@ export async function runSequence(sequence: Sequence, context: SequenceContext):
       } else if (first) {
         void context.progress("dispatched", completed);
       }
-      if (sequence.guard && !sequence.guard(prepared.element ?? null, completed)) {
-        return result(effects ? "unknown" : "failed", "CONTEXT_REPLACED", "The action target changed");
+      const changed = () => {
+        const outcome = touched ? "unknown" : "failed";
+        const holder = context.requiresGrant ? context.holder() : "owner";
+        if (holder === "other") return result(outcome, "PRECONDITION_FAILED", "The page belongs to another account");
+        // The host asks again, as it does for a control that the site is drawing again.
+        if (holder === "away") return result(outcome, "NOT_ACTIONABLE", "The page does not say whose it is");
+        return sequence.guard && !sequence.guard(prepared.element ?? null, completed)
+          ? result(outcome, "PRECONDITION_FAILED", "The action target changed") : null;
+      };
+      let refused = changed();
+      if (refused) return refused;
+      if (prepared.load) {
+        await prepared.load();
+        // The transfer takes a while, and the account or the target may be another one by now.
+        if (expired()) return retired();
+        if (prepared.element && !prepared.element.isConnected) {
+          return result(touched ? "unknown" : "failed", "CONTEXT_REPLACED", "The action target is gone");
+        }
+        refused = changed();
+        if (refused) return refused;
       }
+      // The checks above run the applet's own code, which can take a while too.
+      if (context.requiresGrant && expired()) return retired();
+      touched = true;
+      asked = isTrusted(step);
       await prepared.run(deadline);
       effects++;
       completed++;
@@ -151,6 +199,7 @@ export async function runSequence(sequence: Sequence, context: SequenceContext):
   if (context.stop()) return retired();
   if (!dispatched && context.cancelled()) return result("cancelled");
   if (effects === 0) return { ...result("observed"), noop: true };
+  // These waits hold up every later input, so an action that was withdrawn does not sit them out.
   const until = sequence.until;
   if (navigates) {
     // A cross-document navigation ends the document and the host answers the call. Here the
@@ -158,14 +207,14 @@ export async function runSequence(sequence: Sequence, context: SequenceContext):
     // it the client judges the destination. The view is compared with the one at dispatch, since
     // a fast same-document navigation can finish while the steps are still running.
     if (until !== undefined) {
-      const ok = await waitUntil(() => holds(until, context), deadline - Date.now(), context.stop);
+      const ok = await waitUntil(() => holds(until, context), deadline - Date.now(), stop);
       return ok ? result("observed") : result("unknown", "DEADLINE", "The page did not show the effect in time");
     }
-    await waitUntil(() => context.view() !== dispatchedView, deadline - Date.now(), context.stop);
+    await waitUntil(() => context.view() !== dispatchedView, deadline - Date.now(), stop);
     return result("unknown");
   }
   if (until !== undefined) {
-    const ok = await waitUntil(() => holds(until, context), deadline - Date.now(), context.stop);
+    const ok = await waitUntil(() => holds(until, context), deadline - Date.now(), stop);
     if (!ok) return result("unknown", "DEADLINE", "The page did not show the effect in time");
   }
   context.flush();
@@ -252,8 +301,8 @@ export function validateInput(op: string, value: Record<string, unknown>, path =
   if (op === "type") string("text");
   if (op === "press") string("key");
   if (op === "attachFiles") {
-    if (!isStringArray(value.files) || value.files.length === 0 || value.files.length > FILES_MAX) {
-      throw new InvalidSpecError(`${path}.files`, `must be 1 to ${FILES_MAX} file ids from files.pick`);
+    if (!isStringArray(value.files) || value.files.length === 0 || value.files.length > ATTACH_MAX) {
+      throw new InvalidSpecError(`${path}.files`, `must be 1 to ${ATTACH_MAX} file ids`);
     }
     if (value.via !== undefined && !["input", "drop", "paste"].includes(value.via as string)) throw new InvalidSpecError(`${path}.via`, "must be input, drop or paste");
   }

@@ -6,6 +6,7 @@ import android.os.Looper
 import android.view.View
 import android.view.ViewGroup
 import computer.nirvana.moksha.browser.BrowserControls
+import computer.nirvana.moksha.browser.InPlace
 import computer.nirvana.moksha.browser.R
 import computer.nirvana.moksha.browser.SheetStyle
 import computer.nirvana.moksha.browser.WebsiteStage
@@ -29,7 +30,8 @@ class EmbeddedRuntime @JvmOverloads constructor(
     private val recoverable = safeScreens.toSet()
 
     /** Each distinct window slot has independent navigation and renderer authority. */
-    @JvmOverloads fun attach(activity: Activity, slot: String, remote: RemoteRenderer? = null): Window {
+    @JvmOverloads fun attach(activity: Activity, slot: String, remote: RemoteRenderer? = null,
+                             profile: String? = null): Window {
         check(Looper.myLooper() == Looper.getMainLooper())
         require(activity is SavedStateRegistryOwner)
         require(activity.lifecycle.currentState != Lifecycle.State.DESTROYED)
@@ -58,7 +60,7 @@ class EmbeddedRuntime @JvmOverloads constructor(
         val window = try {
             val documents = AppDocuments(activity, configuration, services)
             try {
-                Window(activity, key, bridge, configuration, documents)
+                Window(activity, key, bridge, configuration, documents, profile)
             } catch (error: Throwable) {
                 documents.close()
                 throw error
@@ -84,7 +86,8 @@ class EmbeddedRuntime @JvmOverloads constructor(
         private val key: String,
         internal val bridge: RendererBridge,
         internal val configuration: String,
-        private val documents: AppDocuments
+        private val documents: AppDocuments,
+        internal val profile: String?
     ) : DefaultLifecycleObserver, android.content.ComponentCallbacks2, Closeable {
         private val packageName = (owner as Activity).packageName
         fun diagnostics() = DebugRuns.current(packageName)
@@ -109,12 +112,14 @@ class EmbeddedRuntime @JvmOverloads constructor(
         override fun onLowMemory() = files.trim()
         override fun onTrimMemory(level: Int) = files.trim()
 
-        // Each APK owns one profile for this applet. Keep the browser's jar
-        // inside WebView and never read or copy individual cookies.
+        // Each window uses one profile. Keep the browser's jar inside WebView
+        // and never read or copy individual cookies.
         internal var cookies: android.webkit.CookieManager? = null
-        private fun flushProfile() {
-            val profile = cookies ?: return
-            java.util.concurrent.CompletableFuture.runAsync { profile.flush() }
+        fun flushProfile(done: (Boolean) -> Unit = {}) {
+            val jar = cookies ?: return done(false)
+            val main = android.os.Handler(Looper.getMainLooper())
+            java.util.concurrent.CompletableFuture.runAsync { jar.flush() }
+                .whenComplete { _, error -> main.post { done(error == null) } }
         }
 
         override fun onStart(owner: LifecycleOwner) {
@@ -132,13 +137,13 @@ class EmbeddedRuntime @JvmOverloads constructor(
         }
 
         private inner class Surface(val context: String, val controls: BrowserControls, val layer: BrowserLayer,
-                                    background: Int, links: String?) : Closeable, WebsiteStage.Host {
+                                    background: Int, links: String?, autoplay: Boolean) : Closeable, WebsiteStage.Host {
             var offline = false
             private var back: OnBackPressedCallback? = null
-            val stage = WebsiteStage(owner as Activity, controls, layer, background, links, this)
+            val stage = WebsiteStage(owner as Activity, controls, layer, background, links, this, autoplay)
 
             override fun site(visible: Boolean) {
-                if (visible) bridge.lockAccounts(context)
+                if (visible) bridge.lockAccounts(context) else ports[context]?.settled()
                 browserEvent(context, if (visible) DebugStage.REVEAL else DebugStage.COVER)
                 presentation?.invoke(context, visible)
             }
@@ -188,6 +193,32 @@ class EmbeddedRuntime @JvmOverloads constructor(
             launches[context]?.request(privateRows)
 
         internal val actions = mutableMapOf<String, SiteActions>()
+        internal val ports = mutableMapOf<String, WebsitePort>()
+
+        fun place(context: String, place: PagePlace): Boolean {
+            check(Looper.myLooper() == Looper.getMainLooper())
+            val surface = layers[context] ?: return false
+            // A page that has crashed can still be put away.
+            if (!surface.layer.available && place != PagePlace.COVERED) return false
+            surface.stage.place(when (place) {
+                PagePlace.COVERED -> InPlace.NO
+                PagePlace.PICTURE -> InPlace.PICTURE
+                PagePlace.TOUCH -> InPlace.TOUCH
+            })
+            return true
+        }
+
+        fun control(context: String, name: String, arguments: String, done: (String?) -> Unit) {
+            check(Looper.myLooper() == Looper.getMainLooper())
+            require(arguments.length <= computer.nirvana.moksha.contracts.Versions.MAX_BYTES / 2)
+            val input = org.json.JSONObject(arguments)
+            ports[context]?.control(name, input, done) ?: done(null)
+        }
+
+        fun accountScope(context: String, done: (String?) -> Unit) {
+            check(Looper.myLooper() == Looper.getMainLooper())
+            actions[context]?.scope(done) ?: done(null)
+        }
 
         fun verifyAccount(context: String, done: (Boolean) -> Unit) {
             check(Looper.myLooper() == Looper.getMainLooper())
@@ -239,6 +270,31 @@ class EmbeddedRuntime @JvmOverloads constructor(
         }
 
         private val layers = mutableMapOf<String, Surface>()
+        private val generations = mutableMapOf<String, Long>()
+
+        /** Every document of a context gets a higher number, also after the context is mounted again. */
+        internal fun nextGeneration(context: String): Long =
+            ((generations[context] ?: 0L) + 1).also { generations[context] = it }
+
+        private val lazy by lazy {
+            val entries = org.json.JSONObject(configuration).getJSONArray("contexts")
+            (0 until entries.length()).map(entries::getJSONObject).filter { it.optBoolean("lazy") }
+                .map { it.getString("id") }.toSet()
+        }
+
+        /** Retire one lazy context's page. Its profile, receipts and subscriptions stay for the next mount. */
+        fun unmount(context: String): Boolean {
+            check(Looper.myLooper() == Looper.getMainLooper())
+            require(context in lazy) { "Only a lazy context can be unmounted" }
+            val surface = layers[context] ?: return true
+            // A page that has crashed is not on screen, whatever place it had.
+            val seen = surface.layer.available && surface.layer.uncovered
+            if (surface.stage.engaged || seen || actions[context]?.busy == true) return false
+            layers.remove(context)
+            surface.close()
+            asked.remove(context)
+            return true
+        }
         val closed get() = owner == null
         private var eventSink: ((String) -> Unit)? = null
         private var retired: (() -> Unit)? = null
@@ -283,7 +339,9 @@ class EmbeddedRuntime @JvmOverloads constructor(
             onLost: () -> Unit = {},
             recover: ((WebView) -> Unit)? = null,
             navigation: android.webkit.WebViewClient? = null,
-            links: String? = null
+            links: String? = null,
+            popups: ((WebView) -> Unit)? = null,
+            options: SiteOptions = SiteOptions()
         ): BrowserLayer {
             check(Looper.myLooper() == Looper.getMainLooper())
             val activity = checkNotNull(owner) as Activity
@@ -294,7 +352,7 @@ class EmbeddedRuntime @JvmOverloads constructor(
             val controls = BrowserControls(activity)
             container.addView(controls, -1, -1)
             try {
-                val layer = BrowserLayer.attach(activity, controls.content, foreground, background, configure, retire, navigation) {
+                val layer = BrowserLayer.attach(activity, controls.content, foreground, background, configure, retire, navigation, popups) {
                     controls.hide()
                     if (recover != null) {
                         controls.show(R.string.moksha_lost, R.string.moksha_retry) {
@@ -309,7 +367,7 @@ class EmbeddedRuntime @JvmOverloads constructor(
                     browserEvent(context, DebugStage.CRASH)
                     onLost()
                 }
-                layers[context] = Surface(context, controls, layer, background, links)
+                layers[context] = Surface(context, controls, layer, background, links, options.autoplay)
                 return layer
             } catch (failure: Throwable) {
                 container.removeView(controls)
@@ -341,13 +399,34 @@ class EmbeddedRuntime @JvmOverloads constructor(
             indices.first.mapValues { (_, index) -> java.net.URI(entries.getJSONObject(index).getString("startUrl")) }
         }
 
-        /** Only a root-relative GET on the origin packaged for this context. */
-        fun loadPath(context: String, path: String): Boolean {
-            check(Looper.myLooper() == Looper.getMainLooper())
+        /** A path with an optional query, which can only name an address on the packaged origin. */
+        private fun rooted(path: String): Boolean {
             if (path.length !in 1..8192 || !path.startsWith("/") || path.startsWith("//") ||
                 path.any { it == '\\' || it.isWhitespace() || it.isISOControl() }) return false
             val relative = try { java.net.URI(path) } catch (_: java.net.URISyntaxException) { return false }
             if (relative.isAbsolute || relative.rawAuthority != null || relative.rawFragment != null) return false
+            return true
+        }
+
+        /**
+         * Move a single-page site to [path] without loading a document. True means that it arrived and
+         * the account there is proven. A newer move ends this one, and so does calling the
+         * result. A caller may fall back to [loadPath] only for a still-current request.
+         */
+        fun openPath(context: String, path: String, back: Boolean, wanted: () -> Boolean, done: (Boolean) -> Unit): () -> Unit {
+            check(Looper.myLooper() == Looper.getMainLooper())
+            val site = actions[context]
+            if (!rooted(path) || site == null || layers[context]?.layer?.available != true) {
+                done(false)
+                return {}
+            }
+            return site.open(path, back, wanted, done)
+        }
+
+        /** Only a root-relative GET on the origin packaged for this context. */
+        fun loadPath(context: String, path: String): Boolean {
+            check(Looper.myLooper() == Looper.getMainLooper())
+            if (!rooted(path)) return false
             val surface = layers[context] ?: return false
             if (!surface.layer.available) return false
             val base = startUrls[context] ?: return false

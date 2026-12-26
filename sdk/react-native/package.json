@@ -1,6 +1,6 @@
 {
   "name": "@moksha/react-native",
-  "version": "0.11.0",
+  "version": "0.12.0",
   "private": true,
   "license": "MIT",
   "main": "src/index.ts",
@@ -11,9 +11,9 @@
     "android/src/main"
   ],
   "dependencies": {
-    "@moksha/react": "0.11.0",
-    "@moksha/contracts": "0.11.0",
-    "@moksha/core": "0.11.0"
+    "@moksha/react": "0.12.0",
+    "@moksha/contracts": "0.12.0",
+    "@moksha/core": "0.12.0"
   },
   "peerDependencies": {
     "react": ">=19.0.0 <20",
