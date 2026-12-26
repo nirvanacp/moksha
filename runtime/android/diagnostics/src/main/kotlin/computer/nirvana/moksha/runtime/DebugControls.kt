@@ -6,17 +6,15 @@ import android.app.AlertDialog
 import android.content.ClipData
 import android.content.Context
 import android.content.Intent
-import android.graphics.Canvas
-import android.graphics.Paint
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.view.Gravity
 import android.view.View
-import android.view.ViewGroup
 import android.widget.Button
 import android.widget.FrameLayout
 import android.widget.Toast
+import androidx.core.view.ViewCompat
 import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.LifecycleOwner
 import java.util.Locale
@@ -45,13 +43,42 @@ object DebugControls {
         if (alive(activity)) Toast.makeText(activity, text, Toast.LENGTH_SHORT).show()
     }
 
-    @JvmStatic fun install(activity: Activity) {
+    enum class Option { DEBUG, REPORT, DELETE }
+
+    /** Omit install entirely for an app without diagnostics or app-specific actions. */
+    @JvmStatic @JvmOverloads fun install(
+        activity: Activity,
+        options: Set<Option> = Option.entries.toSet(),
+        extra: List<Choice> = emptyList()
+    ) {
+        val enabled = options.toSet()
+        val actions = extra.toList()
+        if (enabled.isEmpty() && actions.isEmpty()) return
+        if (enabled.isNotEmpty()) DebugRuns.initialize(activity)
+        attach(activity, activity, activity.packageName, false) {
+            settings(activity, enabled, actions)
+        }
+    }
+
+    /** Call from a labelled Settings row. The menu belongs to this activity only. */
+    @JvmStatic fun showSettings(activity: Activity) {
+        if (!alive(activity)) return
+        val status = activity.window.decorView.findViewWithTag<View>(BrowserControls.diagnosticTag)
+        (status as? Status)?.open?.invoke()
+    }
+
+    private class Status(context: Context, val open: () -> Unit) : Button(context)
+
+    private fun settings(activity: Activity, enabled: Set<Option>, extra: List<Choice>) {
         val owner = activity.packageName
         val prompt = plain(activity)
-        DebugRuns.initialize(activity)
-        attach(activity, activity, owner, true) {
-            menu(activity, owner, prompt) {
-                val version = activity.packageManager.getPackageInfo(activity.packageName, 0)
+        val current = DebugRuns.current(owner)
+        val items = mutableListOf<Choice>()
+        if (current != null) items.add(Choice("Stop recording") { current.close() })
+        else if (Option.DEBUG in enabled) items.add(Choice("Run in debug mode") {
+            prompt.show("Run in debug mode?", description + reload, listOf(Choice("Start recording") start@{
+                if (!alive(activity) || DebugRuns.current(owner) != null) return@start
+                val version = activity.packageManager.getPackageInfo(owner, 0)
                 @Suppress("DEPRECATION")
                 val code = if (Build.VERSION.SDK_INT >= 28) version.longVersionCode.toInt() else version.versionCode
                 val run = DebugRuns.start(activity, owner, DebugEngine.NATIVE, code)
@@ -60,78 +87,52 @@ object DebugControls {
                         if (alive(activity) && DebugRuns.current(owner) === run) activity.recreate()
                     }
                 }
+            }))
+        })
+        if (DebugRuns.exists(owner)) {
+            if (Option.REPORT in enabled) items.add(Choice(if (current == null) "Report" else "Stop and report") {
+                report(activity, owner, prompt, Option.DELETE in enabled)
+            })
+            if (Option.DELETE in enabled) items.add(Choice("Delete reports") { delete(activity, owner, prompt) })
+        }
+        items.addAll(extra)
+        val builder = AlertDialog.Builder(activity).setNegativeButton("Cancel", null)
+        val heading = android.widget.TextView(builder.context).apply {
+            text = "Accessibility"
+            setTextAppearance(android.R.style.TextAppearance_Material_Title)
+            val inset = (24 * resources.displayMetrics.density).toInt()
+            setPadding(inset, inset, inset, inset / 2)
+            ViewCompat.setAccessibilityHeading(this, true)
+        }
+        builder.setCustomTitle(heading)
+        if (items.isEmpty()) builder.setMessage("No reports available.")
+        else builder.setItems(items.map { it.title }.toTypedArray()) { _, index -> items[index].perform() }
+        val dialog = builder.create()
+        for (item in items) ViewCompat.addAccessibilityAction(heading, item.title) { _, _ ->
+            if (!dialog.isShowing) false else {
+                dialog.dismiss()
+                item.perform()
+                true
             }
         }
+        dialog.show()
     }
 
-    /** A fixed hit area keeps recording status from expanding over applet navigation. */
-    private class Launcher(context: Context) : Button(context) {
-        private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
-        var recording = false
-            set(value) {
-                field = value
-                invalidate()
-            }
-        init {
-            background = null
-            foreground = context.obtainStyledAttributes(intArrayOf(android.R.attr.selectableItemBackgroundBorderless))
-                .let { attributes -> try { attributes.getDrawable(0) } finally { attributes.recycle() } }
-            tooltipText = "Debug"
-        }
-        override fun onDraw(canvas: Canvas) {
-            canvas.save()
-            canvas.translate(width / 2f, height / 2f)
-            canvas.scale(width / 48f, height / 48f)
-            // Match a 30 dp toolbar mark while keeping the recording timer legible.
-            if (!recording) canvas.scale(30f / 44f, 30f / 44f)
-            paint.style = Paint.Style.FILL
-            paint.color = 0xff5e1a14.toInt()
-            canvas.drawCircle(0f, 0f, 22f, paint)
-            paint.color = android.graphics.Color.WHITE
-            if (recording) {
-                canvas.drawCircle(0f, -9f, 5f, paint)
-                paint.textSize = 11f
-                paint.textAlign = Paint.Align.CENTER
-                canvas.drawText(contentDescription.toString().substringAfterLast(' '), 0f, 10f, paint)
-            } else {
-                // The solid chakra logo. The numbers come from brand/chakra/, where the canvas reaches 512 from the center.
-                canvas.scale(22f / 512f, 22f / 512f)
-                paint.style = Paint.Style.STROKE
-                paint.strokeWidth = 64f
-                canvas.drawCircle(0f, 0f, 240f, paint)
-                paint.strokeWidth = 48f
-                repeat(8) {
-                    canvas.drawLine(0f, -56f, 0f, -232f, paint)
-                    canvas.rotate(45f)
-                }
-                paint.style = Paint.Style.FILL
-                canvas.drawCircle(0f, 0f, 80f, paint)
-                repeat(8) {
-                    canvas.drawCircle(0f, -320f, 48f, paint)
-                    canvas.rotate(45f)
-                }
-            }
-            canvas.restore()
-        }
-    }
-
-    /** The shell passes a themed context. Each APK owns its own activity and consent. */
+    /** The shell passes a themed context. Show status only while a run is active. */
+    @Suppress("UNUSED_PARAMETER")
     fun attach(activity: Activity, themed: Context, owner: String, launcher: Boolean, click: () -> Unit) {
         val lifecycle = (activity as LifecycleOwner).lifecycle
         val decor = activity.window.decorView as FrameLayout
-        val button = (if (launcher) Launcher(themed) else Button(themed)).apply {
+        val button = Status(themed, click).apply {
             tag = BrowserControls.diagnosticTag
             isAllCaps = false
             setOnClickListener { click() }
             visibility = View.GONE
         }
-        val size = if (launcher) (48 * activity.resources.displayMetrics.density).toInt()
-            else ViewGroup.LayoutParams.WRAP_CONTENT
+        val size = FrameLayout.LayoutParams.WRAP_CONTENT
         val layout = FrameLayout.LayoutParams(size, size, Gravity.TOP or Gravity.END)
-        val density = activity.resources.displayMetrics.density
-        // Center the 48 dp target in a 56 dp toolbar.
-        val margin = ((if (launcher) 4 else 8) * density).toInt()
-        layout.marginEnd = ((if (launcher) 12 else 8) * density).toInt()
+        val margin = (8 * activity.resources.displayMetrics.density).toInt()
+        layout.marginEnd = margin
         decor.addView(button, layout)
         lifecycle.addObserver(object : DefaultLifecycleObserver, Runnable {
             private var metrics: android.view.Window.OnFrameMetricsAvailableListener? = null
@@ -160,15 +161,13 @@ object DebugControls {
                     layout.topMargin = top
                     button.layoutParams = layout
                 }
-                button.visibility = if (launcher || run != null) View.VISIBLE else View.GONE
+                button.visibility = if (run != null) View.VISIBLE else View.GONE
                 val status = if (run == null) "Debug" else {
                     val seconds = run.elapsed / 1000
                     String.format(Locale.ROOT, "Recording %02d:%02d", seconds / 60, seconds % 60)
                 }
-                if (button is Launcher) {
-                    button.contentDescription = status
-                    button.recording = run != null
-                } else button.text = status
+                button.text = status
+                button.contentDescription = "$status. Recording controls"
                 button.removeCallbacks(this)
                 if (run != null) button.postDelayed(this, 1000)
             }
@@ -204,6 +203,10 @@ object DebugControls {
         main.post { watchers[owner]?.toList()?.forEach { it.run() } }
     }
 
+    private const val description = "Records timing, action outcomes and error codes for up to 30 minutes. " +
+        "Page contents, addresses and credentials are excluded. Reports stay on this device for 24 hours unless you share them."
+    private const val reload = " Starting reloads this applet. The app process stays open."
+
     fun menu(activity: Activity, owner: String, prompt: Prompt, begin: () -> Unit) {
         val current = DebugRuns.current(owner)
         val choices = mutableListOf<Choice>()
@@ -216,9 +219,7 @@ object DebugControls {
             choices.add(Choice("Delete") { delete(activity, owner, prompt) })
         }
         prompt.show(if (current == null) "Run in debug mode?" else "Recording diagnostics",
-            "Records timing, action outcomes and error codes for up to 30 minutes. " +
-                "Page contents, addresses and credentials are excluded. Reports stay on this device for 24 hours unless you share them." +
-                if (current == null) " Starting reloads this applet. The app process stays open." else "", choices)
+            description + if (current == null) reload else "", choices)
     }
 
     fun delete(activity: Activity, owner: String, prompt: Prompt, done: () -> Unit = {}) {
@@ -233,7 +234,9 @@ object DebugControls {
             }))
     }
 
-    fun report(activity: Activity, owner: String, prompt: Prompt) {
+    fun report(activity: Activity, owner: String, prompt: Prompt) = report(activity, owner, prompt, true)
+
+    private fun report(activity: Activity, owner: String, prompt: Prompt, allowDelete: Boolean) {
         DebugRuns.current(owner)?.close()
         DebugRuns.preview(activity, owner).whenComplete { summary, error -> main.post {
             if (!alive(activity)) return@post
@@ -248,7 +251,7 @@ object DebugControls {
                 append(summary.timeline.joinToString("\n").ifEmpty { "No errors recorded" })
                 append("\n\nThe receiving app can keep its own copy.")
             }
-            prompt.show("Preview debug report", message, listOf(
+            prompt.show("Preview debug report", message, listOfNotNull(
                 Choice("Share ZIP") {
                     DebugRuns.archive(activity, owner, summary).whenComplete { uri, fault -> main.post share@{
                         if (!alive(activity)) return@share
@@ -266,7 +269,7 @@ object DebugControls {
                         catch (_: android.content.ActivityNotFoundException) { feedback(activity, "No sharing app available") }
                     } }
                 },
-                Choice("Delete") { delete(activity, owner, prompt) }
+                if (allowDelete) Choice("Delete") { delete(activity, owner, prompt) } else null
             ))
         } }
     }
