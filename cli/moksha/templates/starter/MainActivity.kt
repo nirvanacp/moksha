@@ -108,6 +108,7 @@ class MainActivity : ComponentActivity() {
                 else Action("Visit $SITE", tone = Tone.MAIN, enabled = session != null) {
                     request { showWebsite("main", sheet = WebsiteSheet(SITE)) }
                 }
+                Action("Accessibility settings") { DebugControls.showSettings(this@MainActivity) }
             }
         }
     }

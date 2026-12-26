@@ -19,6 +19,13 @@ class MainActivity : FlutterFragmentActivity(), ToolkitHost {
     override val services = emptyMap<String, LocalService>()
     override fun getRenderMode() = RenderMode.texture
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
+        io.flutter.plugin.common.MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "applet/settings")
+            .setMethodCallHandler { call, result ->
+                if (call.method == "accessibility") {
+                    computer.nirvana.moksha.runtime.DebugControls.showSettings(this)
+                    result.success(null)
+                } else result.notImplemented()
+            }
         if (!flutterEngine.plugins.has(MokshaPlugin::class.java)) flutterEngine.plugins.add(MokshaPlugin())
     }
 }
