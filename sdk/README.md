@@ -20,6 +20,27 @@ The Android SDK and provider bring in the other libraries as needed. The client 
 
 Start with `moksha applet kit api --target kotlin --json`. Substitute your target for `kotlin`. For Kotlin and Java, the kit lists both `mount` signatures, page options, placement, controls and file operations. The Kotlin reference also lists the profile calls.
 
+### Choose a client for private data
+
+A browser profile can outlive a website sign-in. Before showing private rows, verify the current account. After backgrounding, sign-out or a change of owner, cancel private subscriptions and hide the old rows, counts, previews and accessibility text. Discard late results. Check the account again on return, including after a file picker closes. Keep drafts and pending submissions with their original owner.
+
+| Operation | Kotlin | [Java](java/README.md) | [Flutter](flutter/README.md) | [React Native](react-native/README.md) |
+| --- | --- | --- | --- | --- |
+| Named profile | `Session.open` with `profile` | Unavailable | Unavailable | Unavailable |
+| Account storage key | `accountScope` | Unavailable | Unavailable | Unavailable |
+| Profile removal | `Session.removeProfile` | Unavailable | Unavailable | Unavailable |
+| Page placement | `place` | `place` | Unavailable | Unavailable |
+| Local playback | `control` | `control` | Unavailable | Unavailable |
+| File sources | Picker and applet files | Picker and applet files | Picker | Picker via `invoke` |
+| Preview edge limit | 2,048 px | 2,048 px | 256 px | 256 px |
+| Successful receipt lookup | Nullable receipt | Future of `Optional<Receipt>` | Nullable receipt | Nullable `receipt` field |
+
+Standalone embeds the renderer. Lite requires a compatible service and user consent. Both keep the browser, website sign-in and files in the applet. After Lite access returns, reconnect explicitly. Changing distribution starts a separate installation.
+
+- If the app needs separate profiles, use a [client that supports them](#keep-sign-ins-separate). Never substitute the default profile. Keep private storage locked without a verified owner. Keep a failed deletion pending.
+- If placement or playback is unavailable, offer the visible website. Use a placeholder for an unavailable [preview](#attach-files). Without a live file grant, require a new selection.
+- A failed lookup leaves the submission pending. Follow [receipt recovery](../docs/command-receipts.md) to distinguish an empty result from an uncertain action.
+
 ### Mount a desktop page
 
 Kotlin and Java use `mount(context, container, foreground, color, options, error)`. Pass `SiteOptions(desktop = DesktopPage())` in Kotlin or `new SiteOptions(false, new DesktopPage())` in Java. Both types are in `computer.nirvana.moksha.runtime`. The default layout is mobile. A desktop page uses a desktop user agent and a width of 1280 CSS pixels by default. Choose a width between 960 and 1600.
