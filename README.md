@@ -55,7 +55,7 @@ You need Node.js 24.15 or later, JDK 17 and Android SDK 37, with `ANDROID_HOME` 
 npm create moksha-app@latest
 ```
 
-It asks for a folder, a name, a website, a stack and how the app should run. If Git is available outside an existing repository, it also asks whether to start a Git repository. The generator also fetches [MStack](https://github.com/nirvanacp/mstack) for coding agents. Press Enter through the questions for a Standalone app in Java, connected to [example.com](https://example.com). Then connect a device or start an emulator, and run `npm start` in the new folder. `npx create-moksha-app@latest` runs the same command. See [create-moksha-app](cli/create-moksha-app/README.md) for options that skip the questions.
+It asks for a folder, a name, a website, a stack and whether to start a Git repository. The generator also fetches [MStack](https://github.com/nirvanacp/mstack) for coding agents. Press Enter through the questions for a Java app that needs nothing else installed, connected to [example.com](https://example.com). Then connect a device or start an emulator, and run `npm start` in the new folder. `npx create-moksha-app@latest` runs the same command. See [create-moksha-app](cli/create-moksha-app/README.md) for options that skip the questions.
 
 ### Build from this repository
 

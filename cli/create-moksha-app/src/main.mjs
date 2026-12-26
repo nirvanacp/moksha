@@ -2,7 +2,7 @@ import { spawnSync } from 'node:child_process';
 import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync } from 'node:fs';
 import { basename, dirname, join, relative, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
-import { builds, checkDirectory, checkId, checkName, checkSite, cleanSite, defaults, idFrom, nameFrom, stacks } from './answers.mjs';
+import { checkDirectory, checkId, checkName, checkSite, cleanSite, defaults, idFrom, nameFrom, stacks } from './answers.mjs';
 import { answered, Cancelled, cancelled, during, intro, openPrompts, outro, paint, section, warn } from './terminal.mjs';
 
 const { version } = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
@@ -17,12 +17,11 @@ It asks for anything you leave out. The first choice is the default.
 
 Options
   --stack <${values(stacks)}>
-  --build <${values(builds)}>
   --name <name>        The app's name on the phone
   --site <address>     The website the app reads (default ${defaults.site})
   --id <id>            The app's permanent ID (default: made from the folder name)
-  --git                Commit the starter with MStack as a Git submodule
-  --no-git             Skip app version control and clone MStack locally
+  --git                Start a Git repository and commit the starter
+  --no-git             Do not start a Git repository
   -y, --yes            Use the defaults instead of asking
   -h, --help           Show this help
   -v, --version        Show the version
@@ -37,7 +36,7 @@ function read(args) {
   let parsed;
   try {
     parsed = parseArgs({ args, allowPositionals: true, allowNegative: true, tokens: true, options: {
-      stack: { type: 'string' }, build: { type: 'string' }, name: { type: 'string' }, site: { type: 'string' },
+      stack: { type: 'string' }, name: { type: 'string' }, site: { type: 'string' },
       id: { type: 'string' }, git: { type: 'boolean' }, yes: { type: 'boolean', short: 'y' },
       help: { type: 'boolean', short: 'h' }, version: { type: 'boolean', short: 'v' },
     } });
@@ -51,7 +50,6 @@ function read(args) {
   const [directory] = positionals;
   const problems = [
     given.stack !== undefined && !stacks.some(stack => stack.value === given.stack) && `--stack must be one of ${stacks.map(stack => stack.value).join(', ')}.`,
-    given.build !== undefined && !builds.some(build => build.value === given.build) && `--build must be ${builds.map(build => build.value).join(' or ')}.`,
     directory !== undefined && checkDirectory(directory),
     given.name !== undefined && prefix('--name', checkName(given.name)),
     given.site !== undefined && prefix('--site', checkSite(given.site)),
@@ -67,11 +65,21 @@ const works = (command, args, options) => {
   return !result.error && result.status === 0 ? result.stdout + result.stderr : null;
 };
 
-/** False without git, and inside a repository, which already tracks the new folder. */
-function canStartGit(directory) {
+const hasGit = () => works('git', ['--version']) !== null;
+/** Whether a repository around the new folder would already track it. */
+function insideRepository(directory) {
   let parent = resolve(directory);
   while (!existsSync(parent)) parent = dirname(parent);
-  return works('git', ['--version']) !== null && works('git', ['rev-parse', '--is-inside-work-tree'], { cwd: parent }) === null;
+  return works('git', ['rev-parse', '--is-inside-work-tree'], { cwd: parent }) !== null;
+}
+
+/** Without git there is nothing to choose. The first choice is the default, as with `--yes`. */
+async function askGit(prompts, directory) {
+  if (!hasGit()) return false;
+  const inside = insideRepository(directory);
+  const yes = { value: true, title: 'Yes', hint: inside ? 'A separate repository inside the current one' : 'Make the first commit' };
+  const no = { value: false, title: 'No', hint: inside ? 'The current repository can track it' : 'You can start one later' };
+  return prompts.select({ label: 'Start a Git repository?', choices: inside ? [no, yes] : [yes, no] });
 }
 
 /** Asks only what the options left open. */
@@ -86,17 +94,13 @@ async function ask(given) {
       site: given.site ?? await prompts.text({
         label: 'Which website is it built on?', initial: defaults.site, check: checkSite, clean: cleanSite }),
       stack: given.stack ?? await prompts.select({ label: 'Which stack do you want to use?', choices: stacks }),
-      build: given.build ?? await prompts.select({ label: 'How should the app run?', choices: builds }),
-      git: given.git ?? (canStartGit(directory) && await prompts.select({ label: 'Start a Git repository?', choices: [
-        { value: true, title: 'Yes', hint: 'Commit the starter and pin MStack as a submodule' },
-        { value: false, title: 'No', hint: 'Keep MStack as a local clone' },
-      ] })),
+      git: given.git ?? await askGit(prompts, directory),
     };
   } finally { prompts.close(); }
 }
 
 /** Lists what this computer still needs before the first build. */
-function missing({ stack, build }) {
+function missing({ stack }) {
   const found = [];
   const java = process.env.JAVA_HOME ? join(process.env.JAVA_HOME, 'bin/java') : 'java';
   const major = Number(/version "(\d+)/.exec(works(java, ['-version']) ?? '')?.[1] ?? 0);
@@ -105,8 +109,6 @@ function missing({ stack, build }) {
   if (!android || !existsSync(android)) found.push(['ANDROID_HOME', 'Install Android Studio, then set this to its SDK folder']);
   if (works('adb', ['version']) === null) found.push(['adb', 'Add the SDK\'s platform-tools folder to your PATH']);
   if (stack === 'flutter' && works('flutter', ['--version']) === null) found.push(['Flutter', 'https://docs.flutter.dev/get-started']);
-  if (build === 'lite' && !existsSync(process.env.MOKSHA_RUNTIME_APK ?? ''))
-    found.push(['MOKSHA_RUNTIME_APK', 'Set this to the path of a Moksha (Dev) APK']);
   return found;
 }
 
@@ -137,13 +139,12 @@ function setupGit(cwd, initialize) {
   return warnings;
 }
 
-async function create({ directory, name, site, stack, build, git, id }) {
+async function create({ directory, name, site, stack, git, id }) {
   const target = resolve(directory);
   // Loaded here so that --help and the first question appear at once.
   const { createNative } = await import('@moksha/cli/src/applet/native.mjs');
   const write = async folder => {
-    await createNative(folder, { target: stack, name, id, origin: site, template: 'starter',
-      runtime: builds.find(choice => choice.value === build).runtime });
+    await createNative(folder, { target: stack, name, id, origin: site, template: 'starter' });
     return setupGit(folder, git);
   };
   if (existsSync(target)) return write(target);
@@ -172,14 +173,14 @@ async function main(args) {
   intro(`Create a Moksha app  ${paint('dim', 'v' + version)}`, 'An Android app with your own screen on top of a website.');
   const answers = interactive ? await ask(given) : {
     ...base, name: given.name ?? nameFrom(base.directory), site: given.site ?? defaults.site,
-    stack: given.stack ?? defaults.stack, build: given.build ?? defaults.build,
-    git: given.git ?? canStartGit(base.directory) };
+    stack: given.stack ?? defaults.stack,
+    git: given.git ?? (hasGit() && !insideRepository(base.directory)) };
   if (!interactive) {
-    const title = (choices, value) => choices.find(choice => choice.value === value).title;
-    answered(answers.name, [answers.site, title(stacks, answers.stack), title(builds, answers.build)].join(', '));
+    answered(answers.name, `${answers.site}, ${stacks.find(stack => stack.value === answers.stack).title}`);
   }
 
   const warnings = await during(`Creating ${answers.name}`, () => create({ ...answers, id: given.id ?? idFrom(answers.directory) }));
+  if (given.git === undefined && !hasGit()) warn('No Git repository was started, because Git is not installed.');
   for (const warning of warnings) warn(warning);
   const folder = relative(process.cwd(), resolve(answers.directory));
   const needs = missing(answers);
