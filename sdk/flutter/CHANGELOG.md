@@ -1,3 +1,7 @@
+## 0.12.0
+
+- Use `MokshaSession.openPath` to navigate within the current document. It returns true once the site confirms the account at the destination. If it returns false, check that the destination is still wanted before calling `loadPath`.
+
 ## 0.11.0
 
 - Match the version of the other Moksha SDKs. The Flutter API is unchanged.

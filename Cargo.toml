@@ -3,7 +3,7 @@ members = ["contracts/rust", "runtime/host", "runtime/servelet", "runtime/androi
 resolver = "3"
 
 [workspace.package]
-version = "0.11.0"
+version = "0.12.0"
 edition = "2024"
 rust-version = "1.94"
 publish = false
