@@ -2,7 +2,7 @@
 
 ## What Moksha is
 
-Applets are independent Android apps. Standalone includes its renderer. Lite uses the renderer in Moksha over Binder after consent. Keep one client API. Browser, account proof, input and storage stay in the applet. See [how it works](README.md#how-it-works) and [distribution and naming](.agents/references/distribution.md).
+Each applet is an independent Android app with its own renderer. Keep one client API. Browser, account proof, input and storage stay in the applet. See [how it works](README.md#how-it-works) and [distribution and naming](.agents/references/distribution.md).
 
 ## Instruction sets
 
@@ -88,7 +88,7 @@ Do not use a skill from outside the workspace, such as one installed in a home d
 
 ## Testing and verification
 
-Never create or edit tests without an explicit request for coverage. Use existing checks before committing. Follow layer requirements and [platform verification](.agents/skills/moksha-verify/SKILL.md). Use one provider for routine work and both for distribution changes and releases. Explain skipped checks and remaining gaps.
+Never create or edit tests without an explicit request for coverage. Use existing checks before committing. Follow layer requirements and [platform verification](.agents/skills/moksha-verify/SKILL.md). For applet development, packaging and verification, build only the default applet. Do not ask for a runtime choice or expand the task to additional builds. Follow the separate release procedure only for an explicit release request. Explain skipped checks and remaining gaps.
 
 ### Maintaining MStack
 
@@ -102,7 +102,7 @@ One emulator per thread for the task. Treat any booted emulator outside this thr
 
 ### Moksha (Dev) and the production app
 
-Use Moksha (Dev) and its applets for all development and verification. Pass `--application computer.nirvana.moksha.dev` to every applet device command. Never install a debug build with the production ID. Follow [distribution and naming](.agents/references/distribution.md).
+For applet work use only the default Dev APK. Upgrade the matching package in place. Leave other installations untouched. Install Moksha (Dev) only for work on the Moksha app itself or a platform test that requires it. Pass `--application computer.nirvana.moksha.dev` to every applet device command. Never install a debug build with the production ID. Follow [distribution and naming](.agents/references/distribution.md).
 
 Never install, upgrade, open, drive, read, change or remove production `computer.nirvana.moksha` or its applets unless the current request explicitly names production and that operation. Skip and report production-only checks otherwise.
 

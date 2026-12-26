@@ -68,6 +68,8 @@ public final class MainActivity extends ComponentActivity {
         kit.heading(body, "Build Yourself\nSomething Personal", 28);
         credit = kit.link(body, "Built with ", MOKSHA);
         button = kit.button(body, action);
+        kit.enable(kit.button(body, "Accessibility settings"),
+                () -> computer.nirvana.moksha.runtime.DebugControls.showSettings(this));
         return kit.scroll(body);
     }
 

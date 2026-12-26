@@ -26,3 +26,21 @@ A provider connects an app to a renderer. Each build includes exactly one.
 With either provider the browser, website session, input and private files stay inside the app.
 
 `android/settings.gradle.kts` at the repository root maps each Gradle module to its folder here. Module names such as `:runtime` and `:provider-shared` do not follow the folder names.
+
+## Page addresses
+
+Bind a document at the browser's current address. A site can change its path before the page agent's first message arrives. The agent counts subsequent changes relative to the bound address. Compare the canonical URL, including query and fragment, and the document generation and navigation count. The host accepts at most 8,192 UTF-8 bytes per observed address.
+
+Standalone reports the address to its local renderer. For Lite, the applet normally reports the origin followed by a salted digest of the full URL. Declaring any `websiteRoutes` exposes the encoded path on every observation so the renderer can match routes. With a query or fragment, the applet appends present, declared query names with empty values and a digest, subject to the address limit. It omits query values and fragment text. Keep sensitive data out of routed paths.
+
+## WebView windows
+
+Only a user gesture on the visible site can open a window. For a plain HTTPS anchor, WebView keeps the new window hidden for up to one second. If the first main-frame navigation it can intercept is a GET for the exact tapped URL, the original view loads it. The page module runs only on its configured origin.
+
+A different destination, a form that starts loading directly or a timeout keeps the separate window. Without a qualifying anchor the window appears immediately. It shares the site's profile and has no page module, bridge or nested windows. Back dismisses it. Use [openLink](../sdk/README.md#website-sessions) when the applet needs an isolated browser.
+
+## Optional session operations
+
+Both providers handle [Kotlin session operations](../sdk/README.md#kotlin-sessions) inside the applet. The provider interface preserves ordinary attachment and mounting when no profile or custom options are requested.
+
+A provider that inherits the defaults rejects named profiles, profile removal and nondefault `SiteOptions` with `FailureCode.incompatible`. Never silently substitute the ordinary profile. The defaults return false for `place` and `flushProfile` and null for `accountScope` and `control`. The client maps a null control reply to `FailureCode.unavailable`.

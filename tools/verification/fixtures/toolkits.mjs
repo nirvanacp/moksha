@@ -12,7 +12,7 @@ export function addVectors(base, target) {
     writeFileSync(path, source.replace(before, () => after));
   }
   const fixture = name => readFileSync(join(import.meta.dirname, name), 'utf8');
-  replace('page.ts', "'public-demo'", "(doc.body.dataset.owner || 'public-demo')");
+  replace('page.ts', "'public-demo'", "(doc.body.dataset.owner || sessionStorage.fixtureOwner || 'public-demo')");
   // The host prefetches one viewport on either side. Three rows make the last range distinct.
   replace('page.ts', '], { complete: true }', "{ key: 'third', value: { title: 'Third' } },\n        ], { complete: true }");
   replace(main + '/AndroidManifest.xml', '</application>', `

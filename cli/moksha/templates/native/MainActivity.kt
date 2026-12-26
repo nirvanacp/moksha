@@ -169,6 +169,7 @@ class MainActivity : ComponentActivity() {
             Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = Gutter, vertical = 16.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 if (notes) Editor() else Entries()
+                Action("Accessibility settings", Modifier.fillMaxWidth()) { DebugControls.showSettings(this@MainActivity) }
             }
         }
     }

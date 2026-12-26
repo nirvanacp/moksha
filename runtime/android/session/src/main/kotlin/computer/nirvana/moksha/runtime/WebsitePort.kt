@@ -7,6 +7,7 @@ import androidx.webkit.JavaScriptReplyProxy
 import androidx.webkit.WebMessageCompat
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
+import computer.nirvana.moksha.NetBlock
 import computer.nirvana.moksha.PageBridge
 import computer.nirvana.moksha.contracts.FailureCode
 import computer.nirvana.moksha.contracts.Versions
@@ -18,7 +19,22 @@ import org.json.JSONObject
 import org.json.JSONArray
 
 private const val MAX_PENDING_EVENTS = 16
+/** How often a site may move on while one visit settles. */
+private const val MAX_CHECKS = 4
 private const val DRAIN_RETRY_MS = 2010L
+private const val VISIT_MS = 5000L
+/** How long after a move the account may take to be proven again. */
+private const val SETTLE_MS = 3000L
+/** One account read, which can take five seconds, and the short retries before it. */
+private const val PROOF_MS = SETTLE_MS + 5000L
+private const val GREETINGS = 5
+/** How often a command starts over when the site redrew its control before the press, and the pause before each. */
+private const val ROUNDS = 8
+/** Failures that a site drawing its control again can cause. A refused account or target is not one. */
+private val REDRAWN = setOf("NOT_FOUND", "TARGET_NOT_FOUND", "NOT_ACTIONABLE", "DEADLINE", "INVALID_STEPS")
+private const val ROUND_MS = 120L
+/** The longest address the host accepts. */
+private const val ADDRESS_MAX = 8192
 
 /** One delayed read per failed snapshot. Never replay an action or a rejected patch. */
 internal class SnapshotRetry(private val handler: android.os.Handler, private val delayMs: Long = DRAIN_RETRY_MS) {
@@ -63,7 +79,12 @@ internal class WebsitePort(
     private val profile: String = "",
     private val commands: Set<String> = emptySet(),
     private val hidden: () -> Boolean = { false },
+    private val readable: () -> Boolean = hidden,
     private val publish: suspend (String, String) -> String = bridge::report,
+    private val network: (String, JavaScriptReplyProxy) -> Unit = { _, _ -> },
+    private val files: (suspend (List<String>) -> Lent?)? = null,
+    /** The query keys of the applet's website routes, which Moksha matches. Null without any routes. */
+    private val routeKeys: Set<String>? = null,
     private val dispatchInput: ((JSONArray) -> Unit)? = null
 ) : Closeable {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
@@ -97,7 +118,10 @@ internal class WebsitePort(
     private var document = binding.optString("documentId")
     private val name = PageBridge.of(script).name
     private val main = android.os.Handler(android.os.Looper.getMainLooper())
-    internal val acceptsInput get() = !closed && hidden()
+    /** The page is loaded and nobody uses it, so a command or a move can have it. */
+    private val acceptsInput get() = !closed && hidden()
+    /** The account can be read while the person uses a page in place. Commands cannot run then. */
+    internal val acceptsProof get() = !closed && readable()
     internal val activeWatches: Int get() = watches.size
     private val watches = mutableMapOf<String, Watch>()
     private var reply: JavaScriptReplyProxy? = null
@@ -108,6 +132,17 @@ internal class WebsitePort(
     private var revocation: Closeable? = null
     private var serial = 0L
     private var turn = 0L
+    /** Added to the page's own count of views, for the addresses it left before its hello was answered. */
+    private var base = 0L
+    /** The address of this document and [turn] that Moksha has accepted. */
+    private var told: String? = null
+    /** Whose account this document has shown. Its page may still hold what it read for them. */
+    private var shown: String? = null
+    /** The document is about to be replaced and proves nothing more. */
+    private var restarting = false
+    /** Somebody else signed in to this document. It is replaced as soon as nobody is using it. */
+    private var stale = false
+    private val salt = java.util.UUID.randomUUID().toString()
     private val injection: androidx.webkit.ScriptHandler
 
     private inner class Watch(val ticket: JSONObject, val spec: JSONObject, val proof: OwnerGate.Proof?) {
@@ -132,6 +167,8 @@ internal class WebsitePort(
                     val raw = msg.data ?: return@addWebMessageListener
                     if (raw.length > Versions.MAX_BYTES || raw.toByteArray().size > Versions.MAX_BYTES) {
                         failure("overload")
+                    } else if (raw.startsWith(NetBlock.MESSAGE)) {
+                        network(raw, channel)
                     } else {
                         try {
                             enqueue { receive(JSONObject(raw), channel) }
@@ -309,20 +346,25 @@ internal class WebsitePort(
     }
 
     private class Execution(
-        val id: String,
+        var id: String,
         val url: String,
         val turn: Long,
         val lease: InputLease,
         val attempt: ReceiptStore.Attempt,
         val reader: String?,
+        /** Checks the account and the revision, then asks the page to run the command as the call [id]. */
+        val begin: (Execution) -> Unit,
         val complete: (ActionLane.Observation?) -> Unit
     ) {
+        var rounds = 0
         var readId: String? = null
         var retries = 0
         fun finish() = complete(null)
         var index = 0
         var completed = -1
         var permitted = false
+        /** Files read for the next step. They reach the page only once that step is allowed. */
+        var staged: Pair<List<String>, Lent>? = null
     }
     private var active: Execution? = null
 
@@ -344,37 +386,171 @@ internal class WebsitePort(
         val encoded = arguments.toString()
         if (closed || reply == null || !hidden() || owner?.accepts(proof) != true || attempt.command !in commands ||
             encoded.toByteArray().size > Versions.MAX_BYTES / 2) return false
-        val id = (++serial).toString()
-        val args = JSONObject(encoded).put("receipt", id).put("target", attempt.target)
+        val args = JSONObject(encoded).put("target", attempt.target)
             .put("submissionId", attempt.submission).put("attemptId", attempt.attempt)
         return lane.submit(ActionLane.Job(proof, attempt, toggle, deadline, {
             !closed && reply != null && turn == expectedTurn && page.url == url &&
                 page.isAttachedToWindow && hidden()
         }, { lease, finish ->
             check(active == null)
-            active = Execution(id, url, expectedTurn, lease, attempt, evidenceReader, finish)
-            fun dispatch(current: OwnerGate.Proof?) {
-                if (active?.id != id) return
-                if (current !== proof || closed || page.url != url || turn != expectedTurn || !hidden() ||
-                    !page.isAttachedToWindow || android.os.SystemClock.elapsedRealtime() >= deadline) {
-                    finish(null)
-                } else call("invoke", JSONObject().put("command", attempt.command).put("args", args), id)
-            }
-            if (revalidate && evidenceReader != null) {
-                revision(evidenceReader, attempt.target, proof) {
-                    if (active?.id == id) {
-                        if (it == attempt.beforeRevision) recheck(::dispatch) else finish(null)
+            fun begin(action: Execution) {
+                // An answer that comes after its round ended starts nothing.
+                val id = action.id
+                fun wanted() = active === action && action.id == id
+                fun dispatch(current: OwnerGate.Proof?) {
+                    if (!wanted()) return
+                    val left = deadline - android.os.SystemClock.elapsedRealtime()
+                    if (current !== proof || closed || page.url != url || turn != expectedTurn || !hidden() ||
+                        !page.isAttachedToWindow || left <= 0) finish(null)
+                    else call("invoke", JSONObject().put("command", attempt.command).put("args", args.put("receipt", id))
+                        .put("before", System.currentTimeMillis() + left), id)
+                }
+                when {
+                    !revalidate -> dispatch(proof)
+                    evidenceReader == null -> confirmAccount(::dispatch)
+                    else -> revision(evidenceReader, attempt.target, proof) {
+                        if (wanted()) {
+                            if (it == attempt.beforeRevision) confirmAccount(::dispatch) else finish(null)
+                        }
                     }
                 }
-            } else if (revalidate) recheck(::dispatch) else dispatch(proof)
-        }, { outcome ->
-            if (active?.id == id) {
-                active = null
-                reply?.postMessage(JSONObject().put("type", "event").put("documentId", document)
-                    .put("name", "cancel").put("data", JSONObject().put("callId", id)).toString())
             }
-            done(outcome)
-        }))
+            val action = Execution((++serial).toString(), url, expectedTurn, lease, attempt, evidenceReader, ::begin, finish)
+            active = action
+            // The page must hear at once that the action ended. Its journal is written only after that.
+            lease.onRetire = {
+                if (active === action) {
+                    active = null
+                    cancelCall(action.id)
+                }
+            }
+            begin(action)
+        }, done))
+    }
+
+    /**
+     * Starts a command over that ended before any step took effect: the website redrew its control
+     * between the look at it and the press. The page plans it again from what is there then, under
+     * the same submission, after the same checks, and only for as long as the action stands. False
+     * when it has to end.
+     */
+    private fun startOver(action: Execution): Boolean {
+        fun stands() = active === action && action.lease.live() && action.url == page.url && action.turn == turn && hidden()
+        if (action.rounds == ROUNDS || !stands() || !action.lease.giveBack()) return false
+        action.rounds++
+        action.index = 0
+        action.completed = -1
+        action.permitted = false
+        action.staged = null
+        // A late message of the round that ended must not count for the next one.
+        action.id = (++serial).toString()
+        main.postDelayed({ if (stands()) action.begin(action) else if (active === action) action.finish() }, ROUND_MS)
+        return true
+    }
+
+    private class Visit(var id: String, val path: String, val generation: Long, val wanted: () -> Boolean,
+                        val done: (OwnerGate.Proof?) -> Unit) { var checks = 0 }
+    private var visiting: Visit? = null
+
+    /**
+     * Ask the document to move itself, then prove the account at the address it reached. The visit
+     * lasts until that proof, so a newer one, another page or a further move ends it with null.
+     * Calling the result gives up on it, and the page then does not start a move it has not made.
+     */
+    fun visit(path: String, back: Boolean, wanted: () -> Boolean, done: (OwnerGate.Proof?) -> Unit): () -> Unit {
+        if (reply == null || !acceptsInput || !wanted()) {
+            done(null)
+            return {}
+        }
+        val visit = Visit((++serial).toString(), path, generation, wanted, done)
+        val older = visiting
+        visiting = visit
+        expire(visit, VISIT_MS)
+        older?.let { settle(it, null) }
+        // The answer above can bring another move, which is then the newest.
+        if (visiting !== visit) return {}
+        call("visit", JSONObject().put("path", path).put("back", back)
+            .put("before", System.currentTimeMillis() + VISIT_MS), visit.id)
+        return { endVisit(visit, null) }
+    }
+
+    private fun expire(visit: Visit, delay: Long) {
+        main.removeCallbacksAndMessages(visit)
+        main.postAtTime({ endVisit(visit, null) }, visit, android.os.SystemClock.uptimeMillis() + delay)
+    }
+
+    private fun endVisit(visit: Visit?, proof: OwnerGate.Proof?) {
+        if (visit == null || visiting !== visit) return
+        visiting = null
+        settle(visit, proof)
+    }
+
+    private fun settle(visit: Visit, proof: OwnerGate.Proof?) {
+        main.removeCallbacksAndMessages(visit)
+        // The page may not have started yet, and must not move for a caller who has gone.
+        if (proof == null && !closed && visit.generation == generation) cancelCall(visit.id)
+        visit.done(proof?.takeIf { acceptsInput })
+    }
+
+    private fun finishVisit(params: JSONObject): Boolean {
+        val visit = visiting ?: return false
+        if (params.opt("callId") != visit.id) return false
+        val view = params.optJSONObject("value")
+        val url = view?.opt("url") as? String
+        if (!params.optBoolean("ok") || url == null) {
+            endVisit(visit, null)
+            return true
+        }
+        val next = view.getLong("n") + base
+        scope.launch {
+            // The page answers before the WebView has reported its new address to this process.
+            withTimeoutOrNull(1000) { while (page.url != url && turn <= next) delay(16) }
+            if (visiting !== visit) return@launch
+            if (visit.generation != generation) return@launch endVisit(visit, null)
+            if (turn > next) return@launch checkVisit(visit)
+            val moved = try { observe(url, next) } catch (_: ProviderFailure) { return@launch endVisit(visit, null) }
+            if (visiting !== visit) return@launch
+            // The site can change its address between the page's answer and this check.
+            if (!moved) return@launch if (visit.generation == generation) checkVisit(visit) else endVisit(visit, null)
+            expire(visit, PROOF_MS)
+            proveVisit(visit, url, next, android.os.SystemClock.uptimeMillis() + SETTLE_MS)
+        }
+        return true
+    }
+
+    /**
+     * The site moved once more by itself. Only the page can tell an address rewritten in place from
+     * another screen, so ask it, and prove the account at the address it then answers with.
+     */
+    private fun checkVisit(visit: Visit) {
+        if (!acceptsInput || !visit.wanted() || visit.checks++ == MAX_CHECKS) return endVisit(visit, null)
+        visit.id = (++serial).toString()
+        call("visit", JSONObject().put("path", visit.path).put("check", true), visit.id)
+    }
+
+    /** A site can take its account control away while it draws the next screen, for longer on a slow phone. */
+    private fun proveVisit(visit: Visit, url: String, reached: Long, until: Long) {
+        /** Null once this step is over, whether the visit ended or went back to the page. */
+        fun there(): Unit? {
+            if (visiting !== visit) return null
+            if (visit.generation != generation || !acceptsInput || !visit.wanted()) endVisit(visit, null)
+            // The WebView can know of a new address before the page has said so.
+            else if (turn > reached || page.url != url) checkVisit(visit)
+            else return Unit
+            return null
+        }
+        there() ?: return
+        confirmAccount { proof ->
+            there() ?: return@confirmAccount
+            if (proof != null || android.os.SystemClock.uptimeMillis() >= until) endVisit(visit, proof)
+            else main.postAtTime({ proveVisit(visit, url, reached, until) }, visit,
+                android.os.SystemClock.uptimeMillis() + 150)
+        }
+    }
+
+    private fun cancelCall(id: String) {
+        reply?.postMessage(JSONObject().put("type", "event").put("documentId", document)
+            .put("name", "cancel").put("data", JSONObject().put("callId", id)).toString())
     }
 
     private fun authorize(params: JSONObject, trusted: Boolean): Boolean {
@@ -398,6 +574,84 @@ internal class WebsitePort(
         } catch (_: Exception) {
             action.finish()
             false
+        }
+    }
+
+    /**
+     * Picked files for the running action. The page first asks to have them described, which reads
+     * them here and tells it their names and types. Their bytes go out only after the page reported
+     * the step and the action was allowed it, because the website could see them from then on.
+     */
+    private suspend fun answerFiles(request: Long, params: JSONObject, channel: JavaScriptReplyProxy) {
+        val action = active
+        val ids = params.optJSONArray("ids")?.let { list -> (0 until list.length()).map(list::optString) }.orEmpty()
+        var lent: Lent? = null
+        fun current() = lent?.live?.invoke() != false && action?.lease?.live() == true && !closed && reply === channel && active === action && action.readId == null &&
+            action.id == params.optString("callId") && action.url == page.url && action.turn == turn && hidden()
+        var result: JSONObject? = null
+        if (action != null && current()) {
+            if (params.optBoolean("describe")) {
+                action.staged = null
+                val picked = files?.invoke(ids)
+                if (picked != null && current()) {
+                    action.staged = ids to picked
+                    result = JSONObject().put("files", JSONArray(picked.files.map {
+                        JSONObject().put("name", it.name).put("type", it.mime).put("size", it.size)
+                    }))
+                }
+            } else {
+                val picked = action.staged?.takeIf { it.first == ids }?.second
+                action.staged = null
+                val permitted = action.permitted
+                action.permitted = false
+                lent = picked
+                // The step opens the way, and every part asks again whether the action and the grants still stand.
+                if (picked != null && permitted && current() && action.lease.step(action.index++) {} &&
+                    postFiles(picked.files, channel, ::current)) result = JSONObject().put("count", picked.files.size)
+            }
+        }
+        if (closed || reply !== channel) return
+        val answer = JSONObject().put("type", "response").put("documentId", document).put("requestId", request)
+        if (result != null) answer.put("result", result)
+        else answer.put("error", JSONObject().put("code", "FILE_UNAVAILABLE").put("message", "The picked files are not available"))
+        channel.postMessage(answer.toString())
+    }
+
+    @android.annotation.SuppressLint("RequiresFeature") // The page asks only when its hello offered this.
+    private suspend fun postFiles(picked: List<PageFile>, channel: JavaScriptReplyProxy, current: () -> Boolean): Boolean {
+        val token = ++serial
+        // The page knows these messages by how they start, so the type is written first.
+        fun text(type: String, body: JSONObject = JSONObject()) = """{"type":"$type",""" + body.put("token", token).toString().drop(1)
+        var sent = false
+        try {
+            picked.forEachIndexed { index, file ->
+                if (!current()) return false
+                channel.postMessage(text("moksha.file", JSONObject().put("index", index).put("name", file.name)
+                    .put("mime", file.mime).put("size", file.size).put("parts", file.parts)))
+                var source: java.io.InputStream? = null
+                try {
+                    // Kept from inside, so that a cancelled wait still leaves the stream to close.
+                    val opened = withContext(Dispatchers.IO) { file.open().also { source = it } }
+                    if (!current()) return false
+                    val input = java.io.DataInputStream(opened)
+                    repeat(file.parts) { part ->
+                        val length = minOf(PageFile.PART.toLong(), file.size - part.toLong() * PageFile.PART).toInt()
+                        val bytes = withContext(Dispatchers.IO) { ByteArray(length).also(input::readFully) }
+                        if (!current()) return false
+                        channel.postMessage(bytes)
+                    }
+                    if (!withContext(Dispatchers.IO) { file.intact(opened) } || !current()) return false
+                } finally { source?.let { withContext(NonCancellable + Dispatchers.IO) { it.close() } } }
+            }
+            if (!current()) return false
+            channel.postMessage(text("moksha.filesEnd"))
+            sent = true
+            return true
+        } catch (_: java.io.IOException) {
+            return false
+        } finally {
+            // The page would otherwise keep the parts it already has.
+            if (!sent && !closed && reply === channel) channel.postMessage(text("moksha.filesCancel"))
         }
     }
 
@@ -435,6 +689,15 @@ internal class WebsitePort(
             return true
         }
         if (action.id != callId || action.readId != null) return false
+        val value = params.optJSONObject("value")
+        val failed = params.optBoolean("ok") && value?.opt("outcome") == "failed"
+        val redrawn = (if (params.optBoolean("ok")) value else params.optJSONObject("error"))?.opt("code") in REDRAWN
+        // Before any grant the command itself found no target, which starting over seldom changes. Once
+        // it had found one, a round that cannot plan its steps means that the control is still away.
+        val away = failed && action.lease.inputPossible ||
+            action.rounds > 0 && !action.lease.inputPossible && (failed || !params.optBoolean("ok"))
+        if (away && redrawn && startOver(action)) return true
+        if (failed) action.lease.giveBack()
         if (action.reader != null && params.optBoolean("ok") && action.lease.inputPossible &&
             action.url == page.url && action.turn == turn && hidden()) {
             readEvidence(action)
@@ -477,7 +740,7 @@ internal class WebsitePort(
         worker: LaunchWorker, query: LaunchQuery, clear: () -> Unit,
         draw: (JSONObject) -> Unit, ready: (LaunchWorker.Binding?) -> Unit,
     ) {
-        if (closed || query.privateRows && !acceptsInput) return ready(null)
+        if (closed || query.privateRows && !acceptsProof) return ready(null)
         fun attach(proof: OwnerGate.Proof?) {
             if (closed || query.privateRows && proof == null) return ready(null)
             val binding = worker.bind(query, proof, clear, draw) { launches.remove(it) }
@@ -527,7 +790,8 @@ internal class WebsitePort(
 
     private fun prove(reset: Boolean, done: (OwnerGate.Proof?) -> Unit) {
         val gate = owner ?: return done(null)
-        if (!acceptsInput || account != null) return done(null)
+        if (stale) replaceDocument()
+        if (!acceptsProof || account != null || restarting || stale) return done(null)
         if (reset) lockAccount()
         val url = page.url
         if (reply == null || url == null) return done(null)
@@ -536,7 +800,7 @@ internal class WebsitePort(
         scope.launch {
             try {
                 if (!observe(url, expectedTurn) || generation != incarnation || turn != expectedTurn ||
-                    !acceptsInput || account != null || reply == null || page.url != url) return@launch done(null)
+                    !acceptsProof || account != null || reply == null || page.url != url) return@launch done(null)
                 beginProof(gate, url, done)
             } catch (_: Exception) { done(null) }
         }
@@ -560,14 +824,14 @@ internal class WebsitePort(
     private class HeldFiles(val files: WindowFiles, val expected: String) : ProofWaiters()
 
     private fun ProofWaiters.join(done: (OwnerGate.Proof?) -> Unit) {
-        if (!acceptsInput || waiters.size >= 32) return done(null)
+        if (!acceptsProof || waiters.size >= 32) return done(null)
         waiters.add(done)
     }
 
     private fun ProofWaiters.finish(proof: OwnerGate.Proof?) {
         waiters.forEach { done ->
             // Earlier callbacks may have closed or navigated the window.
-            val live = proof?.takeIf { acceptsInput && owner?.accepts(it) == true }
+            val live = proof?.takeIf { acceptsProof && owner?.accepts(it) == true }
             try { done(live) } catch (_: RuntimeException) { failure("ownerChanged") }
         }
         waiters.clear()
@@ -587,7 +851,13 @@ internal class WebsitePort(
         previous?.finish(null)
     }
 
+    /** The website was covered or the window is back, so a document that waited for that can go. */
+    fun settled() {
+        main.post { if (!closed && stale) replaceDocument() }
+    }
+
     fun start() {
+        settled()
         val selection = held ?: return
         // Lifecycle STARTED can precede visibility of the host window.
         main.post {
@@ -595,8 +865,8 @@ internal class WebsitePort(
             prove(false) { proof ->
                 if (held !== selection) return@prove
                 held = null
-                if (acceptsInput && proof?.owner == selection.expected) selection.files.resume(context)
-                else selection.files.clear()
+                if (acceptsProof && proof?.owner == selection.expected) selection.files.resume(context)
+                else selection.files.clear(context)
                 selection.finish(proof)
             }
         }
@@ -605,7 +875,7 @@ internal class WebsitePort(
     fun lockAccount() {
         val selection = held
         held = null
-        selection?.files?.clear()
+        selection?.files?.clear(context)
         invalidateAccount(retainFiles = false)
         selection?.finish(null)
     }
@@ -622,24 +892,72 @@ internal class WebsitePort(
         }
     }
 
+    private val controls = mutableMapOf<String, (String?) -> Unit>()
+
+    /** Local playback calls. They skip the renderer, prove nothing and never reach the action log. */
+    fun control(name: String, arguments: JSONObject, done: (String?) -> Unit) {
+        if (closed || reply == null || controls.size >= 32) return done(null)
+        val id = (++serial).toString()
+        controls[id] = done
+        main.postDelayed({ controls.remove(id)?.invoke(null) }, 5000)
+        call("control", JSONObject().put("name", name).put("args", arguments), id)
+    }
+
+    private fun finishControl(params: JSONObject): Boolean {
+        val done = controls.remove(params.optString("callId")) ?: return false
+        done(if (params.optBoolean("ok")) JSONObject().put("value", params.opt("value")).toString() else null)
+        return true
+    }
+
+    private fun dropControls() {
+        val waiting = controls.values.toList()
+        controls.clear()
+        waiting.forEach { it(null) }
+    }
+
+    /**
+     * Another account in the same document. Its feeds, their loads and the module's own memory can
+     * still hold the previous one's rows, and only a new document is sure to have none. While the
+     * person has the website open, perhaps to sign in, the document stays until they are back.
+     */
+    private fun replaceDocument() {
+        stale = true
+        lockAccount()
+        if (restarting || !acceptsProof) return
+        restarting = true
+        page.reload()
+    }
+
     private suspend fun finishAccount(params: JSONObject): Boolean {
         val pending = account ?: return false
         if (params.optString("callId") != pending.call) return false
         val gate = checkNotNull(owner)
-        if (!acceptsInput || page.url != pending.url || pending.challenge.turn != turn ||
+        if (!acceptsProof || page.url != pending.url || pending.challenge.turn != turn ||
             !params.optBoolean("ok") || android.os.SystemClock.elapsedRealtime() >= pending.expires) {
             lockAccount()
             return true
         }
+        val person = (params.opt("value") as? String)?.takeIf { it.isNotBlank() }
+        if (person != null && shown != null && person != shown) {
+            replaceDocument()
+            return true
+        }
         main.removeCallbacksAndMessages(pending)
         account = null
-        val proof = gate.observed(pending.challenge, gate.approvedReader, params.opt("value") as? String)
+        val proof = gate.observed(pending.challenge, gate.approvedReader, person)
+        if (proof != null) shown = person
         if (proof != null && proof !== verified) {
-            val result = JSONObject(bridge.report(context,
-                JSONObject().put("kind", "owner").put("epoch", proof.epoch)
+            val result = try {
+                JSONObject(bridge.report(context, JSONObject().put("kind", "owner").put("epoch", proof.epoch)
                     .put("generation", generation).put("turn", turn).toString()))
-            if (result.has("transportError") || !gate.accepts(proof) || !acceptsInput || page.url != pending.url) {
-                gate.invalidate()
+            } catch (error: Exception) {
+                // Moksha never learned of this proof. Whoever waits for it still needs an answer.
+                if (gate.accepts(proof)) gate.invalidate()
+                completeProof(pending, null)
+                throw error
+            }
+            if (result.has("transportError") || !gate.accepts(proof) || !acceptsProof || page.url != pending.url) {
+                if (gate.accepts(proof)) gate.invalidate()
                 completeProof(pending, null)
                 return true
             }
@@ -678,8 +996,10 @@ internal class WebsitePort(
     private suspend fun observe(url: String, next: Long): Boolean {
         val uri = Uri.parse(url)
         if ("${uri.scheme}://${uri.encodedAuthority}" != origin || page.url != url || next < turn) return false
+        // Every batch of rows names its address, and most name the one already told.
+        if (url == told && next == turn) return true
         val event = JSONObject().put("kind", "observed").put("generation", generation)
-            .put("turn", next).put("url", url)
+            .put("turn", next).put("url", if (bridge.remote == null) url else opaque(url))
         val incarnation = generation
         if (JSONObject(bridge.report(context, event.toString())).has("transportError") ||
             closed || incarnation != generation || page.url != url || next < turn) return false
@@ -690,7 +1010,29 @@ internal class WebsitePort(
             it.revision = 0
         }
         turn = next
+        told = url
         return true
+    }
+
+    /**
+     * The address as Moksha's own process learns it. It needs the origin, and to tell one address
+     * from another, but not which post or search the person has open. Declared website routes match
+     * on the path and on which query keys are there, so an applet that has them shares that much, and
+     * never a query's values.
+     */
+    private fun opaque(url: String): String {
+        val digest = java.security.MessageDigest.getInstance("SHA-256").digest((salt + url).toByteArray())
+            .joinToString("") { "%02x".format(it) }
+        if (routeKeys == null) return "$origin/$digest"
+        val uri = Uri.parse(url)
+        val path = origin + (uri.encodedPath?.ifEmpty { "/" } ?: "/")
+        // The path tells these apart by itself, and may already be as long as the host accepts.
+        if (uri.encodedQuery == null && uri.encodedFragment == null) return path
+        // Names are read as the host reads them, where a plus sign is a space.
+        val keys = uri.encodedQuery.orEmpty().split('&')
+            .map { Uri.decode(it.substringBefore('=').replace('+', ' ')) }
+            .distinct().filter { it in routeKeys }.map { Uri.encode(it) + "=" }
+        return (path + "?" + (keys + digest).joinToString("&")).take(ADDRESS_MAX)
     }
 
     /** Invalidate the old channel before trusting a hello from the next document. */
@@ -698,14 +1040,21 @@ internal class WebsitePort(
         // An unanswered hello counts too: reusing its generation would have the next page refused.
         if (closed || !heard) return
         require(nextGeneration > generation)
+        endVisit(visiting, null)
         lockAccount()
         launches.toList().forEach { it.close() }
         // The renderer may not know a document whose handshake is unfinished, and refuses its loss.
         if (reply != null) bridge.signal(context, """{"kind":"lost","generation":$generation}""")
         reply = null
+        dropControls()
         heard = false
         active = null
         turn = 0L
+        base = 0L
+        told = null
+        shown = null
+        restarting = false
+        stale = false
         generation = nextGeneration
         binding = if (bridge.remote == null) bindDocument() else JSONObject()
         document = binding.optString("documentId")
@@ -730,10 +1079,14 @@ internal class WebsitePort(
                 validateOrigin()
                 document = fresh.getString("documentId")
             }
-            if (reply != null || message.getInt("protocol") != Versions.PROTOCOL ||
-                !observe(message.getString("url"), 0)) return
+            if (reply != null || message.getInt("protocol") != Versions.PROTOCOL) return
+            val bound = greet(message) ?: return
             reply = channel
+            // The page counts its moves from the address it was bound at.
+            binding.put("url", bound)
             binding.getJSONObject("limits").put("trustedInput", dispatchInput != null)
+                .put("accountReader", owner?.approvedReader)
+                .put("pageFiles", files != null && WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_ARRAY_BUFFER))
             channel.postMessage(binding.put("generation", generation).toString())
             watches.forEach { (id, watch) -> open(id, watch.spec) }
             return
@@ -742,12 +1095,22 @@ internal class WebsitePort(
             message.optString("type") != "request") return
         val params = message.getJSONObject("params")
         val method = message.getString("method")
+        if (method == "page.files") {
+            // Reading takes a while, and the page must still be able to stop the action meanwhile.
+            scope.launch { answerFiles(message.getLong("requestId"), params, channel) }
+            return
+        }
         val applied = when (method) {
             "page.progress" -> authorize(params, false)
             "page.input" -> authorize(params, true)
             "page.emit" -> emit(params)
+            "page.account" -> {
+                // Signed out: what was proven ends, and the page goes on with what needs no account.
+                if (params.optString("state") == "lost") lockAccount() else replaceDocument()
+                true
+            }
             "page.result" -> {
-                if (!finishAccount(params) && !finishCommand(params) && !params.getBoolean("ok")) failure("readerFailed")
+                if (!finishControl(params) && !finishVisit(params) && !finishAccount(params) && !finishCommand(params) && !params.getBoolean("ok")) failure("readerFailed")
                 true
             }
             else -> false
@@ -763,12 +1126,33 @@ internal class WebsitePort(
         channel.postMessage(response.toString())
     }
 
+    /**
+     * A single-page site can move with the history API before its hello is read, or while Moksha is
+     * being told. The same document then reports its old address, so bind it at the current one. The
+     * hello comes only once, and an address already told keeps its turn, so each retry takes the next.
+     * Answers the address it bound.
+     */
+    private suspend fun greet(message: JSONObject): String? {
+        val incarnation = generation
+        fun current() = !closed && generation == incarnation && reply == null
+        repeat(GREETINGS) {
+            val url = page.url ?: message.getString("url")
+            // The page went to another site, and the next document speaks for itself.
+            if (Uri.parse(url).let { "${it.scheme}://${it.encodedAuthority}" } != origin) return null
+            if (observe(url, base)) return url.takeIf { current() }
+            if (!current()) return null
+            base++
+        }
+        failure("unavailable")
+        return null
+    }
+
     private suspend fun emit(params: JSONObject): Boolean {
         val id = params.getString("stream")
         val watch = watches[id] ?: return false
         val view = params.getJSONObject("view")
         if (params.getLong("incarnation") != generation || view.getLong("generation") != generation ||
-            !observe(view.getString("url"), view.getLong("n"))) return false
+            !observe(view.getString("url"), view.getLong("n") + base)) return false
         if (watch.proof != null && owner?.accepts(watch.proof) != true) return false
         val seq = params.getLong("seq")
         if (seq <= watch.sequence) return false
@@ -865,10 +1249,12 @@ internal class WebsitePort(
         closed = true
         scope.cancel()
         pendingReaders.clear()
+        endVisit(visiting, null)
         lockAccount()
         launches.toList().forEach { it.close() }
         if (reply != null) bridge.signal(context, """{"kind":"lost","generation":$generation}""")
         reply = null
+        dropControls()
         bridge.detach(context, this)
         main.removeCallbacksAndMessages(null)
         watches.clear()

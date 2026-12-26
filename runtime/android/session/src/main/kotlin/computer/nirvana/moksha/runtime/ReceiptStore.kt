@@ -102,13 +102,15 @@ internal class InputLease(
     private var next = 0
     private var retired = false
     val inputPossible get() = next > 0
+    /** Runs as soon as the action ends, before its outcome reaches the disk. */
+    var onRetire: (() -> Unit)? = null
 
     init { check(grant.proof === owner && grant.identity == attempt && grant.status == "dispatched" && grant.claim()) }
 
     fun step(index: Int, input: () -> Unit): Boolean {
         check(Looper.myLooper() == Looper.getMainLooper())
         if (retired || index != next) return false
-        if (!gate.accepts(owner) || SystemClock.elapsedRealtime() >= deadline || !active()) {
+        if (!live()) {
             retired = true
             return false
         }
@@ -122,5 +124,21 @@ internal class InputLease(
         return true
     }
 
-    fun retire() { retired = true }
+    /** Whether the action still stands. Work that goes on after its step asks this and uses up nothing. */
+    fun live() = !retired && gate.accepts(owner) && SystemClock.elapsedRealtime() < deadline && active()
+
+    fun retire() {
+        retired = true
+        onRetire.also { onRetire = null }?.invoke()
+    }
+
+    /**
+     * The page was allowed the first step and answered that it did not take it, so the plan can start
+     * over. False once a later step was allowed too, because that one may have done something.
+     */
+    fun giveBack(): Boolean {
+        if (next > 1) return false
+        next = 0
+        return true
+    }
 }

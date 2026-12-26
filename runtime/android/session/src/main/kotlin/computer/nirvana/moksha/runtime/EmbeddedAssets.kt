@@ -3,10 +3,15 @@ package computer.nirvana.moksha.runtime
 import android.annotation.SuppressLint
 import android.content.res.AssetManager
 import android.net.Uri
+import android.os.Handler
+import android.os.Looper
 import android.view.View
 import android.webkit.*
 import android.widget.FrameLayout
 import androidx.webkit.WebViewCompat
+import androidx.webkit.JavaScriptReplyProxy
+import computer.nirvana.moksha.NetBlock
+import computer.nirvana.moksha.PageBridge
 import computer.nirvana.moksha.WebViewSites
 import computer.nirvana.moksha.contracts.Versions
 import org.json.JSONObject
@@ -15,7 +20,7 @@ import java.security.MessageDigest
 /** APK build inputs. Read and check assets off the UI thread before creating a browser. */
 class EmbeddedAssets private constructor(
     val configuration: String, val applet: String, private val module: String,
-    private val packaged: Set<String>, private val schema: String
+    private val packaged: Set<String>, private val schema: String, private val manifest: JSONObject
 ) {
     fun bindServices(context: android.content.Context, supplied: Map<String, LocalService>): Map<String, LocalService> {
         require(packaged.none { it in supplied })
@@ -25,6 +30,18 @@ class EmbeddedAssets private constructor(
     companion object {
         private fun digest(bytes: ByteArray) = MessageDigest.getInstance("SHA-256").digest(bytes)
             .joinToString("") { "%02x".format(it) }
+
+        private val HANDLE = Regex("[0-9a-f]{32}")
+
+        /** The browser profile's name. Without a handle it is the one that every applet already has. */
+        internal fun profile(applet: String, handle: String?): String {
+            if (handle == null) return "moksha-" + digest(applet.toByteArray()).take(32)
+            require(HANDLE.matches(handle)) { "A profile handle is 32 lowercase hexadecimal digits" }
+            return "moksha-" + digest("$applet\u0000profile\u0000$handle".toByteArray()).take(32)
+        }
+
+        /** Links to other websites open here, apart from the applet's own session. */
+        private fun links(profile: String) = "$profile-links"
 
         private fun read(assets: AssetManager, name: String, limit: Int, hash: String): String {
             require(name.matches(Regex("[a-zA-Z0-9_-]+[.](json|js)")))
@@ -71,17 +88,36 @@ class EmbeddedAssets private constructor(
             }
             val name = manifest.getString("pageModule")
             require(name.endsWith(".js"))
-            val script = read(assets, name, 4 * 1024 * 1024, moduleHash)
-            require(script.isNotBlank())
-            return EmbeddedAssets(config, manifest.getString("appletId"), script, packaged, configurationHash + moduleHash)
+            val agent = read(assets, name, 4 * 1024 * 1024, moduleHash)
+            require(agent.isNotBlank())
+            // The network script comes first, so that it copies the website's earliest responses.
+            val net = assets.open("moksha-webview/net.js").use { it.readBytes().decodeToString() }
+            val script = PageBridge.of(agent).script(net) + "\n;\n" + agent
+            return EmbeddedAssets(config, manifest.getString("appletId"), script, packaged, configurationHash + moduleHash, manifest)
         }
+    }
+
+    /** The ordinary profile has no handle, so it cannot be erased here. */
+    fun removeProfile(context: android.content.Context, handle: String): Boolean {
+        check(Looper.myLooper() != Looper.getMainLooper())
+        val name = profile(applet, handle)
+        val erased = java.util.concurrent.FutureTask {
+            // Each is tried, so that one a page still uses does not keep the other.
+            listOf(name, links(name)).map { WebViewSites.delete(context, it) }.all { it }
+        }
+        Handler(Looper.getMainLooper()).post(erased)
+        return erased.get() && LaunchCache.erase(context, applet, name)
     }
 
     @SuppressLint("SetJavaScriptEnabled", "RequiresFeature")
     fun mount(window: EmbeddedRuntime.Window, context: String, container: FrameLayout,
-              foreground: View, background: Int, failure: (String) -> Unit): EmbeddedSite {
+              foreground: View, background: Int, failure: (String) -> Unit): EmbeddedSite =
+        mount(window, context, container, foreground, background, SiteOptions(), failure)
+
+    fun mount(window: EmbeddedRuntime.Window, context: String, container: FrameLayout,
+              foreground: View, background: Int, options: SiteOptions,
+              failure: (String) -> Unit): EmbeddedSite {
         check(window.configuration == configuration)
-        val manifest = JSONObject(configuration)
         val contexts = manifest.getJSONArray("contexts")
         val entry = (0 until contexts.length()).map(contexts::getJSONObject).single { it.getString("id") == context }
         val url = entry.getString("startUrl")
@@ -91,7 +127,7 @@ class EmbeddedAssets private constructor(
         val origins = manifest.getJSONArray("origins")
         require((0 until origins.length()).any { origins.getString(it) == origin })
         check(WebViewSites.profilesSupported()) { "Isolated WebView profiles unavailable" }
-        val profile = "moksha-" + digest(applet.toByteArray()).take(32)
+        val profile = profile(applet, window.profile)
         fun specs(group: String): Map<String, JSONObject> {
             val entries = manifest.getJSONObject(group)
             return entries.keys().asSequence().associateWith(entries::getJSONObject)
@@ -106,7 +142,10 @@ class EmbeddedAssets private constructor(
                 request.url.scheme != "https" || request.url.userInfo != null
 
             override fun onPageStarted(view: WebView, url: String, favicon: android.graphics.Bitmap?) {
-                site.port?.navigating(++site.generation)
+                // Rules, media and waiting moves belonged to the document that is going away.
+                site.clearRules()
+                window.actions[context]?.endWaiting()
+                site.port?.navigating(window.nextGeneration(context))
                 window.online(context)
                 val target = Uri.parse(url)
                 if (target.scheme != "https" || target.encodedAuthority != uri.encodedAuthority)
@@ -124,29 +163,37 @@ class EmbeddedAssets private constructor(
                 }
             }
         }
-        site.layer = window.mount(context, container, foreground, background, configure = { page ->
+        fun harden(page: WebView) = page.settings.apply {
+            allowFileAccess = false
+            allowContentAccess = false
+            javaScriptEnabled = true
+            domStorageEnabled = true
+            setGeolocationEnabled(false)
+            mediaPlaybackRequiresUserGesture = true
+        }
+        site.layer = window.mount(context, container, foreground, background, options = options, configure = { page ->
             WebViewCompat.setProfile(page, profile)
             window.cookies = WebViewCompat.getProfile(page).cookieManager
-            page.settings.apply {
-                allowFileAccess = false
-                allowContentAccess = false
-                javaScriptEnabled = true
-                domStorageEnabled = true
-                setGeolocationEnabled(false)
-                mediaPlaybackRequiresUserGesture = true
-            }
-            val gate = reader?.let { OwnerGate(profile, context, origin, it, window.files::clear) }
+            harden(page)
+            options.desktop?.let { DesktopSite.apply(page, it, origin) }
+            val gate = reader?.let { OwnerGate(profile, context, origin, it) { window.files.clear(context) } }
             gate?.changed = { epoch, verified ->
                 window.signal?.invoke("account", JSONObject().put("context", context)
                     .put("ownerEpoch", epoch.toString()).put("verified", verified))
             }
-            val port = WebsitePort(page, window.bridge, context, ++site.generation, origin,
+            val lend: (suspend (List<String>) -> Lent?)? = if (window.files.enabled && commands.isNotEmpty()) {
+                { handles -> window.files.forPage(context, handles) }
+            } else null
+            val port = WebsitePort(page, window.bridge, context, window.nextGeneration(context), origin,
                 module, window::deliver, failure, gate, profile, commands.keys,
                 hidden = { window.visible && !page.isFocusable && !window.inSight(context) && page.isAttachedToWindow && page.isShown },
+                readable = { window.visible && !window.inSight(context) && page.isAttachedToWindow && page.isShown },
                 dispatchInput = if (commands.isEmpty()) null else { events ->
                     computer.nirvana.moksha.Input.dispatch(page, events)
-                })
+                }, network = site::network,
+                files = lend, routeKeys = routeKeys(manifest))
             site.port = port
+            window.ports[context] = port
             val feeds = specs("feeds").filterValues { it.has("launchFields") }
             if (feeds.isNotEmpty()) {
                 window.launches[context] = LaunchFeeds(page.context, applet, schema, feeds,
@@ -160,20 +207,79 @@ class EmbeddedAssets private constructor(
         }, retire = {
             window.launches.remove(context)?.close()
             window.actions.remove(context)?.close()
+            window.ports.remove(context)
             site.port?.close()
             site.port = null
+            site.silence()
         }, onLost = { failure("contextReplaced") }, recover = { window.load(context, it, url) }, navigation = navigation,
-            links = "$profile-links")
+            links = links(profile), popups = { page ->
+                WebViewCompat.setProfile(page, profile)
+                harden(page)
+                options.desktop?.let { DesktopSite.apply(page, it, null) }
+            })
+        site.layer.onUncovered = site::tellMedia
         return site
+    }
+
+    private fun routeKeys(manifest: JSONObject): Set<String>? {
+        val routes = manifest.optJSONArray("websiteRoutes")?.takeIf { it.length() > 0 } ?: return null
+        return (0 until routes.length()).flatMap { index ->
+            val query = routes.getJSONObject(index).optJSONArray("query")
+            (0 until (query?.length() ?: 0)).map { checkNotNull(query).getString(it) }
+        }.toSet()
     }
 }
 
 class EmbeddedSite internal constructor(
     private val window: EmbeddedRuntime.Window, private val context: String, private val url: String
 ) {
-    internal var generation = 0L
     internal var port: WebsitePort? = null
     internal lateinit var layer: computer.nirvana.moksha.browser.BrowserLayer
+    private var speaker: JavaScriptReplyProxy? = null
+    private var held: JavaScriptReplyProxy? = null
+    /** Documents that were replaced. What they sent can still arrive afterwards. */
+    private val replaced = java.util.Collections.newSetFromMap(java.util.WeakHashMap<JavaScriptReplyProxy, Boolean>())
+
+    /**
+     * A message of the network script. A new document starts without rules, and only it sets them
+     * until it is replaced. A message that says nothing sensible leaves the rules as they are.
+     */
+    internal fun network(raw: String, channel: JavaScriptReplyProxy) {
+        val message = try { JSONObject(raw) } catch (_: org.json.JSONException) { return }
+        val type = message.optString("type")
+        if (type == NetBlock.DOCUMENT) {
+            if (channel in replaced) return
+            clearRules()
+            speaker = channel
+            return
+        }
+        if (channel !== speaker) return
+        when (type) {
+            NetBlock.BLOCK -> layer.blocking = NetBlock.of(message) ?: return
+            NetBlock.HOLD_MEDIA -> {
+                held = channel.takeIf { message.optBoolean("on") }
+                tellMedia()
+            }
+        }
+    }
+
+    internal fun clearRules() {
+        silence()
+        layer.blocking = NetBlock.NONE
+    }
+
+    /** The document that spoke is gone, and its rules go with the page. */
+    internal fun silence() {
+        speaker?.let(replaced::add)
+        speaker = null
+        held = null
+    }
+
+    @SuppressLint("RequiresFeature") // The channel exists only where the feature does.
+    internal fun tellMedia() {
+        held?.postMessage(if (layer.uncovered) NetBlock.SHOWN else NetBlock.COVERED)
+    }
+
     fun start() = window.load(context, layer.page, url)
     fun reveal(show: Boolean) = window.reveal(context, show)
 }

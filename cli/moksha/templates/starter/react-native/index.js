@@ -1,5 +1,5 @@
 import React, { createContext, useContext, useEffect, useRef, useState } from 'react';
-import { AccessibilityInfo, Animated, AppRegistry, Easing, Pressable, ScrollView, StatusBar, Text, useColorScheme, View } from 'react-native';
+import { AccessibilityInfo, Animated, AppRegistry, NativeModules, Easing, Pressable, ScrollView, StatusBar, Text, useColorScheme, View } from 'react-native';
 import { MokshaProvider, onAttachment, openNative, useRenderer } from '@moksha/react-native';
 
 // The app's one screen. MokshaProvider opens a session, which loads the website behind it.
@@ -52,6 +52,7 @@ function Screen({ client, reconnect }) {
           Built with <Text style={{ color: c.accent }}>{MOKSHA}</Text>
         </Text>
       </Pressable>
+      <Button label="Accessibility settings" onPress={() => NativeModules.AppletSettings.open()} />
       <Button label={reconnect ? 'Reconnect' : 'Visit ' + SITE} disabled={!client && !reconnect} onPress={reconnect ?? showSite} />
     </ScrollView>
   </View>;

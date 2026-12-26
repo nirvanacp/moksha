@@ -6,6 +6,7 @@ import {
   type ActionResult,
   type InspectResult,
   type PageCallEvent,
+  type PageFileDetails,
   type PageInfo,
   type PageResultParams,
   type Step,
@@ -13,6 +14,7 @@ import {
 } from "@moksha/contracts";
 import { connect, MokshaError, type BridgeObject, type Connection } from "@moksha/core/bridge";
 import { takeLegacyBridge } from "@moksha/core/legacy";
+import { createAccount, type Account } from "./account.js";
 import { waitUntil } from "./actionable.js";
 import { errorBody, messageOf, PageError } from "./errors.js";
 import { createBlobSender } from "./downloads.js";
@@ -29,8 +31,12 @@ import { trackView, type ViewTracker } from "./view.js";
 import { createWatches } from "./watch.js";
 import { debug, startPageDebug } from "./debug.js";
 
-const READS = new Set(["info", "read", "inspect", "watch.open", "watch.close", "watch.resync", "wait"]);
+const READS = new Set(["info", "read", "inspect", "watch.open", "watch.close", "watch.resync", "wait", "control"]);
 const INPUTS = new Set(["click", "longPress", "hover", "unhover", "focus", "blur", "fill", "type", "press", "select", "check", "scroll", "submit", "attachFiles"]);
+/** History moves arrive in a later task, but never take long when the entry belongs to this document. */
+const VISIT_MS = 1000;
+/** How many history entries keep the address they were made for. */
+const ENTRIES_MAX = 64;
 const WATCH_ID = /^[A-Za-z0-9][A-Za-z0-9_.:-]{0,63}$/;
 
 let running = false;
@@ -56,6 +62,7 @@ export function startAgent(module?: PageModule): void {
   // The module's start goes next, before the host binds: a network tap it opens catches the
   // website's first requests. Its feeds outlive every binding of this document.
   const feeds = createFeeds(module);
+  const account = createAccount();
   if (module?.start) {
     try {
       module.start({
@@ -83,7 +90,7 @@ export function startAgent(module?: PageModule): void {
   installShare(() => connected);
   view.onChange(() => current?.viewChanged());
   const bind = () => connect(bridge, location.href).then(
-    connection => { connected = connection; current = serve(connection, module, view, files, feeds); },
+    connection => { connected = connection; current = serve(connection, module, view, files, feeds, account); },
     error => console.error("Moksha could not bind this page", error),
   );
   void bind();
@@ -155,9 +162,9 @@ interface Call {
   stopped: boolean;
 }
 
-function serve(connection: Connection, module: PageModule | undefined, view: ViewTracker, received: FileReceiver, feeds: Feeds): Session {
+function serve(connection: Connection, module: PageModule | undefined, view: ViewTracker, received: FileReceiver, feeds: Feeds, account: Account): Session {
   const { limits, generation, compat } = connection.bound;
-  view.bind(generation);
+  view.bind(generation, connection.bound.url);
   startPageDebug(connection);
   if (debug.on) {
     debug.add("agent.start");
@@ -203,6 +210,20 @@ function serve(connection: Connection, module: PageModule | undefined, view: Vie
     compile: compileSpec,
     emit: params => connection.request("page.emit", params),
     feeds,
+    open: again => account.open(again),
+  });
+  const accountReader = limits.accountReader;
+  account.bind(accountReader === undefined ? undefined : () => readOnce(compileSpec({ reader: accountReader })), async state => {
+    if (debug.on) debug.add(`account.${state}`);
+    // The host drops requests while it is busy, and this one must arrive.
+    while (!stopped) {
+      try {
+        await connection.request("page.account", { state });
+        return;
+      } catch {
+        await new Promise(resolve => setTimeout(resolve, 1_000));
+      }
+    }
   });
 
   function sequenceContext(call: Call): SequenceContext {
@@ -211,6 +232,7 @@ function serve(connection: Connection, module: PageModule | undefined, view: Vie
     return {
       requiresGrant,
       records,
+      holder: () => account.holder(),
       compile: compileSpec,
       origins: connection.bound.manifest.origins,
       stop: () => call.stopped || stopped,
@@ -224,18 +246,28 @@ function serve(connection: Connection, module: PageModule | undefined, view: Vie
       flush: () => watches.flush(),
       view: () => view.current().n,
       trusted: limits.trustedInput ? events => connection.request("page.input", { callId, events }).then(() => {}) : undefined,
-      files: limits.userActions ? ids => connection.request<{ count: number }>("page.files", { callId, ids }).then(({ count }) => received.take(count)) : undefined,
+      files: limits.userActions || limits.pageFiles ? ids => connection.request<{ count: number }>("page.files", { callId, ids }).then(
+        ({ count }) => received.take(count),
+        error => { received.clear(); throw error; }) : undefined,
+      describeFiles: limits.pageFiles ? ids => connection.request<PageFileDetails>("page.files", { callId, ids, describe: true }).then(({ files }) => files) : undefined,
     };
   }
 
   // ---- Operations -------------------------------------------------------------------------------
 
+  /** Waits while the page names nobody for a moment. The account itself decides when that has lasted too long. */
+  const settled = (call: Call) => account.holder() === "other" ? false
+    : waitUntil(() => account.open(), call.event.deadlineMs, () => call.cancelled || call.stopped || stopped || account.holder() === "other");
+
   async function read(call: Call): Promise<unknown> {
     const { op, args } = call.event;
-    switch (op) {
+    switch (op as string) {
       case "info": return info();
       case "read":
         validateReadSpec(args.spec, "spec");
+        // A document that has changed hands proves nothing and answers for nobody. One that is only
+        // drawing its account again gets a moment: an empty answer would end what was proven.
+        if (!account.open() && !await settled(call)) return null;
         return readOnce(compileSpec(args.spec));
       case "inspect":
         validateLocator(args.target, "target");
@@ -248,6 +280,14 @@ function serve(connection: Connection, module: PageModule | undefined, view: Vie
         watches.open(id, args.spec, args.when, typeof args.incarnation === "number" ? args.incarnation : undefined);
         if (debug.on) debug.add("watch.open", { watch: id });
         return {};
+      }
+      case "control": {
+        const name = args.name;
+        const controls = module?.controls;
+        if (typeof name !== "string" || !controls || !Object.hasOwn(controls, name)) {
+          throw new PageError("NOT_FOUND", "The page module has no such control");
+        }
+        return controls[name]!(args.args, document);
       }
       case "watch.close":
         if (typeof args.id !== "string") throw new PageError("INVALID_ARGUMENT", "id must be a string");
@@ -272,7 +312,8 @@ function serve(connection: Connection, module: PageModule | undefined, view: Vie
 
   async function input(call: Call): Promise<unknown> {
     const { op, args } = call.event;
-    const deadline = call.arrived + call.event.deadlineMs;
+    // `before` is when the host itself gives up, however late the call or a grant arrives here.
+    const deadline = Math.min(call.arrived + call.event.deadlineMs, op === "invoke" && typeof args.before === "number" ? args.before : Infinity);
     if (op === "scroll") {
       validateInput(op, args);
       const element = args.target ? locate(args.target, records) : undefined;
@@ -299,7 +340,54 @@ function serve(connection: Connection, module: PageModule | undefined, view: Vie
       return runSequence({ steps: args.steps, until: args.until, navigates: args.navigates === true, deadline: Math.min(deadline, own) }, sequenceContext(call));
     }
     if (op === "invoke") return invoke(call, deadline);
+    if (op === "visit") return visit(args, () => call.cancelled || call.stopped || stopped);
     throw new PageError("UNKNOWN_OPERATION", `Unknown operation ${op}`);
+  }
+
+  const address = () => location.pathname + location.search;
+  /** Names the history entry in front. An address rewritten in place keeps it and a new entry has another. */
+  const entry = (): string | undefined => (window as { navigation?: { currentEntry?: { key: string } | null } }).navigation?.currentEntry?.key;
+  /** The address each entry was made for. The site may have rewritten it since, such as /reels/ to /reels/abc/. */
+  const askedFor = new Map<string | undefined, string>([[entry(), address()]]);
+  const remember = (path: string) => {
+    askedFor.set(entry(), path);
+    // The history of a long session keeps growing, and only its latest entries are gone back to.
+    if (askedFor.size > ENTRIES_MAX) askedFor.delete(askedFor.keys().next().value);
+  };
+
+  /**
+   * Moves a single-page site to another of its addresses without loading a document, and answers
+   * with the view it reached. `back` returns to the entry before this one, which must be `path`,
+   * or the longer address below it that the site had put in its place. `check` moves nothing and
+   * only answers whether the site is still there. A cancelled visit, or one that starts after
+   * `before`, moves nothing either.
+   */
+  async function visit(args: PageCallEvent["args"], stop: () => boolean): Promise<{ url: string; n: number } | ActionResult> {
+    const { path, back, check, before } = args;
+    if (typeof path !== "string" || !path.startsWith("/")) throw new PageError("INVALID_ARGUMENT", "path must start with /");
+    const target = new URL(path, location.origin);
+    if (target.origin !== location.origin) throw new PageError("INVALID_ARGUMENT", "path must stay on this site");
+    const wanted = target.pathname + target.search;
+    const rewritten = () => wanted.length > 1 && wanted.endsWith("/") && address().startsWith(wanted) &&
+      entry() !== undefined && askedFor.get(entry()) === wanted;
+    const there = () => address() === wanted || rewritten();
+    // Nobody waits for a late visit any more, and the person may have moved on.
+    if (stop() || (typeof before === "number" && Date.now() >= before)) return { outcome: "cancelled" };
+    if (check === true) {
+      if (!there()) throw new PageError("PRECONDITION_FAILED", "The site went on to another address");
+    } else if (back === true ? !there() : address() !== wanted) {
+      if (back === true) history.back();
+      else {
+        history.pushState({}, "", target.href);
+        remember(wanted);
+        dispatchEvent(new PopStateEvent("popstate", { state: history.state }));
+      }
+      const arrived = await waitUntil(there, VISIT_MS, stop);
+      if (stop()) return { outcome: "cancelled" };
+      // The site may have sent the person on since that check, so look again before answering.
+      if (!arrived || !there()) throw new PageError("DEADLINE", "The site did not move to this address");
+    }
+    return { url: location.href, n: view.current().n };
   }
 
   /** Runs a command: its JSON value, `{ satisfied: true }` as a noop, or its steps as an `ActionResult`. */
@@ -309,6 +397,7 @@ function serve(connection: Connection, module: PageModule | undefined, view: Vie
     if (typeof name !== "string") throw new PageError("INVALID_ARGUMENT", "command must be a string");
     const command = module?.commands?.[name];
     if (!command) throw new PageError("NOT_FOUND", `The page module has no command ${name}`);
+    if (!account.open() && !await settled(call)) return { outcome: "failed", code: "PRECONDITION_FAILED", message: "The page does not say whose it is" } satisfies ActionResult;
     let element: Element | null = null;
     if (args.target !== undefined) {
       validateLocator(args.target, "target");
@@ -317,10 +406,11 @@ function serve(connection: Connection, module: PageModule | undefined, view: Vie
     let value: unknown;
     try {
       if (module?.allowCommand && module.allowCommand(document, name, args.args) !== true) {
-        throw new Error("The page cannot verify this command");
+        throw new PageError("PRECONDITION_FAILED", "The page cannot verify this command");
       }
       value = command({ document, url: location.href, element, args: args.args }, args.args);
     } catch (error) {
+      if (error instanceof PageError && error.code === "PRECONDITION_FAILED") throw error;
       throw new PageError("INVALID_STEPS", messageOf(error));
     }
     if (typeof (value as { then?: unknown } | null)?.then === "function") throw new PageError("INVALID_STEPS", "A command must return synchronously");
@@ -388,14 +478,14 @@ function serve(connection: Connection, module: PageModule | undefined, view: Vie
       return answer(event.callId, { ok: false, error: { code: "INVALID_ARGUMENT", message: "A call needs op and args" } });
     }
     if (READS.has(event.op)) return void settle(() => read(call));
-    if (INPUTS.has(event.op) || event.op === "run" || event.op === "invoke") {
+    if (INPUTS.has(event.op) || event.op === "run" || event.op === "invoke" || event.op === "visit") {
       // Inputs run one at a time, in arrival order.
       queue = queue.then(() => {
         if (call.stopped) return;
         if (call.cancelled) return answer(event.callId, { ok: true, value: { outcome: "cancelled" } satisfies ActionResult });
         // The client chose this input for the view it saw. An earlier input that changed the view
         // (a same-document navigation) leaves it aimed at the wrong screen, so nothing is dispatched.
-        if (event.op !== "scroll" && view.current().n !== call.view) {
+        if (event.op !== "scroll" && event.op !== "visit" && view.current().n !== call.view) {
           const outcome: ActionResult = { outcome: "failed", code: "PRECONDITION_FAILED", message: "The page changed view before this input ran" };
           return answer(event.callId, { ok: true, value: outcome });
         }
@@ -409,6 +499,7 @@ function serve(connection: Connection, module: PageModule | undefined, view: Vie
   function stop() {
     if (stopped) return;
     stopped = true;
+    account.release();
     watches.stop();
     for (const call of calls.values()) call.stopped = true;
   }

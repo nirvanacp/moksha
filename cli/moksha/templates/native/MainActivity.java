@@ -129,6 +129,10 @@ public final class MainActivity extends ComponentActivity {
                     else if (isDestroyed()) sub.close();
                     else rows = sub;
                 }, main);
+                button(body, "Accessibility settings", () -> {
+                    computer.nirvana.moksha.runtime.DebugControls.showSettings(this);
+                    return CompletableFuture.completedFuture(null);
+                });
                 button(body, "View website", () -> client.showWebsite("main", true));
                 button(body, "Toggle bookmark", () -> client.verifyAccount("main").thenCompose(verified -> {
                     if (!verified) throw new IllegalStateException();

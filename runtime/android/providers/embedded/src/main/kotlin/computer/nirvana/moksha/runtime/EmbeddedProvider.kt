@@ -10,9 +10,13 @@ class EmbeddedProvider : RuntimeProvider {
 
     private class Prepared(assets: EmbeddedAssets) : WindowAssets(assets) {
         override fun attach(activity: Activity, slot: String, restore: Set<String>,
-                            services: Map<String, LocalService>): CompletableFuture<RuntimeWindow> {
+                            services: Map<String, LocalService>) = attach(activity, slot, restore, services, null)
+
+        override fun attach(activity: Activity, slot: String, restore: Set<String>,
+                            services: Map<String, LocalService>,
+                            profile: String?): CompletableFuture<RuntimeWindow> {
             val runtime = EmbeddedRuntime(assets.configuration, restore, assets.bindServices(activity, services))
-            return CompletableFuture.completedFuture(Attached(assets, runtime.attach(activity, slot)))
+            return CompletableFuture.completedFuture(Attached(assets, runtime.attach(activity, slot, profile = profile)))
         }
     }
 }

@@ -13,6 +13,12 @@ export interface NativeRenderer extends Renderer {
   preview(file: runtime.File, width: number, height: number): Promise<string>;
   onWebsite(listener: (state: { context: string; visible: boolean }) => void): () => void;
   loadPath(context: string, path: string): Promise<boolean>;
+  /**
+   * Moves within the document and resolves true only after account proof at `path`.
+   * With `back`, supply the previous address. A newer move can end this one.
+   * On false use `loadPath` only if this destination is still wanted, then verify again.
+   */
+  openPath(context: string, path: string, options?: { back?: boolean }): Promise<boolean>;
   /** Resolves true once the page has painted and is in front. Call it right after loadPath. */
   showWebsite(context: string, options?: { visible?: boolean; sheet?: WebsiteSheet }): Promise<boolean>;
   /** Opens any web address over the applet, in a browser that shares no session with its site. */
@@ -169,6 +175,7 @@ export async function openNative(): Promise<NativeRenderer> {
       return 'data:image/png;base64,' + image.png;
     },
     async loadPath(context, path) { return (await call<{handled:boolean}>('loadPath', { context, path })).handled; },
+    async openPath(context, path, { back = false } = {}) { return (await call<{handled:boolean}>('openPath', { context, path, back })).handled; },
     async showWebsite(context, { visible = true, sheet } = {}) {
       return (await call<{handled:boolean}>('showWebsite', { context, visible, sheet })).handled;
     },

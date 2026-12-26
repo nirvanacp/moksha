@@ -59,6 +59,8 @@ export interface CompiledFeed extends Common {
   id: string;
   shape: "list" | "value";
   state(): FeedState;
+  /** Starts the module's `load` for a keyed feed; see `Feeds.load`. */
+  load(): (() => void) | undefined;
   limit: number;
 }
 
@@ -136,6 +138,7 @@ function compileFeed(name: string, key: string | undefined, context: CompileCont
     id: feedId(name, key),
     shape: definition.shape,
     state: () => feeds.get(name, key)!,
+    load: () => key === undefined ? undefined : feeds.load(name, key),
     limit: context.listMax,
     root: () => null,
     dependsOn: [],

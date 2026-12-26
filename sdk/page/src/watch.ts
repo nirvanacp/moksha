@@ -36,6 +36,8 @@ export interface WatchHost {
   emit(params: PageEmitParams): Promise<unknown>;
   /** The module's feeds; a change emits to their watches at once, without the DOM batch delay. */
   feeds?: Feeds;
+  /** Whether what the page holds may be sent now; otherwise `again` runs once that may have changed. */
+  open?(again: () => void): boolean;
 }
 
 /** What a watch read last. List records are `{ key, data }` in page order. */
@@ -357,11 +359,13 @@ export function createWatches(host: WatchHost): Watches {
     let size = 0;
     for (const record of state.records) {
       size += encoder.encode(json(record)).length + 1;
-      if (size > budget || (watch.incarnation !== undefined && head.length === 30)) break;
+      // The first record may take the whole snapshot, so one large record does not fail the list.
+      if (head.length > 0 && (size > budget || (watch.incarnation !== undefined && head.length === 30))) break;
       head.push(record);
     }
     if (head.length === 0 || head.length === state.records.length) return false;
     const first: State = { ...state, records: head, complete: false };
+    if ((fits(snapshotData(watch, first), limits.pageMaxBytes) ?? Infinity) > limits.pageMaxBytes) return false;
     const patch = diffRegion(region(first), region(state));
     const patches = patch?.kind === "collection" ? split(patch.upsert ?? [], { remove: patch.remove, order: patch.order, complete: state.complete }) : [];
     // Embedded consumers commit each part independently. Introduce every new key in
@@ -483,6 +487,12 @@ export function createWatches(host: WatchHost): Watches {
       if (head) await send(watch, "snapshot", head);
       for (const part of patches) {
         if (!valid() || watch.idle || watch.snapshot) return;
+        // The account can have ended while the last part was on its way. `sent` already counts the
+        // parts that are left, so whoever comes next needs the whole state.
+        if (!mayEmit()) {
+          watch.snapshot = true;
+          return;
+        }
         await send(watch, "patch", part);
       }
       if (valid()) watch.retriedSend = false;
@@ -508,7 +518,7 @@ export function createWatches(host: WatchHost): Watches {
         watch.dirty = false;
         if (dirty && !stopped && watches.get(watch.id) === watch && !watch.idle && !unpublished(watch)) {
           if (host.view().n !== view.n) watch.snapshot = true;
-          isolated(watch, () => update(watch));
+          if (mayEmit()) isolated(watch, () => update(watch));
         }
       }
     }
@@ -558,8 +568,16 @@ export function createWatches(host: WatchHost): Watches {
   /** Emits sent since the last batch began, for the debug log. */
   let emitted = 0;
 
-  function flush() {
+  /** False while nobody can say whose rows these are. Everything is then read again later. */
+  const mayEmit = () => !host.open || host.open(() => {
     if (stopped) return;
+    overflow = true;
+    batch.schedule();
+    scheduleFeeds();
+  });
+
+  function flush() {
+    if (stopped || !mayEmit()) return;
     const started = debug.on ? performance.now() : 0;
     emitted = 0;
     const changes = pending;
@@ -587,6 +605,7 @@ export function createWatches(host: WatchHost): Watches {
     }
     measure();
     observeScopes();
+    syncLoads();
     if (debug.on && emitted > 0) debug.add("publish", { changes: changes.length, emits: emitted, ms: Math.round(performance.now() - started) });
   }
 
@@ -609,7 +628,8 @@ export function createWatches(host: WatchHost): Watches {
     const changed = feedsChanged;
     feedsScheduled = false;
     feedsChanged = new Set();
-    if (stopped) return;
+    // Asked for every publish, so that the page knows whose rows its feeds hold before anybody watches.
+    if (stopped || !mayEmit()) return;
     const started = debug.on ? performance.now() : 0;
     emitted = 0;
     for (const watch of watches.values()) {
@@ -618,9 +638,42 @@ export function createWatches(host: WatchHost): Watches {
       isolated(watch, () => readAll(watch));
       if (!unpublished(watch)) isolated(watch, () => update(watch));
     }
+    syncLoads();
     if (debug.on && emitted > 0) debug.add("feed.publish", { emits: emitted, ms: Math.round(performance.now() - started) });
   }
   const unlisten = host.feeds?.listen(id => scheduleFeeds(id));
+
+  /** The running loads of keyed feeds by feed id, with the function that aborts each. */
+  const loads = new Map<string, (() => void) | undefined>();
+
+  /** Starts the load of every feed an open, active watch reads, and aborts the ones none reads now. */
+  function syncLoads() {
+    const wanted = new Map<string, CompiledFeed>();
+    if (!stopped) {
+      for (const watch of watches.values()) {
+        if (watch.compiled.kind === "feed" && !watch.idle) wanted.set(watch.compiled.id, watch.compiled);
+      }
+    }
+    for (const [id, abort] of [...loads]) {
+      if (wanted.has(id)) continue;
+      loads.delete(id);
+      abort?.();
+    }
+    for (const [id, compiled] of wanted) {
+      if (loads.has(id)) continue;
+      loads.set(id, undefined);
+      loads.set(id, compiled.load());
+    }
+  }
+
+  /** Ends a load that failed before it had anything to show, so that the next `syncLoads` starts it once more. */
+  function loadAgain(compiled: CompiledFeed) {
+    const abort = loads.get(compiled.id);
+    const state = compiled.state();
+    if (!abort || state.published || !state.failed) return;
+    loads.delete(compiled.id);
+    abort();
+  }
 
   /** Runs one watch's step of a batch; a throw becomes that watch's error, and the other watches go on. */
   function isolated(watch: Watch, run: () => void) {
@@ -693,9 +746,11 @@ export function createWatches(host: WatchHost): Watches {
       reindex();
       if (compiled.kind !== "feed") startObserving();
       observeScopes();
-      if (!active(watch) || unpublished(watch)) return;
-      snapshot(watch, checked);
-      measure();
+      if (active(watch) && !unpublished(watch) && mayEmit()) {
+        snapshot(watch, checked);
+        measure();
+      }
+      syncLoads();
     },
     close(id) {
       const watch = watches.get(id);
@@ -704,6 +759,7 @@ export function createWatches(host: WatchHost): Watches {
       reindex();
       if (![...watches.values()].some(other => other.compiled.kind !== "feed")) stopObserving();
       else observeScopes();
+      syncLoads();
     },
     resync(id, kept) {
       if (id !== undefined && !watches.has(id)) throw new PageError("NOT_FOUND", `No watch ${id} is open`);
@@ -712,6 +768,7 @@ export function createWatches(host: WatchHost): Watches {
         watch.sending = undefined;
         watch.dirty = false;
         watch.snapshot = true;
+        if (watch.compiled.kind === "feed") loadAgain(watch.compiled);
         if (kept && id !== undefined && watch.compiled.kind === "list" && watch.compiled.virtualized) {
           // Read from nothing, as in a new view, so the rows on the page decide whether the list continues.
           watch.elements = new Map();
@@ -729,6 +786,7 @@ export function createWatches(host: WatchHost): Watches {
       reindex();
       kept.clear();
       stopObserving();
+      syncLoads();
     },
     record(id, key) {
       const watch = watches.get(id);
@@ -774,6 +832,7 @@ export function createWatches(host: WatchHost): Watches {
       watches.clear();
       reindex();
       stopObserving();
+      syncLoads();
     },
   };
 }

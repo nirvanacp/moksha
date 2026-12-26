@@ -18,8 +18,8 @@ Identify the requested finish line. Local implementation ends with verified comm
 Example progress update
 
 - [x] Built the Kotlin consumer.
-- [ ] Running Lite consent and reconnect checks. Two of four passed.
-- [ ] Verify the archive after both variants pass.
+- [ ] Checking launch and offline recovery. Two of four passed.
+- [ ] Verify the archive after the checks pass.
 - The developer will need to sign locally. Nothing is blocked yet.
 
 ## Finish or resume

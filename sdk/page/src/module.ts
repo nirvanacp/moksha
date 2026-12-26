@@ -64,7 +64,20 @@ export interface FeedOptions {
   persist?: boolean;
   /** List shape: the most records the feed keeps (default `FEED_RECORDS_MAX`, 150). */
   max?: number;
+  /** Keyed feeds only: fetches an entity when a watch wants it. See `FeedLoad`. */
+  load?: FeedLoad;
 }
+
+/**
+ * Fills one entity of a keyed feed. Runs when the first watch of `key` opens, and again when one
+ * opens after the last closed, even if the entity was published before. `signal` aborts when the
+ * last watch closes or the page stops; pass it to `fetch`. After that, writes to `feed` are
+ * ignored. A throw or a rejection before the first publish is the error its watches report, as
+ * `SERVICE_FAILURE` unless the error's `code` is one of Moksha's; a later one is logged and the
+ * published state stays. The key comes from the applet: check it
+ * before building a URL from it.
+ */
+export type FeedLoad = (key: string, signal: AbortSignal, feed: FeedHandle) => void | Promise<void>;
 
 /**
  * A reader the module feeds itself, from `start`, instead of reading the DOM: a watch on it
@@ -97,6 +110,13 @@ export interface CommandSteps {
  * when the wanted state already holds, or steps for the agent to run.
  */
 export type Command<A = any> = (context: CommandContext<A>, args: A) => unknown;
+
+/**
+ * Runs in the page at once, outside the input queue: play, pause, seek or read the position of the
+ * site's own player. It returns JSON, or a promise of it. It must not act for the account, because
+ * the host checks no account before it. Use a command for that.
+ */
+export type Control<A = any> = (args: A, document: Document) => unknown;
 
 /** One record of a list feed: a non-empty key unique within the list, and its JSON value. */
 export interface PageRecordInput {
@@ -137,7 +157,10 @@ export type BlockType = "image" | "media" | "font";
 /** What `net.block` cancels. Each call replaces the previous rule; `{}` stops blocking. */
 export interface BlockRule {
   types?: BlockType[];
-  /** URL match patterns, such as "https://video.twimg.com/*", cancelled whatever their type. */
+  /**
+   * Whole-URL patterns with `*` wildcards, independent of resource type. WebView throws a
+   * RangeError above 64 patterns, 512 characters per pattern or 8 wildcards per pattern.
+   */
   urls?: string[];
 }
 
@@ -158,18 +181,35 @@ export interface NetResponse {
   body: string;
 }
 
+/** What one of the page's own WebSockets did. `url` has no query. `data` comes with a message only. */
+export interface SocketEvent {
+  url: string;
+  event: "open" | "message" | "close";
+  data?: string | ArrayBuffer;
+}
+
 /** What `start` receives. */
 export interface PageRuntime {
   net: {
     /**
-     * A passive copy of the page's own fetch and XMLHttpRequest responses whose URL contains one
-     * of `patterns` (plain substrings, such as "/i/api/graphql/"). Returns an unsubscribe. Does
-     * nothing on engines without support (`supported` false).
+     * Copies the document's fetch and XMLHttpRequest replies whose final URL contains a
+     * nonempty substring in `patterns`. Skips bodies over 4 MiB. Request text is opt-in
+     * and can be absent even when requested. Returns an unsubscribe. No-op without support.
      */
     tap(patterns: string[], handler: (response: NetResponse) => void, options?: { requestBody?: boolean }): () => void;
     /**
-     * Cancels the page's requests of `rule.types` and to `rule.urls` while the website is hidden;
-     * Moksha lifts the rule while it shows the website. Each call replaces the rule. No-op without support.
+     * A passive copy of what the page's own WebSockets receive, in order for each socket, for those
+     * whose address without its query contains one of `patterns`. What the page sends is never given.
+     * A socket can drop and come back, and what was sent meanwhile is lost: read the list again after
+     * a second `open`. Messages over 4 MiB are dropped. Returns an unsubscribe. Does nothing on
+     * engines without support, GeckoView among them, so keep another way to refresh.
+     */
+    tapSocket(patterns: string[], handler: (event: SocketEvent) => void): () => void;
+    /**
+     * Replaces this document's rule for hidden-page resources. Showing the website suspends
+     * blocking. Pass `{}` to clear the rule. No-op without support. While `media` is blocked and the
+     * website hidden, the page's own `fetch` for a film learns of it up to ten seconds late, so that a
+     * player which asks again at once can rest.
      */
     block(rule: BlockRule): void;
     /** @deprecated The types alone; use `block({ types })`. */
@@ -196,6 +236,8 @@ export interface PageRuntime {
 export interface PageModuleDefinition {
   readers?: { [name: string]: Reader };
   commands?: { [name: string]: Command };
+  /** Local playback and presentation calls, by name. */
+  controls?: { [name: string]: Control };
   /** Reject missing or mismatched arguments before a page command can prepare effects. */
   allowCommand?: (document: Document, name: string, args: unknown) => boolean;
   /** Runs once when the agent starts in a page, before any watch opens. */
@@ -261,6 +303,10 @@ export function definePageModule(definition: PageModuleDefinition): PageModule {
       if (reader.shape !== undefined && reader.shape !== "list" && reader.shape !== "value") fail(`${at}.shape`, 'must be "list" or "value"');
       if (reader.keyed !== undefined && typeof reader.keyed !== "boolean") fail(`${at}.keyed`, "must be a boolean");
       if (reader.persist !== undefined && typeof reader.persist !== "boolean") fail(`${at}.persist`, "must be a boolean");
+      if (reader.load !== undefined) {
+        if (typeof reader.load !== "function") fail(`${at}.load`, "must be a function");
+        if (reader.keyed !== true) fail(`${at}.load`, "applies to a keyed feed only");
+      }
       if (reader.max !== undefined) {
         if (reader.shape === "value") fail(`${at}.max`, "applies to a list feed only");
         if (!Number.isInteger(reader.max) || reader.max < 1) fail(`${at}.max`, "must be a positive integer");
@@ -282,6 +328,9 @@ export function definePageModule(definition: PageModuleDefinition): PageModule {
   }
   for (const [name, command] of Object.entries(names(definition.commands, "commands"))) {
     if (typeof command !== "function") fail(`commands.${name}`, "must be a function");
+  }
+  for (const [name, control] of Object.entries(names(definition.controls, "controls"))) {
+    if (typeof control !== "function") fail(`controls.${name}`, "must be a function");
   }
   optionalFunction(definition.allowCommand, "allowCommand");
   optionalFunction(definition.start, "start");

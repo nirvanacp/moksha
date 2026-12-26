@@ -40,12 +40,14 @@ flowchart LR
     P <-->|Website requests and responses| B["Website servers"]
 ```
 
-1. The page adapter reads values from the page and publishes them as a named stream called a **feed**.
-2. The screen subscribes to the feed. It gets the current values first and then each change.
+1. The page adapter defines a named stream of data called a **feed**. It can publish values as the page loads or fetch them on demand.
+2. The screen subscribes to the feed. For example, the first subscription to an article ID can start a load for that article. Other subscribers to the same key share the load and receive updates.
 3. When the user taps a control, the screen sends a command. The adapter finds the matching control and the browser performs the interaction.
 4. The website sends its own request to its servers. The adapter reads the page again to learn the outcome.
 
-A delivered tap does not prove that the server accepted a change. Check the result before repeating an action.
+A site can accept a submission and navigate away before the adapter confirms it. If the result is uncertain, [check the original submission](docs/command-receipts.md) without sending it again. See the [session and page reference](sdk/README.md#website-sessions) for navigation, network responses, attachments and limits.
+
+[Kotlin and Java sessions](sdk/README.md#show-a-page-inside-the-applet) can call a page control to pause a video or read its position. Use controls only for playback. To change pages use [navigation](sdk/README.md#move-within-a-site). Saving a video to a playlist requires a command.
 
 ## Quick start
 
@@ -86,7 +88,7 @@ Start with three parts of a generated project.
 | **Standalone** (default) | Your APK | Inside your app |
 | **Lite** | Your APK and the Moksha app | Inside Moksha, after the user grants access |
 
-The renderer processes requests. Your app draws the screen and owns its browser, input, sign-in and files in both builds. Standalone and Lite use the same client API but have separate Android identities. Installing both creates two independent sets of data.
+The renderer processes requests. Your app draws the screen and owns its browser, input, sign-in and files in both builds. Standalone and Lite use the same client API but have separate Android identities. Installing both creates two independent sets of data. Before declaring website routes, check [which parts of a page address Lite shares](runtime/README.md#page-addresses).
 
 The `--mode embedded` option above selects the Android project format. Choose the distribution at build time with `--runtime embedded` or `--runtime shared`. See [building and signing](docs/building.md) and [installing and managing access](docs/using-moksha.md).
 

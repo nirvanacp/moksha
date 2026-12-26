@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:moksha/moksha.dart' as sdk;
 
 void main() => runApp(const MaterialApp(home: Reader()));
@@ -179,6 +180,10 @@ class _ReaderState extends State<Reader> {
               onPressed:
                   session == null ? null : () => session!.showWebsite('main'),
               child: const Text('View website'),
+            ),
+            TextButton(
+              onPressed: () => const MethodChannel('applet/settings').invokeMethod<void>('accessibility'),
+              child: const Text('Accessibility settings'),
             ),
           ],
         ),
