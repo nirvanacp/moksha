@@ -31,7 +31,8 @@
 //   each socket, when the address without its query contains one of `patterns`. `data` is a string
 //   or an ArrayBuffer of its own. What the page sends is never copied. A tap sees sockets made
 //   before and after it, from then on; nothing is kept for later. A message over 4 MiB, or one that
-//   arrives or would be handed over while the page shows a protected field, is dropped. WebView only.
+//   arrives or would be handed over while the page shows a protected field, is dropped. While reading
+//   blobs, each socket queues up to 1,024 messages and 16 MiB. WebView only.
 // - `block`: sends the rule to the shell, which answers matching requests of this hidden page with
 //   an empty response (`types` image through WebView's image switch, media and font by request;
 //   `urls` as `*` globs on the whole URL). The rule replaces the last one, holds for this document,
@@ -52,6 +53,7 @@
   const BODY_MAX = 4 * 1024 * 1024;
   /** Socket messages of one socket that wait for a blob to be read. */
   const QUEUED_MAX = 4 * BODY_MAX;
+  const QUEUED_MESSAGES_MAX = 1024;
   const EARLY_MS = 10000;
   const BLOCKED_MS = 10000;
   const EARLY_MAX = 8 * 1024 * 1024;
@@ -118,7 +120,8 @@
   const blobText = Blob.prototype.text;
   const byteLength = Object.getOwnPropertyDescriptor(ArrayBuffer.prototype, "byteLength").get;
 
-  const fail = (what, error) => { try { call(logError, console, "Moksha net: " + what, error); } catch { /* Nothing to log to. */ } };
+  // Errors can include a response body. Only log the fixed operation label.
+  const fail = what => { try { call(logError, console, "Moksha net: " + what); } catch { /* Nothing to log to. */ } };
   const absolute = url => { try { return new NativeURL(String(url), location.href).href; } catch { return ""; } };
   const has = (text, part) => call(includes, text, part);
 
@@ -218,8 +221,8 @@
           copy.requestBody = request.body;
         }
         const result = tap.handler(copy);
-        if (result && typeof result.then === "function") call(then, result, undefined, error => fail("a tap handler failed", error));
-      } catch (error) { fail("a tap handler failed", error); }
+        if (result && typeof result.then === "function") call(then, result, undefined, () => fail("a tap handler failed"));
+      } catch { fail("a tap handler failed"); }
     }
   };
   function endEarly() {
@@ -279,15 +282,15 @@
               const url = call(xhrUrl, self) || request.url;
               if (!wanted(url)) return;
               const body = xhrBody(self);
-              if (typeof body === "string") later(() => { try { deliver(url, request.method, status, body, sentAt, requestBody); } catch (error) { fail("an XHR copy failed", error); } }, 0);
+              if (typeof body === "string") later(() => { try { deliver(url, request.method, status, body, sentAt, requestBody); } catch { fail("an XHR copy failed"); } }, 0);
               else if (body) call(then, body, text => deliver(url, request.method, status, text, sentAt, requestBody), () => { /* Not copied. */ });
-            } catch (error) { fail("an XHR copy failed", error); }
+            } catch { fail("an XHR copy failed"); }
           }, { once: true });
         }
       } catch { /* Not copied. */ }
       return apply(target, self, args);
     });
-  } catch (error) { fail("XMLHttpRequest not wrapped", error); }
+  } catch { fail("XMLHttpRequest not wrapped"); }
 
   // The response as text, a promise of it for a blob, or null. Binary types only when the server
   // calls the body text; a document response is not copied.
@@ -317,12 +320,12 @@
       const result = apply(target, self, [request]);
       try {
         if (wanted(url)) call(then, result, response => copyFetch(response, url, method, sentAt, requestBody), () => { /* The page sees the same failure. */ });
-      } catch (error) { fail("a fetch copy failed", error); }
+      } catch { fail("a fetch copy failed"); }
       if (!blocksMedia || method !== "GET" || !call(isMatch, FILM, url)) return result;
       return call(then, result, response => call(responseStatus, response) === 204 ? rest(request, () => response) : response,
         error => rest(request, () => { throw error; }));
     });
-  } catch (error) { fail("fetch not wrapped", error); }
+  } catch { fail("fetch not wrapped"); }
 
   // A blocked film: the page gets `outcome` only after a rest. To a page of another origin than the film's, it is a failure.
   function rest(request, outcome) {
@@ -354,7 +357,7 @@
       if (call(responseBody, response) === null) { deliver(finalUrl, method, status, "", sentAt, requestBody); return; }
       const copy = call(responseClone, response);
       readCapped(call(responseBody, copy), text => deliver(finalUrl, method, status, text, sentAt, requestBody));
-    } catch (error) { fail("a fetch copy failed", error); }
+    } catch { fail("a fetch copy failed"); }
   }
 
   // WebSocket: the page gets the browser's own socket, with one listener added. Its binaryType is
@@ -372,8 +375,11 @@
       if (event === "message" && !safeDocument()) return;
       for (const tap of taps) {
         if (!socketTaps.includes(tap)) continue;
-        try { tap.handler(event === "message" ? { url, event, data: typeof data === "string" ? data : call(bufferSlice, data, 0) } : { url, event }); }
-        catch (error) { fail("a socket tap handler failed", error); }
+        try {
+          const result = tap.handler(event === "message" ? { url, event, data: typeof data === "string" ? data : call(bufferSlice, data, 0) } : { url, event });
+          if (result && typeof result.then === "function") call(then, result, undefined, () => fail("a socket tap handler failed"));
+        }
+        catch { fail("a socket tap handler failed"); }
       }
     };
     // The length of a text in UTF-8, counted no further than needed to know whether it is too long.
@@ -392,19 +398,39 @@
       // Reading a blob takes a moment, so whatever comes after it waits its turn.
       let last = null;
       let queued = 0;
+      let messages = 0;
+      let warned = false;
       const listening = () => socketTaps.filter(tap => matches(url, tap.patterns));
       const next = (event, data, taps = listening(), size = 0) => {
         const blob = data instanceof Blob;
         if (!last && !blob) return tell(url, event, data, taps);
+        if (event === "message") {
+          if (messages >= QUEUED_MESSAGES_MAX || queued + size > QUEUED_MAX) {
+            if (!warned) fail("socket queue full, dropping copies");
+            warned = true;
+            return;
+          }
+          // Only delayed deliveries need a snapshot before the site can change its buffer.
+          if (data instanceof ArrayBuffer) data = call(bufferSlice, data, 0);
+          messages++;
+          queued += size;
+        }
         const before = last;
         const turn = last = (async () => {
           try {
-            const read = blob ? call(blobBuffer, data) : data;
             await before;
-            tell(url, event, await read, taps);
-          } catch (error) { fail("a socket copy failed", error); }
-          queued -= size;
-          if (last === turn) last = null;
+            tell(url, event, blob ? await call(blobBuffer, data) : data, taps);
+          } catch { fail("a socket copy failed"); }
+          finally {
+            if (event === "message") {
+              queued -= size;
+              messages--;
+            }
+            if (last === turn) {
+              last = null;
+              warned = false;
+            }
+          }
         })();
       };
       call(addListener, socket, "open", () => next("open"));
@@ -419,26 +445,21 @@
           const waits = last || !(typeof data === "string" || buffer);
           const size = typeof data === "string" ? textBytes(data, waits) : buffer ? call(byteLength, data) : call(blobSize, data);
           if (size > BODY_MAX) return;
-          if (waits) {
-            // A burst of blobs is copied faster than it is read.
-            if (queued + size > QUEUED_MAX) return fail("a socket message was not copied", "too many are waiting");
-            queued += size;
-          }
-          next("message", buffer ? call(bufferSlice, data, 0) : data, taps, size);
-        } catch (error) { fail("a socket copy failed", error); }
+          next("message", data, taps, size);
+        } catch { fail("a socket copy failed"); }
       });
     };
     const Socket = new NativeProxy(NativeSocket, {
       construct(target, args, newTarget) {
         const socket = construct(target, args, newTarget === Socket ? target : newTarget);
-        try { watchSocket(socket); } catch (error) { fail("a socket is not copied", error); }
+        try { watchSocket(socket); } catch { fail("a socket is not copied"); }
         return socket;
       },
     });
     call(mapSet, masks, Socket, NativeSocket);
     window.WebSocket = Socket;
     NativeSocket.prototype.constructor = Socket;
-  } catch (error) { fail("WebSocket not wrapped", error); }
+  } catch { fail("WebSocket not wrapped"); }
 
   function readCapped(stream, done) {
     const reader = call(getReader, stream);
@@ -456,7 +477,7 @@
   }
 
   // Blocking goes to the shell on the bridge, as the page agent's own messages do.
-  const send = message => { try { call(post, bridge, stringify(message)); } catch (error) { fail("the shell is not reachable", error); } };
+  const send = message => { try { call(post, bridge, stringify(message)); } catch { fail("the shell is not reachable"); } };
   send({ type: DOCUMENT_MESSAGE });
 
   // Subscribe only for documents that opt in. Wait for the shell's first answer: a

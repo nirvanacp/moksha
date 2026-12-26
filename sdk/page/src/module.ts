@@ -201,7 +201,8 @@ export interface PageRuntime {
      * A passive copy of what the page's own WebSockets receive, in order for each socket, for those
      * whose address without its query contains one of `patterns`. What the page sends is never given.
      * A socket can drop and come back, and what was sent meanwhile is lost: read the list again after
-     * a second `open`. Messages over 4 MiB are dropped. Returns an unsubscribe. Does nothing on
+     * a second `open`. Messages over 4 MiB are dropped. While reading a blob, each socket
+     * queues at most 1,024 messages and 16 MiB. Refresh after gaps. Returns an unsubscribe. Does nothing on
      * engines without support, GeckoView among them, so keep another way to refresh.
      */
     tapSocket(patterns: string[], handler: (event: SocketEvent) => void): () => void;

@@ -301,6 +301,20 @@ interface NativeNet {
 
 const BLOCKABLE = new Set(["image", "media", "font"]);
 
+// A parser exception can quote private response text. Keep delivery synchronous and
+// contain rejections too, even on engines that ignore the callback's return value.
+function guardedTap<T>(handler: (value: T) => void, label: string) {
+  const failed = () => console.error(label);
+  return (value: T) => {
+    try {
+      const result: unknown = handler(value);
+      if (result != null) void Promise.resolve(result).catch(failed);
+    } catch {
+      failed();
+    }
+  };
+}
+
 /** `PageRuntime.net` over the engine's bridge, or a no-op with `supported: false` without one. */
 export function createNet(native: NativeNet | undefined): PageRuntime["net"] {
   if (!native) return { supported: false, tap: () => () => {}, tapSocket: () => () => {}, block() {}, holdMedia() {} };
@@ -312,15 +326,10 @@ export function createNet(native: NativeNet | undefined): PageRuntime["net"] {
         throw new Error("net.tap takes an array of non-empty strings");
       }
       if (typeof handler !== "function") throw new Error("net.tap takes a handler function");
+      const deliver = guardedTap(handler, "Moksha: a net.tap handler failed");
       return native.tap([...patterns], raw => {
         const response = toResponse(raw, requestBody);
-        if (!response) return;
-        try {
-          handler(response);
-        } catch (error) {
-          // The error of a parser quotes the reply it could not read.
-          console.error(`Moksha: a net.tap handler failed (${kindOf(error)})`);
-        }
+        if (response) deliver(response);
       }, { requestBody });
     },
     tapSocket(patterns, handler) {
@@ -328,7 +337,8 @@ export function createNet(native: NativeNet | undefined): PageRuntime["net"] {
         throw new Error("net.tapSocket takes an array of non-empty strings");
       }
       if (typeof handler !== "function") throw new Error("net.tapSocket takes a handler function");
-      return native.tapSocket?.([...patterns], handler) ?? (() => {});
+      const deliver = guardedTap(handler, "Moksha: a net.tapSocket handler failed");
+      return native.tapSocket?.([...patterns], deliver) ?? (() => {});
     },
     holdMedia(on) {
       native.holdMedia?.(on);
