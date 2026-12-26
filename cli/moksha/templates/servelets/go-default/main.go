@@ -8,7 +8,7 @@ import (
 
 func init() {
 	if err := servelet.Migrate(schemaV1); err != nil {
-		panic(err)
+		panic("could not initialize notes storage")
 	}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /health", health)

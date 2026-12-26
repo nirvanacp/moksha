@@ -9,7 +9,7 @@ import (
 
 func init() {
 	if err := servelet.Migrate(schemaV1); err != nil {
-		panic(err)
+		panic("could not initialize notes storage")
 	}
 	r := chi.NewRouter()
 	r.Get("/health", health)

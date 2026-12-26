@@ -85,7 +85,7 @@ func listNotes(w http.ResponseWriter, r *http.Request) {
 	}
 	rows, err := servelet.DB().Query("SELECT "+columns+" FROM notes WHERE id > ? ORDER BY id LIMIT ?", after, limit+1)
 	if err != nil {
-		servelet.Fail(w, http.StatusInternalServerError, "DATABASE", err.Error())
+		servelet.Fail(w, http.StatusInternalServerError, "DATABASE", "could not list notes")
 		return
 	}
 	defer rows.Close()
@@ -93,7 +93,7 @@ func listNotes(w http.ResponseWriter, r *http.Request) {
 	for rows.Next() {
 		n, err := scanNote(rows)
 		if err != nil {
-			servelet.Fail(w, http.StatusInternalServerError, "DATABASE", err.Error())
+			servelet.Fail(w, http.StatusInternalServerError, "DATABASE", "could not list notes")
 			return
 		}
 		notes = append(notes, n)
@@ -129,7 +129,7 @@ func createNote(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err != nil {
-		servelet.Fail(w, http.StatusInternalServerError, "DATABASE", err.Error())
+		servelet.Fail(w, http.StatusInternalServerError, "DATABASE", "could not create the note")
 		return
 	}
 	getNote(w, r, input.ID, http.StatusCreated)
@@ -143,7 +143,7 @@ func getNote(w http.ResponseWriter, r *http.Request, id string, status int) {
 		return
 	}
 	if err != nil {
-		servelet.Fail(w, http.StatusInternalServerError, "DATABASE", err.Error())
+		servelet.Fail(w, http.StatusInternalServerError, "DATABASE", "could not read the note")
 		return
 	}
 	servelet.JSON(w, status, n)
@@ -163,7 +163,7 @@ func updateNote(w http.ResponseWriter, r *http.Request, id string) {
 	result, err := servelet.DB().Exec("UPDATE notes SET title = ?, body = ?, revision = revision + 1, updated_at_ms = ? WHERE id = ? AND revision = ?",
 		input.Title, input.Body, time.Now().UnixMilli(), id, *input.Revision)
 	if err != nil {
-		servelet.Fail(w, http.StatusInternalServerError, "DATABASE", err.Error())
+		servelet.Fail(w, http.StatusInternalServerError, "DATABASE", "could not update the note")
 		return
 	}
 	if changed, _ := result.RowsAffected(); changed == 0 {
@@ -182,7 +182,7 @@ func deleteNote(w http.ResponseWriter, r *http.Request, id string) {
 	}
 	result, err := servelet.DB().Exec("DELETE FROM notes WHERE id = ? AND revision = ?", id, revision)
 	if err != nil {
-		servelet.Fail(w, http.StatusInternalServerError, "DATABASE", err.Error())
+		servelet.Fail(w, http.StatusInternalServerError, "DATABASE", "could not delete the note")
 		return
 	}
 	if changed, _ := result.RowsAffected(); changed == 0 {

@@ -36,7 +36,7 @@ var schema = []string{
 
 func init() {
 	if err := servelet.Migrate(schema...); err != nil {
-		panic(err)
+		panic("could not initialize notes storage")
 	}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /health", func(w http.ResponseWriter, r *http.Request) {
@@ -54,7 +54,7 @@ func init() {
 			return
 		}
 		if err != nil {
-			servelet.Fail(w, http.StatusInternalServerError, "INTERNAL", err.Error())
+			servelet.Fail(w, http.StatusInternalServerError, "INTERNAL", "could not save the note")
 			return
 		}
 		servelet.JSON(w, http.StatusCreated, note)
@@ -67,7 +67,7 @@ func init() {
 			return
 		}
 		if err != nil {
-			servelet.Fail(w, http.StatusInternalServerError, "INTERNAL", err.Error())
+			servelet.Fail(w, http.StatusInternalServerError, "INTERNAL", "could not read the note")
 			return
 		}
 		servelet.JSON(w, http.StatusOK, map[string]string{"id": r.PathValue("id"), "text": text})
@@ -81,6 +81,8 @@ func init() {
 
 func main() {}
 ```
+
+Use a fixed message for each failure. The applet receives the text passed to `Fail`. The SDK also returns the panic value if it recovers a handler panic. Return a stable error instead of panicking with an underlying error. Keep SQL, request data and account details out of messages and logs.
 
 Register everything in `init` and keep `main` empty. Moksha initializes the module once and then calls its handler for each request.
 
@@ -159,7 +161,7 @@ Applets cannot send `ERASE` themselves.
 
 `Migrate(steps...)` uses SQLite's `user_version`. `steps[i]` moves the schema from version `i` to `i+1`, and each pending step runs in its own transaction. Only append steps; never edit or remove one that has shipped. It returns an error when the database is newer than the steps, for example after a downgrade.
 
-## What a servelet cannot do
+## Limits on Android
 
 - The handler runs synchronously. Goroutines it starts pause when it returns, and timers do not fire between requests.
 - There are no files, sockets or network connections.
@@ -167,6 +169,8 @@ Applets cannot send `ERASE` themselves.
 - A build for your computer (`go build`, `go vet`, `go test`) compiles, but every database or log call panics with "servelet: this build runs only inside the host; build it with moksha servelet build".
 
 ## Building and running
+
+Review the service revision and dependencies before running local code. Use `check` and `run` only with code you trust. Both execute the service in Node on your computer without a time limit. The Android request deadline applies only inside the on-device runtime. Use synthetic data in both modes.
 
 | Command | What it does |
 | --- | --- |
