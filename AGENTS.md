@@ -94,6 +94,8 @@ Do not use a skill from outside the workspace, such as one installed in a home d
 
 Never create or edit tests without an explicit request for coverage. Use existing checks before committing. Follow layer requirements and [platform verification](.agents/skills/moksha-verify/SKILL.md). For applet development, packaging and verification, build only the default applet. Do not ask for a runtime choice or expand the task to additional builds. Follow the separate release procedure only for an explicit release request. Explain skipped checks and remaining gaps.
 
+For performance work, measure the same journey before and after the change. Report what each measurement covers. Keep host benchmarks separate from device frame times and first live content. Follow the [performance checks](.agents/skills/moksha-verify/SKILL.md#performance-checks).
+
 ### Maintaining MStack
 
 For each platform change, ask whether an applet or servelet author would need to do anything differently. If a capability, default, constraint or workflow changes, [check and update MStack](.agents/references/workspace.md#maintaining-mstack) in the same task. Leave MStack and its pin alone when the existing guidance remains accurate.

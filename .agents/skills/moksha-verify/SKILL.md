@@ -48,6 +48,14 @@ Components build in this order. Verify a step with only the components already r
 - If a check cannot run, say why and name what stays unverified.
 - Do not add or change test files unless the user asked for test coverage.
 
+## Performance checks
+
+Record the baseline and candidate commits, build type, device, workload, sample count and diagnostics state. Compare the same statistic across runs. Include a workload that rarely benefits, such as DOM changes on distinct nodes. State any regressions and what the measurement excludes.
+
+For feed delivery, compare object and text consumers on the same ordered rows. Check scalar and null rows on the text path, chunk boundaries, refresh after acknowledgement, and a late update after an account change. Exercise a feed with launch fields and one without them. A cache write must capture independent values before an applet can change its rows. A pending cache binding can still accept the first live batch.
+
+For Android instrumentation in a fresh checkout, run `node tools/build/android.mjs --stage native --variant developer` before the embedded probes. The probe packages the developer JNI libraries. Release the interactive automation session before a suite that uses Android UiAutomation, keeping the same assigned emulator.
+
 ## Manual instruction scenarios
 
 When changing agent policy, ask fresh sessions to describe their next action without performing it. Verify these decisions in the providers the team uses.

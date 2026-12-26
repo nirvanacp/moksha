@@ -12,6 +12,12 @@ node cli/moksha/bin/moksha.mjs doctor
 
 Setup installs locked dependencies, builds local packages and installs branch hooks. The [workspace map](.agents/references/workspace.md) describes each directory. Moksha owns the SDKs, CLI, project templates, runtime, contracts and the Moksha app. The [examples](docs/examples.md) build without external repositories. Applet and shared service repositories under `applets/` keep their own history.
 
+## Choosing a Kotlin feed decoder
+
+For an object feed, `session.observeObjects(query, range)` returns a `Subscription<JSONObject>`. It passes each parsed row to the applet without writing and parsing the same JSON again. A non-object row fails the subscription with `invalidInput`. Use `session.observe(query, range, decoder)` for strings, numbers, arrays, mixed values or a custom decoder.
+
+Keep the range bounded and close the subscription when leaving the screen. Treat the objects in the current state as read-only. A change to a nested array does not notify Compose. Map expensive display models off the main thread and discard late results when the active account or query changes. Check the installed declarations with `moksha applet kit api --target kotlin --json` before adopting the object path.
+
 ## Build a native Android applet
 
 Use the default build for development and verification. It bundles the renderer and produces one Dev APK. Keep the generated application ID stable so updates preserve data.
