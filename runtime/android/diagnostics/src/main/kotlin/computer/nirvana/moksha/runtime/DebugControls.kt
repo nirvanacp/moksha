@@ -2,7 +2,6 @@ package computer.nirvana.moksha.runtime
 
 import computer.nirvana.moksha.browser.BrowserControls
 import android.app.Activity
-import android.app.AlertDialog
 import android.content.ClipData
 import android.content.Context
 import android.content.Intent
@@ -14,7 +13,6 @@ import android.view.View
 import android.widget.Button
 import android.widget.FrameLayout
 import android.widget.Toast
-import androidx.core.view.ViewCompat
 import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.LifecycleOwner
 import java.util.Locale
@@ -28,17 +26,6 @@ object DebugControls {
 
     private val main = Handler(Looper.getMainLooper())
     private fun alive(activity: Activity) = !activity.isFinishing && !activity.isDestroyed
-    private fun plain(activity: Activity) = Prompt { title, message, choices ->
-        if (alive(activity)) {
-            val builder = AlertDialog.Builder(activity).setTitle(title).setMessage(message)
-            choices.getOrNull(0)?.let { choice -> builder.setPositiveButton(choice.title) { _, _ -> choice.perform() } }
-            choices.getOrNull(1)?.let { choice -> builder.setNeutralButton(choice.title) { _, _ -> choice.perform() } }
-            choices.getOrNull(2)?.let { choice -> builder.setNegativeButton(choice.title) { _, _ -> choice.perform() } }
-            if (choices.size < 3) builder.setNegativeButton("Cancel", null)
-            builder.show()
-        }
-    }
-
     private fun feedback(activity: Activity, text: String) {
         if (alive(activity)) Toast.makeText(activity, text, Toast.LENGTH_SHORT).show()
     }
@@ -71,7 +58,9 @@ object DebugControls {
 
     private fun settings(activity: Activity, enabled: Set<Option>, extra: List<Choice>) {
         val owner = activity.packageName
-        val prompt = plain(activity)
+        val prompt = Prompt { title, message, choices ->
+            if (alive(activity)) showActions(activity, title, message, choices)
+        }
         val current = DebugRuns.current(owner)
         val items = mutableListOf<Choice>()
         if (current != null) items.add(Choice("Stop recording") { current.close() })
@@ -96,26 +85,7 @@ object DebugControls {
             if (Option.DELETE in enabled) items.add(Choice("Delete reports") { delete(activity, owner, prompt) })
         }
         items.addAll(extra)
-        val builder = AlertDialog.Builder(activity).setNegativeButton("Cancel", null)
-        val heading = android.widget.TextView(builder.context).apply {
-            text = "Accessibility"
-            setTextAppearance(android.R.style.TextAppearance_Material_Title)
-            val inset = (24 * resources.displayMetrics.density).toInt()
-            setPadding(inset, inset, inset, inset / 2)
-            ViewCompat.setAccessibilityHeading(this, true)
-        }
-        builder.setCustomTitle(heading)
-        if (items.isEmpty()) builder.setMessage("No reports available.")
-        else builder.setItems(items.map { it.title }.toTypedArray()) { _, index -> items[index].perform() }
-        val dialog = builder.create()
-        for (item in items) ViewCompat.addAccessibilityAction(heading, item.title) { _, _ ->
-            if (!dialog.isShowing) false else {
-                dialog.dismiss()
-                item.perform()
-                true
-            }
-        }
-        dialog.show()
+        showActions(activity, "Accessibility", if (items.isEmpty()) "No reports available." else "", items, shortcuts = true)
     }
 
     /** The shell passes a themed context. Show status only while a run is active. */
