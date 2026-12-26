@@ -166,6 +166,9 @@ class FeedClient(private val transport: Transport, private val onTerminal: (Clie
                         } catch (_: Exception) { finish(ClientFailure(FailureCode.invalidInput)) }
                     }
                 })
+                // A feed without launch fields has no cache. Until bind returns, a live
+                // batch may still need to queue a publish behind this main-thread task.
+                if (launch == null) detached.set(true)
             }
         }
 
