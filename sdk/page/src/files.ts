@@ -82,7 +82,7 @@ export function createFileReceiver(): FileReceiver {
         case "moksha.file":
           header = message as Header;
           parts = [];
-          if (header.chunks === 0) add([]);
+          if (header.chunks === 0 || header.parts === 0) add([]);
           break;
         case "moksha.fileChunk":
           if (!header || message.index !== header.index || typeof message.data !== "string") return;
