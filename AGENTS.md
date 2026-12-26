@@ -12,6 +12,10 @@ Read through **Releases** even if the supplied copy ends early. Read developer p
 - For screens, adapters and applet data resolve the manifest ID with `node tools/workspace.mjs applets`. Read owner instructions and the selected `mstack/START.md`.
 - For Go services check applet-local and shared locations. Read the owner instructions and the selected `mstack/skills/mstack-servelet/SKILL.md`. Both builder layers follow [kit matching](.agents/references/workspace.md#builder-kits).
 
+### Starting a new applet
+
+In a new repository, create the applet at the repository root. If the repository already contains code, ask the developer where to put this applet and wait for their answer before creating it.
+
 ### Finding applets
 
 Look under the current Moksha checkout's `applets/<owner>/<repository>/` directory. Run `node tools/workspace.mjs applets` and match `moksha.json` by `appletId`. Verify the Git root and read the owner's instructions and selected MStack kit. For a linked checkout, create the applet's own Git worktree inside that checkout's `applets/<owner>/<repository>/`. Never copy or symlink a working tree. If the ID is missing, report it and check the intended checkout. Do not silently use the main checkout. Check applet-local servelets and `applets/servelets/` separately.
