@@ -23,6 +23,7 @@
     "build": "node tools/build/android.mjs --stage all --variant debug",
     "app:version": "node tools/version.mjs",
     "release:private": "node tools/release/private.mjs",
+    "release:applet": "node tools/release/applet.mjs",
     "verify:android": "node tools/verification/android.mjs",
     "test": "node tools/build/javascript.mjs && node --test \"cli/*/test/*.test.mjs\" \"contracts/test/*.test.mjs\" \"sdk/test/*.test.mjs\" \"sdk/{core,page}/test/*.test.mjs\" \"tools/test/*.test.mjs\"",
     "build:local": "npm run typecheck && node tools/build/local.mjs",
