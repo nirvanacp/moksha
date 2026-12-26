@@ -22,7 +22,7 @@ const help = [
   'moksha applet kit export --out <empty-directory> [--target <stack>|servelet] (default kotlin)',
   'moksha applet kit verify <directory> [--target <stack>|servelet]',
   'moksha applet kit api [--target <stack>] --json',
-  'moksha applet create <directory> --target kotlin|java|flutter|react-native --mode embedded [--template reader|starter] [--runtime embedded|shared] [--origin <https://host>] [--id <id>] [--name <name>]',
+  'moksha applet create <directory> --target kotlin|java|flutter|react-native --mode embedded [--template reader|starter] [--origin <https://host>] [--id <id>] [--name <name>]',
   'moksha applet prepare <directory>     generate embedded Android assets and bindings',
   'moksha applet check <directory>',
   'moksha applet build <directory> [--runtime embedded|shared|all] [--release]',
@@ -37,7 +37,7 @@ async function main(args) {
   };
   switch (command) {
     case 'create': {
-      const { positional, options } = parse(args.slice(1), ['json', 'origin', 'id', 'name', 'target', 'mode', 'template', 'runtime']);
+      const { positional, options } = parse(args.slice(1), ['json', 'origin', 'id', 'name', 'target', 'mode', 'template']);
       if (options.mode !== 'embedded') throw new UsageError('Hosted UI is retired. Use --mode embedded with kotlin, java, flutter or react-native.');
       return ['create', await createNative(one(positional, 'target directory'), options)];
     }
