@@ -280,9 +280,9 @@
     }
     const wanted = url => typeof url === "string" && url !== "" && (early !== null || matches(url));
 
-    function handlerFailed(error) {
+    function handlerFailed() {
       counts.handlerErrors++;
-      console.error("Moksha net: a tap handler failed", error);
+      console.error("Moksha net: a tap handler failed");
     }
     function dispatch(response) {
       for (const tap of [...taps]) {
@@ -294,8 +294,8 @@
           }
           const result = tap.handler(copy);
           if (result && typeof result.then === "function") result.then(undefined, handlerFailed);
-        } catch (error) {
-          handlerFailed(error);
+        } catch {
+          handlerFailed();
         }
       }
     }
