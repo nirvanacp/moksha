@@ -1,4 +1,6 @@
 <resources>
+    <string name="moksha_protected_media">Allow %1$s to use a protected media identifier to play licensed content on this device?</string>
+    <string name="moksha_allow_once">Allow this request</string>
     <string name="moksha_cover">Return to applet</string>
     <string name="moksha_tap">Tap to return</string>
     <string name="moksha_opening">Opening %1$s…</string>

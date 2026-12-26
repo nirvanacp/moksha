@@ -73,7 +73,9 @@ data class SiteOptions @JvmOverloads constructor(
      */
     val autoplay: Boolean = false,
     /** Lays the page out as a desktop browser would. Null keeps the phone layout. */
-    val desktop: DesktopPage? = null
+    val desktop: DesktopPage? = null,
+    /** Ask on the visible site before granting a protected media ID to its HTTPS start origin. */
+    val protectedMedia: Boolean = false
 )
 
 /** How a page takes part in the applet's own layout. A visit to the site is separate from this. */

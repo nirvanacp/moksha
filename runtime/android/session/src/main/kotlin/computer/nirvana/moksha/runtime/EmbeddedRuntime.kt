@@ -352,7 +352,10 @@ class EmbeddedRuntime @JvmOverloads constructor(
             val controls = BrowserControls(activity)
             container.addView(controls, -1, -1)
             try {
-                val layer = BrowserLayer.attach(activity, controls.content, foreground, background, configure, retire, navigation, popups) {
+                val mediaOrigin = startUrls[context]?.takeIf { options.protectedMedia && it.scheme == "https" }
+                    ?.let { "https://" + it.rawAuthority }
+                val layer = BrowserLayer.attach(activity, controls.content, foreground, background,
+                    configure, retire, navigation, popups, mediaOrigin) {
                     controls.hide()
                     if (recover != null) {
                         controls.show(R.string.moksha_lost, R.string.moksha_retry) {
