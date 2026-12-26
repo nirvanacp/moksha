@@ -49,6 +49,10 @@ For a temporary page declare the context with `lazy: true`. Only lazy contexts a
 
 Dismiss the visit or notice, [cover the page](#show-a-page-inside-the-applet) and let any action finish before unmounting. The profile and receipts survive. Verify the account again after remounting.
 
+### Choose what the renderer sees
+
+Review every path in a context before declaring `websiteRoutes`. By default Lite sends the origin and a digest of the full address. With routes declared, Lite sends the encoded path even on visits that match no route. It can also include declared query names with empty values. It omits query values and fragment text. If paths contain private identifiers, leave routing off for that context. See [page addresses](../runtime/README.md#page-addresses).
+
 ### Move within a site
 
 Use `openPath` for a hidden single-page site with an account reader. Supply a root-relative path and optional query, such as `/items?page=2`. Omit the origin and fragment. The page agent uses browser history and a `popstate` event. With `back` set to true it goes back one entry if a move is needed. Supply the expected previous path and query.
@@ -75,7 +79,7 @@ A value feed exposes one row keyed `value` with a field named `value`, even for 
 
 ### Read website replies
 
-In the page module's `start({ net })`, check `net.supported`. Call `net.tap(["/items"], handler)` to copy the document's own fetch and XMLHttpRequest replies. Patterns are nonempty substrings of the final URL. Validate the origin and operation before using a match. Call the returned function to unsubscribe.
+In the page module's `start({ net })`, check `net.supported`. Call `net.tap(["/items"], handler)` to copy the document's own fetch and XMLHttpRequest replies. Patterns are nonempty substrings of the final URL. Validate the origin, operation and intended resource before using a match. Keep only the fields you need. When a copy is missing, use a bounded read of the current page or show that the result is unavailable. A missing copy cannot confirm a write. Call the returned function to unsubscribe.
 
 The handler receives `url`, `method`, `status` and text `body`. The tap skips bodies over 4 MiB, opaque responses and event streams. To match a submission, check the target and optional `sentAt` timestamp against the start of the action. If needed, pass `{ requestBody: true }` as the third argument. Request text is optional even then and limited to 65,536 UTF-8 bytes. Missing evidence is inconclusive. Never log or publish request bodies.
 
@@ -112,7 +116,11 @@ Previews require `media` and an image source of at most 4 MiB. Kotlin and Java a
 
 ### Confirm actions
 
-Follow [command receipt recovery](../docs/command-receipts.md) for every `perform`, even a scroll. Save the full key before dispatch. A page move can invalidate proof before confirmation arrives. Recover with the same key and owner before considering another attempt.
+Use `openPath` for navigation and Kotlin or Java `control` for local playback. Neither creates a receipt. For a website change, require a deliberate gesture, current account proof and a declared command.
+
+Before each `perform`, even a scroll, save `context`, `command`, `target`, `submissionId`, `attemptId` and `beforeRevision` in private storage under the verified owner. If the reply is lost, verify that owner again and call `lookup` with the saved key. Keep an uncertain draft until review. Never replay the action automatically.
+
+Record the local decision before calling `markReviewed`. If that acknowledgement is lost, retry only `markReviewed` with the same key. See [command receipt recovery](../docs/command-receipts.md) for each possible lookup result.
 
 ### Size and subscription limits
 
