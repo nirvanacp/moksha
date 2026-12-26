@@ -300,7 +300,7 @@ object ProjectScreens {
         val field: TextInputLayout = Controls.repositoryField(
             ctx.context,
             "",
-            "GitHub owner/repo, for example nirvana-applets/hacker-news",
+            "GitHub owner/repo, such as example/news-reader",
             Consumer { text: String? -> value[0] = text.orEmpty().trim { it <= ' ' } })
         content.addView(field)
         lateinit var sheet: BottomSheetDialog
