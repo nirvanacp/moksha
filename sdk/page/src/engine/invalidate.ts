@@ -46,6 +46,36 @@ export interface Invalidation {
   resolve: boolean;
 }
 
+const kinds: Record<ChangeKind, number> = { childList: 1, attributes: 2, characterData: 4, field: 8, resize: 16 };
+
+/** The same change can arrive many times before a read. Keep the first occurrence, including its order. */
+function distinctChanges(changes: Change[]): Change[] {
+  if (changes.length < 32) return changes;
+  // Large insertions often touch each node once. Only build a full index if a sampled node repeats.
+  if (changes.length >= 512) {
+    const sample = new Set<TreeNode>();
+    if (!changes.some(({ target }, i) => {
+      if (sample.has(target)) return true;
+      if (i < 32) sample.add(target);
+      return false;
+    })) return changes;
+  }
+  const seen = new Map<TreeNode, number>();
+  let kept: Change[] | undefined;
+  for (let i = 0; i < changes.length; i++) {
+    const change = changes[i]!;
+    const bit = kinds[change.kind] << (change.removed ? 5 : 0);
+    const previous = seen.get(change.target) ?? 0;
+    if (previous & bit) {
+      kept ??= changes.slice(0, i);
+    } else {
+      seen.set(change.target, previous | bit);
+      kept?.push(change);
+    }
+  }
+  return kept ?? changes;
+}
+
 /**
  * Returns the invalidations of the regions a batch of changes touches, keyed by region name.
  * `top` is the document: a node whose parent chain does not reach it has been removed.
@@ -59,8 +89,9 @@ export function invalidate(regions: { [name: string]: RegionIndex }, changes: Ch
     return value;
   };
 
+  const batch = distinctChanges(changes);
+  const childList = batch.some(change => change.kind === "childList");
   for (const [name, region] of Object.entries(regions)) {
-    const childList = changes.some(change => change.kind === "childList");
     if (!region.root) {
       if (childList) entry(name).resolve = true; // The root may have appeared.
       continue;
@@ -72,7 +103,7 @@ export function invalidate(regions: { [name: string]: RegionIndex }, changes: Ch
     if (region.dependsOn.some(node => !attached(node, top)) || (region.dependsOnMissing && childList)) {
       entry(name).whole = true;
     }
-    for (const change of changes) {
+    for (const change of batch) {
       if (change.kind === "field" && !region.fields) continue;
       if (change.kind === "resize" && !region.measure) continue;
       // A removed node that holds the root (and was put back, or the root would be detached) moved the whole region.

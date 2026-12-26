@@ -27,19 +27,34 @@ class Snapshot internal constructor(
     val rows: List<Row>, internal val scope: List<String>, val ageMs: String, val cached: Boolean = false
 )
 
+/** A value from a single delivery. Strings need quoting only for text decoders. */
+class ValueRow internal constructor(val id: String, val value: Any) {
+    fun json(): String = if (value is String) JSONObject.quote(value) else value.toString()
+}
+
+class ValueSnapshot internal constructor(
+    val revision: String, val start: Int, val total: Int, val complete: Boolean,
+    val rows: List<ValueRow>, internal val scope: List<String>, val ageMs: String, val cached: Boolean = false
+) {
+    internal fun asStrings() = Snapshot(revision, start, total, complete,
+        Collections.unmodifiableList(rows.map { Row(it.id, it.json()) }), scope, ageMs, cached)
+}
+
+/** No pending acknowledgement or refresh needs to retain the delivered objects. */
+private class Delivery(val revision: String, val scope: List<String>, val ageMs: String, val count: Int)
+
 /** Apply snapshots to a bounded state holder on the client worker. Never block for UI work. */
 class FeedClient(private val transport: Transport, private val onTerminal: (ClientFailure) -> Unit) : Closeable {
     private val live = ConcurrentHashMap<String, Watch>()
     private val stopped = AtomicBoolean()
-    val frames = FrameClient(transport, ::receive) { fault ->
+    val frames = FrameClient.parsed(transport, ::receive) { fault ->
         if (stopped.compareAndSet(false, true)) {
             live.values.forEach { it.finish(fault) }
             onTerminal(fault)
         }
     }
 
-    private fun receive(raw: String) {
-        val frame = JSONObject(raw)
+    private fun receive(frame: JSONObject) {
         val watch = live[frame.getString("stream")] ?: return
         if (frame.getString("lifetime") != watch.lifetime) return
         val body = frame.getJSONObject("body")
@@ -51,7 +66,11 @@ class FeedClient(private val transport: Transport, private val onTerminal: (Clie
     }
 
     fun observe(query: Query, range: Bounds, apply: (Snapshot) -> Unit,
-                error: (ClientFailure) -> Unit): CompletableFuture<Watch> {
+                error: (ClientFailure) -> Unit): CompletableFuture<Watch> =
+        observeValues(query, range, { apply(it.asStrings()) }, error)
+
+    internal fun observeValues(query: Query, range: Bounds, apply: (ValueSnapshot) -> Unit,
+                               error: (ClientFailure) -> Unit): CompletableFuture<Watch> {
         val result = CompletableFuture<Watch>()
         val input = try {
             val source = JSONObject().put("context", query.context).put("feed", query.feed)
@@ -87,20 +106,20 @@ class FeedClient(private val transport: Transport, private val onTerminal: (Clie
 
     inner class Watch internal constructor(
         private val id: String, internal val lifetime: String, private val context: String,
-        private val apply: (Snapshot) -> Unit, private val error: (ClientFailure) -> Unit
+        private val apply: (ValueSnapshot) -> Unit, private val error: (ClientFailure) -> Unit
     ) : Closeable {
         private val closed = AtomicBoolean()
         private val disposed = CompletableFuture<Unit>()
         fun onClosed(listener: Runnable) { disposed.whenComplete { _, _ -> listener.run() } }
         fun onNormalClose(listener: Runnable) { disposed.thenRun(listener) }
         private val timer = Handler(Looper.getMainLooper())
-        private val rows = ArrayList<Row>()
+        private var rows = ArrayList<ValueRow>()
         private var scope = emptyList<String>()
         private var revision = ""
         private var start = 0
         private var total = 0
         private var sequence = 0uL
-        private var committed: Snapshot? = null
+        private var committed: Delivery? = null
         private var refreshing: CompletableFuture<String>? = null
         private var watermark: ULong? = null
         @Volatile private var launch: LaunchFeed? = null
@@ -134,23 +153,26 @@ class FeedClient(private val transport: Transport, private val onTerminal: (Clie
                         if (batch.length() == 0) return@deliver
                         val items = (0 until batch.length()).map {
                             val row = batch.getJSONObject(it)
-                            Row(row.remove(LaunchFeed.ID) as String, row.toString())
+                            ValueRow(row.remove(LaunchFeed.ID) as String, row)
                         }
                         val now = System.currentTimeMillis()
                         if (launch?.valid() != true || now !in data.getLong("saved") until data.getLong("expires"))
                             return@deliver
                         preview = true
                         try {
-                            apply(Snapshot(data.getString("revision"), 0, items.size, false,
+                            apply(ValueSnapshot(data.getString("revision"), 0, items.size, false,
                                 Collections.unmodifiableList(items), listOf("0", "0", owner.toString()),
                                 (now - data.getLong("saved")).toString(), true))
                         } catch (_: Exception) { finish(ClientFailure(FailureCode.invalidInput)) }
                     }
                 })
+                // A feed without launch fields has no cache. Until bind returns, a live
+                // batch may still need to queue a publish behind this main-thread task.
+                if (launch == null) detached.set(true)
             }
         }
 
-        private fun persist(value: Snapshot) {
+        private fun persist(value: ValueSnapshot) {
             preview = false
             val range = initialRange ?: return
             if (detached.get()) return
@@ -158,12 +180,12 @@ class FeedClient(private val transport: Transport, private val onTerminal: (Clie
                 else try {
                     JSONArray().apply {
                         for (row in value.rows.take(minOf(32, range.end)))
-                            put(JSONObject(row.json).put(LaunchFeed.ID, row.id))
+                            put(JSONObject(row.json()).put(LaunchFeed.ID, row.id))
                     }
                 } catch (_: org.json.JSONException) { null }
-            timer.post {
-                launch?.publish(value.scope.last().toLong(), value.revision, batch)
-            }
+            val epoch = value.scope.last().toLong()
+            val publishedRevision = value.revision
+            timer.post { launch?.publish(epoch, publishedRevision, batch) }
         }
 
         private fun detach() {
@@ -202,16 +224,21 @@ class FeedClient(private val transport: Transport, private val onTerminal: (Clie
                 start.toLong() + offset + ids.length() <= total)
             for (i in 0 until ids.length()) {
                 val key = ids.getString(i)
-                val value = values.get(key)
-                rows.add(Row(key, if (value is String) JSONObject.quote(value) else value.toString()))
+                rows.add(ValueRow(key, values.get(key)))
             }
-            val snapshot = if (body.getBoolean("truncated")) null else Snapshot(
-                revision, start, total, body.getBoolean("complete"), Collections.unmodifiableList(ArrayList(rows)), scope, body.getString("ageMs"))
-            if (snapshot != null) try {
-                persist(snapshot)
-                apply(snapshot)
-            } catch (_: Exception) {
-                return finish(ClientFailure(FailureCode.invalidInput))
+            val delivery = if (body.getBoolean("truncated")) null else {
+                val snapshot = ValueSnapshot(revision, start, total, body.getBoolean("complete"),
+                    Collections.unmodifiableList(rows), scope, body.getString("ageMs"))
+                // Transfer this list once. Only offset zero may start the next batch.
+                rows = ArrayList()
+                try {
+                    // Copy the launch rows before the consumer can mutate nested objects.
+                    persist(snapshot)
+                    apply(snapshot)
+                } catch (_: Exception) {
+                    return finish(ClientFailure(FailureCode.invalidInput))
+                }
+                Delivery(revision, scope, snapshot.ageMs, snapshot.rows.size)
             }
             if (closed.get() || stopped.get()) return
             val ack = ticket().put("sequence", seq.toString()).put("revision", revision)
@@ -221,13 +248,13 @@ class FeedClient(private val transport: Transport, private val onTerminal: (Clie
                 if (fault is ClientFailure && fault.streamRejected && fault.code == FailureCode.outOfSync)
                     return@whenComplete
                 if (fault != null) finish(fault as? ClientFailure ?: ClientFailure(FailureCode.outOfSync))
-                else if (snapshot != null) commit(snapshot)
+                else if (delivery != null) commit(delivery)
             }
         }
 
-        @Synchronized private fun commit(value: Snapshot) {
+        @Synchronized private fun commit(value: Delivery) {
             if (closed.get()) return
-            transport.batch(value.ageMs != "0", value.rows.size)
+            transport.batch(value.ageMs != "0", value.count)
             val old = committed
             committed = value
             if (old != null && old.scope != value.scope)

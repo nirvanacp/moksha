@@ -225,7 +225,7 @@ class ToolkitBridge(private val activity: Activity, private val host: ToolkitHos
         private var sequence = 0L
         private var awaiting: String? = null
 
-        fun update(snapshot: Snapshot) {
+        fun update(snapshot: ValueSnapshot) {
             val data = JSONObject().put("revision", snapshot.revision).put("start", snapshot.start)
                 .put("cached", snapshot.cached).put("ageMs", snapshot.ageMs).put("total", snapshot.total).put("complete", snapshot.complete)
                 .put("generation", snapshot.scope[0]).put("turn", snapshot.scope[1]).put("ownerEpoch", snapshot.scope[2])
@@ -233,7 +233,7 @@ class ToolkitBridge(private val activity: Activity, private val host: ToolkitHos
             val values = JSONObject()
             for (row in snapshot.rows) {
                 ids.put(row.id)
-                values.put(row.id, JSONTokener(row.json).nextValue())
+                values.put(row.id, row.value)
             }
             val raw = JSONObject().put("type", "rows").put("id", id)
                 .put("value", data.put("orderedIds", ids).put("upserts", values)).toString()
@@ -293,7 +293,7 @@ class ToolkitBridge(private val activity: Activity, private val host: ToolkitHos
         val stream = Stream(id)
         streams[id] = stream
         val ready = CompletableFuture<JSONObject>()
-        client.observe(query, bounds, stream::update, stream::fail).whenComplete { watch, fault ->
+        client.observeValues(query, bounds, stream::update, stream::fail).whenComplete { watch, fault ->
             main.post {
                 if (closed || streams[id] !== stream || fault != null) {
                     if (streams[id] === stream) streams.remove(id)
