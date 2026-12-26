@@ -45,7 +45,7 @@ export function generateReference(root) {
       groups.Builder = 'slot restore service open';
       groups.Files = 'pick preview offer release';
       groups.Feed = 'argument field publicCache privateCache';
-    } else groups.Session += ' open removeProfile accountScope flushProfile pickFiles preview offerFiles release';
+    } else groups.Session += ' observeObjects open removeProfile accountScope flushProfile pickFiles preview offerFiles release';
 
     const declarations = {};
     for (const [owner, methods] of Object.entries(groups)) {
