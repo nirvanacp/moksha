@@ -121,9 +121,11 @@ export function createFeeds(module?: PageModule): Feeds {
         if (shape !== "list") throw new Error(`The feed ${label} holds a value; use set`);
         const current = state();
         const replace = options?.replace !== false;
-        const incoming = withoutLarge(label, toRecords(label, records));
+        // Values belong to the caller and can change between publishes.
+        const sizes = new Map<PageRecord, number | null>();
+        const incoming = withoutLarge(label, toRecords(label, records), sizes);
         const merged = replace ? incoming : merge(current.records, incoming);
-        const kept = trim(label, merged, max, replace ? "end" : "start");
+        const kept = trim(label, merged, max, replace ? "end" : "start", sizes);
         current.records = kept;
         current.truncated = options?.truncated === true || kept.length < merged.length || incoming.length < records.length || (!replace && current.truncated === true);
         current.failed = undefined;
@@ -237,10 +239,11 @@ function toRecords(label: string, input: PageRecordInput[]): PageRecord[] {
 }
 
 /** The records whose JSON fits `FEED_RECORD_BYTES_MAX`; one warning says where the dropped ones stood. */
-function withoutLarge(label: string, records: PageRecord[]): PageRecord[] {
+function withoutLarge(label: string, records: PageRecord[], sizes: Map<PageRecord, number | null>): PageRecord[] {
   const large: number[] = [];
   const kept = records.filter((record, index) => {
     const size = jsonBytes(record);
+    sizes.set(record, size);
     if (size === null || size <= FEED_RECORD_BYTES_MAX) return true;
     large.push(index);
     return false;
@@ -263,10 +266,11 @@ function merge(current: PageRecord[], incoming: PageRecord[]): PageRecord[] {
 }
 
 /** The records within `max` and `FEED_PUBLISH_BYTES_MAX`, dropped from `from`. Throws on data that is not JSON. */
-function trim(label: string, records: PageRecord[], max: number, from: "start" | "end"): PageRecord[] {
+function trim(label: string, records: PageRecord[], max: number, from: "start" | "end", incoming: Map<PageRecord, number | null>): PageRecord[] {
   let kept = records.length > max ? (from === "end" ? records.slice(0, max) : records.slice(records.length - max)) : records;
   const sizes = kept.map(record => {
-    const size = jsonBytes(record);
+    const measured = incoming.get(record);
+    const size = measured === undefined ? jsonBytes(record) : measured;
     if (size === null) throw new Error(`A record of the feed ${label} is not JSON data`);
     return size + 1;
   });
