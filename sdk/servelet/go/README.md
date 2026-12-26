@@ -161,7 +161,7 @@ Applets cannot send `ERASE` themselves.
 
 `Migrate(steps...)` uses SQLite's `user_version`. `steps[i]` moves the schema from version `i` to `i+1`, and each pending step runs in its own transaction. Only append steps; never edit or remove one that has shipped. It returns an error when the database is newer than the steps, for example after a downgrade.
 
-## What a servelet cannot do
+## Limits on Android
 
 - The handler runs synchronously. Goroutines it starts pause when it returns, and timers do not fire between requests.
 - There are no files, sockets or network connections.
@@ -169,6 +169,8 @@ Applets cannot send `ERASE` themselves.
 - A build for your computer (`go build`, `go vet`, `go test`) compiles, but every database or log call panics with "servelet: this build runs only inside the host; build it with moksha servelet build".
 
 ## Building and running
+
+Review the service revision and dependencies before running local code. Use `check` and `run` only with code you trust. Both execute the service in Node on your computer without a time limit. The Android request deadline applies only inside the on-device runtime. Use synthetic data in both modes.
 
 | Command | What it does |
 | --- | --- |
