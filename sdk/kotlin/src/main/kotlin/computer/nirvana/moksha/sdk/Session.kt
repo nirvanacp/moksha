@@ -154,10 +154,17 @@ class Session private constructor(private val client: NativeSession, val failure
      */
     suspend fun unmount(context: String): Boolean = client.unmount(context).awaitResult()
 
-    suspend fun <T> observe(query: Query, range: Bounds, decode: Decoder<T>): Subscription<T> {
+    suspend fun <T> observe(query: Query, range: Bounds, decode: Decoder<T>): Subscription<T> =
+        observeValues(query, range) { decode.decode(it.json()) }
+
+    /** Delivers fresh objects without a JSON round trip. A non-object row fails the subscription. */
+    suspend fun observeObjects(query: Query, range: Bounds): Subscription<JSONObject> =
+        observeValues(query, range) { it.value as? JSONObject ?: throw ClientFailure(FailureCode.invalidInput) }
+
+    private suspend fun <T> observeValues(query: Query, range: Bounds, decode: (ValueRow) -> T): Subscription<T> {
         val current = MutableStateFlow<FeedState<T>>(FeedState.Loading)
-        val handle = client.observe(query, range, { snapshot ->
-            val rows = snapshot.rows.map { Item(it.id, decode.decode(it.json)) }
+        val handle = client.observeValues(query, range, { snapshot ->
+            val rows = snapshot.rows.map { Item(it.id, decode(it)) }
             val state = FeedState.Rows(snapshot.revision, snapshot.start, snapshot.total, snapshot.complete,
                 Collections.unmodifiableList(rows), snapshot.cached, snapshot.ageMs.toLong())
             current.update { if (it is FeedState.Closed) it else state }

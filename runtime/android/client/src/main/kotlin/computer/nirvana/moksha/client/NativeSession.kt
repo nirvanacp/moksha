@@ -263,6 +263,10 @@ class NativeSession private constructor(
     fun observe(query: Query, range: Bounds, apply: (Snapshot) -> Unit, error: (ClientFailure) -> Unit) =
         feeds.observe(query, range, apply, error)
 
+    /** The callback owns the parsed values. No later delivery reuses them. */
+    fun observeValues(query: Query, range: Bounds, apply: (ValueSnapshot) -> Unit, error: (ClientFailure) -> Unit) =
+        feeds.observeValues(query, range, apply, error)
+
     private fun <T> call(op: Operation, body: JSONObject, timeoutMs: Int = 15000, decode: (JSONObject) -> T): CompletableFuture<T> {
         val pending = feeds.frames.request(op, body.toString(), timeoutMs)
         val answer = CompletableFuture<T>()

@@ -37,11 +37,19 @@ class ClientFailure(val code: FailureCode, val recovery: String = "none", val re
  * One bounded worker orders exchanges and events. Only that worker waits for the
  * independent Android dispatcher. Consumers must dispatch UI work asynchronously.
  */
-class FrameClient(
+class FrameClient private constructor(
     private val transport: Transport,
-    private val event: (String) -> Unit,
+    private val event: (String, JSONObject) -> Unit,
     private val terminal: (ClientFailure) -> Unit
 ) : Closeable {
+    constructor(transport: Transport, event: (String) -> Unit, terminal: (ClientFailure) -> Unit) :
+        this(transport, { raw, _ -> event(raw) }, terminal)
+
+    internal companion object {
+        fun parsed(transport: Transport, event: (JSONObject) -> Unit, terminal: (ClientFailure) -> Unit) =
+            FrameClient(transport, { _, frame -> event(frame) }, terminal)
+    }
+
     private val worker = ThreadPoolExecutor(1, 1, 0L, TimeUnit.MILLISECONDS,
         ArrayBlockingQueue(64), java.util.concurrent.ThreadFactory { Thread(it, "Moksha-client") })
     private val closed = AtomicBoolean()
@@ -81,7 +89,7 @@ class FrameClient(
                         frame.getString("session") != session || frame.getString("kind") != "event") {
                         throw ClientFailure(FailureCode.outOfSync)
                     }
-                    if (!closed.get()) event(raw)
+                    if (!closed.get()) event(raw, frame)
                 } catch (failure: Exception) {
                     stop(failure as? ClientFailure ?: ClientFailure(FailureCode.invalidInput))
                 }
