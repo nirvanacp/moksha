@@ -41,6 +41,6 @@ A different destination, a form that starts loading directly or a timeout keeps 
 
 ## Optional session operations
 
-Both providers handle [Kotlin session operations](../sdk/README.md#kotlin-sessions) inside the applet. The provider interface preserves ordinary attachment and mounting when no profile or custom options are requested.
+Both providers handle [Kotlin and Java session operations](../sdk/README.md#kotlin-and-java-sessions) inside the applet. The provider interface preserves ordinary attachment and mounting when no profile or custom options are requested.
 
 A provider that inherits the defaults rejects named profiles, profile removal and nondefault `SiteOptions` with `FailureCode.incompatible`. Never silently substitute the ordinary profile. The defaults return false for `place` and `flushProfile` and null for `accountScope` and `control`. The client maps a null control reply to `FailureCode.unavailable`.
