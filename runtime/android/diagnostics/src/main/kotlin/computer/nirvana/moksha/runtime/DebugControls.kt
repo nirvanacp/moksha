@@ -32,7 +32,16 @@ object DebugControls {
 
     enum class Option { DEBUG, REPORT, DELETE }
 
-    /** Omit install entirely for an app without diagnostics or app-specific actions. */
+    private var offered = false
+
+    /** An older host without an applet menu still has a way to reach settings. */
+    @JvmStatic fun ensureEntry(activity: Activity) {
+        if (activity.window.decorView.findViewWithTag<View>(BrowserControls.diagnosticTag) != null) return
+        install(activity)
+        val status = activity.window.decorView.findViewWithTag<Status>(BrowserControls.diagnosticTag)
+        status?.fallback = true
+    }
+
     @JvmStatic @JvmOverloads fun install(
         activity: Activity,
         options: Set<Option> = Option.entries.toSet(),
@@ -40,10 +49,15 @@ object DebugControls {
     ) {
         val enabled = options.toSet()
         val actions = extra.toList()
-        if (enabled.isEmpty() && actions.isEmpty()) return
+        if (activity.window.decorView.findViewWithTag<View>(BrowserControls.diagnosticTag) != null) return
+        MokshaSettings.register(activity)
         if (enabled.isNotEmpty()) DebugRuns.initialize(activity)
         attach(activity, activity, activity.packageName, false) {
             settings(activity, enabled, actions)
+        }
+        if (Option.DEBUG in enabled && MokshaSettings.debugMode(activity) && !offered) {
+            offered = true
+            activity.window.decorView.post { if (alive(activity)) record(activity) }
         }
     }
 
@@ -54,7 +68,7 @@ object DebugControls {
         (status as? Status)?.open?.invoke()
     }
 
-    private class Status(context: Context, val open: () -> Unit) : Button(context)
+    private class Status(context: Context, val open: () -> Unit) : Button(context) { var fallback = false }
 
     private fun settings(activity: Activity, enabled: Set<Option>, extra: List<Choice>) {
         val owner = activity.packageName
@@ -64,28 +78,34 @@ object DebugControls {
         val current = DebugRuns.current(owner)
         val items = mutableListOf<Choice>()
         if (current != null) items.add(Choice("Stop recording") { current.close() })
-        else if (Option.DEBUG in enabled) items.add(Choice("Run in debug mode") {
-            prompt.show("Run in debug mode?", description + reload, listOf(Choice("Start recording") start@{
-                if (!alive(activity) || DebugRuns.current(owner) != null) return@start
-                val version = activity.packageManager.getPackageInfo(owner, 0)
-                @Suppress("DEPRECATION")
-                val code = if (Build.VERSION.SDK_INT >= 28) version.longVersionCode.toInt() else version.versionCode
-                val run = DebugRuns.start(activity, owner, DebugEngine.NATIVE, code)
-                run.started.thenAccept { ready ->
-                    if (ready) main.post {
-                        if (alive(activity) && DebugRuns.current(owner) === run) activity.recreate()
-                    }
-                }
-            }))
-        })
+        else if (Option.DEBUG in enabled) items.add(Choice("Record a debug session") { record(activity) })
         if (DebugRuns.exists(owner)) {
             if (Option.REPORT in enabled) items.add(Choice(if (current == null) "Report" else "Stop and report") {
                 report(activity, owner, prompt, Option.DELETE in enabled)
             })
             if (Option.DELETE in enabled) items.add(Choice("Delete reports") { delete(activity, owner, prompt) })
         }
-        items.addAll(extra)
-        showActions(activity, "Accessibility", if (items.isEmpty()) "No reports available." else "", items, shortcuts = true)
+        showPreferences(activity, Option.DEBUG in enabled, items, extra) {
+            offered = true
+            record(activity)
+        }
+    }
+
+    private fun record(activity: Activity) {
+        val owner = activity.packageName
+        if (DebugRuns.current(owner) != null) return
+        showActions(activity, "Run in debug mode?", description + reload, listOf(Choice("Start recording") start@{
+            if (!alive(activity) || DebugRuns.current(owner) != null) return@start
+            val version = activity.packageManager.getPackageInfo(owner, 0)
+            @Suppress("DEPRECATION")
+            val code = if (Build.VERSION.SDK_INT >= 28) version.longVersionCode.toInt() else version.versionCode
+            val run = DebugRuns.start(activity, owner, MokshaSettings.engine(activity).debug, code)
+            run.started.thenAccept { ready ->
+                if (ready) main.post {
+                    if (alive(activity) && DebugRuns.current(owner) === run) activity.recreate()
+                }
+            }
+        }))
     }
 
     /** The shell passes a themed context. Show status only while a run is active. */
@@ -131,13 +151,13 @@ object DebugControls {
                     layout.topMargin = top
                     button.layoutParams = layout
                 }
-                button.visibility = if (run != null) View.VISIBLE else View.GONE
-                val status = if (run == null) "Debug" else {
+                button.visibility = if (run != null || button.fallback) View.VISIBLE else View.GONE
+                val status = if (run == null) "Moksha Settings" else {
                     val seconds = run.elapsed / 1000
                     String.format(Locale.ROOT, "Recording %02d:%02d", seconds / 60, seconds % 60)
                 }
-                button.text = status
-                button.contentDescription = "$status. Recording controls"
+                button.text = if (run == null) "⚙︎" else status
+                button.contentDescription = if (run == null) status else "$status. Recording controls"
                 button.removeCallbacks(this)
                 if (run != null) button.postDelayed(this, 1000)
             }

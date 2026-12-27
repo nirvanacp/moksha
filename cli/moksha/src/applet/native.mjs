@@ -187,6 +187,10 @@ It builds the app, installs it with \`adb\` and opens it. To build without a dev
 | \`${screen}\` | Draws the screen |
 ${style ? `| \`${style}\` | ${target === 'java' ? 'Colours, text and buttons' : 'Text, buttons and other controls'} |\n` : ''}| \`moksha.json\` | Names the website and declares each field \`page.ts\` returns |
 
+### Keep Moksha Settings available
+
+Keep the starter's Moksha Settings action reachable before sign-in and after a failed connection. The Android application metadata \`moksha.browserEngine\` and \`moksha.debugMode\` set the defaults. Choose \`webview\` or \`gecko\` and a boolean. Both engines ship in one installation. Each remembers its own sign-in. Choosing another engine reopens the applet. The user's choices survive upgrades until reset.
+
 ### Show something from the website
 
 \`page.ts\` already reads the page's title, first paragraph and first link. The screen does not show them yet.

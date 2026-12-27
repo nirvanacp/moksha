@@ -61,17 +61,25 @@ final class Kit {
     }
 
     /** Scrolls when the content is too tall, and keeps it clear of the status bar, navigation bar and cutouts. */
-    View scroll(LinearLayout content) {
+    View scroll(LinearLayout content, View gear) {
         ScrollView scroll = new ScrollView(activity);
         scroll.setBackgroundColor(paper);
         scroll.setFillViewport(true);
         scroll.addView(content, new FrameLayout.LayoutParams(-1, -2));
-        ViewCompat.setOnApplyWindowInsetsListener(scroll, (view, insets) -> {
+        LinearLayout screen = new LinearLayout(activity);
+        screen.setOrientation(LinearLayout.VERTICAL);
+        screen.setBackgroundColor(paper);
+        LinearLayout.LayoutParams action = new LinearLayout.LayoutParams(-2, -2);
+        action.gravity = Gravity.END;
+        action.setMarginEnd(dp(12));
+        screen.addView(gear, action);
+        screen.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
+        ViewCompat.setOnApplyWindowInsetsListener(screen, (view, insets) -> {
             var edges = insets.getInsets(WindowInsetsCompat.Type.systemBars() | WindowInsetsCompat.Type.displayCutout());
             view.setPadding(edges.left, edges.top, edges.right, edges.bottom);
             return insets;
         });
-        return scroll;
+        return screen;
     }
 
     /** The Moksha logo. Put your own drawable here. Start the returned animation to spin it. */

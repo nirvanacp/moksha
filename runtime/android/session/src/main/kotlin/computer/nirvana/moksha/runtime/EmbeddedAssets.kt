@@ -9,7 +9,7 @@ import android.view.View
 import android.webkit.*
 import android.widget.FrameLayout
 import androidx.webkit.WebViewCompat
-import androidx.webkit.JavaScriptReplyProxy
+import computer.nirvana.moksha.GeckoSites
 import computer.nirvana.moksha.NetBlock
 import computer.nirvana.moksha.PageBridge
 import computer.nirvana.moksha.WebViewSites
@@ -19,7 +19,7 @@ import java.security.MessageDigest
 
 /** APK build inputs. Read and check assets off the UI thread before creating a browser. */
 class EmbeddedAssets private constructor(
-    val configuration: String, val applet: String, private val module: String,
+    val configuration: String, val applet: String, private val module: String, private val agent: String,
     private val packaged: Set<String>, private val schema: String, private val manifest: JSONObject
 ) {
     fun bindServices(context: android.content.Context, supplied: Map<String, LocalService>): Map<String, LocalService> {
@@ -93,7 +93,7 @@ class EmbeddedAssets private constructor(
             // The network script comes first, so that it copies the website's earliest responses.
             val net = assets.open("moksha-webview/net.js").use { it.readBytes().decodeToString() }
             val script = PageBridge.of(agent).script(net) + "\n;\n" + agent
-            return EmbeddedAssets(config, manifest.getString("appletId"), script, packaged, configurationHash + moduleHash, manifest)
+            return EmbeddedAssets(config, manifest.getString("appletId"), script, agent, packaged, configurationHash + moduleHash, manifest)
         }
     }
 
@@ -102,11 +102,14 @@ class EmbeddedAssets private constructor(
         check(Looper.myLooper() != Looper.getMainLooper())
         val name = profile(applet, handle)
         val erased = java.util.concurrent.FutureTask {
+            if (GeckoDocument.inUse(name)) return@FutureTask false
+            val gecko = !GeckoDocument.used(context, name) || GeckoSites.delete(context, "gecko-$name")
             // Each is tried, so that one a page still uses does not keep the other.
-            listOf(name, links(name)).map { WebViewSites.delete(context, it) }.all { it }
+            listOf(name, links(name)).map { WebViewSites.delete(context, it) }.all { it } && gecko
         }
         Handler(Looper.getMainLooper()).post(erased)
-        return erased.get() && LaunchCache.erase(context, applet, name)
+        return erased.get() && LaunchCache.erase(context, applet, name) &&
+            LaunchCache.erase(context, applet, "gecko-$name")
     }
 
     @SuppressLint("SetJavaScriptEnabled", "RequiresFeature")
@@ -126,8 +129,13 @@ class EmbeddedAssets private constructor(
         val origin = "https://" + uri.encodedAuthority
         val origins = manifest.getJSONArray("origins")
         require((0 until origins.length()).any { origins.getString(it) == origin })
-        check(WebViewSites.profilesSupported()) { "Isolated WebView profiles unavailable" }
-        val profile = profile(applet, window.profile)
+        val gecko = when (window.engine) {
+            BrowserEngine.WEBVIEW -> false
+            BrowserEngine.GECKO -> true
+        }
+        if (!gecko) check(WebViewSites.profilesSupported()) { "Isolated WebView profiles unavailable" }
+        val name = profile(applet, window.profile)
+        val profile = if (gecko) "gecko-$name" else name
         fun specs(group: String): Map<String, JSONObject> {
             val entries = manifest.getJSONObject(group)
             return entries.keys().asSequence().associateWith(entries::getJSONObject)
@@ -137,19 +145,22 @@ class EmbeddedAssets private constructor(
         val privateFeed = specs("feeds").values.firstOrNull { it.optString("cache") == "private" }
         val reader = (commands.values.firstOrNull() ?: privateFeed)?.getString("accountReader")
         val site = EmbeddedSite(window, context, url)
+        fun changed(url: String) {
+            // Rules, media and waiting moves belonged to the document that is going away.
+            site.clearRules()
+            window.actions[context]?.endWaiting()
+            site.port?.navigating(window.nextGeneration(context))
+            window.online(context)
+            val target = Uri.parse(url)
+            if (target.scheme != "https" || target.encodedAuthority != uri.encodedAuthority)
+                window.show(context, null) {}
+        }
         val navigation = object : WebViewClient() {
             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean =
                 request.url.scheme != "https" || request.url.userInfo != null
 
             override fun onPageStarted(view: WebView, url: String, favicon: android.graphics.Bitmap?) {
-                // Rules, media and waiting moves belonged to the document that is going away.
-                site.clearRules()
-                window.actions[context]?.endWaiting()
-                site.port?.navigating(window.nextGeneration(context))
-                window.online(context)
-                val target = Uri.parse(url)
-                if (target.scheme != "https" || target.encodedAuthority != uri.encodedAuthority)
-                    window.show(context, null) {}
+                changed(url)
             }
 
             override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
@@ -171,17 +182,13 @@ class EmbeddedAssets private constructor(
             setGeolocationEnabled(false)
             mediaPlaybackRequiresUserGesture = true
         }
-        site.layer = window.mount(context, container, foreground, background, options = options, configure = { page ->
-            WebViewCompat.setProfile(page, profile)
-            window.cookies = WebViewCompat.getProfile(page).cookieManager
-            harden(page)
-            options.desktop?.let { DesktopSite.apply(page, it, origin) }
+        fun bind(page: View) {
             val gate = reader?.let { OwnerGate(profile, context, origin, it) { window.files.clear(context) } }
             gate?.changed = { epoch, verified ->
                 window.signal?.invoke("account", JSONObject().put("context", context)
                     .put("ownerEpoch", epoch.toString()).put("verified", verified))
             }
-            val lend: (suspend (List<String>) -> Lent?)? = if (window.files.enabled && commands.isNotEmpty()) {
+            val lend: (suspend (List<String>) -> Lent?)? = if (window.engine.supportsPageFiles && window.files.enabled && commands.isNotEmpty()) {
                 { handles -> window.files.forPage(context, handles) }
             } else null
             val port = WebsitePort(page, window.bridge, context, window.nextGeneration(context), origin,
@@ -204,6 +211,27 @@ class EmbeddedAssets private constructor(
                 val store = ReceiptStore(page.context.applicationContext, applet, gate)
                 window.actions[context] = SiteActions(context, commands, gate, ActionLane(gate, store), port)
             }
+        }
+        val factory: ((computer.nirvana.moksha.browser.BrowserPage.Events) -> View)? = if (!gecko) null else { events ->
+            lateinit var page: GeckoDocument
+            page = GeckoDocument(container.context, profile, origin, agent, options.desktop, events, ::changed) { retry ->
+                window.offline(context) { window.load(context, page, retry ?: url) }
+                failure("unavailable")
+            }
+            try {
+                bind(page)
+                page
+            } catch (error: Throwable) {
+                page.dispose()
+                throw error
+            }
+        }
+        site.layer = window.mount(context, container, foreground, background, options = options, factory = factory, configure = { page ->
+            WebViewCompat.setProfile(page, profile)
+            window.cookies = WebViewCompat.getProfile(page).cookieManager
+            harden(page)
+            options.desktop?.let { DesktopSite.apply(page, it, origin) }
+            bind(page)
         }, retire = {
             window.launches.remove(context)?.close()
             window.actions.remove(context)?.close()
@@ -211,8 +239,8 @@ class EmbeddedAssets private constructor(
             site.port?.close()
             site.port = null
             site.silence()
-        }, onLost = { failure("contextReplaced") }, recover = { window.load(context, it, url) }, navigation = navigation,
-            links = links(profile), popups = { page ->
+        }, onLost = { failure("contextReplaced") }, recoveryUrl = url, navigation = navigation,
+            links = if (window.engine.supportsOutsideLinks) links(profile) else null, popups = { page ->
                 WebViewCompat.setProfile(page, profile)
                 harden(page)
                 options.desktop?.let { DesktopSite.apply(page, it, null) }
@@ -235,16 +263,16 @@ class EmbeddedSite internal constructor(
 ) {
     internal var port: WebsitePort? = null
     internal lateinit var layer: computer.nirvana.moksha.browser.BrowserLayer
-    private var speaker: JavaScriptReplyProxy? = null
-    private var held: JavaScriptReplyProxy? = null
+    private var speaker: DocumentReply? = null
+    private var held: DocumentReply? = null
     /** Documents that were replaced. What they sent can still arrive afterwards. */
-    private val replaced = java.util.Collections.newSetFromMap(java.util.WeakHashMap<JavaScriptReplyProxy, Boolean>())
+    private val replaced = java.util.Collections.newSetFromMap(java.util.WeakHashMap<DocumentReply, Boolean>())
 
     /**
      * A message of the network script. A new document starts without rules, and only it sets them
      * until it is replaced. A message that says nothing sensible leaves the rules as they are.
      */
-    internal fun network(raw: String, channel: JavaScriptReplyProxy) {
+    internal fun network(raw: String, channel: DocumentReply) {
         val message = try { JSONObject(raw) } catch (_: org.json.JSONException) { return }
         val type = message.optString("type")
         if (type == NetBlock.DOCUMENT) {
@@ -280,6 +308,6 @@ class EmbeddedSite internal constructor(
         held?.postMessage(if (layer.uncovered) NetBlock.SHOWN else NetBlock.COVERED)
     }
 
-    fun start() = window.load(context, layer.page, url)
+    fun start() = window.load(context, layer.surface, url)
     fun reveal(show: Boolean) = window.reveal(context, show)
 }

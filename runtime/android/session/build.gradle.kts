@@ -22,7 +22,7 @@ android {
 dependencies {
     api(project(":runtime-api"))
     api(project(":diagnostics"))
-    implementation(project(":browser"))
+    implementation(project(":browser-gecko"))
     implementation(libs.coroutines.android)
     implementation(libs.androidx.webkit)
     implementation(libs.androidx.activity)

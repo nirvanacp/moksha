@@ -1,6 +1,6 @@
 import React, { createContext, useContext, useEffect, useRef, useState } from 'react';
-import { AccessibilityInfo, Animated, AppRegistry, NativeModules, Easing, Pressable, ScrollView, StatusBar, Text, useColorScheme, View } from 'react-native';
-import { MokshaProvider, onAttachment, openNative, useRenderer } from '@moksha/react-native';
+import { AccessibilityInfo, Animated, AppRegistry, Easing, Pressable, ScrollView, StatusBar, Text, useColorScheme, View } from 'react-native';
+import { showMokshaSettings, MokshaProvider, onAttachment, openNative, useRenderer } from '@moksha/react-native';
 
 // The app's one screen. MokshaProvider opens a session, which loads the website behind it.
 //
@@ -41,8 +41,9 @@ function Screen({ client, reconnect }) {
   const showMoksha = () => client.openLink('main', 'https://github.com/nirvanacp/moksha', sheet(MOKSHA)).catch(() => {});
   return <View style={{ flex: 1, backgroundColor: c.paper }}>
     <StatusBar translucent backgroundColor="transparent" barStyle={c === dark ? 'light-content' : 'dark-content'} />
+    <View style={{ paddingTop: top, paddingHorizontal: 16 }}><SettingsGear /></View>
     <ScrollView contentContainerStyle={{ flexGrow: 1, alignItems: 'center', justifyContent: 'center',
-      paddingHorizontal: 24, paddingTop: 24 + top, paddingBottom: 48 }}>
+      paddingHorizontal: 24, paddingTop: 24, paddingBottom: 48 }}>
       <Logo size={200} />
       <Text accessibilityRole="header" style={{ marginTop: 32, fontSize: 28, lineHeight: 38, fontWeight: '700',
         textAlign: 'center', color: c.ink }}>{'Build Yourself\nSomething Personal'}</Text>
@@ -52,10 +53,17 @@ function Screen({ client, reconnect }) {
           Built with <Text style={{ color: c.accent }}>{MOKSHA}</Text>
         </Text>
       </Pressable>
-      <Button label="Accessibility settings" onPress={() => NativeModules.AppletSettings.open()} />
       <Button label={reconnect ? 'Reconnect' : 'Visit ' + SITE} disabled={!client && !reconnect} onPress={reconnect ?? showSite} />
     </ScrollView>
   </View>;
+}
+
+function SettingsGear() {
+  return <Pressable accessibilityRole="button" accessibilityLabel="Moksha Settings" onPress={showMokshaSettings}
+    style={({ pressed }) => ({ width: 48, height: 48, alignSelf: 'flex-end', alignItems: 'center',
+      justifyContent: 'center', opacity: pressed ? .55 : 1 })}>
+    <Text style={{ fontSize: 26, color: useColors().ink }}>⚙︎</Text>
+  </Pressable>;
 }
 
 function Button({ label, onPress, disabled }) {

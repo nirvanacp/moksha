@@ -13,7 +13,6 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.WindowInsets
 import android.view.accessibility.AccessibilityManager
-import android.webkit.WebView
 import android.widget.FrameLayout
 import android.widget.Toast
 import androidx.annotation.ColorInt
@@ -53,11 +52,11 @@ class WebsiteStage(private val activity: Activity, private val controls: Browser
         val wanted get() = waiting.any { it.wanted() }
         /** A window the site opened stands in for it until that closes. */
         private val popup get() = if (link == null && shown === this) layer.popup?.takeIf { it.decided } else null
-        val page: WebView? get() = link?.view ?: popup?.view ?: if (layer.available) layer.page else null
+        val page: View? get() = link?.view ?: popup?.view ?: if (layer.available) layer.surface else null
         val load: PageLoad? get() = link?.load ?: popup?.load ?: layer.load
         /** Which of the applet's requests this visit is for. */
         var turn = 0L
-        val address: String get() = link?.location ?: page?.url.orEmpty()
+        val address: String get() = link?.location ?: page?.address.orEmpty()
         /** The caller no longer wants the page. One that is already in front stays there. */
         fun abandon(caller: Caller) {
             if (waiting.remove(caller) && waiting.isEmpty() && opening === this) cancel()
@@ -311,7 +310,7 @@ class WebsiteStage(private val activity: Activity, private val controls: Browser
         visit.finish(false)
     }
 
-    private fun hide(page: WebView) {
+    private fun hide(page: View) {
         page.isFocusable = false
         page.isFocusableInTouchMode = false
         page.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
@@ -365,7 +364,7 @@ class WebsiteStage(private val activity: Activity, private val controls: Browser
 
     /** The controls make way when a finger moves up, even on a page that keeps its own scrolling or has none. */
     @SuppressLint("ClickableViewAccessibility")
-    private fun watchScroll(page: WebView) {
+    private fun watchScroll(page: View) {
         val slop = activity.dp(6)
         val assisted = activity.getSystemService(Context.ACCESSIBILITY_SERVICE) as AccessibilityManager
         page.setOnScrollChangeListener { _, _, y, _, before ->
@@ -441,8 +440,8 @@ class WebsiteStage(private val activity: Activity, private val controls: Browser
         leaving = null
         if (visit.link != null) visit.link.close() else {
             if (layer.available) {
-                layer.page.setOnTouchListener(null)
-                place(layer.page, 0, 0)
+                layer.surface.setOnTouchListener(null)
+                place(layer.surface, 0, 0)
             }
             host.site(false)
         }
@@ -493,7 +492,7 @@ class WebsiteStage(private val activity: Activity, private val controls: Browser
         val load = visit.load
         chrome.tint(look)
         chrome.progress(if (load?.busy != true) null else ({
-            visit.page?.takeIf { (shown === visit || opening === visit) && load.busy }?.progress
+            visit.page?.takeIf { (shown === visit || opening === visit) && load.busy }?.percent
         }))
         // Another page that is opening or has failed has the controls for now.
         if (shown === visit && opening == null && failed == null) {
@@ -503,7 +502,7 @@ class WebsiteStage(private val activity: Activity, private val controls: Browser
         }
     }
 
-    private fun place(page: WebView, top: Int, bottom: Int) {
+    private fun place(page: View, top: Int, bottom: Int) {
         val layout = page.layoutParams as FrameLayout.LayoutParams
         if (layout.topMargin == top && layout.bottomMargin == bottom) return
         layout.topMargin = top
@@ -566,18 +565,18 @@ class WebsiteStage(private val activity: Activity, private val controls: Browser
                     visit.link != null -> visit.link.start()
                     target != null -> {
                         visit.load?.requested(target)
-                        page.loadUrl(target)
+                        page.navigate(target)
                     }
-                    else -> page.url?.let {
+                    else -> page.address?.let {
                         visit.load?.requested(it)
-                        page.reload()
+                        page.refreshPage()
                     }
                 }
                 // The first caller has its answer. This time the person asks.
                 val next = Visit(visit.link, visit.style)
                 next.waiting.add(Caller({ true }, {}))
                 begin(next, again = true)
-            } else page.reload()
+            } else page.refreshPage()
         }
 
         override fun file() {

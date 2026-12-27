@@ -10,6 +10,8 @@ import computer.nirvana.moksha.browser.InPlace
 import computer.nirvana.moksha.browser.R
 import computer.nirvana.moksha.browser.SheetStyle
 import computer.nirvana.moksha.browser.WebsiteStage
+import computer.nirvana.moksha.browser.BrowserPage
+import computer.nirvana.moksha.browser.navigate
 import android.webkit.WebView
 import android.widget.FrameLayout
 import androidx.activity.OnBackPressedCallback
@@ -36,9 +38,12 @@ class EmbeddedRuntime @JvmOverloads constructor(
         require(activity is SavedStateRegistryOwner)
         require(activity.lifecycle.currentState != Lifecycle.State.DESTROYED)
         require(slot.matches(Regex("[A-Za-z0-9_.-]{1,80}")))
+        DebugControls.ensureEntry(activity)
         val registry = activity.savedStateRegistry
         val key = "computer.nirvana.moksha.window.$slot"
-        val saved = registry.consumeRestoredStateForKey(key)?.getString("route")
+        val engine = MokshaSettings.engine(activity)
+        val saved = registry.consumeRestoredStateForKey(key)
+            ?.takeIf { it.getString("engine", "webview") == engine.id }?.getString("route")
         val run = DebugRuns.current(activity.packageName)
         run?.event(DebugLayer.RUNTIME, DebugStage.OPEN)
         val bridge = try {
@@ -51,7 +56,7 @@ class EmbeddedRuntime @JvmOverloads constructor(
         // leave the original window's provider intact.
         try {
             registry.registerSavedStateProvider(key) {
-                Bundle().apply { bridge.checkpoint()?.let { putString("route", it) } }
+                Bundle().apply { putString("engine", engine.id); bridge.checkpoint()?.let { putString("route", it) } }
             }
         } catch (error: Throwable) {
             bridge.close()
@@ -89,6 +94,7 @@ class EmbeddedRuntime @JvmOverloads constructor(
         private val documents: AppDocuments,
         internal val profile: String?
     ) : DefaultLifecycleObserver, android.content.ComponentCallbacks2, Closeable {
+        internal val engine = MokshaSettings.engine(owner as Activity)
         private val packageName = (owner as Activity).packageName
         fun diagnostics() = DebugRuns.current(packageName)
 
@@ -107,7 +113,8 @@ class EmbeddedRuntime @JvmOverloads constructor(
         }
         internal val visible get() = owner?.lifecycle?.currentState?.isAtLeast(Lifecycle.State.STARTED) == true
 
-        override fun onConfigurationChanged(newConfig: android.content.res.Configuration) = Unit
+        override fun onConfigurationChanged(newConfig: android.content.res.Configuration) =
+            computer.nirvana.moksha.GeckoEngine.configurationChanged(newConfig)
         @Deprecated("Android now calls onTrimMemory")
         override fun onLowMemory() = files.trim()
         override fun onTrimMemory(level: Int) = files.trim()
@@ -343,9 +350,11 @@ class EmbeddedRuntime @JvmOverloads constructor(
             retire: () -> Unit,
             onLost: () -> Unit = {},
             recover: ((WebView) -> Unit)? = null,
+            recoveryUrl: String? = null,
             navigation: android.webkit.WebViewClient? = null,
             links: String? = null,
             popups: ((WebView) -> Unit)? = null,
+            factory: ((BrowserPage.Events) -> View)? = null,
             options: SiteOptions = SiteOptions()
         ): BrowserLayer {
             check(Looper.myLooper() == Looper.getMainLooper())
@@ -360,9 +369,9 @@ class EmbeddedRuntime @JvmOverloads constructor(
                 val mediaOrigin = startUrls[context]?.takeIf { options.protectedMedia && it.scheme == "https" }
                     ?.let { "https://" + it.rawAuthority }
                 val layer = BrowserLayer.attach(activity, controls.content, foreground, background,
-                    configure, retire, navigation, popups, mediaOrigin) {
+                    configure, retire, navigation, popups, mediaOrigin, factory) {
                     controls.hide()
-                    if (recover != null) {
+                    if (recoveryUrl != null || recover != null) {
                         fun retry() {
                             val active = layers[context]?.layer ?: return
                             if (active.closed || active.available) return
@@ -376,7 +385,8 @@ class EmbeddedRuntime @JvmOverloads constructor(
                                 }
                                 return
                             }
-                            recover(active.page)
+                            if (recoveryUrl != null) load(context, active.surface, recoveryUrl)
+                            else recover?.invoke(active.page)
                         }
                         controls.show(R.string.moksha_lost, R.string.moksha_retry, ::retry)
                     }
@@ -449,15 +459,15 @@ class EmbeddedRuntime @JvmOverloads constructor(
             if (base.scheme != "https" || base.host == null || base.rawUserInfo != null) return false
             val url = "https://" + base.rawAuthority + path
             bridge.lockAccounts(context)
-            load(context, surface.layer.page, url)
+            load(context, surface.layer.surface, url)
             return true
         }
 
         /** Every address goes through here, so that nobody mistakes the document before it for the new one. */
-        internal fun load(context: String, page: WebView, url: String) {
+        internal fun load(context: String, page: View, url: String) {
             asked.merge(context, 1L, Long::plus)
-            layers[context]?.layer?.takeIf { it.available && it.page === page }?.load?.requested(url)
-            page.loadUrl(url)
+            layers[context]?.layer?.takeIf { it.available && it.surface === page }?.load?.requested(url)
+            page.navigate(url)
         }
 
         private val asked = java.util.concurrent.ConcurrentHashMap<String, Long>()

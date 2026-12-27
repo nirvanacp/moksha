@@ -96,8 +96,10 @@ class MainActivity : ComponentActivity() {
     }
 
     @Composable private fun Screen() {
-        Box(Modifier.fillMaxSize().background(paper).safeDrawingPadding(), Alignment.Center) {
-            Column(Modifier.verticalScroll(rememberScrollState()).padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Column(Modifier.fillMaxSize().background(paper).safeDrawingPadding()) {
+            SettingsGear(Modifier.align(Alignment.End).padding(horizontal = 12.dp)) { MokshaSettings.show(this@MainActivity) }
+            Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp),
+                verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
                 Logo()
                 Label("Build Yourself\nSomething Personal", Modifier.padding(top = 32.dp).semantics { heading() }, 28,
                     weight = FontWeight.Bold, align = TextAlign.Center)
@@ -108,7 +110,6 @@ class MainActivity : ComponentActivity() {
                 else Action("Visit $SITE", tone = Tone.MAIN, enabled = session != null) {
                     request { showWebsite("main", sheet = WebsiteSheet(SITE)) }
                 }
-                Action("Accessibility settings") { DebugControls.showSettings(this@MainActivity) }
             }
         }
     }

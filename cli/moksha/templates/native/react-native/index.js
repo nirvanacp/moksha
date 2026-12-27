@@ -1,6 +1,6 @@
 import React, { useEffect, useState, useRef } from 'react';
-import { AppRegistry, NativeModules, FlatList, Pressable, Text, View } from 'react-native';
-import { MokshaProvider, openNative, onAttachment, projectedStore, useRenderer, useRow, useSelection } from '@moksha/react-native';
+import { AppRegistry, FlatList, Pressable, Text, View } from 'react-native';
+import { showMokshaSettings, MokshaProvider, openNative, onAttachment, projectedStore, useRenderer, useRow, useSelection } from '@moksha/react-native';
 
 function Row({ store, id }) {
   const title = useRow(store, id);
@@ -20,6 +20,14 @@ function Entries({ store, retry }) {
       try { await store.refresh(); } catch { /* The feed exposes its error status. */ }
       finally { setRefreshing(false); }
     }} />;
+}
+
+function SettingsGear() {
+  return <Pressable accessibilityRole="button" accessibilityLabel="Moksha Settings" onPress={showMokshaSettings}
+    style={({ pressed }) => ({ width: 48, height: 48, alignSelf: 'flex-end', alignItems: 'center',
+      justifyContent: 'center', opacity: pressed ? .55 : 1 })}>
+    <Text style={{ fontSize: 26, color: '#332b22' }}>⚙︎</Text>
+  </Pressable>;
 }
 
 function Button({ label, onPress, disabled }) {
@@ -63,10 +71,12 @@ function Reader() {
     finally { busy.current = false; setSaving(false); }
   }
   return <View style={{ flex: 1, padding: 24, paddingVertical: 56, gap: 16, backgroundColor: '#fff9e9' }}>
-    <Text accessibilityRole="header" style={{ fontSize: 28, fontWeight: '700' }}>Reading room</Text>
+    <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+      <Text accessibilityRole="header" style={{ flex: 1, fontSize: 28, fontWeight: '700' }}>Reading room</Text>
+      <SettingsGear />
+    </View>
     <Text accessibilityLiveRegion="polite">{status}</Text>
     {store && <Entries store={store} retry={() => setAttempt(value => value + 1)} />}
-    <Button label="Accessibility settings" onPress={() => NativeModules.AppletSettings.open()} />
     <Button label="Toggle bookmark" disabled={saving} onPress={toggle} />
     <Button label="View website" onPress={() => client.showWebsite('main')
       .catch(() => setStatus('Website unavailable'))} />
@@ -78,8 +88,9 @@ function App() {
   const [attached, setAttached] = useState(true);
   useEffect(() => onAttachment(setAttached), []);
   if (!attached) return null;
-  return <MokshaProvider key={generation} open={openNative} pending={<Text>Opening…</Text>}
-    failed={() => <View style={{ padding: 56 }}><Text>Session unavailable</Text>
+  const settings = <SettingsGear />;
+  return <MokshaProvider key={generation} open={openNative} pending={<View style={{ padding: 56 }}><Text>Opening…</Text>{settings}</View>}
+    failed={() => <View style={{ padding: 56 }}><Text>Session unavailable</Text>{settings}
       <Button label="Reconnect" onPress={() => restart(value => value + 1)} /></View>}><Reader /></MokshaProvider>;
 }
 

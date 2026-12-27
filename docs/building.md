@@ -7,6 +7,7 @@ This guide covers building the Moksha app from source, choosing a build type, re
 - Node 24.15.0 and npm 11.14.1 (`.nvmrc` names the Node version)
 - Rust 1.94.0 (`rust-toolchain.toml` installs the toolchain and Android targets) and `cargo-ndk` 4.1.2
 - JDK 17 and the Android SDK with platform 37, NDK 28.2.13676358, and `ANDROID_HOME` set
+- Android SDK Platform 37.2 alongside 37.0 for React Native applet builds
 - Go 1.24 or later, for local servelet builds
 
 `tools/build/android.mjs` checks each version and prints the install command for a missing one.

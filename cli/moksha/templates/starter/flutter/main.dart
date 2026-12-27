@@ -1,7 +1,6 @@
 import 'dart:async';
 import 'dart:math';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:moksha/moksha.dart' as sdk;
 
 // The app's one screen. It opens a session, which loads the website behind it.
@@ -154,6 +153,15 @@ class _HomeState extends State<Home> {
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
     return Scaffold(
+      appBar: AppBar(
+        actions: [
+          IconButton(
+            tooltip: 'Moksha Settings',
+            onPressed: sdk.showMokshaSettings,
+            icon: const Icon(Icons.settings_outlined),
+          ),
+        ],
+      ),
       body: SafeArea(
         child: Center(
           child: SingleChildScrollView(
@@ -206,10 +214,6 @@ class _HomeState extends State<Home> {
                         onPressed: _session == null ? null : _openSite,
                         child: const Text('Visit $site'),
                       ),
-                TextButton(
-                  onPressed: () => const MethodChannel('applet/settings').invokeMethod<void>('accessibility'),
-                  child: const Text('Accessibility settings'),
-                ),
               ],
             ),
           ),

@@ -78,6 +78,7 @@ class MainActivity : ComponentActivity() {
         pages.addView(root)
         setContentView(pages)
         screen = ComposeView(this).apply { setContent { Themed(palette) { Reader() } } }
+        root.addView(screen)
         fun recover() {
             if (isDestroyed || isFinishing) return
             client = null
@@ -88,7 +89,10 @@ class MainActivity : ComponentActivity() {
                 setContent {
                     Themed(palette) {
                         Box(Modifier.fillMaxSize().background(paper).safeContentPadding(), Alignment.Center) {
-                            Blank("Reader disconnected") { Action("Reconnect", tone = Tone.MAIN) { recreate() } }
+                            Blank("Reader disconnected") {
+                                Action("Reconnect", tone = Tone.MAIN) { recreate() }
+                                SettingsGear { MokshaSettings.show(this@MainActivity) }
+                            }
                         }
                     }
                 }
@@ -112,6 +116,7 @@ class MainActivity : ComponentActivity() {
                 scope.launch {
                     session.failure.collectLatest { if (it != null && client === session) recover() }
                 }
+                root.removeView(screen)
                 session.mount("main", root, screen, palette.paper.toArgb()) {
                     status = "Unable to open the website"
                 }
@@ -161,15 +166,17 @@ class MainActivity : ComponentActivity() {
 
     @Composable private fun Reader() {
         Column(Modifier.fillMaxSize().background(paper).safeDrawingPadding()) {
-            Column(Modifier.padding(horizontal = Gutter, vertical = 12.dp)) {
-                Label(if (notes) "Notebook" else "Reading room", Modifier.semantics { heading() }, 28, weight = FontWeight.Bold)
-                Label(status, Modifier.semantics { liveRegion = LiveRegionMode.Polite }, 14, muted)
+            Row(Modifier.fillMaxWidth().padding(horizontal = Gutter, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Label(if (notes) "Notebook" else "Reading room", Modifier.semantics { heading() }, 28, weight = FontWeight.Bold)
+                    Label(status, Modifier.semantics { liveRegion = LiveRegionMode.Polite }, 14, muted)
+                }
+                SettingsGear { MokshaSettings.show(this@MainActivity) }
             }
             Working(busy)
             Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = Gutter, vertical = 16.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 if (notes) Editor() else Entries()
-                Action("Accessibility settings", Modifier.fillMaxWidth()) { DebugControls.showSettings(this@MainActivity) }
             }
         }
     }

@@ -36,7 +36,7 @@ internal object DesktopSite {
     }
 
     /** A site written for phones as well asks for the width of the screen. It gets the desktop width instead. */
-    private fun viewport(width: Int) = """
+    fun viewport(width: Int) = """
         (() => {
           if (self !== top) return;
           const wanted = "width=$width";

@@ -10,6 +10,7 @@ plugins {
 // Export Android libraries into this checkout only. Toolkit applications use
 // their own Android plugin, wrapper and Kotlin compiler.
 val toolkitLibraries = mapOf(
+    "browser-gecko" to "GeckoView sessions and page extension",
     "browser" to "WebView contexts and browser input",
     "runtime-api" to "Session and renderer interfaces",
     "diagnostics" to "Local diagnostics for Android applets",

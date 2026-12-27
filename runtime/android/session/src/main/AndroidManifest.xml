@@ -1,0 +1,4 @@
+<manifest xmlns:tools="http://schemas.android.com/tools">
+    <!-- Applet pages never enumerate external handlers. Preserve Lite's explicit service queries. -->
+    <queries tools:node="remove" tools:selector="org.mozilla.geckoview" />
+</manifest>

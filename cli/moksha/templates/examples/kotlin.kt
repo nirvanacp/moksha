@@ -2,7 +2,7 @@ import computer.nirvana.moksha.sdk.Session
 import computer.nirvana.moksha.client.Codec
 import computer.nirvana.moksha.runtime.Submission
 
-suspend fun canOpenSettings(session: Session): Boolean =
+suspend fun canOpenWebsiteSettings(session: Session): Boolean =
     session.verifyAccount("main")
 
 // The caller retains the same key through cancellation or a lost reply.

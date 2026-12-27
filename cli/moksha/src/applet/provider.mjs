@@ -27,6 +27,10 @@ export function checkProvider(apk, runtime = 'embedded', policy) {
   const required = ['arm64-v8a', 'x86_64'].map(abi => 'lib/' + abi + (lite ? '/libmoksha_local.so' : '/libmoksha_host.so'));
   if (libs.length !== required.length || required.some(name => !libs.includes(name)))
     throw Error('Unexpected native libraries for ' + runtime);
+  const browser = ['assets/moksha-webview/net.js', 'assets/moksha-gecko/manifest.json',
+    'assets/moksha-gecko/bridge.js', 'assets/moksha-gecko/background.js', 'assets/omni.ja',
+    'lib/arm64-v8a/libxul.so', 'lib/x86_64/libxul.so'];
+  if (browser.some(name => !names.includes(name))) throw Error('Missing browser engine or page bridge in APK');
   const trust = 'assets/moksha-runtime.txt';
   if (names.filter(name => name === trust).length !== Number(lite))
     throw Error('Unexpected runtime trust configuration');

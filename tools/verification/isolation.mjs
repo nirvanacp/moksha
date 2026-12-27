@@ -26,17 +26,29 @@ function install(id, apk) {
   if (id !== manager) {
     const manifest = inspect('print');
     const components = manifest.match(/<(?:provider|service|receiver)\b[^>]*>/g) ?? [];
-    const exposed = components.some(tag => (tag.includes('android:grantUriPermissions="true"') &&
-        !(tag.includes('android:name="computer.nirvana.moksha.runtime.DiagnosticProvider"') &&
-          tag.includes('android:authorities="' + id + '.moksha.diagnostics"') && tag.includes('android:exported="false"'))) ||
+    const grants = [
+      ['computer.nirvana.moksha.runtime.DiagnosticProvider', '.moksha.diagnostics'],
+      ['org.mozilla.gecko.GeckoClipboardContentProvider', '.clipboard'],
+    ];
+    const privateProvider = tag => /^<provider\s/.test(tag) && tag.includes('android:exported="false"') &&
+      grants.some(([name, suffix]) => tag.includes('android:name="' + name + '"') &&
+        tag.includes('android:authorities="' + id + suffix + '"'));
+    const exposed = components.some(tag => (tag.includes('android:grantUriPermissions="true"') && !privateProvider(tag)) ||
       (tag.includes('android:exported="true"') && !(tag.includes('androidx.profileinstaller.ProfileInstallReceiver') &&
         tag.includes('android:permission="android.permission.DUMP"'))));
     const activities = manifest.match(/<activity(?:-alias)?\b[^>]*>/g) ?? [];
     const permissions = manifest.match(/<uses-permission[^>]*>/g) ?? [];
-    const allowed = ['android.permission.INTERNET', id + '.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION'];
-    if (exposed || manifest.replace('android:name="computer.nirvana.moksha.runtime.DiagnosticProvider"', '').includes(manager.slice(0, -4)) || /sharedUserId|<queries\b/.test(manifest) ||
-        activities.length !== 1 || !activities[0].includes('android:name="applet.MainActivity"') ||
-        !activities[0].includes('android:exported="true"') ||
+    const allowed = ['android.permission.INTERNET', id + '.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION',
+      'android.permission.ACCESS_NETWORK_STATE', 'android.permission.MODIFY_AUDIO_SETTINGS', 'android.permission.WAKE_LOCK'];
+    const launcher = activities.filter(tag => /^<activity\s/.test(tag) &&
+      tag.includes('android:name="applet.MainActivity"') && tag.includes('android:exported="true"'));
+    const internal = activities.filter(tag => /^<activity\s/.test(tag) &&
+      tag.includes('android:name="com.google.android.gms.common.api.GoogleApiActivity"') &&
+      tag.includes('android:exported="false"'));
+    // Manifest merging can leave an empty element after removing Gecko's intent query.
+    const endpoints = manifest.replace(/<queries\s*(?:\/>|>\s*<\/queries>)/g, '');
+    if (exposed || manifest.replace('android:name="computer.nirvana.moksha.runtime.DiagnosticProvider"', '').includes(manager.slice(0, -4)) || /sharedUserId|<queries\b/.test(endpoints) ||
+        launcher.length !== 1 || internal.length > 1 || activities.length !== 1 + internal.length ||
         permissions.some(tag => !allowed.some(name => tag.includes('android:name="' + name + '"'))))
       throw Error('Unexpected cross-package endpoint or permission');
   }

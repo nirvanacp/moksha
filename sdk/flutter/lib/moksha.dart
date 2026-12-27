@@ -6,6 +6,10 @@ import 'package:flutter/services.dart'
 import 'src/runtime_models.dart';
 export 'src/runtime_models.dart';
 
+/// Opens the applet's local settings, even before a website session exists.
+Future<void> showMokshaSettings() =>
+    const MethodChannel('moksha/session').invokeMethod<void>('showSettings');
+
 typedef _Map = Map<String, dynamic>;
 
 final class MokshaFailure implements Exception {

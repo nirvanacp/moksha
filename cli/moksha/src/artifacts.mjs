@@ -32,7 +32,7 @@ export async function contentHash(home, target) {
     await add('runtime/android/providers/shared/consumer-rules.pro');
     for (const sub of ['runtime/android/providers/common/src/main', 'runtime/android/bindings/host/src', 'runtime/android/bindings/local/src']) await tree(sub);
     for (const file of ['Cargo.lock', 'Cargo.toml', 'runtime/android/bindings/host/Cargo.toml', 'runtime/android/bindings/local/Cargo.toml', 'tools/build/android.mjs']) await add(file);
-    for (const module of ['runtime-api', 'diagnostics', 'runtime', 'provider-embedded', 'provider-shared', 'runtime-ipc', 'browser', 'client', 'sdk-java', 'sdk-kotlin']) {
+    for (const module of ['runtime-api', 'diagnostics', 'runtime', 'provider-embedded', 'provider-shared', 'runtime-ipc', 'browser', 'browser-gecko', 'client', 'sdk-java', 'sdk-kotlin']) {
       const source = androidSource(module);
       await tree(source + '/src/main');
       await add(source + '/build.gradle.kts');
@@ -87,6 +87,7 @@ export function androidSource(module) {
     'runtime-api': 'runtime/android/api',
     'runtime': 'runtime/android/session',
     'browser': 'runtime/android/browser/webview',
+    'browser-gecko': 'runtime/android/browser/gecko',
     'runtime-ipc': 'runtime/android/ipc',
     'client': 'runtime/android/client',
     'diagnostics': 'runtime/android/diagnostics',

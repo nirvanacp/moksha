@@ -35,6 +35,12 @@ internal class MokshaModule(private val context: ReactApplicationContext) :
     override fun request(token: String, operation: String, input: String, promise: Promise) {
         main.post {
             if (disposed) return@post promise.reject("contextReplaced", "Session ended")
+            if (operation == "showSettings") {
+                val activity = context.currentActivity
+                if (activity !is ToolkitHost) return@post promise.reject("unavailable", "No applet Activity")
+                computer.nirvana.moksha.runtime.MokshaSettings.show(activity)
+                return@post promise.resolve("{}")
+            }
             if (operation == "open") {
                 val activity = context.currentActivity
                 if (activity !is ToolkitHost) return@post promise.reject("unavailable", "No applet Activity")

@@ -78,6 +78,9 @@ public final class MainActivity extends ComponentActivity {
         panel.setPadding(dp(22), dp(22), dp(22), dp(22));
         panel.setOrientation(LinearLayout.VERTICAL);
         panel.setGravity(android.view.Gravity.CENTER_VERTICAL);
+        LinearLayout.LayoutParams gear = new LinearLayout.LayoutParams(-2, -2);
+        gear.gravity = android.view.Gravity.END;
+        panel.addView(computer.nirvana.moksha.runtime.MokshaSettings.gear(this), gear);
         label(panel, "Reader disconnected", 24);
         Button retry = new Button(this);
         retry.setText("Reconnect");
@@ -98,9 +101,13 @@ public final class MainActivity extends ComponentActivity {
         body.setOrientation(LinearLayout.VERTICAL);
         body.setPadding(dp(22), dp(22), dp(22), dp(22));
         screen.addView(body, new ViewGroup.LayoutParams(-1, -2));
+        LinearLayout.LayoutParams gear = new LinearLayout.LayoutParams(-2, -2);
+        gear.gravity = android.view.Gravity.END;
+        body.addView(computer.nirvana.moksha.runtime.MokshaSettings.gear(this), gear);
         label(body, "Reading room", 32).setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
         TextView page = label(body, "", 18);
         status = label(body, "Opening page…", 15);
+        root.addView(screen);
         new Session.Builder(Bindings.CONFIG, Bindings.MODULE)
             .restore("notes")
             .service("summary", (operation, arguments) -> {
@@ -115,6 +122,7 @@ public final class MainActivity extends ComponentActivity {
                     return;
                 }
                 session = client;
+                root.removeView(screen);
                 client.mount("main", root, screen, 0xfff8f6ef, message -> status.setText("Website unavailable"));
                 Feed<String> source = new Feed<String>("main", "entries",
                     json -> new Bindings.Row_entries(json).field_title).field("title");
@@ -129,10 +137,6 @@ public final class MainActivity extends ComponentActivity {
                     else if (isDestroyed()) sub.close();
                     else rows = sub;
                 }, main);
-                button(body, "Accessibility settings", () -> {
-                    computer.nirvana.moksha.runtime.DebugControls.showSettings(this);
-                    return CompletableFuture.completedFuture(null);
-                });
                 button(body, "View website", () -> client.showWebsite("main", true));
                 button(body, "Toggle bookmark", () -> client.verifyAccount("main").thenCompose(verified -> {
                     if (!verified) throw new IllegalStateException();

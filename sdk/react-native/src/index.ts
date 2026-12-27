@@ -35,6 +35,11 @@ export interface NativeRenderer extends Renderer {
 function failure(code: runtime.Fault['code']): RendererError {
   return new RendererError({ code, recovery: 'none' });
 }
+/** Open local settings independently of renderer attachment and website sign-in. */
+export async function showMokshaSettings(): Promise<void> {
+  await Native.request('', 'showSettings', '{}');
+}
+
 export function onAttachment(listener: (attached: boolean) => void) {
   const events = Native.onEvent(message => {
     if (message === 'attached' || message === 'detached') listener(message === 'attached');

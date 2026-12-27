@@ -1,6 +1,7 @@
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.android.library) apply false
+    alias(libs.plugins.kotlin.gradle) apply false
 }
 
 android {
@@ -35,7 +36,7 @@ android {
 }
 androidComponents.beforeVariants { it.enable = it.buildType == "debug" }
 dependencies {
-    implementation(project(":browser"))
+    implementation(project(":browser-gecko"))
     implementation(libs.coroutines.android)
     implementation(libs.androidx.activity)
     implementation(libs.androidx.webkit)

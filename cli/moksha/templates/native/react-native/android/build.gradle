@@ -17,6 +17,7 @@ buildscript {
 apply plugin: "com.facebook.react.rootproject"
 allprojects {
     repositories {
+        maven { url "https://maven.mozilla.org/maven2/"; content { includeGroup "org.mozilla.geckoview" } }
         if (new File(rootProject.projectDir, '../.moksha/sdk/android').isDirectory()) exclusiveContent {
             forRepository { maven { url new File(rootProject.projectDir, '../.moksha/sdk/android') } }
             filter { includeGroup "computer.nirvana.moksha" }

@@ -40,6 +40,7 @@ class BrowserLayer private constructor(
     private val onLost: () -> Unit,
     private val retire: () -> Unit,
     private val popups: ((WebView) -> Unit)?,
+    private val factory: ((BrowserPage.Events) -> View)?,
     private val mediaOrigin: String?
 ) : DefaultLifecycleObserver, AutoCloseable {
     companion object {
@@ -56,6 +57,7 @@ class BrowserLayer private constructor(
             navigation: WebViewClient? = null,
             popups: ((WebView) -> Unit)? = null,
             mediaOrigin: String? = null,
+            factory: ((BrowserPage.Events) -> View)? = null,
             onLost: () -> Unit = {}
         ): BrowserLayer {
             checkMain()
@@ -64,7 +66,7 @@ class BrowserLayer private constructor(
             require(lifecycle.currentState != Lifecycle.State.DESTROYED)
             require(container.childCount == 0 && foreground.parent == null && foreground !== container)
             require(background ushr 24 == 255) { "The foreground must have an opaque backing" }
-            val layer = BrowserLayer(activity, lifecycle, foreground, background, configure, navigation, onLost, retire, popups, mediaOrigin)
+            val layer = BrowserLayer(activity, lifecycle, foreground, background, configure, navigation, onLost, retire, popups, factory, mediaOrigin)
             try {
                 container.addView(layer.root, -1, -1)
                 lifecycle.addObserver(layer)
@@ -175,9 +177,9 @@ class BrowserLayer private constructor(
 
     internal fun setAudioMuted(muted: Boolean, links: List<WebView>): Boolean {
         checkMain()
-        if (closed || !WebViewFeature.isFeatureSupported(WebViewFeature.MUTE_AUDIO)) return false
+        if (factory != null || closed || !WebViewFeature.isFeatureSupported(WebViewFeature.MUTE_AUDIO)) return false
         audioMuted = muted
-        val pages = (listOfNotNull(active, popup?.view) + links).distinct()
+        val pages = (listOfNotNull(active as? WebView, popup?.view) + links).distinct()
         var confirmed = pages.isNotEmpty()
         for (view in pages) {
             if (!applyAudioPolicy(view)) confirmed = false
@@ -196,7 +198,7 @@ class BrowserLayer private constructor(
 
     private var autoplay = false
     internal val sheet = AppletSheet(activity, foreground, background)
-    private var active: WebView? = null
+    private var active: View? = null
     /** Follows the active document. A replacement document starts over. */
     var load: PageLoad? = null
         private set
@@ -224,7 +226,8 @@ class BrowserLayer private constructor(
     val uncovered get() = front || leaving || inPlace != InPlace.NO
     private var together = false
     var onUncovered: (() -> Unit)? = null
-    val page: WebView get() = checkNotNull(active) { "No active browser document" }
+    val page: WebView get() = surface as WebView
+    val surface: View get() = checkNotNull(active) { "No active browser document" }
     val available: Boolean get() = active != null
     var closed = false
         private set
@@ -244,7 +247,27 @@ class BrowserLayer private constructor(
     fun replace() {
         checkMain()
         check(!closed && active == null)
-        val next = object : WebView(root.context) {
+        lateinit var next: View
+        val events = object : BrowserPage.Events {
+            override fun started(url: String) {
+                if (active !== next) return
+                load?.started()
+                arrived?.invoke(url)
+            }
+            override fun committed() { if (active === next) load?.committed() }
+            override fun finished() { if (active === next) load?.finished() }
+            override fun failed() { if (active === next) load?.failed() }
+            override fun lost() {
+                if (active !== next) return
+                lost?.invoke()
+                sheet.visibility = View.VISIBLE
+                if (!sheet.open) sheet.requestFocus()
+                lastFocus = null
+                detach(next, lost = true)
+                if (!closed) onLost()
+            }
+        }
+        next = factory?.invoke(events) ?: object : WebView(root.context) {
             // Some services read views marked as not important too, so a site covered by the applet or
             // by its own window has nothing to give.
             override fun getAccessibilityNodeProvider() = if ((front || inPlace == InPlace.TOUCH) && popup?.decided != true) super.getAccessibilityNodeProvider() else null
@@ -262,55 +285,52 @@ class BrowserLayer private constructor(
         }
         load = progress
         try {
-            // The caller installs its profile and settings before the first other WebView call.
-            configure(next)
-            check(inheritAudioPolicy(next)) { "Could not mute replacement browser" }
-            next.webViewClient = object : WebViewClient() {
-                override fun onPageStarted(view: WebView, url: String, favicon: android.graphics.Bitmap?) {
-                    if (view !== active) return
-                    cancelMedia()
-                    progress.started()
-                    navigation?.onPageStarted(view, url, favicon)
-                    arrived?.invoke(url)
+            if (next is WebView) {
+                // The caller installs its profile and settings before the first other WebView call.
+                configure(next)
+                check(inheritAudioPolicy(next)) { "Could not mute replacement browser" }
+                next.webViewClient = object : WebViewClient() {
+                    override fun onPageStarted(view: WebView, url: String, favicon: android.graphics.Bitmap?) {
+                        if (view !== active) return
+                        cancelMedia()
+                        progress.started()
+                        navigation?.onPageStarted(view, url, favicon)
+                        arrived?.invoke(url)
+                    }
+
+                    override fun onPageCommitVisible(view: WebView, url: String) = progress.committed()
+                    override fun onPageFinished(view: WebView, url: String) = progress.finished()
+
+                    // Runs on WebView's network thread.
+                    override fun shouldInterceptRequest(view: WebView, request: android.webkit.WebResourceRequest) =
+                        if (!uncovered && !request.isForMainFrame && blocking.blocks(request)) NetBlock.empty() else null
+
+                    override fun shouldOverrideUrlLoading(view: WebView, request: android.webkit.WebResourceRequest) =
+                        view !== active || navigation?.shouldOverrideUrlLoading(view, request) == true
+
+                    override fun onReceivedError(view: WebView, request: android.webkit.WebResourceRequest,
+                                                 error: android.webkit.WebResourceError) {
+                        if (view !== active) return
+                        // The host explains the failure first, so whoever waits for this page knows that.
+                        navigation?.onReceivedError(view, request, error)
+                        if (request.isForMainFrame) progress.failed()
+                    }
+
+                    override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
+                        if (view !== active) return true
+                        events.lost()
+                        return true
+                    }
                 }
-
-                override fun onPageCommitVisible(view: WebView, url: String) = progress.committed()
-                override fun onPageFinished(view: WebView, url: String) = progress.finished()
-
-                // Runs on WebView's network thread.
-                override fun shouldInterceptRequest(view: WebView, request: android.webkit.WebResourceRequest) =
-                    if (!uncovered && !request.isForMainFrame && blocking.blocks(request)) NetBlock.empty() else null
-
-                override fun shouldOverrideUrlLoading(view: WebView, request: android.webkit.WebResourceRequest) =
-                    view !== active || navigation?.shouldOverrideUrlLoading(view, request) == true
-
-                override fun onReceivedError(view: WebView, request: android.webkit.WebResourceRequest,
-                                             error: android.webkit.WebResourceError) {
-                    if (view !== active) return
-                    // The host explains the failure first, so whoever waits for this page knows that.
-                    navigation?.onReceivedError(view, request, error)
-                    if (request.isForMainFrame) progress.failed()
-                }
-
-                override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
-                    if (view !== active) return true
-                    lost?.invoke()
-                    sheet.visibility = View.VISIBLE
-                    if (!sheet.open) sheet.requestFocus()
-                    lastFocus = null
-                    detach(view, lost = true)
-                    if (!closed) onLost()
-                    return true
-                }
+                if (popups != null) openWindows(next, popups)
             }
-            if (popups != null) openWindows(next, popups)
             root.addView(next, 0, FrameLayout.LayoutParams(-1, -1))
             next.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
             next.isFocusable = false
             next.isFocusableInTouchMode = false
             // A page of its own can still be in front or on its way out. The sheet belongs to that one.
             if (!sheet.open && !sheet.hasFocus()) sheet.requestFocus()
-            if (!lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) next.onPause()
+            if (!lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) resumePage(false)
             if (inPlace != InPlace.NO) place(inPlace, autoplay)
         } catch (error: Throwable) {
             if (active === next) detach(next, lost = false)
@@ -380,7 +400,7 @@ class BrowserLayer private constructor(
     private fun showMediaPrompt() {
         val request = mediaRequest ?: return
         if (!front || mediaDialog != null || !lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) return
-        val site = active ?: return cancelMedia()
+        val site = active as? WebView ?: return cancelMedia()
         val origin = mediaOrigin ?: return cancelMedia()
         if (!site.isShown || !canRequestMedia(site, request, origin)) return cancelMedia()
         val resource = PermissionRequest.RESOURCE_PROTECTED_MEDIA_ID
@@ -417,7 +437,7 @@ class BrowserLayer private constructor(
     }
 
     private fun applyImages() {
-        val settings = active?.settings ?: return
+        val settings = (active as? WebView)?.settings ?: return
         val block = blocking.images && !uncovered
         if (settings.blockNetworkImage != block) settings.blockNetworkImage = block
     }
@@ -433,7 +453,7 @@ class BrowserLayer private constructor(
                 return
             }
             closePopup()
-            active?.loadUrl(link)
+            (active as? WebView)?.loadUrl(link)
         }
         override fun ended(popup: SitePopup) {
             // The browser is still inside the callback that ended it.
@@ -465,7 +485,7 @@ class BrowserLayer private constructor(
         return true
     }
 
-    private fun detach(view: WebView, lost: Boolean) {
+    private fun detach(view: View, lost: Boolean) {
         cancelMedia(deny = !lost)
         closePopup()
         active = null
@@ -475,11 +495,13 @@ class BrowserLayer private constructor(
         try {
             retire()
         } finally {
-            if (!lost) {
-                view.webChromeClient = null
-                view.stopLoading()
-            }
-            view.destroy()
+            if (view is WebView) {
+                if (!lost) {
+                    view.webChromeClient = null
+                    view.stopLoading()
+                }
+                view.destroy()
+            } else (view as BrowserPage).dispose()
         }
     }
 
@@ -510,7 +532,7 @@ class BrowserLayer private constructor(
         page.isFocusableInTouchMode = used
         page.importantForAccessibility = if (used) View.IMPORTANT_FOR_ACCESSIBILITY_AUTO
             else View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
-        page.settings.mediaPlaybackRequiresUserGesture = !autoplay || next == InPlace.NO
+        if (page is WebView) page.settings.mediaPlaybackRequiresUserGesture = !autoplay || next == InPlace.NO
         sheet.visibility = if (next == InPlace.NO) View.VISIBLE else View.GONE
         root.invalidate()
         shown()
@@ -526,6 +548,7 @@ class BrowserLayer private constructor(
     private fun shown() {
         if (together) return
         applyImages()
+        (active as? BrowserPage)?.revealed(uncovered)
         onUncovered?.invoke()
     }
 
@@ -534,6 +557,7 @@ class BrowserLayer private constructor(
      * that is [leaving] counts as uncovered until [place] says where it goes.
      */
     internal fun focus(show: Boolean, leaving: Boolean = false) {
+        val page = surface
         if (show && !page.isFocusable) leaveApplet()
         page.importantForAccessibility = if (show) View.IMPORTANT_FOR_ACCESSIBILITY_AUTO
             else View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
@@ -557,8 +581,15 @@ class BrowserLayer private constructor(
 
     // In split screen a paused Activity may still be visible and processing
     // a website action. Pause only the browser belonging to a stopped window.
+    private fun resumePage(started: Boolean) {
+        when (val view = active) {
+            is BrowserPage -> view.active(started)
+            is WebView -> if (started) view.onResume() else view.onPause()
+        }
+    }
+
     override fun onStart(owner: LifecycleOwner) {
-        active?.onResume()
+        resumePage(true)
         popup?.view?.onResume()
     }
 
@@ -569,7 +600,7 @@ class BrowserLayer private constructor(
     }
 
     override fun onStop(owner: LifecycleOwner) {
-        active?.onPause()
+        resumePage(false)
         popup?.view?.onPause()
     }
 

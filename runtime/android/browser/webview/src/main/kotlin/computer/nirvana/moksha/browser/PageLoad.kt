@@ -8,7 +8,7 @@ import android.webkit.WebView
  * Follows the main document of one browser. A host waits here so that it uncovers the page it asked
  * for, already painted, and never the page that was there before.
  */
-class PageLoad internal constructor(private val view: WebView, private val changed: () -> Unit) {
+class PageLoad internal constructor(private val view: android.view.View, private val changed: () -> Unit) {
     /** What became of the page somebody waited for. REPLACED means that the applet asked for another one. */
     internal enum class Outcome { SHOWN, FAILED, REPLACED }
     private enum class State { IDLE, REQUESTED, STARTED, COMMITTED, READY, FAILED }
@@ -64,7 +64,7 @@ class PageLoad internal constructor(private val view: WebView, private val chang
     private fun follow(current: Long, full: Boolean, left: Long) {
         main.postDelayed({
             if (left == 0L || current != serial || state != State.STARTED) return@postDelayed
-            val complete = view.progress == 100
+            val complete = view.percent == 100
             if (full && complete) picture(current) else follow(current, complete, left - 1)
         }, PROGRESS)
     }
@@ -92,13 +92,15 @@ class PageLoad internal constructor(private val view: WebView, private val chang
 
     private fun picture(current: Long) {
         // Only the browser knows that this document is on its surface. A clock never stands in for it.
-        view.postVisualStateCallback(current, object : WebView.VisualStateCallback() {
-            override fun onComplete(requestId: Long) {
-                if (closed || current != serial || !busy) return
-                target = null
-                state = State.READY
-                resolve(Outcome.SHOWN)
-            }
+        fun ready() {
+            if (closed || current != serial || !busy) return
+            target = null
+            state = State.READY
+            resolve(Outcome.SHOWN)
+        }
+        if (view is BrowserPage) view.painted(::ready)
+        else (view as WebView).postVisualStateCallback(current, object : WebView.VisualStateCallback() {
+            override fun onComplete(requestId: Long) = ready()
         })
     }
 

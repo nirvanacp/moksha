@@ -3,7 +3,8 @@ package computer.nirvana.moksha.runtime
 import android.annotation.SuppressLint
 import android.net.Uri
 import android.webkit.WebView
-import androidx.webkit.JavaScriptReplyProxy
+import computer.nirvana.moksha.browser.address
+import computer.nirvana.moksha.browser.refreshPage
 import androidx.webkit.WebMessageCompat
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
@@ -17,6 +18,14 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import org.json.JSONObject
 import org.json.JSONArray
+
+internal class DocumentReply(
+    private val binary: ((ByteArray) -> Unit)? = null,
+    private val text: (String) -> Unit
+) {
+    fun postMessage(message: String) = text(message)
+    fun postMessage(bytes: ByteArray) = checkNotNull(binary)(bytes)
+}
 
 private const val MAX_PENDING_EVENTS = 16
 /** How often a site may move on while one visit settles. */
@@ -67,7 +76,7 @@ internal class SnapshotRetry(private val handler: android.os.Handler, private va
 /** One main-frame document. Install before loading and retire before replacing the page. */
 @SuppressLint("RequiresFeature") // Both features are required before installing either hook.
 internal class WebsitePort(
-    private val page: WebView,
+    private val page: android.view.View,
     private val bridge: RendererBridge,
     private val context: String,
     private var generation: Long,
@@ -81,7 +90,7 @@ internal class WebsitePort(
     private val hidden: () -> Boolean = { false },
     private val readable: () -> Boolean = hidden,
     private val publish: suspend (String, String) -> String = bridge::report,
-    private val network: (String, JavaScriptReplyProxy) -> Unit = { _, _ -> },
+    private val network: (String, DocumentReply) -> Unit = { _, _ -> },
     private val files: (suspend (List<String>) -> Lent?)? = null,
     /** The query keys of the applet's website routes, which Moksha matches. Null without any routes. */
     private val routeKeys: Set<String>? = null,
@@ -124,7 +133,7 @@ internal class WebsitePort(
     internal val acceptsProof get() = !closed && readable()
     internal val activeWatches: Int get() = watches.size
     private val watches = mutableMapOf<String, Watch>()
-    private var reply: JavaScriptReplyProxy? = null
+    private var reply: DocumentReply? = null
     /** A document of this generation has spoken, though its handshake may still be on its way. */
     private var heard = false
     private var closed = false
@@ -143,7 +152,7 @@ internal class WebsitePort(
     /** Somebody else signed in to this document. It is replaced as soon as nobody is using it. */
     private var stale = false
     private val salt = java.util.UUID.randomUUID().toString()
-    private val injection: androidx.webkit.ScriptHandler
+    private val uninstall: () -> Unit
 
     private inner class Watch(val ticket: JSONObject, val spec: JSONObject, val proof: OwnerGate.Proof?) {
         val retry = SnapshotRetry(main)
@@ -157,30 +166,42 @@ internal class WebsitePort(
     init {
         require(generation > 0 && origin.startsWith("https://") && '*' !in origin)
         if (bridge.remote == null) validateOrigin()
-        check(WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER))
-        check(WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT))
-        injection = WebViewCompat.addDocumentStartJavaScript(page, script, setOf(origin))
-        try {
-            WebViewCompat.addWebMessageListener(page, name, setOf(origin)) { _, msg, source, main, channel ->
-                if (!closed && main && source.toString() == origin && msg.type == WebMessageCompat.TYPE_STRING) {
-                    heard = true
-                    val raw = msg.data ?: return@addWebMessageListener
-                    if (raw.length > Versions.MAX_BYTES || raw.toByteArray().size > Versions.MAX_BYTES) {
-                        failure("overload")
-                    } else if (raw.startsWith(NetBlock.MESSAGE)) {
-                        network(raw, channel)
-                    } else {
-                        try {
-                            enqueue { receive(JSONObject(raw), channel) }
-                        } catch (_: org.json.JSONException) {
-                            failure("invalidInput")
-                        }
+        fun message(raw: String, channel: DocumentReply) {
+            if (closed) return
+            heard = true
+            if (raw.length > Versions.MAX_BYTES || raw.toByteArray().size > Versions.MAX_BYTES) {
+                failure("overload")
+            } else if (raw.startsWith(NetBlock.MESSAGE)) {
+                network(raw, channel)
+            } else {
+                enqueue { receive(JSONObject(raw), channel) }
+            }
+        }
+        if (page is GeckoDocument) {
+            page.receive = ::message
+            uninstall = { page.receive = null }
+        } else {
+            require(page is WebView)
+            check(WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER))
+            check(WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT))
+            val injection = WebViewCompat.addDocumentStartJavaScript(page, script, setOf(origin))
+            val channels = java.util.WeakHashMap<androidx.webkit.JavaScriptReplyProxy, java.lang.ref.WeakReference<DocumentReply>>()
+            try {
+                WebViewCompat.addWebMessageListener(page, name, setOf(origin)) { _, msg, source, main, proxy ->
+                    if (!closed && main && source.toString() == origin && msg.type == WebMessageCompat.TYPE_STRING) {
+                        val channel = channels[proxy]?.get() ?: DocumentReply(proxy::postMessage, proxy::postMessage)
+                            .also { channels[proxy] = java.lang.ref.WeakReference(it) }
+                        message(msg.data ?: return@addWebMessageListener, channel)
                     }
                 }
+            } catch (error: RuntimeException) {
+                injection.remove()
+                throw error
             }
-        } catch (error: RuntimeException) {
-            injection.remove()
-            throw error
+            uninstall = {
+                injection.remove()
+                WebViewCompat.removeWebMessageListener(page, name)
+            }
         }
         try {
             bridge.bind(context, this)
@@ -323,7 +344,7 @@ internal class WebsitePort(
     private val baselines = mutableMapOf<String, Baseline>()
 
     fun revision(reader: String, target: String, proof: OwnerGate.Proof, done: (String?) -> Unit) {
-        val url = page.url
+        val url = page.address
         if (closed || url == null || reply == null || !hidden() || baselines.size >= 16 ||
             owner?.accepts(proof) != true) return done(null)
         val pending = Baseline((++serial).toString(), url, turn, proof, done)
@@ -341,7 +362,7 @@ internal class WebsitePort(
         val value = params?.optJSONObject("value")?.opt("revision") as? String
         pending.done(value?.takeIf {
             params.optBoolean("ok") && it.toULongOrNull()?.toString() == it && !closed &&
-                page.url == pending.url && turn == pending.turn && hidden() && owner?.accepts(pending.proof) == true
+                page.address == pending.url && turn == pending.turn && hidden() && owner?.accepts(pending.proof) == true
         })
     }
 
@@ -381,7 +402,7 @@ internal class WebsitePort(
         revalidate: Boolean = false,
         done: (ActionLane.Result) -> Unit
     ): Boolean {
-        val url = page.url ?: return false
+        val url = page.address ?: return false
         val expectedTurn = turn
         val encoded = arguments.toString()
         if (closed || reply == null || !hidden() || owner?.accepts(proof) != true || attempt.command !in commands ||
@@ -389,7 +410,7 @@ internal class WebsitePort(
         val args = JSONObject(encoded).put("target", attempt.target)
             .put("submissionId", attempt.submission).put("attemptId", attempt.attempt)
         return lane.submit(ActionLane.Job(proof, attempt, toggle, deadline, {
-            !closed && reply != null && turn == expectedTurn && page.url == url &&
+            !closed && reply != null && turn == expectedTurn && page.address == url &&
                 page.isAttachedToWindow && hidden()
         }, { lease, finish ->
             check(active == null)
@@ -400,7 +421,7 @@ internal class WebsitePort(
                 fun dispatch(current: OwnerGate.Proof?) {
                     if (!wanted()) return
                     val left = deadline - android.os.SystemClock.elapsedRealtime()
-                    if (current !== proof || closed || page.url != url || turn != expectedTurn || !hidden() ||
+                    if (current !== proof || closed || page.address != url || turn != expectedTurn || !hidden() ||
                         !page.isAttachedToWindow || left <= 0) finish(null)
                     else call("invoke", JSONObject().put("command", attempt.command).put("args", args.put("receipt", id))
                         .put("before", System.currentTimeMillis() + left), id)
@@ -435,7 +456,7 @@ internal class WebsitePort(
      * when it has to end.
      */
     private fun startOver(action: Execution): Boolean {
-        fun stands() = active === action && action.lease.live() && action.url == page.url && action.turn == turn && hidden()
+        fun stands() = active === action && action.lease.live() && action.url == page.address && action.turn == turn && hidden()
         if (action.rounds == ROUNDS || !stands() || !action.lease.giveBack()) return false
         action.rounds++
         action.index = 0
@@ -504,7 +525,7 @@ internal class WebsitePort(
         val next = view.getLong("n") + base
         scope.launch {
             // The page answers before the WebView has reported its new address to this process.
-            withTimeoutOrNull(1000) { while (page.url != url && turn <= next) delay(16) }
+            withTimeoutOrNull(1000) { while (page.address != url && turn <= next) delay(16) }
             if (visiting !== visit) return@launch
             if (visit.generation != generation) return@launch endVisit(visit, null)
             if (turn > next) return@launch checkVisit(visit)
@@ -535,7 +556,7 @@ internal class WebsitePort(
             if (visiting !== visit) return null
             if (visit.generation != generation || !acceptsInput || !visit.wanted()) endVisit(visit, null)
             // The WebView can know of a new address before the page has said so.
-            else if (turn > reached || page.url != url) checkVisit(visit)
+            else if (turn > reached || page.address != url) checkVisit(visit)
             else return Unit
             return null
         }
@@ -555,7 +576,7 @@ internal class WebsitePort(
 
     private fun authorize(params: JSONObject, trusted: Boolean): Boolean {
         val action = active ?: return false
-        if (action.readId != null || action.id != params.optString("callId") || action.url != page.url ||
+        if (action.readId != null || action.id != params.optString("callId") || action.url != page.address ||
             action.turn != turn || !hidden()) return false
         if (!trusted) {
             val step = params.optInt("completedSteps", -1)
@@ -582,12 +603,12 @@ internal class WebsitePort(
      * them here and tells it their names and types. Their bytes go out only after the page reported
      * the step and the action was allowed it, because the website could see them from then on.
      */
-    private suspend fun answerFiles(request: Long, params: JSONObject, channel: JavaScriptReplyProxy) {
+    private suspend fun answerFiles(request: Long, params: JSONObject, channel: DocumentReply) {
         val action = active
         val ids = params.optJSONArray("ids")?.let { list -> (0 until list.length()).map(list::optString) }.orEmpty()
         var lent: Lent? = null
         fun current() = lent?.live?.invoke() != false && action?.lease?.live() == true && !closed && reply === channel && active === action && action.readId == null &&
-            action.id == params.optString("callId") && action.url == page.url && action.turn == turn && hidden()
+            action.id == params.optString("callId") && action.url == page.address && action.turn == turn && hidden()
         var result: JSONObject? = null
         if (action != null && current()) {
             if (params.optBoolean("describe")) {
@@ -618,7 +639,7 @@ internal class WebsitePort(
     }
 
     @android.annotation.SuppressLint("RequiresFeature") // The page asks only when its hello offered this.
-    private suspend fun postFiles(picked: List<PageFile>, channel: JavaScriptReplyProxy, current: () -> Boolean): Boolean {
+    private suspend fun postFiles(picked: List<PageFile>, channel: DocumentReply, current: () -> Boolean): Boolean {
         val token = ++serial
         // The page knows these messages by how they start, so the type is written first.
         fun text(type: String, body: JSONObject = JSONObject()) = """{"type":"$type",""" + body.put("token", token).toString().drop(1)
@@ -668,16 +689,16 @@ internal class WebsitePort(
             val value = params.optJSONObject("value")
             val revision = value?.opt("revision") as? String
             val accepted = value?.opt("accepted") as? Boolean
-            val matches = params.optBoolean("ok") && action.url == page.url && action.turn == turn &&
+            val matches = params.optBoolean("ok") && action.url == page.address && action.turn == turn &&
                 value?.opt("target") == attempt.target && value.opt("submissionId") == attempt.submission &&
                 value.opt("attemptId") == attempt.attempt && revision?.toULongOrNull() != null && accepted != null
             // WebView can acknowledge input before the document processes it.
             // Retry only the independent read, never the browser action.
             if (!matches && params.optBoolean("ok") && revision == attempt.beforeRevision &&
-                action.retries < 3 && action.url == page.url && action.turn == turn && hidden()) {
+                action.retries < 3 && action.url == page.address && action.turn == turn && hidden()) {
                 action.readId = ""
                 main.postDelayed({
-                    if (active === action && action.url == page.url && action.turn == turn && hidden())
+                    if (active === action && action.url == page.address && action.turn == turn && hidden())
                         readEvidence(action)
                 }, 50L shl action.retries++)
                 return true
@@ -699,7 +720,7 @@ internal class WebsitePort(
         if (away && redrawn && startOver(action)) return true
         if (failed) action.lease.giveBack()
         if (action.reader != null && params.optBoolean("ok") && action.lease.inputPossible &&
-            action.url == page.url && action.turn == turn && hidden()) {
+            action.url == page.address && action.turn == turn && hidden()) {
             readEvidence(action)
         } else {
             active = null
@@ -793,14 +814,14 @@ internal class WebsitePort(
         if (stale) replaceDocument()
         if (!acceptsProof || account != null || restarting || stale) return done(null)
         if (reset) lockAccount()
-        val url = page.url
+        val url = page.address
         if (reply == null || url == null) return done(null)
         val incarnation = generation
         val expectedTurn = turn
         scope.launch {
             try {
                 if (!observe(url, expectedTurn) || generation != incarnation || turn != expectedTurn ||
-                    !acceptsProof || account != null || reply == null || page.url != url) return@launch done(null)
+                    !acceptsProof || account != null || reply == null || page.address != url) return@launch done(null)
                 beginProof(gate, url, done)
             } catch (_: Exception) { done(null) }
         }
@@ -925,14 +946,14 @@ internal class WebsitePort(
         lockAccount()
         if (restarting || !acceptsProof) return
         restarting = true
-        page.reload()
+        page.refreshPage()
     }
 
     private suspend fun finishAccount(params: JSONObject): Boolean {
         val pending = account ?: return false
         if (params.optString("callId") != pending.call) return false
         val gate = checkNotNull(owner)
-        if (!acceptsProof || page.url != pending.url || pending.challenge.turn != turn ||
+        if (!acceptsProof || page.address != pending.url || pending.challenge.turn != turn ||
             !params.optBoolean("ok") || android.os.SystemClock.elapsedRealtime() >= pending.expires) {
             lockAccount()
             return true
@@ -956,7 +977,7 @@ internal class WebsitePort(
                 completeProof(pending, null)
                 throw error
             }
-            if (result.has("transportError") || !gate.accepts(proof) || !acceptsProof || page.url != pending.url) {
+            if (result.has("transportError") || !gate.accepts(proof) || !acceptsProof || page.address != pending.url) {
                 if (gate.accepts(proof)) gate.invalidate()
                 completeProof(pending, null)
                 return true
@@ -995,14 +1016,14 @@ internal class WebsitePort(
 
     private suspend fun observe(url: String, next: Long): Boolean {
         val uri = Uri.parse(url)
-        if ("${uri.scheme}://${uri.encodedAuthority}" != origin || page.url != url || next < turn) return false
+        if ("${uri.scheme}://${uri.encodedAuthority}" != origin || page.address != url || next < turn) return false
         // Every batch of rows names its address, and most name the one already told.
         if (url == told && next == turn) return true
         val event = JSONObject().put("kind", "observed").put("generation", generation)
             .put("turn", next).put("url", if (bridge.remote == null) url else opaque(url))
         val incarnation = generation
         if (JSONObject(bridge.report(context, event.toString())).has("transportError") ||
-            closed || incarnation != generation || page.url != url || next < turn) return false
+            closed || incarnation != generation || page.address != url || next < turn) return false
         if (turn != next) lockAccount()
         if (turn != next) watches.values.forEach {
             it.pending?.let(main::removeCallbacks)
@@ -1069,7 +1090,7 @@ internal class WebsitePort(
         }
     }
 
-    private suspend fun receive(message: JSONObject, channel: JavaScriptReplyProxy) {
+    private suspend fun receive(message: JSONObject, channel: DocumentReply) {
         if (message.getString("type") == "hello") {
             if (bridge.remote != null && reply == null) {
                 val incarnation = generation
@@ -1086,7 +1107,7 @@ internal class WebsitePort(
             binding.put("url", bound)
             binding.getJSONObject("limits").put("trustedInput", dispatchInput != null)
                 .put("accountReader", owner?.approvedReader)
-                .put("pageFiles", files != null && WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_ARRAY_BUFFER))
+                .put("pageFiles", page is WebView && files != null && WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_ARRAY_BUFFER))
             channel.postMessage(binding.put("generation", generation).toString())
             watches.forEach { (id, watch) -> open(id, watch.spec) }
             return
@@ -1136,7 +1157,7 @@ internal class WebsitePort(
         val incarnation = generation
         fun current() = !closed && generation == incarnation && reply == null
         repeat(GREETINGS) {
-            val url = page.url ?: message.getString("url")
+            val url = page.address ?: message.getString("url")
             // The page went to another site, and the next document speaks for itself.
             if (Uri.parse(url).let { "${it.scheme}://${it.encodedAuthority}" } != origin) return null
             if (observe(url, base)) return url.takeIf { current() }
@@ -1258,7 +1279,6 @@ internal class WebsitePort(
         bridge.detach(context, this)
         main.removeCallbacksAndMessages(null)
         watches.clear()
-        injection.remove()
-        WebViewCompat.removeWebMessageListener(page, name)
+        uninstall()
     }
 }

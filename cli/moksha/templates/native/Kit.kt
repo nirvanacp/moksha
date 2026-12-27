@@ -119,6 +119,14 @@ fun Label(text: String, modifier: Modifier = Modifier, size: Int = 15, color: Co
 
 // ---- Controls -------------------------------------------------------------
 
+@Composable
+fun SettingsGear(modifier: Modifier = Modifier, open: () -> Unit) {
+    Box(modifier.size(48.dp).clip(CircleShape).clickable(role = Role.Button, onClick = open)
+        .semantics { contentDescription = "Moksha Settings" }, contentAlignment = Alignment.Center) {
+        Label("⚙︎", Modifier.clearAndSetSemantics {}, size = 26)
+    }
+}
+
 enum class Tone { MAIN, SOFT, PLAIN }
 
 /** One button for every action with words. MAIN is the one next step on a screen. */

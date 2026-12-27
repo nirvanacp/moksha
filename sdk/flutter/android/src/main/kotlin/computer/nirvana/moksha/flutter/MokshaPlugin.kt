@@ -33,6 +33,10 @@ class MokshaPlugin : FlutterPlugin, ActivityAware, MethodChannel.MethodCallHandl
             return result.success(null)
         }
         if (owner !is ToolkitHost) return result.error("unavailable", null, null)
+        if (call.method == "showSettings") {
+            computer.nirvana.moksha.runtime.MokshaSettings.show(owner)
+            return result.success(null)
+        }
         val payload = call.arguments as? String ?: return result.error("invalidInput", null, null)
         if (call.method == "open") {
             // A Dart hot restart keeps the plugin but loses its previous listeners.

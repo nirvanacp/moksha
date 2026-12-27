@@ -19,12 +19,12 @@ import androidx.core.view.ViewCompat
 import computer.nirvana.moksha.runtime.DebugControls.Choice
 
 /** Shell Solarized and Dark tokens from settings/Brand.kt, independent of the applet's theme. */
-private enum class MenuColors(val paper: Int, val card: Int, val ink: Int, val muted: Int, val accent: Int) {
+internal enum class MenuColors(val paper: Int, val card: Int, val ink: Int, val muted: Int, val accent: Int) {
     SOLARIZED(0xfffbf7ef.toInt(), 0xffffffff.toInt(), 0xff1e1419.toInt(), 0xff5e5157.toInt(), 0xff5e1a14.toInt()),
     DARK(0xff111113.toInt(), 0xff1a1a1d.toInt(), 0xfff4f4f5.toInt(), 0xffa1a1aa.toInt(), 0xffefa37f.toInt())
 }
 
-internal fun showActions(activity: Activity, title: String, message: String, choices: List<Choice>, shortcuts: Boolean = false) {
+internal fun showActions(activity: Activity, title: String, message: String, choices: List<Choice>) {
     val config = activity.applicationContext.resources.configuration
     val dark = config.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
     val colors = if (dark) MenuColors.DARK else MenuColors.SOLARIZED
@@ -76,7 +76,6 @@ internal fun showActions(activity: Activity, title: String, message: String, cho
             setPadding(dp(16), dp(12), dp(16), dp(12))
             setOnClickListener { select() }
         }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = dp(6) })
-        if (shortcuts) ViewCompat.addAccessibilityAction(heading, choice.title) { _, _ -> select(); true }
     }
     body.addView(Button(context, null, android.R.attr.borderlessButtonStyle).apply {
         setText(android.R.string.cancel)
