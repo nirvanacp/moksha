@@ -9,11 +9,11 @@ The rules in **Devices** of the Moksha `AGENTS.md` always apply: one emulator pe
 
 ## Before the first change
 
-Within authorized scope identify the assigned device, installed variants, version codes, intended changes and final inventory. Match the exact application ID from the default build. Do not inspect production without explicit permission. Ask separately for each phone operation and before any data loss under the root rules. Keep temporary checks identifiable. At completion compare the authorized inventory to the intended state, remove temporary installs within permissions and report retained apps and any outstanding cleanup.
+Within authorized scope identify the assigned device, installed variants, version codes, intended changes and final inventory. Match the exact application ID from the default build. Do not inspect production without explicit permission. For phone approvals and checks before each update, follow [The physical phone](../../../AGENTS.md#the-physical-phone). Ask before any data loss. Keep temporary checks identifiable. At completion compare the authorized inventory to the intended state, remove temporary installs within permissions and report retained apps and any outstanding cleanup.
 
 ## 1. Reserve capacity before starting an emulator
 
-Run at most **three Android emulators per host** across all threads and worktrees. Count every running or starting Android emulator, including offline ones and AVDs outside Moksha. Powered-off AVDs and physical devices do not count. A phone requires an explicit request and separate approval for each install, upgrade or removal.
+Run at most **three Android emulators per host** across all threads and worktrees. Count every running or starting Android emulator, including offline ones and AVDs outside Moksha. Powered-off AVDs and physical devices do not count.
 
 1. Call `device_list`. Reuse your own running emulator. A handoff name alone does not establish ownership of a booted device. If more than three are already running, report the excess and defer new starts. Never stop another thread's emulator.
 2. Before cleanup, creation or any start (including a restart), serialize these steps on the device host. Run `mkdir "$HOME/.android/.moksha-emulator-start"` once. Only the thread whose command succeeds holds the lock. If it already exists, continue independent work and retry later. Never remove another thread's lock. Report a suspected abandoned lock to the developer.
