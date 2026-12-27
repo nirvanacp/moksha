@@ -120,7 +120,13 @@ Start computer backends only on request. Never interrupt or reconfigure shared b
 
 ### The physical phone
 
-Use physical devices only on explicit request in the current task. Ask with the question tool for each install, upgrade or removal and explain why. Respect the same data protections. If no emulator works report the blocker, never fall back to a phone.
+Use a physical device only on explicit request in the current task. If no emulator works, report the blocker. Never fall back to a phone.
+
+Before the first install or upgrade, use the question tool to name the phone, Dev application ID, intended build and reason. Offer a choice between this operation alone and approval for the rest of this task. Explain that task approval covers the requested operation and later in-place Dev upgrades and reinstalls that preserve data and sessions. Honor explicit approval already given for that scope. Repeated one-time approvals never imply ongoing consent.
+
+Before each update, verify the device serial, application ID and signing certificate against the approved target and installed app. Check for a downgrade or risk to data or sessions. Report each installed build. A new commit alone needs no new question under task approval. Keep that approval through context compaction while its scope remains clear. It ends on revocation or task completion.
+
+Stop and ask separately for a new device, package, fresh install, signer change, downgrade, removal or risk of data or session loss. If you cannot verify the scope, stop and clarify. Follow the data protections above. Task approval never covers production.
 
 ## Version control
 
