@@ -158,6 +158,13 @@ class WebsiteStage(private val activity: Activity, private val controls: Browser
         return { visit.abandon(caller) }
     }
 
+    /** Requests local browser audio muting or restoration. False means unconfirmed. */
+    fun setAudioMuted(muted: Boolean): Boolean {
+        if (closed) return false
+        val links = listOfNotNull(opening, shown, leaving, failed).mapNotNull { it.link?.view }
+        return layer.setAudioMuted(muted, links)
+    }
+
     /** Answers false for anything but a web address. The result gives up on a page that is still opening. */
     fun link(url: String, style: SheetStyle, wanted: () -> Boolean = { true }, done: (Boolean) -> Unit): () -> Unit {
         check(!closed)
@@ -169,6 +176,11 @@ class WebsiteStage(private val activity: Activity, private val controls: Browser
         if (shown != null) cover()
         cancel()
         val page = LinkPage(activity, profile, address, links)
+        if (!layer.inheritAudioPolicy(page.view)) {
+            page.close()
+            done(false)
+            return {}
+        }
         page.view.setBackgroundColor(look(style).paper)
         page.frame.setBackgroundColor(look(style).paper)
         hide(page.view)

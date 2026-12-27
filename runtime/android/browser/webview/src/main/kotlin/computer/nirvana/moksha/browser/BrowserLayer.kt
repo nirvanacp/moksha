@@ -22,6 +22,8 @@ import androidx.annotation.ColorInt
 import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
+import androidx.webkit.WebViewCompat
+import androidx.webkit.WebViewFeature
 import computer.nirvana.moksha.NetBlock
 
 /** Whether a page is part of the applet's own layout, and who gets its touches. */
@@ -169,6 +171,29 @@ class BrowserLayer private constructor(
     /** Kept across a replaced document. A visit to the site covers it for a while. */
     @Volatile internal var inPlace = InPlace.NO
         private set
+    private var audioMuted = false
+
+    internal fun setAudioMuted(muted: Boolean, links: List<WebView>): Boolean {
+        checkMain()
+        if (closed || !WebViewFeature.isFeatureSupported(WebViewFeature.MUTE_AUDIO)) return false
+        audioMuted = muted
+        val pages = (listOfNotNull(active, popup?.view) + links).distinct()
+        var confirmed = pages.isNotEmpty()
+        for (view in pages) {
+            if (!applyAudioPolicy(view)) confirmed = false
+        }
+        return confirmed
+    }
+
+    private fun applyAudioPolicy(view: WebView): Boolean = try {
+        WebViewCompat.setAudioMuted(view, audioMuted)
+        WebViewCompat.isAudioMuted(view) == audioMuted
+    } catch (_: RuntimeException) {
+        false
+    }
+
+    internal fun inheritAudioPolicy(view: WebView): Boolean = !audioMuted || applyAudioPolicy(view)
+
     private var autoplay = false
     internal val sheet = AppletSheet(activity, foreground, background)
     private var active: WebView? = null
@@ -239,6 +264,7 @@ class BrowserLayer private constructor(
         try {
             // The caller installs its profile and settings before the first other WebView call.
             configure(next)
+            check(inheritAudioPolicy(next)) { "Could not mute replacement browser" }
             next.webViewClient = object : WebViewClient() {
                 override fun onPageStarted(view: WebView, url: String, favicon: android.graphics.Bitmap?) {
                     if (view !== active) return
@@ -323,6 +349,10 @@ class BrowserLayer private constructor(
                 val hit = view.hitTestResult
                 val link = hit.extra?.takeIf { hit.type == WebView.HitTestResult.SRC_ANCHOR_TYPE && secure(it) }
                 val next = SitePopup(root.context, configure, windows, link)
+                if (!inheritAudioPolicy(next.view)) {
+                    next.close()
+                    return false
+                }
                 popup = next
                 next.view.setBackgroundColor(android.graphics.Color.WHITE)
                 next.view.visibility = View.INVISIBLE

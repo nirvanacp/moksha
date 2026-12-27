@@ -195,6 +195,11 @@ class EmbeddedRuntime @JvmOverloads constructor(
         internal val actions = mutableMapOf<String, SiteActions>()
         internal val ports = mutableMapOf<String, WebsitePort>()
 
+        fun setAudioMuted(context: String, muted: Boolean): Boolean {
+            check(Looper.myLooper() == Looper.getMainLooper())
+            return layers[context]?.stage?.setAudioMuted(muted) ?: false
+        }
+
         fun place(context: String, place: PagePlace): Boolean {
             check(Looper.myLooper() == Looper.getMainLooper())
             val surface = layers[context] ?: return false

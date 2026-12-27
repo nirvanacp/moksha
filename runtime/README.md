@@ -39,9 +39,13 @@ Only a user gesture on the visible site can open a window. For a plain HTTPS anc
 
 A different destination, a form that starts loading directly or a timeout keeps the separate window. Without a qualifying anchor the window appears immediately. It shares the site's profile and has no page module, bridge or nested windows. Back dismisses it. Use [openLink](../sdk/README.md#website-sessions) when the applet needs an isolated browser.
 
+## Browser audio
+
+On WebView providers supporting `MUTE_AUDIO`, a mounted context can mute its site, popup and outside link. New pages in that mount inherit the setting, including after renderer replacement. Unmounting ends the policy. A provider without support returns false. The runtime never restores sound on resume or navigation. Browser output and the website's own playback state are separate.
+
 ## Protected media
 
-The applet WebView denies identifier requests unless the player opts in with `SiteOptions.protectedMedia`. Both the request and the top page must match the exact HTTPS start origin. A covered request waits until the site is visible and the window resumes. Only the person using the applet can grant the request. Navigation cancels it. Covering or pausing an open prompt cancels it too. Mixed permissions, concurrent requests and popups are refused. Consent does not establish playback rights.
+The applet WebView denies identifier requests unless the player opts in with `SiteOptions.protectedMedia`. Both the request and the top page must match the exact HTTPS start origin. A covered request waits until the site is visible and the window resumes. Only the person using the applet can grant the request. Loading a new document cancels it. Covering or pausing an open prompt cancels it too. Mixed permissions, concurrent requests and popups are refused. Consent does not establish playback rights.
 
 ## Optional session operations
 

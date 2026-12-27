@@ -89,6 +89,9 @@ class Session private constructor(private val client: NativeSession, private val
      * other context fails with `invalidInput`. Prove the account again after the next mount.
      */
     fun unmount(context: String): CompletableFuture<Boolean> = client.unmount(context)
+    /** Requests local browser audio muting or restoration. False means unconfirmed. */
+    fun setAudioMuted(context: String, muted: Boolean): CompletableFuture<Boolean> = client.setAudioMuted(context, muted)
+
     /**
      * Draws a mounted page inside the applet's own layout, or covers it again. The applet sizes and
      * clips the container it mounted the page in.

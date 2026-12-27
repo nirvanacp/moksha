@@ -137,6 +137,8 @@ interface RuntimeWindow {
      * [wanted] is false.
      */
     fun openPath(context: String, path: String, back: Boolean, wanted: () -> Boolean, done: (Boolean) -> Unit): () -> Unit
+    /** Change only this context's local browser audio. False means output is unconfirmed. */
+    fun setAudioMuted(context: String, muted: Boolean): Boolean = false
     /** Returns false for a context without a page. */
     fun place(context: String, place: PagePlace): Boolean = false
     /** Runs one of the page module's controls and answers with its JSON, or null when it could not run. */

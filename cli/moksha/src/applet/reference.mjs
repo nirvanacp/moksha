@@ -37,7 +37,7 @@ export function generateReference(root) {
     const java = target === 'java';
     const source = read(file);
     const groups = {
-      Session: 'mount unmount place control observe verifyAccount perform lookup actionRevision markReviewed navigate back loadPath openPath showWebsite openLink diagnostic get put call onSignal close',
+      Session: 'mount unmount place setAudioMuted control observe verifyAccount perform lookup actionRevision markReviewed navigate back loadPath openPath showWebsite openLink diagnostic get put call onSignal close',
       Subscription: 'refresh setVisibleRange close',
       ActionHandle: java ? 'cancel' : 'await cancel',
     };
