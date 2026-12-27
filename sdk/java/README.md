@@ -14,6 +14,8 @@ Save the full `Submission` before `session.perform`. Follow [receipt recovery](.
 
 ## Temporary pages and files
 
+Use `new SiteOptions(false, null, true)` only for a player that needs a protected media identifier. The default is off. A covered request waits until the site is visible in a resumed window. Both origins must match the [HTTPS start origin](../../runtime/README.md#protected-media).
+
 For a [desktop layout](../README.md#mount-a-desktop-page), pass `new SiteOptions(false, new DesktopPage())` between the color and error callback in `mount`. Both types are in `computer.nirvana.moksha.runtime`. Only a lazy context accepts `session.unmount(context)`. If the future resolves to false, dismiss any site, link or failure notice. Wait for the visit to close, cover the page and let any running action finish before trying again. Verify the account after remounting.
 
 Use `session.openPath(context, path, true)` for [same-document Back](../README.md#move-within-a-site). Supply the expected previous path and query. A false result can mean the page moved without proof.

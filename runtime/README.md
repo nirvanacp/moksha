@@ -39,8 +39,12 @@ Only a user gesture on the visible site can open a window. For a plain HTTPS anc
 
 A different destination, a form that starts loading directly or a timeout keeps the separate window. Without a qualifying anchor the window appears immediately. It shares the site's profile and has no page module, bridge or nested windows. Back dismisses it. Use [openLink](../sdk/README.md#website-sessions) when the applet needs an isolated browser.
 
+## Protected media
+
+The applet WebView denies identifier requests unless the player opts in with `SiteOptions.protectedMedia`. Both the request and the top page must match the exact HTTPS start origin. A covered request waits until the site is visible and the window resumes. Only the person using the applet can grant the request. Navigation cancels it. Covering or pausing an open prompt cancels it too. Mixed permissions, concurrent requests and popups are refused. Consent does not establish playback rights.
+
 ## Optional session operations
 
-Both providers handle [Kotlin session operations](../sdk/README.md#kotlin-sessions) inside the applet. The provider interface preserves ordinary attachment and mounting when no profile or custom options are requested.
+Both providers handle [Kotlin and Java session operations](../sdk/README.md#kotlin-and-java-sessions) inside the applet. The provider interface preserves ordinary attachment and mounting when no profile or custom options are requested.
 
 A provider that inherits the defaults rejects named profiles, profile removal and nondefault `SiteOptions` with `FailureCode.incompatible`. Never silently substitute the ordinary profile. The defaults return false for `place` and `flushProfile` and null for `accountScope` and `control`. The client maps a null control reply to `FailureCode.unavailable`.
