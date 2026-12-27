@@ -363,14 +363,22 @@ class EmbeddedRuntime @JvmOverloads constructor(
                     configure, retire, navigation, popups, mediaOrigin) {
                     controls.hide()
                     if (recover != null) {
-                        controls.show(R.string.moksha_lost, R.string.moksha_retry) {
-                            val active = layers[context]?.layer ?: return@show
-                            if (!active.closed && !active.available) {
-                                browserEvent(context, DebugStage.RETRY)
+                        fun retry() {
+                            val active = layers[context]?.layer ?: return
+                            if (active.closed || active.available) return
+                            browserEvent(context, DebugStage.RETRY)
+                            try {
                                 active.replace()
-                                recover(active.page)
+                            } catch (_: RuntimeException) {
+                                // replace retires the failed view, including a view that cannot inherit mute.
+                                if (!active.closed && !active.available) {
+                                    controls.show(R.string.moksha_lost, R.string.moksha_retry, ::retry)
+                                }
+                                return
                             }
+                            recover(active.page)
                         }
+                        controls.show(R.string.moksha_lost, R.string.moksha_retry, ::retry)
                     }
                     browserEvent(context, DebugStage.CRASH)
                     onLost()

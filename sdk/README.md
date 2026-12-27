@@ -153,7 +153,7 @@ Kotlin and Java support page placement and playback controls with either provide
 
 For protected playback, pass `SiteOptions(protectedMedia = true)` in Kotlin or `new SiteOptions(false, null, true)` in Java. This is off by default. A covered request waits for a visible site in a resumed window. Offer a way to open the player. See [permission limits](../runtime/README.md#protected-media).
 
-Use `session.setAudioMuted(context, true)` to silence local browser output. Kotlin suspends and Java returns a future. False means that the provider could not confirm the change. Muting does not pause a stream, stop data use or affect remote playback. Request pause separately. Show a visible muted state, and pass false only after a deliberate user action. See [browser audio](../runtime/README.md#browser-audio).
+Use `session.setAudioMuted(context, true)` to silence local browser output. Kotlin suspends and Java returns a future. False means that the provider could not confirm the change. Muting does not pause a stream, stop data use or affect remote playback. Request pause separately. Show a visible muted state, and pass false only after a deliberate user action. A new mount starts audible. Keep mute intent in applet state across recreation. If it is set, request mute again after mounting and wait for confirmation before allowing playback. See [browser audio](../runtime/README.md#browser-audio).
 
 If the player needs to start without a page gesture, pass `SiteOptions(autoplay = true)` in Kotlin or `new SiteOptions(true)` in Java to `session.mount`. This option defaults to false and applies only while the page is in place. Covering a page does not issue a pause.
 
