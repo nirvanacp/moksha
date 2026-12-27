@@ -40,6 +40,7 @@ internal class Attached(private val assets: EmbeddedAssets, private val window: 
                        error: (String) -> Unit) {
         assets.mount(window, context, container, foreground, color, options, error).start()
     }
+    override fun setAudioMuted(context: String, muted: Boolean) = window.setAudioMuted(context, muted)
     override fun place(context: String, place: PagePlace) = window.place(context, place)
     override fun control(context: String, name: String, arguments: String, done: (String?) -> Unit) =
         window.control(context, name, arguments, done)

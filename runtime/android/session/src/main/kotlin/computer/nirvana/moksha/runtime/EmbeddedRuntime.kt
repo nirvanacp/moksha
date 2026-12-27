@@ -195,6 +195,11 @@ class EmbeddedRuntime @JvmOverloads constructor(
         internal val actions = mutableMapOf<String, SiteActions>()
         internal val ports = mutableMapOf<String, WebsitePort>()
 
+        fun setAudioMuted(context: String, muted: Boolean): Boolean {
+            check(Looper.myLooper() == Looper.getMainLooper())
+            return layers[context]?.stage?.setAudioMuted(muted) ?: false
+        }
+
         fun place(context: String, place: PagePlace): Boolean {
             check(Looper.myLooper() == Looper.getMainLooper())
             val surface = layers[context] ?: return false
@@ -352,17 +357,28 @@ class EmbeddedRuntime @JvmOverloads constructor(
             val controls = BrowserControls(activity)
             container.addView(controls, -1, -1)
             try {
-                val layer = BrowserLayer.attach(activity, controls.content, foreground, background, configure, retire, navigation, popups) {
+                val mediaOrigin = startUrls[context]?.takeIf { options.protectedMedia && it.scheme == "https" }
+                    ?.let { "https://" + it.rawAuthority }
+                val layer = BrowserLayer.attach(activity, controls.content, foreground, background,
+                    configure, retire, navigation, popups, mediaOrigin) {
                     controls.hide()
                     if (recover != null) {
-                        controls.show(R.string.moksha_lost, R.string.moksha_retry) {
-                            val active = layers[context]?.layer ?: return@show
-                            if (!active.closed && !active.available) {
-                                browserEvent(context, DebugStage.RETRY)
+                        fun retry() {
+                            val active = layers[context]?.layer ?: return
+                            if (active.closed || active.available) return
+                            browserEvent(context, DebugStage.RETRY)
+                            try {
                                 active.replace()
-                                recover(active.page)
+                            } catch (_: RuntimeException) {
+                                // replace retires the failed view, including a view that cannot inherit mute.
+                                if (!active.closed && !active.available) {
+                                    controls.show(R.string.moksha_lost, R.string.moksha_retry, ::retry)
+                                }
+                                return
                             }
+                            recover(active.page)
                         }
+                        controls.show(R.string.moksha_lost, R.string.moksha_retry, ::retry)
                     }
                     browserEvent(context, DebugStage.CRASH)
                     onLost()

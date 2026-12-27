@@ -1,6 +1,8 @@
 package computer.nirvana.moksha.browser
 
 import android.app.Activity
+import android.app.AlertDialog
+import android.webkit.PermissionRequest
 import android.graphics.Canvas
 import android.net.Uri
 import android.os.Handler
@@ -20,6 +22,8 @@ import androidx.annotation.ColorInt
 import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
+import androidx.webkit.WebViewCompat
+import androidx.webkit.WebViewFeature
 import computer.nirvana.moksha.NetBlock
 
 /** Whether a page is part of the applet's own layout, and who gets its touches. */
@@ -35,7 +39,8 @@ class BrowserLayer private constructor(
     private val navigation: WebViewClient?,
     private val onLost: () -> Unit,
     private val retire: () -> Unit,
-    private val popups: ((WebView) -> Unit)?
+    private val popups: ((WebView) -> Unit)?,
+    private val mediaOrigin: String?
 ) : DefaultLifecycleObserver, AutoCloseable {
     companion object {
         /** How long the window has to be still, in milliseconds, before a covered site may take part in a frame. */
@@ -50,6 +55,7 @@ class BrowserLayer private constructor(
             retire: () -> Unit,
             navigation: WebViewClient? = null,
             popups: ((WebView) -> Unit)? = null,
+            mediaOrigin: String? = null,
             onLost: () -> Unit = {}
         ): BrowserLayer {
             checkMain()
@@ -58,7 +64,7 @@ class BrowserLayer private constructor(
             require(lifecycle.currentState != Lifecycle.State.DESTROYED)
             require(container.childCount == 0 && foreground.parent == null && foreground !== container)
             require(background ushr 24 == 255) { "The foreground must have an opaque backing" }
-            val layer = BrowserLayer(activity, lifecycle, foreground, background, configure, navigation, onLost, retire, popups)
+            val layer = BrowserLayer(activity, lifecycle, foreground, background, configure, navigation, onLost, retire, popups, mediaOrigin)
             try {
                 container.addView(layer.root, -1, -1)
                 lifecycle.addObserver(layer)
@@ -165,6 +171,29 @@ class BrowserLayer private constructor(
     /** Kept across a replaced document. A visit to the site covers it for a while. */
     @Volatile internal var inPlace = InPlace.NO
         private set
+    private var audioMuted = false
+
+    internal fun setAudioMuted(muted: Boolean, links: List<WebView>): Boolean {
+        checkMain()
+        if (closed || !WebViewFeature.isFeatureSupported(WebViewFeature.MUTE_AUDIO)) return false
+        audioMuted = muted
+        val pages = (listOfNotNull(active, popup?.view) + links).distinct()
+        var confirmed = pages.isNotEmpty()
+        for (view in pages) {
+            if (!applyAudioPolicy(view)) confirmed = false
+        }
+        return confirmed
+    }
+
+    private fun applyAudioPolicy(view: WebView): Boolean = try {
+        WebViewCompat.setAudioMuted(view, audioMuted)
+        WebViewCompat.isAudioMuted(view) == audioMuted
+    } catch (_: RuntimeException) {
+        false
+    }
+
+    internal fun inheritAudioPolicy(view: WebView): Boolean = !audioMuted || applyAudioPolicy(view)
+
     private var autoplay = false
     internal val sheet = AppletSheet(activity, foreground, background)
     private var active: WebView? = null
@@ -235,9 +264,11 @@ class BrowserLayer private constructor(
         try {
             // The caller installs its profile and settings before the first other WebView call.
             configure(next)
+            check(inheritAudioPolicy(next)) { "Could not mute replacement browser" }
             next.webViewClient = object : WebViewClient() {
                 override fun onPageStarted(view: WebView, url: String, favicon: android.graphics.Bitmap?) {
                     if (view !== active) return
+                    cancelMedia()
                     progress.started()
                     navigation?.onPageStarted(view, url, favicon)
                     arrived?.invoke(url)
@@ -295,6 +326,22 @@ class BrowserLayer private constructor(
     private fun openWindows(site: WebView, configure: (WebView) -> Unit) {
         site.settings.setSupportMultipleWindows(true)
         site.webChromeClient = object : WebChromeClient() {
+            override fun onPermissionRequest(request: PermissionRequest) {
+                val resource = PermissionRequest.RESOURCE_PROTECTED_MEDIA_ID
+                val origin = mediaOrigin
+                if (origin == null || !request.resources.contentEquals(arrayOf(resource)) ||
+                    mediaRequest != null || !canRequestMedia(site, request, origin)) {
+                    request.deny()
+                    return
+                }
+                mediaRequest = request
+                showMediaPrompt()
+            }
+
+            override fun onPermissionRequestCanceled(request: PermissionRequest) {
+                if (mediaRequest === request) cancelMedia(deny = false)
+            }
+
             override fun onCreateWindow(view: WebView, dialog: Boolean, gesture: Boolean, result: Message): Boolean {
                 // Only a person looking at the site may send it elsewhere or open a window.
                 if (view !== active || closed || popup != null || !gesture || !front ||
@@ -302,6 +349,10 @@ class BrowserLayer private constructor(
                 val hit = view.hitTestResult
                 val link = hit.extra?.takeIf { hit.type == WebView.HitTestResult.SRC_ANCHOR_TYPE && secure(it) }
                 val next = SitePopup(root.context, configure, windows, link)
+                if (!inheritAudioPolicy(next.view)) {
+                    next.close()
+                    return false
+                }
                 popup = next
                 next.view.setBackgroundColor(android.graphics.Color.WHITE)
                 next.view.visibility = View.INVISIBLE
@@ -312,6 +363,48 @@ class BrowserLayer private constructor(
                 return true
             }
         }
+    }
+
+    private var mediaRequest: PermissionRequest? = null
+    private var mediaDialog: AlertDialog? = null
+
+    private fun canRequestMedia(site: WebView, request: PermissionRequest, origin: String): Boolean {
+        if (closed || site !== active || popup != null || !site.isAttachedToWindow) return false
+        val top = Uri.parse(site.url ?: return false)
+        return top.scheme == "https" && request.origin.scheme == "https" &&
+            "https://" + top.encodedAuthority == origin &&
+            "https://" + request.origin.encodedAuthority == origin
+    }
+
+    // A player can ask while its first document is still behind the applet.
+    private fun showMediaPrompt() {
+        val request = mediaRequest ?: return
+        if (!front || mediaDialog != null || !lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) return
+        val site = active ?: return cancelMedia()
+        val origin = mediaOrigin ?: return cancelMedia()
+        if (!site.isShown || !canRequestMedia(site, request, origin)) return cancelMedia()
+        val resource = PermissionRequest.RESOURCE_PROTECTED_MEDIA_ID
+        mediaDialog = AlertDialog.Builder(root.context)
+            .setMessage(root.context.getString(R.string.moksha_protected_media, origin))
+            .setNegativeButton(android.R.string.cancel) { _, _ -> cancelMedia() }
+            .setPositiveButton(R.string.moksha_allow_once) { _, _ ->
+                if (mediaRequest !== request) return@setPositiveButton
+                mediaRequest = null
+                mediaDialog = null
+                if (front && lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) &&
+                    canRequestMedia(site, request, origin)) request.grant(arrayOf(resource))
+                else request.deny()
+            }
+            .setOnCancelListener { cancelMedia() }
+            .show()
+    }
+
+    private fun cancelMedia(deny: Boolean = true) {
+        val request = mediaRequest ?: return
+        mediaRequest = null
+        mediaDialog?.dismiss()
+        mediaDialog = null
+        if (deny) request.deny()
     }
 
     private fun secure(link: String) = Uri.parse(link).let {
@@ -373,6 +466,7 @@ class BrowserLayer private constructor(
     }
 
     private fun detach(view: WebView, lost: Boolean) {
+        cancelMedia(deny = !lost)
         closePopup()
         active = null
         load?.close()
@@ -446,6 +540,7 @@ class BrowserLayer private constructor(
         page.isFocusable = show
         page.isFocusableInTouchMode = show
         front = show
+        if (show) showMediaPrompt() else if (mediaDialog != null) cancelMedia()
         this.leaving = leaving
         shown()
         if (show) page.requestFocus() else returnToApplet()
@@ -465,6 +560,12 @@ class BrowserLayer private constructor(
     override fun onStart(owner: LifecycleOwner) {
         active?.onResume()
         popup?.view?.onResume()
+    }
+
+    override fun onResume(owner: LifecycleOwner) = showMediaPrompt()
+
+    override fun onPause(owner: LifecycleOwner) {
+        if (mediaDialog != null) cancelMedia()
     }
 
     override fun onStop(owner: LifecycleOwner) {

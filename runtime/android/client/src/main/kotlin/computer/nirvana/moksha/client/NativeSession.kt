@@ -339,6 +339,10 @@ class NativeSession private constructor(
         return result
     }
 
+    /** Requests local browser audio muting or restoration. False means unconfirmed. */
+    fun setAudioMuted(context: String, muted: Boolean): CompletableFuture<Boolean> =
+        onWindow { it.complete(window.setAudioMuted(context, muted)) }
+
     /** Draws a mounted page in the applet's own layout, or covers it again. */
     fun place(context: String, place: PagePlace): CompletableFuture<Boolean> =
         onWindow { it.complete(window.place(context, place)) }

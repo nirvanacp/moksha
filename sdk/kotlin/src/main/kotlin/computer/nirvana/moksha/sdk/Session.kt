@@ -138,6 +138,9 @@ class Session private constructor(private val client: NativeSession, val failure
                       error: (String) -> Unit): Unit = withContext(Dispatchers.Main.immediate) {
         client.mount(context, container, foreground, color, options, error)
     }
+    /** Requests local browser audio muting or restoration. False means unconfirmed. */
+    suspend fun setAudioMuted(context: String, muted: Boolean): Boolean = client.setAudioMuted(context, muted).awaitResult()
+
     /**
      * Draws a mounted page inside the applet's own layout, or covers it again. The applet sizes and
      * clips the container it mounted the page in.

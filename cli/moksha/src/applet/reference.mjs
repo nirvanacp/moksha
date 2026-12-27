@@ -37,12 +37,13 @@ export function generateReference(root) {
     const java = target === 'java';
     const source = read(file);
     const groups = {
-      Session: 'mount unmount place control observe verifyAccount perform lookup actionRevision markReviewed navigate back loadPath openPath showWebsite openLink diagnostic get put call onSignal close',
+      Session: 'mount unmount place setAudioMuted control observe verifyAccount perform lookup actionRevision markReviewed navigate back loadPath openPath showWebsite openLink diagnostic get put call onSignal close',
       Subscription: 'refresh setVisibleRange close',
       ActionHandle: java ? 'cancel' : 'await cancel',
     };
     if (java) {
-      groups.Builder = 'slot restore service open';
+      groups.Builder = 'slot profile restore service open';
+      groups.Session += ' accountScope flushProfile';
       groups.Files = 'pick preview offer release';
       groups.Feed = 'argument field publicCache privateCache';
     } else groups.Session += ' observeObjects open removeProfile accountScope flushProfile pickFiles preview offerFiles release';

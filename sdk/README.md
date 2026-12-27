@@ -18,7 +18,7 @@ The Android SDK and provider bring in the other libraries as needed. The client 
 
 ## Website sessions
 
-Start with `moksha applet kit api --target kotlin --json`. Substitute your target for `kotlin`. For Kotlin and Java, the kit lists both `mount` signatures, page options, placement, controls and file operations. The Kotlin reference also lists the profile calls.
+Start with `moksha applet kit api --target kotlin --json`. Substitute your target for `kotlin`. For Kotlin and Java, the kit lists both `mount` signatures, page options, placement, controls and file operations. Both references list browser profile selection, account scope and flushing. Only Kotlin exposes profile removal.
 
 ### Choose a client for private data
 
@@ -26,8 +26,8 @@ A browser profile can outlive a website sign-in. Before showing private rows, ve
 
 | Operation | Kotlin | [Java](java/README.md) | [Flutter](flutter/README.md) | [React Native](react-native/README.md) |
 | --- | --- | --- | --- | --- |
-| Named profile | `Session.open` with `profile` | Unavailable | Unavailable | Unavailable |
-| Account storage key | `accountScope` | Unavailable | Unavailable | Unavailable |
+| Named profile | `Session.open` with `profile` | `Builder.profile` | Unavailable | Unavailable |
+| Account storage key | `accountScope` | `accountScope` | Unavailable | Unavailable |
 | Profile removal | `Session.removeProfile` | Unavailable | Unavailable | Unavailable |
 | Page placement | `place` | `place` | Unavailable | Unavailable |
 | Local playback | `control` | `control` | Unavailable | Unavailable |
@@ -135,21 +135,25 @@ Measure JSON in UTF-8 bytes. Leave room for keys and metadata.
 | Stored document | 32,768 bytes per JSON value. Use `get` and revision-checked `put`. |
 | Action receipts | [Review limits and recovery](../docs/command-receipts.md) apply to every granted command. |
 
-## Kotlin sessions
+## Kotlin and Java sessions
 
-Standalone and Lite support named profiles in Kotlin. Java, React Native and Flutter lack the profile calls. Check the [provider defaults](../runtime/README.md#optional-session-operations) when supporting other providers.
+Standalone and Lite support named profiles in Kotlin and Java. React Native and Flutter lack the profile calls. Check the [provider defaults](../runtime/README.md#optional-session-operations) when supporting other providers.
 
 ### Keep sign-ins separate
 
-Without a profile, `Session.open` uses the applet's ordinary browser profile. For separate sign-ins, generate 16 random bytes per person, store them as 32 lowercase hexadecimal digits and pass that handle as `profile` on each open. Never derive it from an account. Call `session.flushProfile()` right after sign-in to ask the browser to persist the session.
+Without a handle, both SDKs use the applet's ordinary browser profile. For separate sign-ins, generate 16 random bytes per person, store them as 32 lowercase hexadecimal digits and reuse that handle on each open. In Kotlin pass `profile` to `Session.open`. In Java call `builder.profile(handle)` before `builder.open(...)`. Never derive it from an account. Call `session.flushProfile()` right after sign-in to ask the browser to persist the session.
 
-A person can switch accounts within one profile. Call `session.accountScope(context)` to verify the account and get an opaque key for applet storage. The key is stable for that account within that profile. Keep private data hidden on null or failure. The runtime separates private launch rows by owner even within one profile.
+A person can switch accounts within one profile. Call `session.accountScope(context)` to verify the account and get an opaque key for applet storage. The key is stable for that account within that profile. Keep private data hidden on failure, a null result in Kotlin or an empty `Optional` in Java. The runtime separates private launch rows by owner even within one profile.
 
-To remove a named profile, block reuse, close its sessions and erase the applet's own data for it. At process start before opening any session, call `Session.removeProfile(context, configurationHash, moduleHash, profile)` to delete browser data and launch rows. Keep deletion pending if it returns false.
+Only Kotlin supports removal. To remove a named profile, block reuse, close its sessions and erase the applet's own data for it. At process start before opening any session, call `Session.removeProfile(context, configurationHash, moduleHash, profile)` to delete browser data and launch rows. Keep deletion pending if it returns false.
 
 ## Show a page inside the applet
 
 Kotlin and Java support page placement and playback controls with either provider. React Native and Flutter lack these calls. Size and clip the mounted container in the applet.
+
+For protected playback, pass `SiteOptions(protectedMedia = true)` in Kotlin or `new SiteOptions(false, null, true)` in Java. This is off by default. A covered request waits for a visible site in a resumed window. Offer a way to open the player. See [permission limits](../runtime/README.md#protected-media).
+
+Use `session.setAudioMuted(context, true)` to silence local browser output. Kotlin suspends and Java returns a future. False means that the provider could not confirm the change. Muting does not pause a stream, stop data use or affect remote playback. Request pause separately. Show a visible muted state, and pass false only after a deliberate user action. A new mount starts audible. Keep mute intent in applet state across recreation. If it is set, request mute again after mounting and wait for confirmation before allowing playback. See [browser audio](../runtime/README.md#browser-audio).
 
 If the player needs to start without a page gesture, pass `SiteOptions(autoplay = true)` in Kotlin or `new SiteOptions(true)` in Java to `session.mount`. This option defaults to false and applies only while the page is in place. Covering a page does not issue a pause.
 

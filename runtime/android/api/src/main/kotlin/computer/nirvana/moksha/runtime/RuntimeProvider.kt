@@ -73,7 +73,9 @@ data class SiteOptions @JvmOverloads constructor(
      */
     val autoplay: Boolean = false,
     /** Lays the page out as a desktop browser would. Null keeps the phone layout. */
-    val desktop: DesktopPage? = null
+    val desktop: DesktopPage? = null,
+    /** Ask on the visible site before granting a protected media ID to its HTTPS start origin. */
+    val protectedMedia: Boolean = false
 )
 
 /** How a page takes part in the applet's own layout. A visit to the site is separate from this. */
@@ -135,6 +137,8 @@ interface RuntimeWindow {
      * [wanted] is false.
      */
     fun openPath(context: String, path: String, back: Boolean, wanted: () -> Boolean, done: (Boolean) -> Unit): () -> Unit
+    /** Change only this context's local browser audio. False means output is unconfirmed. */
+    fun setAudioMuted(context: String, muted: Boolean): Boolean = false
     /** Returns false for a context without a page. */
     fun place(context: String, place: PagePlace): Boolean = false
     /** Runs one of the page module's controls and answers with its JSON, or null when it could not run. */
