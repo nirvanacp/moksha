@@ -138,6 +138,7 @@ internal class AppletSheet(context: Context, private val foreground: View, @Colo
         })
         val row = LinearLayout(context)
         row.gravity = Gravity.CENTER_VERTICAL
+        row.minimumHeight = context.dp(36)
         val edge = context.dp(16)
         row.setPaddingRelative(edge, context.dp(8), edge, context.dp(12))
         icon.setImageDrawable(context.applicationInfo.loadIcon(context.packageManager))
@@ -161,7 +162,19 @@ internal class AppletSheet(context: Context, private val foreground: View, @Colo
         describe("", "", Look(background, null))
     }
 
+    /** Keep the source title and a full touch target when the reader scrolls past the byline. */
+    fun compact(short: Boolean): Boolean {
+        if (short == (detail.visibility == View.GONE)) return false
+        detail.visibility = if (short) View.GONE else View.VISIBLE
+        icon.visibility = detail.visibility
+        title.maxLines = if (short) 1 else 2
+        measurePeek(width)
+        if (position > 0f) place(position)
+        return true
+    }
+
     fun describe(name: String, note: String, look: Look) {
+        compact(false)
         title.text = name.ifBlank { context.applicationInfo.loadLabel(context.packageManager) }
         detail.text = note.ifBlank { context.getString(R.string.moksha_tap) }
         title.setTextColor(look.ink)

@@ -368,17 +368,28 @@ class WebsiteStage(private val activity: Activity, private val controls: Browser
     private fun watchScroll(page: View) {
         val slop = activity.dp(6)
         val assisted = activity.getSystemService(Context.ACCESSIBILITY_SERVICE) as AccessibilityManager
+        fun tuck(hide: Boolean) {
+            chrome.tuck(hide)
+            // Only an outside article can trade its source details for reading space.
+            // Login and account screens always retain their complete return header.
+            val visit = shown ?: return
+            if (visit.link != null && visit.page === page && sheet.compact(hide)) arrange()
+        }
         page.setOnScrollChangeListener { _, _, y, _, before ->
             if (assisted.isTouchExplorationEnabled) return@setOnScrollChangeListener
-            if (y <= 0 || before - y > slop) chrome.tuck(false)
-            else if (y - before > slop) chrome.tuck(true)
+            // At the bottom a taller viewport can reduce scrollY without a reverse gesture.
+            // Restore the source on an actual reverse drag or when the page reaches its top.
+            if (y <= 0) tuck(false)
+            else if (before - y > slop) chrome.tuck(false)
+            else if (y - before > slop) tuck(true)
         }
         var from = 0f
         page.setOnTouchListener { _, event ->
             if (event.actionMasked == MotionEvent.ACTION_DOWN) from = event.y
             else if (event.actionMasked == MotionEvent.ACTION_MOVE && event.pointerCount == 1 &&
                 !assisted.isTouchExplorationEnabled && abs(event.y - from) > slop * 2) {
-                chrome.tuck(event.y < from)
+                if (event.y < from && page.scrollY == 0) chrome.tuck(true)
+                else tuck(event.y < from)
                 from = event.y
             }
             false
