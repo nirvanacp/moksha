@@ -201,7 +201,7 @@ To read something else, add it in \`page.ts\`, declare the field in \`moksha.jso
 
 ## Coding with MStack
 
-Start with \`AGENTS.md\` and \`mstack/START.md\`. Keep your app's decisions in \`.specs/current.md\`.
+Start with \`AGENTS.md\` and \`mstack/START.md\`. Describe the intended experience in \`SPEC.md\` and track work in \`TODO.md\`.
 If \`.gitmodules\` lists MStack, run \`git submodule update --init -- mstack\` after cloning this app.
 For a missing local copy, see the [MStack installation guide](https://github.com/nirvanacp/mstack).
 The app builds without MStack.

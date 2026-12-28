@@ -21,7 +21,7 @@ The Git question appears whenever Git is installed. Choose **Yes** or pass `--gi
 
 Choose **No** or pass `--no-git` to leave the app unversioned. The generator clones MStack into an ignored `mstack/` directory. Inside an existing repository No comes first, so that repository can track the app. Yes starts a separate repository inside it. `--yes` takes the same defaults. Without Git, the command creates the app and says that no repository was started.
 
-Start an agent with `AGENTS.md`. It points to `mstack/START.md`. Fetching the guides needs Git and access to GitHub. If setup fails, the command keeps the app and prints recovery steps. You can build without the guides.
+Start an agent with `AGENTS.md`. It points to `mstack/START.md`. The project root also contains `SPEC.md` for the intended experience and `TODO.md` for the work list. Fetching the guides needs Git and access to GitHub. If setup fails, the command keeps the app and prints recovery steps. You can build without the guides.
 
 ## Requirements
 

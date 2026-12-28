@@ -152,6 +152,37 @@ export async function verifyKit(directory, target) {
 }
 
 export async function stageProject(directory, target) {
+  if (target !== 'servelet') {
+    const files = {
+      'AGENTS.md': `# Applet instructions
+
+This ${target} applet uses moksha.json and page.ts. Read mstack/START.md from the project or the matching Moksha checkout. Follow the selected guide's safety and repository instructions.
+
+Read SPEC.md for the intended experience and TODO.md for open work. Reconcile affected tasks when interpreting the spec, implementing features or confirming existing behavior. For applet commits follow skills/mstack-commit/SKILL.md in MStack. Keep the detailed change record in the commit body.
+`,
+      'SPEC.md': `# Applet specification
+
+## Goals and exclusions
+
+## Journeys, navigation and themes
+
+## Origins, account ownership and effects
+
+## Acceptance and recovery
+`,
+      'TODO.md': `# Applet tasks
+
+- [ ] Describe the first journey, its limits and its acceptance criteria in SPEC.md.
+- [ ] Confirm the theme selection and record the initial theme.
+- [ ] Implement the first journey and verify its return and failure paths.
+`,
+    };
+    for (const [name, contents] of Object.entries(files)) {
+      await writeFile(path.join(directory, name), contents, { flag: 'wx' });
+    }
+    return;
+  }
+
   await writeFile(path.join(directory, 'AGENTS.md'),
     '# Project instructions\n\nFor Moksha tasks read .specs/current.md and follow mstack/START.md when installed. This project targets ' + target + '. Keep project decisions here or in .specs.\n', { flag: 'wx' });
   const specs = path.join(directory, '.specs');
