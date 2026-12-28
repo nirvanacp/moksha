@@ -47,7 +47,7 @@ internal class Look(@ColorInt val paper: Int, @ColorInt accent: Int?) {
 
 /** Line icons on a 24 unit grid. */
 internal class Glyph(private val shape: Shape, private val size: Int, @ColorInt color: Int) : Drawable() {
-    enum class Shape { CLOSE, RELOAD, MORE, SHARE, COPY, BROWSER }
+    enum class Shape { CLOSE, RELOAD, MORE, SHARE, COPY, BROWSER, READER }
 
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         this.color = color
@@ -71,6 +71,10 @@ internal class Glyph(private val shape: Shape, private val size: Int, @ColorInt 
             Shape.COPY -> {
                 addRoundRect(8.5f, 8.5f, 20f, 20f, 2.5f, 2.5f, Path.Direction.CW)
                 moveTo(5.5f, 15.5f); lineTo(4f, 15.5f); lineTo(4f, 4f); lineTo(15.5f, 4f); lineTo(15.5f, 5.5f)
+            }
+            Shape.READER -> {
+                addRoundRect(4f, 3f, 20f, 21f, 2f, 2f, Path.Direction.CW)
+                for (y in listOf(8f, 12f, 16f)) { moveTo(8f, y); lineTo(if (y == 16f) 13f else 16f, y) }
             }
             Shape.BROWSER -> {
                 addCircle(12f, 12f, 8.5f, Path.Direction.CW)
