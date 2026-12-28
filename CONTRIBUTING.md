@@ -20,7 +20,7 @@ Keep the range bounded and close the subscription when leaving the screen. Treat
 
 ## Build a native Android applet
 
-Use the default build for development and verification. It bundles the renderer and produces one Dev APK. Keep the generated application ID stable so updates preserve data.
+Use the default build for development and verification. It bundles the renderer and produces one Dev APK. Keep the generated application ID stable so updates preserve data. To enable optional GeckoView, build the matching Moksha (Dev) APK before building the applet. See [browser support](docs/building.md#browser-support).
 
 Set `ANDROID_HOME` to your Android SDK directory. Start from the prepared checkout. Choose a new target directory. Use `kotlin` for Compose, `java` for Views, `react-native` for React Native or `flutter` for Dart. Install JDK 17 and Android SDK 37. React Native uses NDK 28.2.13676358 and CMake 3.22.1. Flutter needs the `flutter` command with Dart 3.6 or later. Run `npm run build:local` before generating projects.
 

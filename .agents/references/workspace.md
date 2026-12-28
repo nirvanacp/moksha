@@ -6,7 +6,7 @@ Paths are relative to the [Moksha root](../../AGENTS.md).
 
 | Path | What it is | Layer |
 | --- | --- | --- |
-| `runtime/android/browser/webview/` and `runtime/android/browser/gecko/` | Android browser layers, profile isolation, input and recovery (see [runtime](../../runtime/README.md)) | Platform |
+| `runtime/android/browser/` | Applets use `webview/` and the `engine/` connector. Moksha supplies `gecko/`. Both browsers run in the applet. See [browser engines](../../runtime/README.md#browser-engines). | Platform |
 | `runtime/android/api/` and `runtime/android/client/` | Provider interface, session lifecycle, requests and feed delivery | Platform |
 | `runtime/android/diagnostics/` | Local debug controls, redacted events and report sharing | Platform |
 | `runtime/android/providers/embedded/` and `runtime/android/session/` | Standalone provider, browser sessions and native host | Platform |

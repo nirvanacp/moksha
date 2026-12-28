@@ -71,6 +71,8 @@ When changing agent policy, ask fresh sessions to describe their next action wit
 
 For an applet, run the owner's default build or `moksha applet build . --json`. Expect one APK with the embedded renderer. Match its application ID, signer and version code. Check launch and upgrade without adding a companion app. Use the owner's controlled fixtures for actions.
 
+For platform changes to browser packaging, check that applet APKs omit GeckoView and include the expected [trust file](../../../docs/building.md#browser-support) when configured. Verify Standalone on WebView without Moksha. On a disposable platform emulator, install matching Moksha (Dev) and reopen the same applet to check GeckoView and separate sign-ins.
+
 Packaging changes do not trigger a runtime matrix. For SDK packaging, use the targeted [optimized checks](../../../CONTRIBUTING.md#optimized-provider-verification) on an empty disposable emulator. Keep platform suites separate from applet device tasks. Follow the [release handoff](../moksha-release/SKILL.md) for explicitly requested archives.
 
 ## On a device

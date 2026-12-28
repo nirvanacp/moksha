@@ -9,7 +9,7 @@ The runtime is the code behind the SDKs. It runs the website, processes requests
 | `android/api/` | The interface that every provider implements. |
 | `android/client/` | Session lifecycle, requests and feed delivery for the SDKs. |
 | `android/session/` | Browser sessions and the native host inside the app. |
-| `android/browser/` | The WebView and GeckoView layers. |
+| `android/browser/` | WebView support and the engine connector in applets, plus GeckoView in Moksha. |
 | `android/bindings/` | The Rust libraries that Kotlin loads. `host/` wraps the renderer and `local/` serves Lite apps. |
 | `android/ipc/` | The Binder messages between a Lite app and the Moksha app. |
 | `android/diagnostics/` | Local debug controls and redacted reports. |
@@ -26,6 +26,12 @@ A provider connects an app to a renderer. Each build includes exactly one.
 With either provider the browser, website session, input and private files stay inside the app.
 
 `android/settings.gradle.kts` at the repository root maps each Gradle module to its folder here. Module names such as `:runtime` and `:provider-shared` do not follow the folder names.
+
+## Browser engines
+
+Standalone and Lite include Android System WebView support and `:browser-engine`. Only Moksha includes `:browser-gecko`. In the applet, `MokshaEngine` verifies the package and signing certificate against the [build policy](../docs/building.md#browser-support). It loads one class, `computer.nirvana.moksha.engine.Entry`, and checks that it accepts the applet's contract number. Keep earlier contracts working when updating Moksha so the two apps can upgrade independently.
+
+GeckoView starts on demand in the applet's own processes. The applet owns its profiles. No browser service runs in Moksha. If the engine is missing, untrusted, incompatible or fails to start, the window uses WebView. A failed start requires an applet restart before another attempt. Lite still requires a renderer connection.
 
 ## Page addresses
 

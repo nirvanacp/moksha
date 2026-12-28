@@ -90,6 +90,8 @@ Start with three parts of a generated project.
 
 The renderer processes requests. Your app draws the screen and owns its browser, input, sign-in and files in both builds. Standalone and Lite use the same client API but have separate Android identities. Installing both creates two independent sets of data. Before declaring website routes, check [which parts of a page address Lite shares](runtime/README.md#page-addresses).
 
+Both builds support Android System WebView. The Moksha app supplies optional GeckoView. Choose the [browser in the applet](docs/using-moksha.md#choosing-a-browser).
+
 The `--mode embedded` option above selects the Android project format. Choose the distribution at build time with `--runtime embedded` or `--runtime shared`. See [building and signing](docs/building.md) and [installing and managing access](docs/using-moksha.md).
 
 ## Explore the project

@@ -22,9 +22,15 @@ Expose the native panel before sign-in and on recovery screens. Call `DebugContr
 
 Set application metadata `moksha.browserEngine` to `webview` or `gecko` and `moksha.debugMode` to a boolean. Each valid local choice overrides its installed default until reset. Missing values use Android System WebView and debug mode off. Debug mode offers a consent prompt once per process. Each recording lasts at most 30 minutes. It never enables remote debugging.
 
-React Native applets require Android SDK Platform 37.2 to compile GeckoView. In the app module use `compileSdk { version = release(37) { minorApiLevel = 2 } }`. Keep the minimum and target SDKs unchanged.
+Both distributions include WebView support and a connector. Neither APK bundles GeckoView. The metadata sets a preference. Users can change browsers without rebuilding. The applet checks the installed Moksha package and certificate before loading GeckoView. If the check or startup fails, the applet uses WebView and keeps the choice. See [browser recovery](../docs/using-moksha.md#choosing-a-browser).
 
-For upgrades add `maven("https://maven.mozilla.org/maven2/") { content { includeGroup("org.mozilla.geckoview") } }` to dependency repositories. Match the starter's arm64-v8a and x86_64 filters. Standalone and Lite each bundle GeckoView, so both pay the native library and asset cost. Use ABI delivery when distributing bundles. Gecko starts on first use and stays in the process. Update the applet to deliver Gecko fixes.
+## Upgrading an applet
+
+The React Native starter uses Android SDK Platform 37.2. In the app module use `compileSdk { version = release(37) { minorApiLevel = 2 } }`. Keep the minimum and target SDKs unchanged.
+
+Remove the Mozilla Maven repository if only GeckoView needed it. Keep the starter's arm64-v8a and x86_64 filters. Copy the variant asset source sets from the [native templates](../cli/moksha/templates/native/). Add `standaloneDeveloper` and `standaloneRelease` alongside the Lite variants. Each reads `build/generated/moksha/<variant>Assets` relative to the project root. Without the [generated trust file](../docs/building.md#browser-support), installing Moksha later cannot enable GeckoView.
+
+## Switching browsers
 
 Switching reopens Activities with separate browser profiles and launch caches. Save drafts first. Check account proof again before showing private rows. GeckoView supports the document bridge and desktop layout. It lacks socket taps, binary page files, popup windows, protected media prompts, forced autoplay, explicit audio mute, cookie flushing and isolated outside links here. Check the operation result before continuing.
 

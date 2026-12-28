@@ -46,11 +46,22 @@ Without all four, `release` is unsigned and `developer` is signed with the debug
 
 Lite uses the renderer inside Moksha. Build Moksha (Dev) with `android/gradlew -p android :app:assembleDeveloper`. Lite verifies the Moksha package and its signing certificate before binding. Release applets must pin the production certificate installed on users’ phones. For Play distribution this can differ from the upload certificate. Standalone contains its own renderer and does not need Moksha. Install each variant separately. Changing distribution does not migrate data.
 
+### Browser support
+
+Both variants include WebView support and can load GeckoView from the matching Moksha. When it has a signer, the CLI writes the channel and signing certificate digest to each variant's generated `moksha-runtime.txt` asset.
+
+- For developer builds, the workspace CLI reads the local Moksha (Dev) APK built above. The packaged CLI reads the APK at `MOKSHA_RUNTIME_APK`. Both use `apksigner` under `ANDROID_HOME` to verify the APK and read its certificate.
+- For release builds, set `MOKSHA_RUNTIME_RELEASE_SHA256` to the installed production certificate's SHA-256 digest as 64 lowercase hexadecimal digits without separators.
+
+Without a signer, Lite fails to build. Standalone builds with a warning and can only use WebView. For older Gradle projects, check the [variant assets](../sdk/README.md#upgrading-an-applet).
+
+### Applet names
+
 Both variants use the name you give the applet, and developer builds add "(Dev)". The Lite icon carries a small Moksha badge in its bottom right corner. The badge has a maroon background in production and a white one in developer builds. See [the CLI templates](../cli/moksha/templates/native/) for the icon files.
 
 ## Releases
 
-Merging to `main` does not publish Android apps. The manual Check workflow builds unsigned release variants without uploading them. Maintainers sign private builds locally and provide the matching Moksha APK and certificate digest to Lite developers. Choose Standalone for people who do not have Moksha.
+Merging to `main` does not publish Android apps. The manual Check workflow builds unsigned release variants without uploading them. Maintainers sign private builds locally and provide the matching Moksha APK and certificate digest to developers who need Lite or GeckoView. Choose Standalone for people who do not have Moksha.
 
 `npm run app:version` shows `versionName`, `versionCode`, the crate version and the `package.json` version. `npm run app:version -- set <x.y.z>` updates those versions, the local SDKs, workspace dependencies and both lockfiles. It raises `versionCode` by one. Only the maintainers choose a new version. Run `npm run app:version -- check --base origin/main` before proposing a version change.
 

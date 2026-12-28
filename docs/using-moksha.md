@@ -10,6 +10,14 @@ Choose an APK from a developer you trust. Like any Android app, an applet can us
 
 Standalone and Lite have separate app identities. Switching builds means a new sign-in. Keep the previous installation until you have saved any data you need.
 
+## Choosing a browser
+
+Open Moksha Settings in the applet. WebView is the default unless the applet sets another preference. If your build trusts Moksha, you can install the matching Moksha later and reopen the applet to choose GeckoView. Lite still needs Moksha for its renderer.
+
+Save drafts before switching. The applet reopens and each browser has its own sign-in. GeckoView uses noticeably more memory than WebView. Updating or removing Moksha closes applets running GeckoView. Their data stays in each applet.
+
+If GeckoView is unavailable, Settings explains why. The applet uses WebView and remembers your choice. Reopen it when GeckoView is available again.
+
 ## The Moksha app
 
 Standalone applets do not need Moksha. Lite applets do. Use Projects to follow repositories and issues. Use Settings to manage Git accounts or change the theme. Previously installed hosted applets are archived. They cannot be launched or imported. Installing a native applet does not move local records. Uninstalling Moksha stops Lite applets until you install it again. It can also erase earlier records and sessions.
