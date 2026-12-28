@@ -385,10 +385,10 @@ export async function buildNative(directory, { runtime, release = false } = {}) 
     const lite = mode === 'shared';
     const flavor = lite ? 'lite' : 'standalone';
     const variant = (lite ? 'Lite' : 'Standalone') + (release ? 'Release' : 'Developer');
-    // The CLI writes the trust asset outside Gradle, under its ignored build directory.
-    // Force the asset merge when switching from a fixture to a release signer.
-    const merge = release ? [prefix + 'merge' + variant + 'Assets', '--rerun'] : [];
-    run(wrapper, ['-p', project, ...flags, ...merge,
+    // The CLI writes trust outside Gradle, under the ignored build directory.
+    // Refresh this variant even when the previous build had no signer or
+    // the applet just added the source set. Keep compilation incremental.
+    run(wrapper, ['-p', project, ...flags, prefix + 'merge' + variant + 'Assets', '--rerun',
       prefix + 'assemble' + variant, prefix + 'lint' + variant]);
     if (release || modes.length > 1) {
       for (const scope of ['compile', 'runtime']) {
