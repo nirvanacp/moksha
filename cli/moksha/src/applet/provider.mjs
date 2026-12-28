@@ -19,6 +19,9 @@ function inspect(args) {
   return result.stdout;
 }
 
+const trust = 'assets/moksha-runtime.txt';
+export const namesMoksha = apk => inspect(['-Z1', apk]).split(/\r?\n/).includes(trust);
+
 export function checkProvider(apk, runtime = 'embedded', policy) {
   validateProvider(inspect(['-p', apk, descriptor]), runtime);
   const lite = runtime === 'shared';
@@ -30,10 +33,11 @@ export function checkProvider(apk, runtime = 'embedded', policy) {
   if (!names.includes('assets/moksha-webview/net.js')) throw Error('Missing page bridge in APK');
   if (names.some(name => name === 'assets/omni.ja' || name.startsWith('assets/moksha-gecko/') || name.endsWith('/libxul.so')))
     throw Error('GeckoView comes from the installed Moksha. Remove it from the applet.');
-  // A Standalone applet that names no Moksha still runs in WebView.
-  const trust = 'assets/moksha-runtime.txt';
+  // A Standalone applet that names no Moksha still runs in WebView. A release that was given one must name it.
   const trusts = names.filter(name => name === trust).length;
   if (lite ? trusts !== 1 : trusts > 1) throw Error('Unexpected runtime trust configuration');
+  if (!trusts && policy?.startsWith('release\n'))
+    throw Error('The release does not package its Moksha certificate. Copy the asset source sets from a fresh starter.');
   if (trusts && (!policy || inspect(['-p', apk, trust]) !== policy))
     throw Error('Moksha certificate or channel differs from build inputs');
   const libraries = inspect(['-l', apk, ...required]).split(/\r?\n/);

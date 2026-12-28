@@ -7,6 +7,8 @@ const root = resolve(import.meta.dirname, '../..');
 const sdk = process.env.ANDROID_HOME;
 const serial = process.env.ANDROID_SERIAL;
 const manager = 'computer.nirvana.moksha.dev';
+// The places for GeckoView's helper services in the common provider manifest.
+const SLOTS = 64;
 const packages = { kotlin: 'app.moksha.a06870666fafbf201b721.dev', java: 'app.moksha.a338ffc3a736f95b58f36.dev' };
 if (!sdk || !/^emulator-\d+$/.test(serial) || process.argv[2] !== serial || process.argv[3] !== manager)
   throw Error('Pass the assigned emulator and the Dev application ID');
@@ -45,11 +47,27 @@ function install(id, apk) {
     const internal = activities.filter(tag => /^<activity\s/.test(tag) &&
       tag.includes('android:name="com.google.android.gms.common.api.GoogleApiActivity"') &&
       tag.includes('android:exported="false"'));
-    // An applet looks for Moksha, which supplies GeckoView, and for nothing else.
-    const endpoints = manifest.replace(/<queries>((?:\s*<package\s[^>]*>(?:\s*<\/package>)?)*)\s*<\/queries>/g, (all, packages) =>
-      [...packages.matchAll(/android:name="([^"]*)"/g)].map(match => match[1]).sort().join() === manager.slice(0, -4) + ',' + manager ? '' : all)
-      .replace(/android:name="([\w.$]+)"/g, (all, name) => name === manager.slice(0, -4) + '.runtime.DiagnosticProvider' ||
-        name.startsWith(manager.slice(0, -4) + '.browser.engine.') ? '' : all);
+    // An applet looks for Moksha, which supplies GeckoView, and for nothing else. Only what is checked
+    // here is left out of the search for other endpoints.
+    const platform = manager.slice(0, -4);
+    const attribute = (tag, name) => tag.match(new RegExp('android:' + name + '="([^"]*)"'))?.[1];
+    const queries = [...manifest.matchAll(/<queries>([\s\S]*?)<\/queries>/g)];
+    const wanted = queries.length === 1 ? queries[0][1].match(/<\w[^>]*>/g) ?? [] : [];
+    if (wanted.some(tag => !/^<package\s/.test(tag)) ||
+        wanted.map(tag => attribute(tag, 'name')).sort().join() !== platform + ',' + manager)
+      throw Error('Unexpected package visibility');
+    const engine = platform + '.browser.engine.';
+    const clipboard = components.filter(tag => attribute(tag, 'name') === engine + 'EngineProvider');
+    if (clipboard.length !== 1 || !privateProvider(clipboard[0])) throw Error('Unexpected clipboard provider');
+    const slots = components.filter(tag => attribute(tag, 'name')?.startsWith(engine + 'Slots$'));
+    const helper = tag => [attribute(tag, 'name').slice(engine.length + 6), attribute(tag, 'process'),
+      attribute(tag, 'isolatedProcess') ?? 'false', attribute(tag, 'exported'), /^<service\s/.test(tag)].join();
+    const places = ['Isolated,:engine_disable_art_image_,true,false,true',
+      ...Array.from({ length: SLOTS }, (_, n) => 'S' + n + ',:engine' + n + '_disable_art_image_,false,false,true')];
+    if (slots.map(helper).sort().join('\n') !== places.sort().join('\n')) throw Error('Unexpected engine services');
+    const known = [platform + '.runtime.DiagnosticProvider', engine + 'EngineProvider', ...slots.map(tag => attribute(tag, 'name'))];
+    const endpoints = manifest.replace(queries[0][0], '')
+      .replace(/android:name="([^"]*)"/g, (all, name) => known.includes(name) ? '' : all);
     if (exposed || endpoints.includes(manager.slice(0, -4)) || /sharedUserId|<queries\b/.test(endpoints) ||
         launcher.length !== 1 || internal.length > 1 || activities.length !== 1 + internal.length ||
         permissions.some(tag => !allowed.some(name => tag.includes('android:name="' + name + '"'))))

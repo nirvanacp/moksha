@@ -157,7 +157,7 @@ async function main() {
   if (signer === platform) throw Error('The applet must use its own signing identity.');
   if (await ask('Type SIGN to sign this APK locally: ') !== 'SIGN') throw Error('Cancelled');
   if (JSON.stringify(revisions(repos)) !== JSON.stringify(before)) throw Error('Source changed during build');
-  const artifact = { label: id, id, version, code, input, digest, provider: 'embedded', signer };
+  const artifact = { label: id, id, version, code, input, digest, provider: 'embedded', signer, policy };
   const dest = archive(join(home, 'Releases/moksha/applets', id), before, [artifact],
     (_, aligned, signed) => run('apksigner', ['sign', '--v4-signing-enabled', 'false',
       '--ks', file, '--ks-key-alias', alias, '--out', signed, aligned]));

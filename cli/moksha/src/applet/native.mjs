@@ -1,5 +1,5 @@
 import { runtimeMatrix } from './runtime-matrix.mjs';
-import { developerCertificate, checkGraph, checkProvider, validateProviderScope } from './provider.mjs';
+import { developerCertificate, checkGraph, checkProvider, namesMoksha, validateProviderScope } from './provider.mjs';
 import { localArtifacts } from '../artifacts.mjs';
 import { TOOLS_VERSION } from './compat.mjs';
 import { build } from 'esbuild';
@@ -319,7 +319,8 @@ export async function buildNative(directory, { runtime, release = false } = {}) 
   let signer = releaseSigner;
   let unnamed = 'set MOKSHA_RUNTIME_RELEASE_SHA256 to the certificate digest of the released Moksha';
   if (!release) {
-    unnamed = !service || !existsSync(service) ? 'set MOKSHA_RUNTIME_APK to the matching Moksha (Dev) APK'
+    unnamed = !service || !existsSync(service) ? DISTRIBUTION ? 'set MOKSHA_RUNTIME_APK to the matching Moksha (Dev) APK'
+      : 'build Moksha (Dev) with android/gradlew -p android :app:assembleDeveloper'
       : !process.env.ANDROID_HOME ? 'set ANDROID_HOME' : null;
     if (!unnamed) {
       const tools = join(process.env.ANDROID_HOME, 'build-tools');
@@ -341,9 +342,6 @@ export async function buildNative(directory, { runtime, release = false } = {}) 
     const trust = join(assets, 'moksha-runtime.txt');
     if (policy) await writeFile(trust, policy);
     else await rm(trust, { force: true });
-    if (policy && mode === 'embedded' && !script.includes(release ? 'standaloneRelease' : 'standaloneDeveloper'))
-      result.warnings.push('Standalone cannot offer GeckoView, because ' + gradlePath + ' does not package build/generated/moksha/' +
-        variant + '. Compare with a fresh ' + result.target + ' scaffold.');
   }
   const sdk = join(dir, '.moksha/sdk');
   const parent = dirname(sdk);
@@ -406,12 +404,16 @@ export async function buildNative(directory, { runtime, release = false } = {}) 
     if (metadata.applicationId !== expected || metadata.elements.length !== 1) throw Error('Unexpected applet artifact');
     const apk = join(output, metadata.elements[0].outputFile);
     const runtimeLibraryBytes = checkProvider(apk, mode, policy);
+    const named = namesMoksha(apk);
+    if (policy && !named)
+      result.warnings.push('Standalone cannot offer GeckoView, because ' + gradlePath + ' does not package build/generated/moksha/' +
+        flavor + 'DeveloperAssets. Compare with a fresh ' + result.target + ' scaffold.');
     const artifact = await readFile(apk);
     outputs.push({ ...result, runtime: mode, applicationId: expected, apk, sha256: hash(artifact),
       bytes: artifact.length, runtimeLibraryBytes, sdkVersion: TOOLS_VERSION,
       versionCode: metadata.elements[0].versionCode, versionName: metadata.elements[0].versionName,
       requiredFeatures: lite ? ['request', 'browser', 'close'] : [],
-      runtimeCertificateSha256: policy ? policy.split('\n')[1] : null,
+      runtimeCertificateSha256: named ? policy.split('\n')[1] : null,
       buildType, abis: Object.keys(runtimeLibraryBytes), service: lite ? (release ? 'computer.nirvana.moksha' :
         'computer.nirvana.moksha.dev') : null });
   }

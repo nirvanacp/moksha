@@ -53,7 +53,9 @@ Both variants include WebView support and can load GeckoView from the matching M
 - For developer builds, the workspace CLI reads the local Moksha (Dev) APK built above. The packaged CLI reads the APK at `MOKSHA_RUNTIME_APK`. Both use `apksigner` under `ANDROID_HOME` to verify the APK and read its certificate.
 - For release builds, set `MOKSHA_RUNTIME_RELEASE_SHA256` to the installed production certificate's SHA-256 digest as 64 lowercase hexadecimal digits without separators.
 
-Without a signer, Lite fails to build. Standalone builds with a warning and can only use WebView. For older Gradle projects, check the [variant assets](../sdk/README.md#upgrading-an-applet).
+Release builds and Lite fail without a signer. A Standalone developer build without one warns and can only use WebView.
+
+The Gradle project must also package the Standalone asset folders. Without them, a developer build warns and can only use WebView, and a release build fails. For older Gradle projects, copy the [variant assets](../sdk/README.md#upgrading-an-applet).
 
 ### Applet names
 

@@ -57,7 +57,7 @@ const limits = { seq: 2147483647, ms: 1800000, duration: 1800000, exit: 3, api: 
   op: 2147483647, parent: 2147483647, count: 2147483647, bytes: 2147483647, depth: 2147483647, build: 2147483647 };
 
 export function summarize(zip) {
-  let run, previous = 0, missing = 0, dropped = 0, last;
+  let run, engine, previous = 0, missing = 0, dropped = 0, last;
   const operations = new Map();
   const slow = [], uncertain = [], errors = [];
   for (const text of segments(zip)) {
@@ -76,6 +76,8 @@ export function summarize(zip) {
       missing += e.seq - previous - 1;
       previous = e.seq;
       last = e;
+      // The start names the expected engine, and each opened window the one it got.
+      engine = e.engine ?? engine;
       if (e.stage === 'DROPPED') dropped += e.count ?? 0;
       const { seq, ms, layer, stage, duration, code, op, parent } = e;
       const point = { seq, ms, layer, stage, duration, code, op, parent };
@@ -95,7 +97,7 @@ export function summarize(zip) {
     (g.events.some(e => e.stage === 'REQUEST') &&
       !g.events.some(e => ['REPLY', 'ERROR', 'CANCELLED', 'FAILED', 'UNCERTAIN'].includes(e.stage)))).map(g => g.op);
   const interrupted = last.layer !== 'SYSTEM' || !['STOP', 'TIMEOUT', 'FAILED'].includes(last.stage);
-  return { events: previous - missing, missing, dropped, interrupted, incomplete, uncertain, slow, errors, groups };
+  return { engine, events: previous - missing, missing, dropped, interrupted, incomplete, uncertain, slow, errors, groups };
 }
 
 export function readReport(path) {
