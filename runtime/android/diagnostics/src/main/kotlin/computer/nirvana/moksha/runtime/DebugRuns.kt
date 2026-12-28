@@ -202,7 +202,8 @@ object DebugRuns {
         fun operation(): Int = operations.addAndGet(2)
         fun event(layer: DebugLayer, stage: DebugStage, op: Int = 0, parent: Int = 0,
                   duration: Long? = null, count: Int? = null, bytes: Int? = null, depth: Int? = null,
-                  context: Int? = null, route: Int? = null, code: FailureCode? = null) {
+                  context: Int? = null, route: Int? = null, code: FailureCode? = null,
+                  engine: DebugEngine? = null) {
             if (elapsed >= LIMIT_MS) return stop(DebugStage.TIMEOUT)
             synchronized(lock) {
                 if (active[owner] !== this) return
@@ -221,6 +222,7 @@ object DebugRuns {
                         val value = line(layer, stage).put("ms", offset).put("duration", duration)
                             .put("count", count).put("bytes", bytes).put("depth", depth)
                             .put("context", context).put("route", route).put("code", code?.name)
+                            .put("engine", engine?.name)
                         if (op > 0) value.put("op", op)
                         if (parent > 0) value.put("parent", parent)
                         journal.append(value)

@@ -60,17 +60,24 @@ object MokshaSettings {
         setOnClickListener { show(activity) }
     }
 
-    private val activities = WeakHashMap<Activity, Unit>()
-    internal fun register(activity: Activity) { activities[activity] = Unit }
+    /** The engine that each screen's window runs, or null before it has one. */
+    private val activities = WeakHashMap<Activity, BrowserEngine?>()
+    internal fun register(activity: Activity) { if (activity !in activities) activities[activity] = null }
+
+    /** The runtime reports what it opened, which stays until the screen reopens. */
+    fun opened(activity: Activity, engine: BrowserEngine) { activities[activity] = engine }
+    internal fun running(activity: Activity): BrowserEngine = activities[activity] ?: engine(activity)
 
     @JvmStatic fun select(activity: Activity, engine: BrowserEngine?) {
         val before = engine(activity)
         store(activity).edit().putString(ENGINE, engine?.id).apply()
-        if (before == engine(activity)) return
-        DebugRuns.current(activity.packageName)?.close()
-        (activities.keys.toList() + activity).distinct().forEach {
-            if (!it.isDestroyed && !it.isFinishing) it.recreate()
+        val next = engine(activity)
+        val outdated = (activities.keys.toList() + activity).distinct().filter {
+            !it.isDestroyed && !it.isFinishing && (activities[it] ?: before) != next
         }
+        if (outdated.isEmpty()) return
+        DebugRuns.current(activity.packageName)?.close()
+        outdated.forEach { it.recreate() }
     }
 
     @JvmStatic fun setDebugMode(context: Context, enabled: Boolean?) {

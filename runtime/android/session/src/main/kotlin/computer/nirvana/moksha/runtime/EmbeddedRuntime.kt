@@ -48,7 +48,8 @@ class EmbeddedRuntime @JvmOverloads constructor(
         val saved = registry.consumeRestoredStateForKey(key)
             ?.takeIf { it.getString("engine", "webview") == engine.id }?.getString("route")
         val run = DebugRuns.current(activity.packageName)
-        run?.event(DebugLayer.RUNTIME, DebugStage.OPEN)
+        // A recording names the expected engine when it starts. This is the one that opened.
+        run?.event(DebugLayer.RUNTIME, DebugStage.OPEN, engine = engine.debug)
         val bridge = try {
             RendererBridge.attach(configuration, recoverable, saved, remote)
         } catch (fault: Throwable) {
@@ -81,6 +82,7 @@ class EmbeddedRuntime @JvmOverloads constructor(
         try {
             activity.registerComponentCallbacks(window)
             activity.lifecycle.addObserver(window)
+            MokshaSettings.opened(activity, engine)
             run?.event(DebugLayer.RUNTIME, DebugStage.READY)
             return window
         } catch (error: Throwable) {
@@ -379,6 +381,9 @@ class EmbeddedRuntime @JvmOverloads constructor(
                             val active = layers[context]?.layer ?: return
                             if (active.closed || active.available) return
                             browserEvent(context, DebugStage.RETRY)
+                            // No page of this engine can open again, so the applet reopens on WebView.
+                            if (engine == BrowserEngine.GECKO && MokshaEngine.state(activity) != MokshaEngine.State.READY)
+                                return activity.recreate()
                             try {
                                 active.replace()
                             } catch (_: RuntimeException) {

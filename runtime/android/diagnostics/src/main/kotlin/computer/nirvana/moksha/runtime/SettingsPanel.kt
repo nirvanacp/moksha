@@ -79,11 +79,12 @@ internal fun showPreferences(activity: Activity, debug: Boolean, actions: List<C
         setPadding(dp(16), dp(4), dp(16), dp(12))
     })
     val browser = section("Browser engine")
-    val active = MokshaSettings.engine(activity)
+    val active = MokshaSettings.running(activity)
+    val chosen = MokshaSettings.chosenEngine(activity)
     val default = MokshaSettings.defaultEngine(activity)
     val supply = MokshaEngine.state(activity)
     val ready = supply == MokshaEngine.State.READY
-    val moksha = MokshaEngine.trusted(activity.assets)?.label ?: "Moksha"
+    val moksha = runCatching { MokshaEngine.trusted(activity.assets) }.getOrNull()?.label ?: "Moksha"
     fun select(engine: BrowserEngine?) {
         val next = (engine ?: default).takeIf { it != BrowserEngine.GECKO || ready } ?: BrowserEngine.WEBVIEW
         fun applyChoice() {
@@ -115,7 +116,8 @@ internal fun showPreferences(activity: Activity, debug: Boolean, actions: List<C
             setOnClickListener {
                 // A cancelled confirmation must leave the running browser selected.
                 group.check(group.getChildAt(active.ordinal).id)
-                if (engine != active) select(engine)
+                // The choice can differ while GeckoView is unavailable, or since Moksha was installed.
+                if (engine != active || engine != chosen) select(engine)
             }
         }, MATCH_PARENT, WRAP_CONTENT)
     }
@@ -127,7 +129,9 @@ internal fun showPreferences(activity: Activity, debug: Boolean, actions: List<C
         MokshaEngine.State.OUTDATED -> "GeckoView needs a newer $moksha."
         MokshaEngine.State.FAILED -> "GeckoView from $moksha did not start on this device."
     }
-    if (missing != null) browser.note(missing + if (MokshaSettings.chosenEngine(activity) == BrowserEngine.GECKO)
+    val waiting = chosen == BrowserEngine.GECKO && active == BrowserEngine.WEBVIEW
+    if (ready && waiting) browser.note("GeckoView is ready. Select it to reopen the applet with it.")
+    if (missing != null) browser.note(missing + if (waiting)
         " For now the applet uses Android System WebView." else "")
     // Only releases are published. A developer builds Moksha (Dev).
     if (moksha == "Moksha" && (supply == MokshaEngine.State.MISSING || supply == MokshaEngine.State.OUTDATED)) {

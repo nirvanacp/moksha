@@ -42,6 +42,8 @@ object MokshaEngine {
     private var loaded: Loaded? = null
     private var started = false
     private var broken = false
+    /** A page has loaded something, so what fails afterwards is that page and not the engine. */
+    private var proven = false
 
     /** The one Moksha this build trusts, by package and signing certificate. Null when the build names none. */
     fun trusted(assets: AssetManager): RuntimeTarget? {
@@ -102,6 +104,7 @@ object MokshaEngine {
     /** Whether GeckoView runs in this process. A failed start is not tried again before the applet restarts. */
     fun start(context: Context): Boolean {
         check(Looper.myLooper() == Looper.getMainLooper())
+        if (broken) return false
         if (started) return true
         if (state(context) != State.READY) return false
         try {
@@ -117,11 +120,31 @@ object MokshaEngine {
         return started
     }
 
-    /** [events] receives what the page does. The view answers the page calls until `dispose`. */
+    /**
+     * [events] receives what the page does. The view answers the page calls until `dispose`. Null when
+     * the page did not open. An engine that fails before any page loaded is not tried again either.
+     */
     fun page(context: Context, profile: String, origin: String, code: String, desktop: Boolean,
-             events: BiFunction<String, Array<Any?>, Any?>): View {
-        check(start(context)) { "GeckoView is not available" }
-        return call("page", context, profile, origin, code, desktop, events) as View
+             events: BiFunction<String, Array<Any?>, Any?>): View? {
+        if (!start(context)) return null
+        val heard = BiFunction<String, Array<Any?>, Any?> { event, values ->
+            if (event == "started") proven = true
+            if (event == "unavailable") broken = true
+            events.apply(if (event == "unavailable") "lost" else event, values)
+        }
+        return try {
+            call("page", context, profile, origin, code, desktop, heard) as View
+        } catch (error: Exception) {
+            unopened(error)
+        } catch (error: LinkageError) {
+            unopened(error)
+        }
+    }
+
+    private fun unopened(error: Throwable): View? {
+        failed(error)
+        if (!proven) broken = true
+        return null
     }
 
     fun remove(context: Context, profile: String): Boolean {

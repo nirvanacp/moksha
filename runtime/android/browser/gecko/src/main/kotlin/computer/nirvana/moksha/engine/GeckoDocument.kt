@@ -210,7 +210,7 @@ internal class GeckoDocument(
                 pending?.let { tab.loadUri(it) }
                 pending = null
             }
-        }, { post { if (!closed) tell("lost") } })
+        }, { post { if (!closed) tell("unavailable") } })
     }
 
     private fun navigate(url: String) {

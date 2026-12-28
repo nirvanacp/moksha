@@ -1,6 +1,8 @@
 package computer.nirvana.moksha.runtime
 
 import android.content.Context
+import android.os.Handler
+import android.os.Looper
 import android.view.View
 import computer.nirvana.moksha.PageBridge
 import computer.nirvana.moksha.browser.BrowserPage
@@ -32,13 +34,19 @@ internal class EnginePage(
     private var closed = false
     var receive: ((String, DocumentReply) -> Unit)? = null
 
+    /** False when the engine could not open the page. A blank view then stands in, and the page counts as lost. */
+    private val opened: Boolean
     val view: View
 
     init {
         // Recorded first, because a page that fails to open may still have stored something.
         used(context).edit().putBoolean(profile, true).apply()
         val code = (desktop?.let { DesktopSite.viewport(it.widthCssPx) + "\n;\n" } ?: "") + bridge.isolated(agent)
-        view = MokshaEngine.page(context, profile, origin, code, desktop != null, BiFunction(::heard))
+        val page = MokshaEngine.page(context, profile, origin, code, desktop != null, BiFunction(::heard))
+        opened = page != null
+        view = page ?: View(context)
+        // Whoever asked for the page has to hold it before it can be lost.
+        if (!opened) Handler(Looper.getMainLooper()).post { if (!closed) events.lost() }
         view.tag = this
         live[profile] = (live[profile] ?: 0) + 1
     }
@@ -62,19 +70,21 @@ internal class EnginePage(
         return null
     }
 
-    override val address get() = MokshaEngine.call("address", view) as String?
-    override val percent get() = MokshaEngine.call("percent", view) as Int
-    override fun navigate(url: String) { MokshaEngine.call("navigate", view, url) }
-    override fun refreshPage() { MokshaEngine.call("refresh", view) }
-    override fun active(started: Boolean) { MokshaEngine.call("active", view, started) }
-    override fun revealed(shown: Boolean) { MokshaEngine.call("revealed", view, shown) }
-    override fun painted(done: () -> Unit) { MokshaEngine.call("painted", view, Runnable(done)) }
+    private fun call(name: String, vararg values: Any?) = if (opened) MokshaEngine.call(name, view, *values) else null
+
+    override val address get() = call("address") as String?
+    override val percent get() = call("percent") as Int? ?: 0
+    override fun navigate(url: String) { call("navigate", url) }
+    override fun refreshPage() { call("refresh") }
+    override fun active(started: Boolean) { call("active", started) }
+    override fun revealed(shown: Boolean) { call("revealed", shown) }
+    override fun painted(done: () -> Unit) { call("painted", Runnable(done)) }
     override fun dispose() {
         if (closed) return
         closed = true
         receive = null
         val left = (live[profile] ?: 1) - 1
         if (left == 0) live.remove(profile) else live[profile] = left
-        MokshaEngine.call("dispose", view)
+        call("dispose")
     }
 }
