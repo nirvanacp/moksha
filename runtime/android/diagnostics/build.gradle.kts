@@ -16,4 +16,5 @@ dependencies {
     implementation(libs.androidx.lifecycle.common)
     implementation(libs.androidx.core)
     implementation(project(":browser"))
+    implementation(project(":browser-engine"))
 }

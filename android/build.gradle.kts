@@ -10,14 +10,14 @@ plugins {
 // Export Android libraries into this checkout only. Toolkit applications use
 // their own Android plugin, wrapper and Kotlin compiler.
 val toolkitLibraries = mapOf(
-    "browser-gecko" to "GeckoView sessions and page extension",
+    "browser-engine" to "GeckoView pages supplied by the installed Moksha",
     "browser" to "WebView contexts and browser input",
     "runtime-api" to "Session and renderer interfaces",
     "diagnostics" to "Local diagnostics for Android applets",
     "runtime" to "Applet execution, website sessions and action receipts",
     "provider-embedded" to "Embedded renderer for Standalone applets",
     "provider-shared" to "Shared renderer client for Lite applets",
-    "runtime-ipc" to "Binder transport between Lite applets and Moksha",
+    "runtime-ipc" to "Trust and Binder transport between applets and Moksha",
     "client" to "Session lifecycle and feed delivery",
     "sdk-kotlin" to "Kotlin coroutine bindings for Android applets",
     "sdk-java" to "Java bindings for Android applets",
@@ -98,6 +98,6 @@ toolkitLibraries.forEach { (module, description) ->
     }
     val publish = ":$module:publishSdkPublicationToWorkspaceRepository"
     exportAndroidSdk.configure { dependsOn(publish) }
-    if (module !in listOf("provider-shared", "runtime-ipc")) exportEmbeddedSdk.configure { dependsOn(publish) }
+    if (module != "provider-shared") exportEmbeddedSdk.configure { dependsOn(publish) }
     if (module != "provider-embedded") exportSharedSdk.configure { dependsOn(publish) }
 }

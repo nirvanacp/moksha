@@ -189,7 +189,7 @@ ${style ? `| \`${style}\` | ${target === 'java' ? 'Colours, text and buttons' : 
 
 ### Keep Moksha Settings available
 
-Keep the starter's Moksha Settings action reachable before sign-in and after a failed connection. The Android application metadata \`moksha.browserEngine\` and \`moksha.debugMode\` set the defaults. Choose \`webview\` or \`gecko\` and a boolean. Both engines ship in one installation. Each remembers its own sign-in. Choosing another engine reopens the applet. The user's choices survive upgrades until reset.
+Keep the starter's Moksha Settings action reachable before sign-in and after a failed connection. The Android application metadata \`moksha.browserEngine\` and \`moksha.debugMode\` set the defaults. Choose \`webview\` or \`gecko\` and a boolean. WebView works everywhere. GeckoView comes from the installed Moksha, and the applet uses WebView without it. Each engine remembers its own sign-in. Choosing another engine reopens the applet. The user's choices survive upgrades until reset.
 
 ### Show something from the website
 
@@ -291,7 +291,7 @@ export async function buildNative(directory, { runtime, release = false } = {}) 
   const modes = runtimeMatrix({ supported: ['embedded', 'shared'], purpose: release ? 'release' : 'development', runtime });
   const dir = resolve(directory);
   const releaseSigner = release ? process.env.MOKSHA_RUNTIME_RELEASE_SHA256 : undefined;
-  if (release && modes.includes('shared') && !/^[0-9a-f]{64}$/.test(releaseSigner ?? ''))
+  if (release && (modes.includes('shared') || releaseSigner) && !/^[0-9a-f]{64}$/.test(releaseSigner ?? ''))
     throw Error('Set MOKSHA_RUNTIME_RELEASE_SHA256 to 64 lowercase hexadecimal digits without separators');
   const result = await prepareNative(dir, true);
   const gradlePath = result.target === 'react-native' ? 'android/app/build.gradle' : 'build.gradle.kts';
@@ -314,25 +314,36 @@ export async function buildNative(directory, { runtime, release = false } = {}) 
   let policy;
   if (modes.includes('shared') && !release) tasks.push(':app:assembleDeveloper');
   if (!DISTRIBUTION) run(gradle, ['-p', join(root(), 'android'), ...flags, ...tasks]);
-  if (modes.includes('shared')) {
-    let signer;
-    if (release) {
-      signer = releaseSigner;
-    } else {
-      if (!service || !existsSync(service)) throw Error('Set MOKSHA_RUNTIME_APK to the matching Moksha (Dev) APK');
-      if (!process.env.ANDROID_HOME) throw Error('Set ANDROID_HOME for Lite development builds');
+  // Lite connects to one Moksha, and both builds take GeckoView from it. Standalone also runs without.
+  const lite = modes.includes('shared');
+  let signer = releaseSigner;
+  let unnamed = 'set MOKSHA_RUNTIME_RELEASE_SHA256 to the certificate digest of the released Moksha';
+  if (!release) {
+    unnamed = !service || !existsSync(service) ? 'set MOKSHA_RUNTIME_APK to the matching Moksha (Dev) APK'
+      : !process.env.ANDROID_HOME ? 'set ANDROID_HOME' : null;
+    if (!unnamed) {
       const tools = join(process.env.ANDROID_HOME, 'build-tools');
       const version = (await readdir(tools)).filter(v => /^\d+\.\d+\.\d+$/.test(v))
         .sort((a, b) => b.localeCompare(a, 'en', { numeric: true }))
         .find(v => existsSync(join(tools, v, 'apksigner')));
-      if (!version) throw Error('Install Android SDK build-tools with apksigner');
-      signer = developerCertificate(run(join(tools, version, 'apksigner'),
+      if (!version) unnamed = 'install Android SDK build-tools with apksigner';
+      else signer = developerCertificate(run(join(tools, version, 'apksigner'),
         ['verify', '--print-certs', service], true));
     }
-    policy = (release ? 'release' : 'developer') + '\n' + signer + '\n';
-    const assets = join(dir, 'build/generated/moksha', release ? 'liteReleaseAssets' : 'liteDeveloperAssets');
+  }
+  if (lite && !signer) throw Error('Lite needs its Moksha: ' + unnamed);
+  if (signer) policy = (release ? 'release' : 'developer') + '\n' + signer + '\n';
+  else result.warnings.push('This Standalone build cannot offer GeckoView. To allow it, ' + unnamed + '.');
+  for (const mode of modes) {
+    const variant = (mode === 'shared' ? 'lite' : 'standalone') + (release ? 'Release' : 'Developer') + 'Assets';
+    const assets = join(dir, 'build/generated/moksha', variant);
     await mkdir(assets, { recursive: true });
-    await writeFile(join(assets, 'moksha-runtime.txt'), policy);
+    const trust = join(assets, 'moksha-runtime.txt');
+    if (policy) await writeFile(trust, policy);
+    else await rm(trust, { force: true });
+    if (policy && mode === 'embedded' && !script.includes(release ? 'standaloneRelease' : 'standaloneDeveloper'))
+      result.warnings.push('Standalone cannot offer GeckoView, because ' + gradlePath + ' does not package build/generated/moksha/' +
+        variant + '. Compare with a fresh ' + result.target + ' scaffold.');
   }
   const sdk = join(dir, '.moksha/sdk');
   const parent = dirname(sdk);
@@ -377,8 +388,8 @@ export async function buildNative(directory, { runtime, release = false } = {}) 
     const flavor = lite ? 'lite' : 'standalone';
     const variant = (lite ? 'Lite' : 'Standalone') + (release ? 'Release' : 'Developer');
     // The CLI writes the trust asset outside Gradle, under its ignored build directory.
-    // Force the Lite asset merge when switching from a fixture to a release signer.
-    const merge = lite && release ? [prefix + 'merge' + variant + 'Assets', '--rerun'] : [];
+    // Force the asset merge when switching from a fixture to a release signer.
+    const merge = release ? [prefix + 'merge' + variant + 'Assets', '--rerun'] : [];
     run(wrapper, ['-p', project, ...flags, ...merge,
       prefix + 'assemble' + variant, prefix + 'lint' + variant]);
     if (release || modes.length > 1) {
@@ -400,7 +411,7 @@ export async function buildNative(directory, { runtime, release = false } = {}) 
       bytes: artifact.length, runtimeLibraryBytes, sdkVersion: TOOLS_VERSION,
       versionCode: metadata.elements[0].versionCode, versionName: metadata.elements[0].versionName,
       requiredFeatures: lite ? ['request', 'browser', 'close'] : [],
-      runtimeCertificateSha256: lite ? policy.split('\n')[1] : null,
+      runtimeCertificateSha256: policy ? policy.split('\n')[1] : null,
       buildType, abis: Object.keys(runtimeLibraryBytes), service: lite ? (release ? 'computer.nirvana.moksha' :
         'computer.nirvana.moksha.dev') : null });
   }

@@ -126,7 +126,8 @@ async function main() {
   const { version, code } = inspect(input, id, false);
   if (!/^[\w.-]+$/.test(version) || entry.versionName !== version || code < 1 || entry.versionCode !== code)
     throw Error('Missing or inconsistent applet version');
-  checkProvider(input);
+  const policy = 'release\n' + platform + '\n';
+  checkProvider(input, 'embedded', policy);
   const lite = join(project, 'build/outputs/apk/lite/release');
   const variants = json(join(lite, 'output-metadata.json')).elements;
   const [shared] = variants;
@@ -134,7 +135,7 @@ async function main() {
   const liteApk = join(lite, shared.outputFile);
   const other = inspect(liteApk, id + '.lite', false);
   if (other.version !== version || other.code !== code) throw Error('Release versions differ');
-  checkProvider(liteApk, 'shared', 'release\n' + platform + '\n');
+  checkProvider(liteApk, 'shared', policy);
   if (repos.services) {
     const assets = join(project, 'build/generated/services/moksha-services');
     const modules = readdirSync(assets).filter(name => name.endsWith('.wasm'));

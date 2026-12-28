@@ -9,7 +9,6 @@ import android.view.View
 import android.webkit.*
 import android.widget.FrameLayout
 import androidx.webkit.WebViewCompat
-import computer.nirvana.moksha.GeckoSites
 import computer.nirvana.moksha.NetBlock
 import computer.nirvana.moksha.PageBridge
 import computer.nirvana.moksha.WebViewSites
@@ -97,13 +96,16 @@ class EmbeddedAssets private constructor(
         }
     }
 
-    /** The ordinary profile has no handle, so it cannot be erased here. */
+    /**
+     * The ordinary profile has no handle, so it cannot be erased here. False when something remains,
+     * such as GeckoView's data while Moksha, whose code erases it, is not installed.
+     */
     fun removeProfile(context: android.content.Context, handle: String): Boolean {
         check(Looper.myLooper() != Looper.getMainLooper())
         val name = profile(applet, handle)
         val erased = java.util.concurrent.FutureTask {
-            if (GeckoDocument.inUse(name)) return@FutureTask false
-            val gecko = !GeckoDocument.used(context, name) || GeckoSites.delete(context, "gecko-$name")
+            if (EnginePage.inUse("gecko-$name")) return@FutureTask false
+            val gecko = EnginePage.erase(context, "gecko-$name")
             // Each is tried, so that one a page still uses does not keep the other.
             listOf(name, links(name)).map { WebViewSites.delete(context, it) }.all { it } && gecko
         }
@@ -213,14 +215,14 @@ class EmbeddedAssets private constructor(
             }
         }
         val factory: ((computer.nirvana.moksha.browser.BrowserPage.Events) -> View)? = if (!gecko) null else { events ->
-            lateinit var page: GeckoDocument
-            page = GeckoDocument(container.context, profile, origin, agent, options.desktop, events, ::changed) { retry ->
-                window.offline(context) { window.load(context, page, retry ?: url) }
+            lateinit var page: EnginePage
+            page = EnginePage(container.context, profile, origin, agent, options.desktop, events, ::changed) { retry ->
+                window.offline(context) { window.load(context, page.view, retry ?: url) }
                 failure("unavailable")
             }
             try {
-                bind(page)
-                page
+                bind(page.view)
+                page.view
             } catch (error: Throwable) {
                 page.dispose()
                 throw error

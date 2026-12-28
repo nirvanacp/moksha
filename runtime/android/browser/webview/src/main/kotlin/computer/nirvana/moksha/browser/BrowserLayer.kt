@@ -501,7 +501,7 @@ class BrowserLayer private constructor(
                     view.stopLoading()
                 }
                 view.destroy()
-            } else (view as BrowserPage).dispose()
+            } else view.browserPage?.dispose()
         }
     }
 
@@ -548,7 +548,7 @@ class BrowserLayer private constructor(
     private fun shown() {
         if (together) return
         applyImages()
-        (active as? BrowserPage)?.revealed(uncovered)
+        active?.browserPage?.revealed(uncovered)
         onUncovered?.invoke()
     }
 
@@ -582,10 +582,9 @@ class BrowserLayer private constructor(
     // In split screen a paused Activity may still be visible and processing
     // a website action. Pause only the browser belonging to a stopped window.
     private fun resumePage(started: Boolean) {
-        when (val view = active) {
-            is BrowserPage -> view.active(started)
-            is WebView -> if (started) view.onResume() else view.onPause()
-        }
+        val view = active
+        if (view is WebView) { if (started) view.onResume() else view.onPause() }
+        else view?.browserPage?.active(started)
     }
 
     override fun onStart(owner: LifecycleOwner) {

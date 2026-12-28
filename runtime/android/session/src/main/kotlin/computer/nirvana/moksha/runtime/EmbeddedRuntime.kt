@@ -12,6 +12,7 @@ import computer.nirvana.moksha.browser.SheetStyle
 import computer.nirvana.moksha.browser.WebsiteStage
 import computer.nirvana.moksha.browser.BrowserPage
 import computer.nirvana.moksha.browser.navigate
+import computer.nirvana.moksha.browser.engine.MokshaEngine
 import android.webkit.WebView
 import android.widget.FrameLayout
 import androidx.activity.OnBackPressedCallback
@@ -41,7 +42,9 @@ class EmbeddedRuntime @JvmOverloads constructor(
         DebugControls.ensureEntry(activity)
         val registry = activity.savedStateRegistry
         val key = "computer.nirvana.moksha.window.$slot"
-        val engine = MokshaSettings.engine(activity)
+        val engine = MokshaSettings.engine(activity).let {
+            if (it == BrowserEngine.GECKO && !MokshaEngine.start(activity)) BrowserEngine.WEBVIEW else it
+        }
         val saved = registry.consumeRestoredStateForKey(key)
             ?.takeIf { it.getString("engine", "webview") == engine.id }?.getString("route")
         val run = DebugRuns.current(activity.packageName)
@@ -65,7 +68,7 @@ class EmbeddedRuntime @JvmOverloads constructor(
         val window = try {
             val documents = AppDocuments(activity, configuration, services)
             try {
-                Window(activity, key, bridge, configuration, documents, profile)
+                Window(activity, key, bridge, configuration, documents, profile, engine)
             } catch (error: Throwable) {
                 documents.close()
                 throw error
@@ -92,9 +95,9 @@ class EmbeddedRuntime @JvmOverloads constructor(
         internal val bridge: RendererBridge,
         internal val configuration: String,
         private val documents: AppDocuments,
-        internal val profile: String?
+        internal val profile: String?,
+        internal val engine: BrowserEngine
     ) : DefaultLifecycleObserver, android.content.ComponentCallbacks2, Closeable {
-        internal val engine = MokshaSettings.engine(owner as Activity)
         private val packageName = (owner as Activity).packageName
         fun diagnostics() = DebugRuns.current(packageName)
 
@@ -114,7 +117,7 @@ class EmbeddedRuntime @JvmOverloads constructor(
         internal val visible get() = owner?.lifecycle?.currentState?.isAtLeast(Lifecycle.State.STARTED) == true
 
         override fun onConfigurationChanged(newConfig: android.content.res.Configuration) =
-            computer.nirvana.moksha.GeckoEngine.configurationChanged(newConfig)
+            MokshaEngine.configurationChanged(newConfig)
         @Deprecated("Android now calls onTrimMemory")
         override fun onLowMemory() = files.trim()
         override fun onTrimMemory(level: Int) = files.trim()

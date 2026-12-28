@@ -8,7 +8,6 @@ dependencyResolutionManagement {
             forRepository { maven { url = home.resolve("android").toURI() } }
             filter { includeGroup("computer.nirvana.moksha") }
         }
-        maven("https://maven.mozilla.org/maven2/") { content { includeGroup("org.mozilla.geckoview") } }
         google()
         mavenCentral()
     }

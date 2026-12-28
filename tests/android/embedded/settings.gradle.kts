@@ -3,9 +3,8 @@ pluginManagement {
 }
 dependencyResolutionManagement {
     versionCatalogs { create("libs") { from(files("../../../android/gradle/libs.versions.toml")) } }
-    repositories { google(); mavenCentral(); maven("https://maven.mozilla.org/maven2/") { content { includeGroup("org.mozilla.geckoview") } } }
+    repositories { google(); mavenCentral(); }
 }
 rootProject.name = "embedded"
-include(":browser", ":browser-gecko")
-project(":browser-gecko").projectDir = file("../../../runtime/android/browser/gecko")
+include(":browser")
 project(":browser").projectDir = file("../../../runtime/android/browser/webview")

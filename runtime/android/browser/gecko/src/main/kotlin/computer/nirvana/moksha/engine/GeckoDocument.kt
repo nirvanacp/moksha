@@ -1,10 +1,8 @@
-package computer.nirvana.moksha.runtime
+package computer.nirvana.moksha.engine
 
 import android.content.Context
 import android.net.Uri
 import computer.nirvana.moksha.GeckoEngine
-import computer.nirvana.moksha.PageBridge
-import computer.nirvana.moksha.browser.BrowserPage
 import org.json.JSONObject
 import org.mozilla.geckoview.AllowOrDeny
 import org.mozilla.geckoview.GeckoResult
@@ -15,23 +13,19 @@ import org.mozilla.geckoview.GeckoSessionSettings
 import org.mozilla.geckoview.GeckoView
 import org.mozilla.geckoview.WebExtension
 import org.mozilla.geckoview.WebExtension.Port
+import java.util.function.BiFunction
+import java.util.function.Consumer
 
-/** One mounted context. Only the process runtime and installed extension outlive the mount. */
+/**
+ * One mounted context. Only the process runtime and installed extension outlive the mount. The applet
+ * supplies the start code and hears of the page through [events]. It sends the page calls to [command].
+ */
 internal class GeckoDocument(
-    context: Context, private val profile: String, private val origin: String, agent: String,
-    desktop: DesktopPage?, private val events: BrowserPage.Events,
-    private val changed: (String) -> Unit, private val offline: (String?) -> Unit
-) : GeckoView(context), BrowserPage {
-    companion object {
-        private val live = mutableMapOf<String, Int>()
-        fun inUse(name: String) = live.containsKey("gecko-$name")
-        fun used(context: Context, name: String) =
-            context.getSharedPreferences("moksha.gecko", Context.MODE_PRIVATE).contains("gecko-$name")
-    }
-    private val bridge = PageBridge.of(agent)
-    private val code = (desktop?.let { DesktopSite.viewport(it.widthCssPx) + "\n;\n" } ?: "") + bridge.isolated(agent)
+    context: Context, profile: String, private val origin: String, private val code: String, desktop: Boolean,
+    private val events: BiFunction<String, Array<Any?>, Any?>
+) : GeckoView(context) {
     private val tab = GeckoSession(GeckoSessionSettings.Builder().contextId(profile).apply {
-        if (desktop != null) {
+        if (desktop) {
             userAgentMode(GeckoSessionSettings.USER_AGENT_MODE_DESKTOP)
             viewportMode(GeckoSessionSettings.VIEWPORT_MODE_DESKTOP)
         }
@@ -50,12 +44,26 @@ internal class GeckoDocument(
         address?.takeIf { !closed && started && visibleSite && isFocusable && isShown }
             ?.let { Uri.parse(it).host }
     }
-    private var waiting: (() -> Unit)? = null
-    var receive: ((String, DocumentReply) -> Unit)? = null
-    override var address: String? = null
-        private set
-    override var percent = 0
-        private set
+    private var waiting: Runnable? = null
+    private var address: String? = null
+    private var percent = 0
+
+    private fun tell(event: String, vararg values: Any?) { events.apply(event, arrayOf(*values)) }
+
+    fun command(name: String, value: Any?): Any? {
+        when (name) {
+            "address" -> return address
+            "percent" -> return percent
+            "navigate" -> navigate(value as String)
+            "refresh" -> if (!closed && ready) tab.reload()
+            "active" -> active(value as Boolean)
+            "revealed" -> revealed(value as Boolean)
+            "painted" -> (value as Runnable).let { if (painted) it.run() else waiting = it }
+            "dispose" -> dispose()
+            else -> throw IllegalArgumentException("Unknown page call $name")
+        }
+        return null
+    }
 
     private fun retire() {
         val old = port
@@ -85,13 +93,12 @@ internal class GeckoDocument(
             val bound = "https://" + uri.encodedAuthority == origin
             retire()
             address = url
-            if (!committed || !loading) changed(url)
+            if (!committed || !loading) tell("changed", url)
             committed = true
             port = connected
-            val channel = DocumentReply { text ->
-                if (port === connected) connected.postMessage(JSONObject().put("type", "message")
-                    .put("data", bridge.outgoing(text)))
-            }
+            if (bound) tell("connected", Consumer<String> { text ->
+                if (port === connected) connected.postMessage(JSONObject().put("type", "message").put("data", text))
+            })
             connected.setDelegate(object : WebExtension.PortDelegate {
                 override fun onPortMessage(message: Any, from: Port) {
                     if (from !== port || message !is JSONObject) return
@@ -99,13 +106,13 @@ internal class GeckoDocument(
                         "windowLink" -> tapped(message.optString("url"))
                         "hello" -> if (bound) from.postMessage(JSONObject().put("type", "start")
                             .put("code", code).put("revealed", visibleSite))
-                        "message" -> if (bound) receive?.invoke(bridge.incoming(message.optString("data")), channel)
+                        "message" -> if (bound) tell("message", message.optString("data"))
                     }
                 }
                 override fun onDisconnect(from: Port) {
                     if (from !== port) return
                     port = null
-                    changed(url)
+                    tell("changed", url)
                 }
             })
         }
@@ -125,9 +132,9 @@ internal class GeckoDocument(
             }
             override fun onLoadError(s: GeckoSession, uri: String?, error: org.mozilla.geckoview.WebRequestError): GeckoResult<String>? {
                 if (!closed && uri != "about:blank") {
-                    events.failed()
+                    tell("failed")
                     // Only our own loadUri is known to be a GET. Never reconstruct a site form.
-                    offline(requested?.takeIf { it == uri })
+                    tell("offline", requested?.takeIf { it == uri })
                     requested = null
                 }
                 return null
@@ -138,7 +145,7 @@ internal class GeckoDocument(
                 address = location
                 if (loading && !committed) {
                     retire()
-                    changed(location)
+                    tell("changed", location)
                     committed = true
                 }
             }
@@ -153,7 +160,7 @@ internal class GeckoDocument(
                 painted = false
                 waiting = null
                 percent = 0
-                events.started(location)
+                tell("started", location)
             }
             override fun onProgressChange(s: GeckoSession, progress: Int) { percent = progress }
             override fun onPageStop(s: GeckoSession, success: Boolean) {
@@ -163,10 +170,10 @@ internal class GeckoDocument(
                 if (address != null && (success || !committed)) {
                     // A blank or restored document may have no contentful paint.
                     painted = true
-                    events.finished()
+                    tell("finished")
                     val done = waiting
                     waiting = null
-                    done?.invoke()
+                    done?.run()
                 }
             }
         }
@@ -174,17 +181,15 @@ internal class GeckoDocument(
             override fun onFirstContentfulPaint(s: GeckoSession) {
                 if (closed || address == null) return
                 painted = true
-                events.committed()
+                tell("committed")
                 val done = waiting
                 waiting = null
-                done?.invoke()
+                done?.run()
             }
-            override fun onCrash(s: GeckoSession) = events.lost()
-            override fun onKill(s: GeckoSession) = events.lost()
+            override fun onCrash(s: GeckoSession) = tell("lost")
+            override fun onKill(s: GeckoSession) = tell("lost")
         }
-        context.getSharedPreferences("moksha.gecko", Context.MODE_PRIVATE).edit().putBoolean(profile, true).apply()
         tab.open(GeckoEngine.runtime(context))
-        live[profile] = (live[profile] ?: 0) + 1
         try {
             connect(context)
         } catch (error: Throwable) {
@@ -205,40 +210,35 @@ internal class GeckoDocument(
                 pending?.let { tab.loadUri(it) }
                 pending = null
             }
-        }, { post { if (!closed) events.lost() } })
+        }, { post { if (!closed) tell("lost") } })
     }
 
-    override fun navigate(url: String) {
-        if (!closed) {
-            requested = url
-            if (ready) tab.loadUri(url) else pending = url
-        }
+    private fun navigate(url: String) {
+        if (closed) return
+        requested = url
+        if (ready) tab.loadUri(url) else pending = url
     }
-    override fun refreshPage() { if (!closed && ready) tab.reload() }
-    override fun active(started: Boolean) {
+    private fun active(started: Boolean) {
         this.started = started
         if (!started) prompts.dismiss()
         if (!closed) tab.setActive(started)
     }
-    override fun painted(done: () -> Unit) { if (painted) done() else waiting = done }
-    override fun revealed(shown: Boolean) {
+    private fun revealed(shown: Boolean) {
         if (!shown || !isFocusable) prompts.dismiss()
         visibleSite = shown
         tab.accessibility.setView(if (shown && isFocusable) this else null)
         tab.setFocused(shown && isFocusable)
         port?.postMessage(JSONObject().put("type", "revealed").put("revealed", shown))
     }
-    override fun dispose() {
+    private fun dispose() {
         if (closed) return
         closed = true
         prompts.dismiss()
-        receive = null
         waiting = null
         retire()
         try {
             if (session === tab) releaseSession()
         } finally {
-            live.computeIfPresent(profile) { _, count -> (count - 1).takeIf { it > 0 } }
             if (tab.isOpen) tab.close()
         }
     }

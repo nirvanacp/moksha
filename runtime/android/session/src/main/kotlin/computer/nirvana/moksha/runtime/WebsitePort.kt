@@ -4,6 +4,7 @@ import android.annotation.SuppressLint
 import android.net.Uri
 import android.webkit.WebView
 import computer.nirvana.moksha.browser.address
+import computer.nirvana.moksha.browser.browserPage
 import computer.nirvana.moksha.browser.refreshPage
 import androidx.webkit.WebMessageCompat
 import androidx.webkit.WebViewCompat
@@ -177,9 +178,10 @@ internal class WebsitePort(
                 enqueue { receive(JSONObject(raw), channel) }
             }
         }
-        if (page is GeckoDocument) {
-            page.receive = ::message
-            uninstall = { page.receive = null }
+        val engine = page.browserPage as? EnginePage
+        if (engine != null) {
+            engine.receive = ::message
+            uninstall = { engine.receive = null }
         } else {
             require(page is WebView)
             check(WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER))

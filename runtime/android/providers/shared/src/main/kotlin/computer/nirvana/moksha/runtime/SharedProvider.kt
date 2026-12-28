@@ -2,6 +2,7 @@ package computer.nirvana.moksha.runtime
 
 import android.app.Activity
 import android.content.res.AssetManager
+import computer.nirvana.moksha.browser.engine.MokshaEngine
 import computer.nirvana.moksha.ipc.RuntimeTarget
 import java.util.concurrent.CompletableFuture
 
@@ -29,10 +30,7 @@ class SharedProvider : RuntimeProvider {
 
     companion object {
         /** The one Moksha this build trusts, by package and signing certificate. */
-        internal fun trusted(assets: AssetManager): RuntimeTarget {
-            val policy = assets.open("moksha-runtime.txt").bufferedReader().use { it.readLines() }
-            require(policy.size == 2 && policy[0] in setOf("developer", "release"))
-            return RuntimeTarget(policy[0] == "developer", policy[1])
-        }
+        internal fun trusted(assets: AssetManager): RuntimeTarget =
+            checkNotNull(MokshaEngine.trusted(assets)) { "A Lite build names the Moksha it trusts" }
     }
 }

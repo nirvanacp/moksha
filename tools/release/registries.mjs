@@ -6,7 +6,7 @@ import { appendFileSync, readFileSync } from 'node:fs';
 import { setTimeout as wait } from 'node:timers/promises';
 const { version } = JSON.parse(readFileSync('package.json'));
 const group = 'computer/nirvana/moksha';
-const modules = ['browser', 'browser-gecko', 'client', 'diagnostics', 'runtime', 'runtime-api', 'runtime-ipc',
+const modules = ['browser', 'browser-engine', 'client', 'diagnostics', 'runtime', 'runtime-api', 'runtime-ipc',
   'sdk-kotlin', 'sdk-java', 'provider-embedded', 'provider-shared'];
 const maven = modules.map(name =>
   'https://repo.maven.apache.org/maven2/' + group + '/' + name + '/' + version + '/' + name + '-' + version + '.pom');

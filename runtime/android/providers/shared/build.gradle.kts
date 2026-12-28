@@ -15,9 +15,15 @@ android {
     }
 }
 
+// GeckoView needs these entries in the applet. They stay out of :runtime, which Moksha uses as well.
+androidComponents.onVariants {
+    it.sources.manifests.addStaticManifestFile("../common/src/main/AndroidManifest.xml")
+}
+
 dependencies {
     implementation(libs.androidx.activity)
     implementation(project(":runtime-ipc"))
+    implementation(project(":browser-engine"))
     implementation(project(":runtime"))
     implementation(project(":client"))
 }

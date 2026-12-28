@@ -15,7 +15,7 @@ REPO = RELEASE / "maven"
 GROUP = "computer.nirvana.moksha"
 VERSION = json.loads((ROOT / "package.json").read_text())["version"]
 MODULES = {"sdk-java", "sdk-kotlin", "client", "runtime-api", "runtime-ipc",
-           "diagnostics", "runtime", "browser", "browser-gecko", "provider-embedded", "provider-shared"}
+           "diagnostics", "runtime", "browser", "browser-engine", "provider-embedded", "provider-shared"}
 
 
 def artifacts(module):

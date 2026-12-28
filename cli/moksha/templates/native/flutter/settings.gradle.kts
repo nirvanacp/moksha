@@ -9,7 +9,6 @@ dependencyResolutionManagement {
             filter { includeGroup("computer.nirvana.moksha") }
         }
         maven("https://storage.googleapis.com/download.flutter.io") { content { includeGroup("io.flutter") } }
-        maven("https://maven.mozilla.org/maven2/") { content { includeGroup("org.mozilla.geckoview") } }
         google()
         mavenCentral()
     }

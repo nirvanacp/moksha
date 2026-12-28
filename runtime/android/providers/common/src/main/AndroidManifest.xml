@@ -1,0 +1,85 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- What GeckoView needs from its app. The engine itself stays in Moksha. -->
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
+    <queries>
+        <package android:name="computer.nirvana.moksha" />
+        <package android:name="computer.nirvana.moksha.dev" />
+    </queries>
+    <application>
+        <provider
+            android:name="computer.nirvana.moksha.browser.engine.EngineProvider"
+            android:authorities="${applicationId}.clipboard"
+            android:exported="false"
+            android:grantUriPermissions="true" />
+        <!-- Places for the engine's helper processes. The end of each process name is
+             the one that GeckoView gives its own helpers. -->
+        <service android:name="computer.nirvana.moksha.browser.engine.Slots$Isolated" android:exported="false" android:isolatedProcess="true" android:process=":engine_disable_art_image_" />
+        <service android:name="computer.nirvana.moksha.browser.engine.Slots$S0" android:exported="false" android:process=":engine0_disable_art_image_" />
+        <service android:name="computer.nirvana.moksha.browser.engine.Slots$S1" android:exported="false" android:process=":engine1_disable_art_image_" />
+        <service android:name="computer.nirvana.moksha.browser.engine.Slots$S2" android:exported="false" android:process=":engine2_disable_art_image_" />
+        <service android:name="computer.nirvana.moksha.browser.engine.Slots$S3" android:exported="false" android:process=":engine3_disable_art_image_" />
+        <service android:name="computer.nirvana.moksha.browser.engine.Slots$S4" android:exported="false" android:process=":engine4_disable_art_image_" />
+        <service android:name="computer.nirvana.moksha.browser.engine.Slots$S5" android:exported="false" android:process=":engine5_disable_art_image_" />
+        <service android:name="computer.nirvana.moksha.browser.engine.Slots$S6" android:exported="false" android:process=":engine6_disable_art_image_" />
+        <service android:name="computer.nirvana.moksha.browser.engine.Slots$S7" android:exported="false" android:process=":engine7_disable_art_image_" />
+        <service android:name="computer.nirvana.moksha.browser.engine.Slots$S8" android:exported="false" android:process=":engine8_disable_art_image_" />
+        <service android:name="computer.nirvana.moksha.browser.engine.Slots$S9" android:exported="false" android:process=":engine9_disable_art_image_" />
+        <service android:name="computer.nirvana.moksha.browser.engine.Slots$S10" android:exported="false" android:process=":engine10_disable_art_image_" />
+        <service android:name="computer.nirvana.moksha.browser.engine.Slots$S11" android:exported="false" android:process=":engine11_disable_art_image_" />
+        <service android:name="computer.nirvana.moksha.browser.engine.Slots$S12" android:exported="false" android:process=":engine12_disable_art_image_" />
+        <service android:name="computer.nirvana.moksha.browser.engine.Slots$S13" android:exported="false" android:process=":engine13_disable_art_image_" />
+        <service android:name="computer.nirvana.moksha.browser.engine.Slots$S14" android:exported="false" android:process=":engine14_disable_art_image_" />
+        <service android:name="computer.nirvana.moksha.browser.engine.Slots$S15" android:exported="false" android:process=":engine15_disable_art_image_" />
+        <service android:name="computer.nirvana.moksha.browser.engine.Slots$S16" android:exported="false" android:process=":engine16_disable_art_image_" />
+        <service android:name="computer.nirvana.moksha.browser.engine.Slots$S17" android:exported="false" android:process=":engine17_disable_art_image_" />
+        <service android:name="computer.nirvana.moksha.browser.engine.Slots$S18" android:exported="false" android:process=":engine18_disable_art_image_" />
+        <service android:name="computer.nirvana.moksha.browser.engine.Slots$S19" android:exported="false" android:process=":engine19_disable_art_image_" />
+        <service android:name="computer.nirvana.moksha.browser.engine.Slots$S20" android:exported="false" android:process=":engine20_disable_art_image_" />
+        <service android:name="computer.nirvana.moksha.browser.engine.Slots$S21" android:exported="false" android:process=":engine21_disable_art_image_" />
+        <service android:name="computer.nirvana.moksha.browser.engine.Slots$S22" android:exported="false" android:process=":engine22_disable_art_image_" />
+        <service android:name="computer.nirvana.moksha.browser.engine.Slots$S23" android:exported="false" android:process=":engine23_disable_art_image_" />
+        <service android:name="computer.nirvana.moksha.browser.engine.Slots$S24" android:exported="false" android:process=":engine24_disable_art_image_" />
+        <service android:name="computer.nirvana.moksha.browser.engine.Slots$S25" android:exported="false" android:process=":engine25_disable_art_image_" />
+        <service android:name="computer.nirvana.moksha.browser.engine.Slots$S26" android:exported="false" android:process=":engine26_disable_art_image_" />
+        <service android:name="computer.nirvana.moksha.browser.engine.Slots$S27" android:exported="false" android:process=":engine27_disable_art_image_" />
+        <service android:name="computer.nirvana.moksha.browser.engine.Slots$S28" android:exported="false" android:process=":engine28_disable_art_image_" />
+        <service android:name="computer.nirvana.moksha.browser.engine.Slots$S29" android:exported="false" android:process=":engine29_disable_art_image_" />
+        <service android:name="computer.nirvana.moksha.browser.engine.Slots$S30" android:exported="false" android:process=":engine30_disable_art_image_" />
+        <service android:name="computer.nirvana.moksha.browser.engine.Slots$S31" android:exported="false" android:process=":engine31_disable_art_image_" />
+        <service android:name="computer.nirvana.moksha.browser.engine.Slots$S32" android:exported="false" android:process=":engine32_disable_art_image_" />
+        <service android:name="computer.nirvana.moksha.browser.engine.Slots$S33" android:exported="false" android:process=":engine33_disable_art_image_" />
+        <service android:name="computer.nirvana.moksha.browser.engine.Slots$S34" android:exported="false" android:process=":engine34_disable_art_image_" />
+        <service android:name="computer.nirvana.moksha.browser.engine.Slots$S35" android:exported="false" android:process=":engine35_disable_art_image_" />
+        <service android:name="computer.nirvana.moksha.browser.engine.Slots$S36" android:exported="false" android:process=":engine36_disable_art_image_" />
+        <service android:name="computer.nirvana.moksha.browser.engine.Slots$S37" android:exported="false" android:process=":engine37_disable_art_image_" />
+        <service android:name="computer.nirvana.moksha.browser.engine.Slots$S38" android:exported="false" android:process=":engine38_disable_art_image_" />
+        <service android:name="computer.nirvana.moksha.browser.engine.Slots$S39" android:exported="false" android:process=":engine39_disable_art_image_" />
+        <service android:name="computer.nirvana.moksha.browser.engine.Slots$S40" android:exported="false" android:process=":engine40_disable_art_image_" />
+        <service android:name="computer.nirvana.moksha.browser.engine.Slots$S41" android:exported="false" android:process=":engine41_disable_art_image_" />
+        <service android:name="computer.nirvana.moksha.browser.engine.Slots$S42" android:exported="false" android:process=":engine42_disable_art_image_" />
+        <service android:name="computer.nirvana.moksha.browser.engine.Slots$S43" android:exported="false" android:process=":engine43_disable_art_image_" />
+        <service android:name="computer.nirvana.moksha.browser.engine.Slots$S44" android:exported="false" android:process=":engine44_disable_art_image_" />
+        <service android:name="computer.nirvana.moksha.browser.engine.Slots$S45" android:exported="false" android:process=":engine45_disable_art_image_" />
+        <service android:name="computer.nirvana.moksha.browser.engine.Slots$S46" android:exported="false" android:process=":engine46_disable_art_image_" />
+        <service android:name="computer.nirvana.moksha.browser.engine.Slots$S47" android:exported="false" android:process=":engine47_disable_art_image_" />
+        <service android:name="computer.nirvana.moksha.browser.engine.Slots$S48" android:exported="false" android:process=":engine48_disable_art_image_" />
+        <service android:name="computer.nirvana.moksha.browser.engine.Slots$S49" android:exported="false" android:process=":engine49_disable_art_image_" />
+        <service android:name="computer.nirvana.moksha.browser.engine.Slots$S50" android:exported="false" android:process=":engine50_disable_art_image_" />
+        <service android:name="computer.nirvana.moksha.browser.engine.Slots$S51" android:exported="false" android:process=":engine51_disable_art_image_" />
+        <service android:name="computer.nirvana.moksha.browser.engine.Slots$S52" android:exported="false" android:process=":engine52_disable_art_image_" />
+        <service android:name="computer.nirvana.moksha.browser.engine.Slots$S53" android:exported="false" android:process=":engine53_disable_art_image_" />
+        <service android:name="computer.nirvana.moksha.browser.engine.Slots$S54" android:exported="false" android:process=":engine54_disable_art_image_" />
+        <service android:name="computer.nirvana.moksha.browser.engine.Slots$S55" android:exported="false" android:process=":engine55_disable_art_image_" />
+        <service android:name="computer.nirvana.moksha.browser.engine.Slots$S56" android:exported="false" android:process=":engine56_disable_art_image_" />
+        <service android:name="computer.nirvana.moksha.browser.engine.Slots$S57" android:exported="false" android:process=":engine57_disable_art_image_" />
+        <service android:name="computer.nirvana.moksha.browser.engine.Slots$S58" android:exported="false" android:process=":engine58_disable_art_image_" />
+        <service android:name="computer.nirvana.moksha.browser.engine.Slots$S59" android:exported="false" android:process=":engine59_disable_art_image_" />
+        <service android:name="computer.nirvana.moksha.browser.engine.Slots$S60" android:exported="false" android:process=":engine60_disable_art_image_" />
+        <service android:name="computer.nirvana.moksha.browser.engine.Slots$S61" android:exported="false" android:process=":engine61_disable_art_image_" />
+        <service android:name="computer.nirvana.moksha.browser.engine.Slots$S62" android:exported="false" android:process=":engine62_disable_art_image_" />
+        <service android:name="computer.nirvana.moksha.browser.engine.Slots$S63" android:exported="false" android:process=":engine63_disable_art_image_" />
+    </application>
+</manifest>

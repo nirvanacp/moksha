@@ -3,10 +3,12 @@ package computer.nirvana.moksha.runtime
 import android.app.Activity
 import androidx.core.view.WindowCompat
 import android.app.Dialog
+import android.content.Intent
 import android.content.res.ColorStateList
 import android.content.res.Configuration
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
+import android.net.Uri
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
@@ -14,6 +16,7 @@ import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.*
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
+import computer.nirvana.moksha.browser.engine.MokshaEngine
 import computer.nirvana.moksha.runtime.DebugControls.Choice
 
 /** The native presentation is optional. The preference store owns all effective values. */
@@ -78,8 +81,11 @@ internal fun showPreferences(activity: Activity, debug: Boolean, actions: List<C
     val browser = section("Browser engine")
     val active = MokshaSettings.engine(activity)
     val default = MokshaSettings.defaultEngine(activity)
+    val supply = MokshaEngine.state(activity)
+    val ready = supply == MokshaEngine.State.READY
+    val moksha = MokshaEngine.trusted(activity.assets)?.label ?: "Moksha"
     fun select(engine: BrowserEngine?) {
-        val next = engine ?: default
+        val next = (engine ?: default).takeIf { it != BrowserEngine.GECKO || ready } ?: BrowserEngine.WEBVIEW
         fun applyChoice() {
             dialog.dismiss()
             MokshaSettings.select(activity, engine)
@@ -93,7 +99,8 @@ internal fun showPreferences(activity: Activity, debug: Boolean, actions: List<C
     val group = RadioGroup(context).apply { setPadding(dp(12), 0, dp(12), 0) }
     browser.addView(group)
     for (engine in BrowserEngine.entries) {
-        val name = engine.title + if (engine == default) " · Applet default" else ""
+        val name = engine.title + (if (engine == BrowserEngine.GECKO && ready) " · From $moksha" else "") +
+            if (engine == default) " · Applet default" else ""
         group.addView(RadioButton(context).apply {
             id = View.generateViewId()
             text = name
@@ -103,6 +110,8 @@ internal fun showPreferences(activity: Activity, debug: Boolean, actions: List<C
             buttonTintList = ColorStateList.valueOf(colors.accent)
             setPaddingRelative(dp(8), dp(8), dp(8), dp(8))
             isChecked = engine == active
+            isEnabled = engine != BrowserEngine.GECKO || ready
+            if (!isEnabled) alpha = 0.5f
             setOnClickListener {
                 // A cancelled confirmation must leave the running browser selected.
                 group.check(group.getChildAt(active.ordinal).id)
@@ -110,7 +119,25 @@ internal fun showPreferences(activity: Activity, debug: Boolean, actions: List<C
             }
         }, MATCH_PARENT, WRAP_CONTENT)
     }
-    browser.note("GeckoView has separate sign-ins and limited support for files, popups, protected media, autoplay, muting and outside links.")
+    val missing = when (supply) {
+        MokshaEngine.State.READY -> null
+        MokshaEngine.State.UNNAMED -> "This build of the applet cannot use GeckoView from Moksha."
+        MokshaEngine.State.MISSING -> "GeckoView needs $moksha. Install it, then reopen this applet."
+        MokshaEngine.State.UNTRUSTED -> "The installed $moksha has an unexpected signature. GeckoView is blocked."
+        MokshaEngine.State.OUTDATED -> "GeckoView needs a newer $moksha."
+        MokshaEngine.State.FAILED -> "GeckoView from $moksha did not start on this device."
+    }
+    if (missing != null) browser.note(missing + if (MokshaSettings.chosenEngine(activity) == BrowserEngine.GECKO)
+        " For now the applet uses Android System WebView." else "")
+    // Only releases are published. A developer builds Moksha (Dev).
+    if (moksha == "Moksha" && (supply == MokshaEngine.State.MISSING || supply == MokshaEngine.State.OUTDATED)) {
+        val link = "https://github.com/nirvanacp/moksha/releases"
+        browser.addView(button(if (supply == MokshaEngine.State.MISSING) "Get $moksha" else "Update $moksha") {
+            runCatching { activity.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(link))) }
+                .onFailure { showActions(activity, moksha, link, emptyList()) }
+        })
+    }
+    if (ready) browser.note("GeckoView has separate sign-ins and limited support for files, popups, protected media, autoplay, muting and outside links.")
     if (MokshaSettings.engineOverride(activity)) browser.addView(button("Use applet default") { select(null) })
 
     fun addActions(group: LinearLayout, choices: List<Choice>) {

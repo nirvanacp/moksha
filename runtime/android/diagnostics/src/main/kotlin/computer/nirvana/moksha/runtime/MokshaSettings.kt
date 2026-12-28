@@ -3,6 +3,7 @@ package computer.nirvana.moksha.runtime
 import android.app.Activity
 import android.content.Context
 import android.content.pm.PackageManager
+import computer.nirvana.moksha.browser.engine.MokshaEngine
 import java.util.WeakHashMap
 
 /** Stable storage IDs. A missing override follows the installed applet's current default. */
@@ -20,10 +21,16 @@ object MokshaSettings {
     private fun defaults(context: Context) =
         context.packageManager.getApplicationInfo(context.packageName, PackageManager.GET_META_DATA).metaData
 
-    @JvmStatic fun engine(context: Context): BrowserEngine {
+    /** The engine that a window opened now would use. GeckoView needs the installed Moksha. */
+    @JvmStatic fun engine(context: Context): BrowserEngine = chosenEngine(context).let {
+        if (it == BrowserEngine.GECKO && MokshaEngine.state(context) != MokshaEngine.State.READY) BrowserEngine.WEBVIEW
+        else it
+    }
+
+    /** The person's choice, or the applet's default. It stays while GeckoView is unavailable. */
+    internal fun chosenEngine(context: Context): BrowserEngine {
         val choice = store(context).all[ENGINE]
-        BrowserEngine.entries.find { it.id == choice }?.let { return it }
-        return defaultEngine(context)
+        return BrowserEngine.entries.find { it.id == choice } ?: defaultEngine(context)
     }
 
     internal fun defaultEngine(context: Context): BrowserEngine {

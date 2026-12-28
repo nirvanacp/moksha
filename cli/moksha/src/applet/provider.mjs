@@ -27,15 +27,15 @@ export function checkProvider(apk, runtime = 'embedded', policy) {
   const required = ['arm64-v8a', 'x86_64'].map(abi => 'lib/' + abi + (lite ? '/libmoksha_local.so' : '/libmoksha_host.so'));
   if (libs.length !== required.length || required.some(name => !libs.includes(name)))
     throw Error('Unexpected native libraries for ' + runtime);
-  const browser = ['assets/moksha-webview/net.js', 'assets/moksha-gecko/manifest.json',
-    'assets/moksha-gecko/bridge.js', 'assets/moksha-gecko/background.js', 'assets/omni.ja',
-    'lib/arm64-v8a/libxul.so', 'lib/x86_64/libxul.so'];
-  if (browser.some(name => !names.includes(name))) throw Error('Missing browser engine or page bridge in APK');
+  if (!names.includes('assets/moksha-webview/net.js')) throw Error('Missing page bridge in APK');
+  if (names.some(name => name === 'assets/omni.ja' || name.startsWith('assets/moksha-gecko/') || name.endsWith('/libxul.so')))
+    throw Error('GeckoView comes from the installed Moksha. Remove it from the applet.');
+  // A Standalone applet that names no Moksha still runs in WebView.
   const trust = 'assets/moksha-runtime.txt';
-  if (names.filter(name => name === trust).length !== Number(lite))
-    throw Error('Unexpected runtime trust configuration');
-  if (lite && (!policy || inspect(['-p', apk, trust]) !== policy))
-    throw Error('Lite certificate or runtime channel differs from build inputs');
+  const trusts = names.filter(name => name === trust).length;
+  if (lite ? trusts !== 1 : trusts > 1) throw Error('Unexpected runtime trust configuration');
+  if (trusts && (!policy || inspect(['-p', apk, trust]) !== policy))
+    throw Error('Moksha certificate or channel differs from build inputs');
   const libraries = inspect(['-l', apk, ...required]).split(/\r?\n/);
   return Object.fromEntries(required.map(path => {
     const line = libraries.find(row => row.trimEnd().endsWith(' ' + path));

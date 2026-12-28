@@ -28,7 +28,7 @@ function install(id, apk) {
     const components = manifest.match(/<(?:provider|service|receiver)\b[^>]*>/g) ?? [];
     const grants = [
       ['computer.nirvana.moksha.runtime.DiagnosticProvider', '.moksha.diagnostics'],
-      ['org.mozilla.gecko.GeckoClipboardContentProvider', '.clipboard'],
+      ['computer.nirvana.moksha.browser.engine.EngineProvider', '.clipboard'],
     ];
     const privateProvider = tag => /^<provider\s/.test(tag) && tag.includes('android:exported="false"') &&
       grants.some(([name, suffix]) => tag.includes('android:name="' + name + '"') &&
@@ -45,9 +45,12 @@ function install(id, apk) {
     const internal = activities.filter(tag => /^<activity\s/.test(tag) &&
       tag.includes('android:name="com.google.android.gms.common.api.GoogleApiActivity"') &&
       tag.includes('android:exported="false"'));
-    // Manifest merging can leave an empty element after removing Gecko's intent query.
-    const endpoints = manifest.replace(/<queries\s*(?:\/>|>\s*<\/queries>)/g, '');
-    if (exposed || manifest.replace('android:name="computer.nirvana.moksha.runtime.DiagnosticProvider"', '').includes(manager.slice(0, -4)) || /sharedUserId|<queries\b/.test(endpoints) ||
+    // An applet looks for Moksha, which supplies GeckoView, and for nothing else.
+    const endpoints = manifest.replace(/<queries>((?:\s*<package\s[^>]*>(?:\s*<\/package>)?)*)\s*<\/queries>/g, (all, packages) =>
+      [...packages.matchAll(/android:name="([^"]*)"/g)].map(match => match[1]).sort().join() === manager.slice(0, -4) + ',' + manager ? '' : all)
+      .replace(/android:name="([\w.$]+)"/g, (all, name) => name === manager.slice(0, -4) + '.runtime.DiagnosticProvider' ||
+        name.startsWith(manager.slice(0, -4) + '.browser.engine.') ? '' : all);
+    if (exposed || endpoints.includes(manager.slice(0, -4)) || /sharedUserId|<queries\b/.test(endpoints) ||
         launcher.length !== 1 || internal.length > 1 || activities.length !== 1 + internal.length ||
         permissions.some(tag => !allowed.some(name => tag.includes('android:name="' + name + '"'))))
       throw Error('Unexpected cross-package endpoint or permission');

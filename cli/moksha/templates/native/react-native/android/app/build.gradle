@@ -27,8 +27,8 @@ android {
         standalone { dimension 'runtime' }
         lite { dimension 'runtime'; applicationIdSuffix '.lite' }
     }
-    sourceSets.maybeCreate("liteDeveloper").assets.srcDir '../../build/generated/moksha/liteDeveloperAssets'
-    sourceSets.maybeCreate("liteRelease").assets.srcDir '../../build/generated/moksha/liteReleaseAssets'
+    for (variant in ['standaloneDeveloper', 'standaloneRelease', 'liteDeveloper', 'liteRelease'])
+        sourceSets.maybeCreate(variant).assets.srcDir "../../build/generated/moksha/${variant}Assets"
     buildTypes {
         developer {
             initWith release

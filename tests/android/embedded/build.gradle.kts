@@ -14,6 +14,8 @@ android {
     sourceSets.getByName("main").kotlin.srcDir("../../../runtime/android/providers/common/src/main/kotlin")
     sourceSets.getByName("main").kotlin.srcDir("../../../runtime/android/providers/embedded/src/main/kotlin")
     sourceSets.getByName("main").resources.srcDir("../../../runtime/android/providers/embedded/src/main/resources")
+    sourceSets.getByName("main").kotlin.srcDir("../../../runtime/android/browser/engine/src/main/kotlin")
+    sourceSets.getByName("main").kotlin.srcDir("../../../runtime/android/ipc/src/main/kotlin")
     sourceSets.getByName("main").kotlin.srcDir("../../../runtime/android/client/src/main/kotlin")
     sourceSets.getByName("main").kotlin.srcDir("../../../sdk/kotlin/src/main/kotlin")
     sourceSets.getByName("main").kotlin.srcDir("../../../sdk/java/src/main/kotlin")
@@ -36,7 +38,7 @@ android {
 }
 androidComponents.beforeVariants { it.enable = it.buildType == "debug" }
 dependencies {
-    implementation(project(":browser-gecko"))
+    implementation(project(":browser"))
     implementation(libs.coroutines.android)
     implementation(libs.androidx.activity)
     implementation(libs.androidx.webkit)

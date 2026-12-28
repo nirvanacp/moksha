@@ -98,7 +98,8 @@ class PageLoad internal constructor(private val view: android.view.View, private
             state = State.READY
             resolve(Outcome.SHOWN)
         }
-        if (view is BrowserPage) view.painted(::ready)
+        val page = view.browserPage
+        if (page != null) page.painted(::ready)
         else (view as WebView).postVisualStateCallback(current, object : WebView.VisualStateCallback() {
             override fun onComplete(requestId: Long) = ready()
         })

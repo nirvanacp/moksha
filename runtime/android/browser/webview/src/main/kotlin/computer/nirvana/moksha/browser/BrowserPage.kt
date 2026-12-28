@@ -3,7 +3,7 @@ package computer.nirvana.moksha.browser
 import android.view.View
 import android.webkit.WebView
 
-/** A browser view supplied by an engine with its own session and compositor. */
+/** The page of an engine with its own session and compositor. Its view carries it as the tag. */
 interface BrowserPage {
     val address: String?
     val percent: Int
@@ -23,7 +23,10 @@ interface BrowserPage {
     }
 }
 
-val View.address get() = if (this is WebView) url else (this as BrowserPage).address
-val View.percent get() = if (this is WebView) progress else (this as BrowserPage).percent
-fun View.navigate(url: String) = if (this is WebView) loadUrl(url) else (this as BrowserPage).navigate(url)
-fun View.refreshPage() = if (this is WebView) reload() else (this as BrowserPage).refreshPage()
+val View.browserPage get() = tag as? BrowserPage
+private val View.page get() = checkNotNull(browserPage) { "Not a browser view" }
+
+val View.address get() = if (this is WebView) url else page.address
+val View.percent get() = if (this is WebView) progress else page.percent
+fun View.navigate(url: String) = if (this is WebView) loadUrl(url) else page.navigate(url)
+fun View.refreshPage() = if (this is WebView) reload() else page.refreshPage()
