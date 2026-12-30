@@ -128,10 +128,11 @@ internal class WebsitePort(
     private var document = binding.optString("documentId")
     private val name = PageBridge.of(script).name
     private val main = android.os.Handler(android.os.Looper.getMainLooper())
-    /** The page is loaded and nobody uses it, so a command or a move can have it. */
-    private val acceptsInput get() = !closed && hidden()
+    // loadUrl returns before the browser retires the old channel, even for a reload at the same URL.
+    private var replacing = false
+    private val acceptsInput get() = !closed && !replacing && hidden()
     /** The account can be read while the person uses a page in place. Commands cannot run then. */
-    internal val acceptsProof get() = !closed && readable()
+    internal val acceptsProof get() = !closed && !replacing && readable()
     internal val activeWatches: Int get() = watches.size
     private val watches = mutableMapOf<String, Watch>()
     private var reply: DocumentReply? = null
@@ -1063,10 +1064,21 @@ internal class WebsitePort(
         return (path + "?" + (keys + digest).joinToString("&")).take(ADDRESS_MAX)
     }
 
+    /** Stop the outgoing document proving ownership again while waiting for the browser to start. */
+    fun requested() {
+        replacing = true
+        lockAccount()
+        endVisit(visiting, null)
+    }
+
     /** Invalidate the old channel before trusting a hello from the next document. */
     fun navigating(nextGeneration: Long) {
         // An unanswered hello counts too: reusing its generation would have the next page refused.
-        if (closed || !heard) return
+        if (closed) return
+        if (!heard) {
+            replacing = false
+            return
+        }
         require(nextGeneration > generation)
         endVisit(visiting, null)
         lockAccount()
@@ -1074,6 +1086,7 @@ internal class WebsitePort(
         // The renderer may not know a document whose handshake is unfinished, and refuses its loss.
         if (reply != null) bridge.signal(context, """{"kind":"lost","generation":$generation}""")
         reply = null
+        replacing = false
         dropControls()
         heard = false
         active = null

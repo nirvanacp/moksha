@@ -466,13 +466,13 @@ class EmbeddedRuntime @JvmOverloads constructor(
             val base = startUrls[context] ?: return false
             if (base.scheme != "https" || base.host == null || base.rawUserInfo != null) return false
             val url = "https://" + base.rawAuthority + path
-            bridge.lockAccounts(context)
             load(context, surface.layer.surface, url)
             return true
         }
 
         /** Every address goes through here, so that nobody mistakes the document before it for the new one. */
         internal fun load(context: String, page: View, url: String) {
+            ports[context]?.requested()
             asked.merge(context, 1L, Long::plus)
             layers[context]?.layer?.takeIf { it.available && it.surface === page }?.load?.requested(url)
             page.navigate(url)
