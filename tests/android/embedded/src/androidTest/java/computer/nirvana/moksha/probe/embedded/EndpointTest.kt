@@ -63,7 +63,7 @@ class EndpointTest {
                 val page = it.layer.page
                 port = WebsitePort(page, bridge, "main", 1, origin, script, { live.complete(Unit) },
                     { error -> live.completeExceptionally(IllegalStateException(error)) }, gate, "local",
-                    setOf("activate"), { !page.isFocusable }) { events ->
+                    setOf("activate"), { !page.isFocusable }) { events, current ->
                     val tap = events.getJSONObject(0)
                     check(tap.getString("type") == "tap" && events.length() == 1)
                     val density = page.resources.displayMetrics.density
@@ -73,6 +73,7 @@ class EndpointTest {
                     val now = android.os.SystemClock.uptimeMillis()
                     dispatches++
                     for (action in listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP)) {
+                        check(current()) { "Action expired before touch delivery" }
                         val event = MotionEvent.obtain(now, now, action, x, y, 0)
                         event.source = InputDevice.SOURCE_TOUCHSCREEN
                         try { page.dispatchTouchEvent(event) } finally { event.recycle() }
