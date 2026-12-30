@@ -33,3 +33,4 @@ export type {
 export { startAgent } from "./agent.js";
 export type { Evidence, Locator, Step, ReadSpec, UrlGuard } from "@moksha/contracts";
 export { readBatch } from "./engine/readBatch.js";
+export { dialogAction } from "./dialog.js";
