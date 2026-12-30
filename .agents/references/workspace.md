@@ -43,6 +43,12 @@ Each repository carries its own `LICENSE`.
 
 `AGENTS.local.md`, `notes/` and `.skills/` in the Moksha root belong to the developer; the root `.gitignore` tracks only the paths it names. Never commit them, and never save generated documents in them; documents go where the layer instructions say. The root `notes/` is unrelated to the `notes/` folder inside `.developer/`.
 
+## Testing platform changes in an applet
+
+Identify which build the applet actually consumes. Follow [component verification](../skills/moksha-verify/SKILL.md) and rebuild affected artifacts in the selected Moksha checkout. For local SDK packages run `npm run build:local` there. Use the applet's supported local dependency setup and set `MOKSHA_HOME` to that checkout where required. Verify the CLI, declarations, generated bindings and resolved Android artifacts used by the applet. A guide pin alone cannot select SDK code.
+
+Build the default Dev applet and replay the original journey within device permissions. For optimization compare the same journey before and after. Report both revisions, what the build consumed and any checks still open. Keep machine paths out of committed dependencies and verify independent builds before publication.
+
 ## Maintaining MStack
 
 1. If the submodule is absent, initialize it as described under [Builder kits](#builder-kits). Trace the affected author task through `mstack/START.md`. Check SDK calls, CLI commands, scaffold defaults, account and storage rules, service contracts and build instructions where relevant. A changed CLI flag can require a guide edit. An internal refactor with the same public behavior usually needs none.

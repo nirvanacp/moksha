@@ -156,9 +156,9 @@ export async function stageProject(directory, target) {
     const files = {
       'AGENTS.md': `# Applet instructions
 
-This ${target} applet uses moksha.json and page.ts. Read mstack/START.md from the project or the matching Moksha checkout. Follow the selected guide's safety and repository instructions.
+This ${target} applet uses moksha.json and page.ts. For applet work read mstack/START.md from the project or the matching Moksha checkout. Follow its safety rules and the relevant task route.
 
-Read SPEC.md for the intended experience and TODO.md for open work. Reconcile affected tasks when interpreting the spec, implementing features or confirming existing behavior. For applet commits follow skills/mstack-commit/SKILL.md in MStack. Keep the detailed change record in the commit body.
+Use SPEC.md and TODO.md for project context. Follow the owner's development conventions. Check capabilities against the SDK this applet builds with.
 `,
       'SPEC.md': `# Applet specification
 
@@ -173,7 +173,7 @@ Read SPEC.md for the intended experience and TODO.md for open work. Reconcile af
       'TODO.md': `# Applet tasks
 
 - [ ] Describe the first journey, its limits and its acceptance criteria in SPEC.md.
-- [ ] Confirm the theme selection and record the initial theme.
+- [ ] Choose a design that suits the main activity.
 - [ ] Implement the first journey and verify its return and failure paths.
 `,
     };
@@ -184,7 +184,7 @@ Read SPEC.md for the intended experience and TODO.md for open work. Reconcile af
   }
 
   await writeFile(path.join(directory, 'AGENTS.md'),
-    '# Project instructions\n\nFor Moksha tasks read .specs/current.md and follow mstack/START.md when installed. This project targets ' + target + '. Keep project decisions here or in .specs.\n', { flag: 'wx' });
+    '# Project instructions\n\nFor servelet tasks read .specs/current.md and follow mstack/START.md when installed. This project targets ' + target + '. Keep project decisions here or in .specs.\n', { flag: 'wx' });
   const specs = path.join(directory, '.specs');
   await mkdir(specs, { recursive: true });
   await writeFile(path.join(specs, 'current.md'),

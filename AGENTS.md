@@ -16,6 +16,14 @@ Read through **Releases** even if the supplied copy ends early. Read developer p
 
 In a new repository, create the applet at the repository root. If the repository already contains code, ask the developer where to put this applet and wait for their answer before creating it.
 
+### Improving Moksha through an applet
+
+For mixed tasks apply MStack only to applet and servelet work. Use Moksha's contributor instructions for platform changes. The installed SDK describes the current build. An authorized platform improvement can change that behavior or introduce new capabilities.
+
+When the request includes platform work, trace the affected journey across layers. Use [architecture](.agents/skills/moksha-architecture/SKILL.md) to compare a local fix with changes to the SDK, runtime or tooling. Look for repeated applet work the platform could eliminate. Keep website interpretation in the applet. A working workaround alone leaves a requested platform investigation open.
+
+For implementation [build against the changed platform](.agents/references/workspace.md#testing-platform-changes-in-an-applet), verify the user outcome and check MStack impact. For applet-only work explain any platform opportunity without expanding implementation scope.
+
 ### Finding applets
 
 Look under the current Moksha checkout's `applets/<owner>/<repository>/` directory. Run `node tools/workspace.mjs applets` and match `moksha.json` by `appletId`. Verify the Git root and read the owner's instructions and selected MStack kit. For a linked checkout, create the applet's own Git worktree inside that checkout's `applets/<owner>/<repository>/`. Never copy or symlink a working tree. If the ID is missing, report it and check the intended checkout. Do not silently use the main checkout. Check applet-local servelets and `applets/servelets/` separately.
