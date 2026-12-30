@@ -95,7 +95,7 @@ internal class WebsitePort(
     private val files: (suspend (List<String>) -> Lent?)? = null,
     /** The query keys of the applet's website routes, which Moksha matches. Null without any routes. */
     private val routeKeys: Set<String>? = null,
-    private val dispatchInput: ((JSONArray) -> Unit)? = null
+    private val dispatchInput: ((JSONArray, () -> Boolean) -> Unit)? = null
 ) : Closeable {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val serialEvents = Mutex()
@@ -406,13 +406,14 @@ internal class WebsitePort(
     ): Boolean {
         val url = page.address ?: return false
         val expectedTurn = turn
+        val channel = reply ?: return false
         val encoded = arguments.toString()
-        if (closed || reply == null || !hidden() || owner?.accepts(proof) != true || attempt.command !in commands ||
+        if (closed || !hidden() || owner?.accepts(proof) != true || attempt.command !in commands ||
             encoded.toByteArray().size > Versions.MAX_BYTES / 2) return false
         val args = JSONObject(encoded).put("target", attempt.target)
             .put("submissionId", attempt.submission).put("attemptId", attempt.attempt)
         return lane.submit(ActionLane.Job(proof, attempt, toggle, deadline, {
-            !closed && reply != null && turn == expectedTurn && page.address == url &&
+            !closed && reply === channel && turn == expectedTurn && page.address == url &&
                 page.isAttachedToWindow && hidden()
         }, { lease, finish ->
             check(active == null)
@@ -593,7 +594,11 @@ internal class WebsitePort(
         if (!action.permitted || events.length() !in 1..32) return false
         action.permitted = false
         return try {
-            action.lease.step(action.index++) { send(events) }
+            val call = action.id
+            action.lease.step(action.index++) {
+                // A view can survive a new document, even at the same URL.
+                send(events) { active === action && action.id == call && action.lease.live() }
+            }
         } catch (_: Exception) {
             action.finish()
             false
