@@ -6,8 +6,6 @@ import computer.nirvana.moksha.contracts.FailureCode
 import computer.nirvana.moksha.contracts.Query
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.sync.Semaphore
-import kotlinx.coroutines.sync.withPermit
 import org.json.JSONObject
 
 /**
@@ -18,43 +16,29 @@ import org.json.JSONObject
 class BatchReader(private val session: Session, private val parallelism: Int,
                   private val rows: Int, private val timeoutMs: Long) {
     init { require(parallelism > 0 && rows > 0 && timeoutMs > 0) }
-    private val slots = Semaphore(parallelism)
+    private val pages = OrderedPages(parallelism)
 
     /** Null means superseded. Incomplete pages, closed watches and timeouts fail the read. */
     suspend fun <T : Any> read(
         queries: Sequence<Query>, current: () -> Boolean,
         decode: (List<Item<JSONObject>>) -> T
     ): List<T>? = coroutineScope {
-        val result = ArrayList<T>()
-        // Iterate lazily. Never allocate one coroutine per page of a restored feed.
-        for (group in queries.chunked(parallelism)) {
-            if (!current()) return@coroutineScope null
-            val batch = group.map { query ->
-                async {
-                    slots.withPermit {
-                        if (!current()) return@withPermit null
-                        val items = withTimeoutOrNull(timeoutMs) {
-                            session.observeObjects(query, Bounds(0, rows)).use { subscription ->
-                                when (val page = subscription.states.first {
-                                    it is FeedState.Closed || it is FeedState.Failed ||
-                                        it is FeedState.Rows && it.complete && !it.cached
-                                }) {
-                                    is FeedState.Failed -> throw page.failure
-                                    is FeedState.Rows -> page.items.takeIf {
-                                        page.start == 0 && it.size == page.total && page.total <= rows
-                                    }
-                                    else -> null
-                                }
-                            }
-                        } ?: throw ClientFailure(FailureCode.unavailable)
-                        if (!current()) return@withPermit null
-                        withContext(Dispatchers.Default) { decode(items) }
+        pages.read(queries, current) { query ->
+            val items = withTimeoutOrNull(timeoutMs) {
+                session.observeObjects(query, Bounds(0, rows)).use { subscription ->
+                    when (val page = subscription.states.first {
+                        it is FeedState.Closed || it is FeedState.Failed ||
+                            it is FeedState.Rows && it.complete && !it.cached
+                    }) {
+                        is FeedState.Failed -> throw page.failure
+                        is FeedState.Rows -> page.items.takeIf {
+                            page.start == 0 && it.size == page.total && page.total <= rows
+                        }
+                        else -> null
                     }
                 }
-            }.awaitAll()
-            for (page in batch) result.add(page ?: return@coroutineScope null)
+            } ?: throw ClientFailure(FailureCode.unavailable)
+            if (current()) withContext(Dispatchers.Default) { decode(items) } else null
         }
-        ensureActive()
-        result.takeIf { current() }
     }
 }
