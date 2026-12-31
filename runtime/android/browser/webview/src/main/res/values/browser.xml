@@ -9,6 +9,8 @@
     <string name="moksha_failed">Couldn’t open %1$s</string>
     <string name="moksha_file">This link is a file</string>
     <string name="moksha_download">Open file in browser</string>
+    <string name="moksha_mobile">Mobile view</string>
+    <string name="moksha_desktop">Desktop view</string>
     <string name="moksha_reader">Reader view</string>
     <string name="moksha_original">Show original page</string>
     <string name="moksha_no_article">Couldn’t find a readable article on this page</string>

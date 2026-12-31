@@ -28,6 +28,8 @@ internal class WebsiteChrome(context: Context) : FrameLayout(context) {
         fun read(size: Int)
         fun close()
         fun reload()
+        val desktop: Boolean?
+        fun switchLayout()
         fun share()
         fun copy()
         fun browser()
@@ -284,6 +286,11 @@ internal class WebsiteChrome(context: Context) : FrameLayout(context) {
             view.background = look.ripple(0f)
             view.setOnClickListener { popup.dismiss(); chosen() }
             list.addView(view, LinearLayout.LayoutParams(-1, -2))
+        }
+        if (mode == Mode.PAGE) actions?.desktop?.let { desktop ->
+            item(if (desktop) R.string.moksha_mobile else R.string.moksha_desktop, Glyph.Shape.BROWSER) {
+                actions?.switchLayout()
+            }
         }
         if (mode == Mode.PAGE && actions?.canRead == true) {
             item(R.string.moksha_reader, Glyph.Shape.READER) { actions?.read(20) }
