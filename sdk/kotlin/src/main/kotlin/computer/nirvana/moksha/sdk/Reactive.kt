@@ -39,9 +39,9 @@ suspend fun <Q, R> Flow<Q>.reconcileLatest(
                 if (!current()) return@launch
                 val result = try {
                     read(query, ::current)
-                } catch (cancel: CancellationException) {
-                    throw cancel
                 } catch (failure: Exception) {
+                    // A nested deadline or a cancelled dependency can fail while
+                    // this request is still active. Only propagate our own cancellation.
                     ensureActive()
                     if (current()) failed(query, failure)
                     return@launch
@@ -63,6 +63,7 @@ suspend fun <Q, R> Flow<Q>.reconcileLatest(
  * Read and edit on the owning UI dispatcher. Old observers receive null at clear and never see a new owner.
  */
 class EntityTable<K : Any, V : Any>(private val merge: (V?, V) -> V) {
+    private var generation = 0L
     private val records = HashMap<K, MutableStateFlow<V?>>()
     fun values(): Sequence<V> = records.values.asSequence().mapNotNull { it.value }
     operator fun get(id: K): V? = records[id]?.value
@@ -72,8 +73,14 @@ class EntityTable<K : Any, V : Any>(private val merge: (V?, V) -> V) {
         cell.value = next
         return cell.value!!
     }
-    fun <T> observe(id: K, select: (V?) -> T): Flow<T> =
-        records.getOrPut(id) { MutableStateFlow(null) }.map(select).distinctUntilChanged()
+    fun <T> observe(id: K, select: (V?) -> T): Flow<T> {
+        val owner = generation
+        return flow<V?> {
+            // A remembered flow can be recollected after retain dropped its idle cell.
+            if (generation != owner) emit(null)
+            else emitAll(records.getOrPut(id) { MutableStateFlow(null) })
+        }.map(select).distinctUntilChanged()
+    }
 
     /** Drop unreferenced data without disconnecting collectors still watching a row. */
     fun retain(ids: Set<K>) {
@@ -83,7 +90,9 @@ class EntityTable<K : Any, V : Any>(private val merge: (V?, V) -> V) {
     }
 
     fun clear() {
-        records.values.forEach { it.value = null }
+        generation++
+        val previous = records.values.toList()
         records.clear()
+        previous.forEach { it.value = null }
     }
 }

@@ -76,6 +76,19 @@ export function generateReference(root) {
       declarations.values.push(...pick(file, /^(?:data class (?:Item|TypedValue).*|class Rows<T>[^]*?\)\s*$)/gm));
     } else {
       declarations.values.push(...pick(file, /^(?:data class Item.*|sealed interface (?:FeedState|ActionState)[^]*?^})/gm));
+      // Keep the installed kit searchable without including implementation bodies.
+      const sdk = name => file.replace(/Session\.kt$/, name + '.kt');
+      const header = lines => lines.map(line => line.replaceAll('private val ', ''));
+      declarations.reconcileLatest = pick(sdk('Reactive'), /^suspend fun .*\.reconcileLatest\([^]*?^\)(?= =)/gm);
+      declarations.EntityTable = header(pick(sdk('Reactive'), /^(?:class EntityTable.*|    (?:operator )?fun (?:<T> )?(?:values|get|put|observe|retain|clear)\(.*?)(?= [={]$| = | \{$)/gm));
+      declarations.bindPages = pick(sdk('Projection'), /^(?:data class PageDemand.*|suspend fun .*\.bindPages\([^]*?^\)(?= \{))/gm);
+      declarations.RowWindow = pick(sdk('Projection'), /^(?:class RowWindow<.*?>|    constructor\(\)|    val rows: .*|    fun reconcile\(.*(?= \{$))/gm);
+      declarations.PlaybackChoice = header(pick(sdk('Projection'), /^(?:class PlaybackChoice[^]*?^\)|    fun choose\(.*(?= \{$))/gm));
+      declarations.BrowserLane = pick(sdk('BrowserLane'), /^(?:class BrowserLane|    enum class Priority .*|    val isLocked: Boolean|    suspend inline fun .*withLock\(.*(?= \{$))/gm);
+      declarations.PreviewReader = header(pick(sdk('PreviewReader'), /^(?:class PreviewReader\([^]*?^\)|    enum class Stage .*|    suspend fun read\([^]*?^    \): .*?(?= = withContext))/gm));
+      declarations.BatchReader = header(pick(sdk('BatchReader'), /^(?:class BatchReader\([^]*?\)(?= \{)|    suspend fun .*read\([^]*?^    \): .*?(?= = coroutineScope))/gm));
+      declarations['computer.nirvana.moksha.client.WorkLedger'] = pick(client.replace('NativeSession.kt', 'WorkLedger.kt'),
+        /^(?:class WorkLedger|    enum class .*|    inner class Ticket|        fun advance\(.*?(?= \{)|    fun (?:admission|register|release|invalidate|resume|retire|gate)\(.*?(?= \{| = when))/gm);
     }
     const entry = java ? 'Session.Builder.open' : 'Session.open';
     return { [pkg]: { entry, language: 'Kotlin SDK declarations', declarations } };
