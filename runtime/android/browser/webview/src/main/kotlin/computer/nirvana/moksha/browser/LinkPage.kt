@@ -9,6 +9,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.webkit.RenderProcessGoneDetail
 import android.webkit.SslErrorHandler
+import android.webkit.URLUtil
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
@@ -53,10 +54,49 @@ internal class LinkPage(private val activity: Activity, profile: String, private
     val frame = FrameLayout(activity).apply { addView(view, FrameLayout.LayoutParams(-1, -1)) }
     val load = PageLoad(view) { owner.loading(this) }
     /** A download on offer. It leaves this window only when the person asks for it. */
-    var file: String? = null
+    data class FileOffer(val url: String, val pdfName: String?, val bytes: Long)
+    var file: FileOffer? = null
     private var closed = false
     private var upgraded: String? = null
     val location get() = view.url?.takeIf { it.startsWith("http") } ?: address
+
+    // The page owns all article text. Never pass a URL or page data into the script.
+    private val readerScript by lazy {
+        activity.resources.openRawResource(R.raw.moksha_reader).bufferedReader().use { it.readText() }
+    }
+    private var request = 0L
+    private var readingAt: String? = null
+    var readerSize = 0
+        private set
+    val canRead get() = !closed && file == null && !load.busy && !load.failed &&
+        view.url?.startsWith("https://") == true
+
+    fun read(size: Int, dark: Boolean, result: (Boolean) -> Unit) {
+        if (!canRead || size !in 16..30) return
+        val current = ++request
+        readingAt = view.url
+        view.evaluateJavascript("$readerScript($size, $dark) === true") { value ->
+            if (closed || request != current) return@evaluateJavascript
+            if (readingAt != view.url || !canRead) {
+                exitReader()
+                owner.loading(this)
+                return@evaluateJavascript
+            }
+            readerSize = if (value == "true") size else 0
+            if (readerSize == 0) readingAt = null
+            result(readerSize != 0)
+        }
+    }
+
+    /** Back can arrive before the renderer answers. Queue removal after any outstanding request. */
+    fun exitReader(): Boolean {
+        if (closed || readingAt == null) return false
+        request++
+        readerSize = 0
+        readingAt = null
+        view.evaluateJavascript("$readerScript(0, false)", null)
+        return true
+    }
 
     init {
         WebViewCompat.setProfile(view, profile)
@@ -78,16 +118,34 @@ internal class LinkPage(private val activity: Activity, profile: String, private
                 owner.fullscreen(custom) { callback.onCustomViewHidden() }
             override fun onHideCustomView() = owner.fullscreen(null, null)
         }
-        view.setDownloadListener { url, _, _, _, _ ->
+        view.setDownloadListener { url, _, disposition, type, length ->
             if (!closed) {
-                file = address(url)
+                exitReader()
+                file = address(url)?.let { safe ->
+                    val pdf = type?.substringBefore(';')?.trim().equals("application/pdf", ignoreCase = true)
+                    // A server-supplied label is for display only. Never use it as a path or intent target.
+                    val name = if (pdf) try {
+                        URLUtil.guessFileName(safe, disposition?.take(1024), "application/pdf")
+                            .substringAfterLast('/').substringAfterLast('\\')
+                            .filterNot { it.isISOControl() || it.category == CharCategory.FORMAT }
+                            .take(120).trim().ifEmpty { null }
+                    } catch (_: IllegalArgumentException) {
+                        null
+                    } else null
+                    FileOffer(safe, name, length)
+                }
                 if (file != null) owner.file(this) else load.failed()
             }
         }
         view.webViewClient = object : WebViewClient() {
             override fun onPageStarted(view: WebView, url: String, favicon: Bitmap?) {
+                exitReader()
                 file = null
                 load.started()
+            }
+
+            override fun doUpdateVisitedHistory(view: WebView, url: String, isReload: Boolean) {
+                if (readingAt != url && exitReader()) owner.loading(this@LinkPage)
             }
             override fun onPageCommitVisible(view: WebView, url: String) = load.committed()
             override fun onPageFinished(view: WebView, url: String) = load.finished()

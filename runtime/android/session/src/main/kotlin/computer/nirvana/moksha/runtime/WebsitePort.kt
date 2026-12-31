@@ -95,7 +95,7 @@ internal class WebsitePort(
     private val files: (suspend (List<String>) -> Lent?)? = null,
     /** The query keys of the applet's website routes, which Moksha matches. Null without any routes. */
     private val routeKeys: Set<String>? = null,
-    private val dispatchInput: ((JSONArray) -> Unit)? = null
+    private val dispatchInput: ((JSONArray, () -> Boolean) -> Unit)? = null
 ) : Closeable {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val serialEvents = Mutex()
@@ -128,10 +128,11 @@ internal class WebsitePort(
     private var document = binding.optString("documentId")
     private val name = PageBridge.of(script).name
     private val main = android.os.Handler(android.os.Looper.getMainLooper())
-    /** The page is loaded and nobody uses it, so a command or a move can have it. */
-    private val acceptsInput get() = !closed && hidden()
+    // loadUrl returns before the browser retires the old channel, even for a reload at the same URL.
+    private var replacing = false
+    private val acceptsInput get() = !closed && !replacing && hidden()
     /** The account can be read while the person uses a page in place. Commands cannot run then. */
-    internal val acceptsProof get() = !closed && readable()
+    internal val acceptsProof get() = !closed && !replacing && readable()
     internal val activeWatches: Int get() = watches.size
     private val watches = mutableMapOf<String, Watch>()
     private var reply: DocumentReply? = null
@@ -406,13 +407,14 @@ internal class WebsitePort(
     ): Boolean {
         val url = page.address ?: return false
         val expectedTurn = turn
+        val channel = reply ?: return false
         val encoded = arguments.toString()
-        if (closed || reply == null || !hidden() || owner?.accepts(proof) != true || attempt.command !in commands ||
+        if (closed || !hidden() || owner?.accepts(proof) != true || attempt.command !in commands ||
             encoded.toByteArray().size > Versions.MAX_BYTES / 2) return false
         val args = JSONObject(encoded).put("target", attempt.target)
             .put("submissionId", attempt.submission).put("attemptId", attempt.attempt)
         return lane.submit(ActionLane.Job(proof, attempt, toggle, deadline, {
-            !closed && reply != null && turn == expectedTurn && page.address == url &&
+            !closed && reply === channel && turn == expectedTurn && page.address == url &&
                 page.isAttachedToWindow && hidden()
         }, { lease, finish ->
             check(active == null)
@@ -593,7 +595,11 @@ internal class WebsitePort(
         if (!action.permitted || events.length() !in 1..32) return false
         action.permitted = false
         return try {
-            action.lease.step(action.index++) { send(events) }
+            val call = action.id
+            action.lease.step(action.index++) {
+                // A view can survive a new document, even at the same URL.
+                send(events) { active === action && action.id == call && action.lease.live() }
+            }
         } catch (_: Exception) {
             action.finish()
             false
@@ -1058,10 +1064,21 @@ internal class WebsitePort(
         return (path + "?" + (keys + digest).joinToString("&")).take(ADDRESS_MAX)
     }
 
+    /** Stop the outgoing document proving ownership again while waiting for the browser to start. */
+    fun requested() {
+        replacing = true
+        lockAccount()
+        endVisit(visiting, null)
+    }
+
     /** Invalidate the old channel before trusting a hello from the next document. */
     fun navigating(nextGeneration: Long) {
         // An unanswered hello counts too: reusing its generation would have the next page refused.
-        if (closed || !heard) return
+        if (closed) return
+        if (!heard) {
+            replacing = false
+            return
+        }
         require(nextGeneration > generation)
         endVisit(visiting, null)
         lockAccount()
@@ -1069,6 +1086,7 @@ internal class WebsitePort(
         // The renderer may not know a document whose handshake is unfinished, and refuses its loss.
         if (reply != null) bridge.signal(context, """{"kind":"lost","generation":$generation}""")
         reply = null
+        replacing = false
         dropControls()
         heard = false
         active = null

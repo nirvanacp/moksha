@@ -197,8 +197,8 @@ class EmbeddedAssets private constructor(
                 module, window::deliver, failure, gate, profile, commands.keys,
                 hidden = { window.visible && !page.isFocusable && !window.inSight(context) && page.isAttachedToWindow && page.isShown },
                 readable = { window.visible && !window.inSight(context) && page.isAttachedToWindow && page.isShown },
-                dispatchInput = if (commands.isEmpty()) null else { events ->
-                    computer.nirvana.moksha.Input.dispatch(page, events)
+                dispatchInput = if (commands.isEmpty()) null else { events, current ->
+                    computer.nirvana.moksha.Input.dispatch(page, events, current)
                 }, network = site::network,
                 files = lend, routeKeys = routeKeys(manifest))
             site.port = port

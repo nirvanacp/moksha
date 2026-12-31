@@ -4,6 +4,8 @@ import android.app.Activity
 import androidx.core.view.WindowCompat
 import android.app.Dialog
 import android.content.Intent
+import java.io.IOException
+import kotlin.concurrent.thread
 import android.content.res.ColorStateList
 import android.content.res.Configuration
 import android.graphics.Typeface
@@ -191,6 +193,37 @@ internal fun showPreferences(activity: Activity, debug: Boolean, actions: List<C
         addActions(diagnostics, actions)
     }
     if (extra.isNotEmpty()) addActions(section("Applet"), extra)
+
+    // Discover local notices only when Settings opens, never during applet launch.
+    val assets = activity.assets
+    thread(name = "moksha-licenses") {
+        val files = try {
+            licenseFiles(assets.list("licenses") ?: emptyArray())
+        } catch (_: IOException) {
+            emptyList()
+        }
+        if (files.isNotEmpty()) activity.runOnUiThread {
+            if (!dialog.isShowing || activity.isFinishing || activity.isDestroyed) return@runOnUiThread
+            val licenses = section("Licenses")
+            var reading = false
+            for (file in files) {
+                val title = file.dropLast(4).replace('_', ' ')
+                licenses.addView(button(title) {
+                    if (reading) return@button
+                    reading = true
+                    thread(name = "moksha-notice") {
+                        val notice = readNotice { assets.open("licenses/$file") }
+                        activity.runOnUiThread {
+                            reading = false
+                            if (dialog.isShowing && !activity.isFinishing && !activity.isDestroyed) {
+                                showActions(activity, title, notice ?: "Couldn’t read this license.", emptyList())
+                            }
+                        }
+                    }
+                })
+            }
+        }
+    }
     val scroll = ScrollView(context).apply {
         setBackgroundColor(colors.paper)
         addView(body, FrameLayout.LayoutParams(if (config.screenWidthDp > 640) dp(600) else MATCH_PARENT,

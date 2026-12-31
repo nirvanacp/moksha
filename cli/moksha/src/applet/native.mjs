@@ -287,6 +287,14 @@ function bindings(app, config, module) {
   return [...lines, '}', ''].join('\n');
 }
 
+// The CLI writes trust outside Gradle, under the ignored build directory.
+// Refresh only this variant's merge, including upgrades from an unnamed
+// build. Compilation stays incremental.
+export function variantTasks(prefix, mode, release) {
+  const variant = (mode === 'shared' ? 'Lite' : 'Standalone') + (release ? 'Release' : 'Developer');
+  return [prefix + 'merge' + variant + 'Assets', '--rerun', prefix + 'assemble' + variant, prefix + 'lint' + variant];
+}
+
 export async function buildNative(directory, { runtime, release = false } = {}) {
   const modes = runtimeMatrix({ supported: ['embedded', 'shared'], purpose: release ? 'release' : 'development', runtime });
   const dir = resolve(directory);
@@ -384,12 +392,7 @@ export async function buildNative(directory, { runtime, release = false } = {}) 
   for (const mode of modes) {
     const lite = mode === 'shared';
     const flavor = lite ? 'lite' : 'standalone';
-    const variant = (lite ? 'Lite' : 'Standalone') + (release ? 'Release' : 'Developer');
-    // The CLI writes the trust asset outside Gradle, under its ignored build directory.
-    // Force the asset merge when switching from a fixture to a release signer.
-    const merge = release ? [prefix + 'merge' + variant + 'Assets', '--rerun'] : [];
-    run(wrapper, ['-p', project, ...flags, ...merge,
-      prefix + 'assemble' + variant, prefix + 'lint' + variant]);
+    run(wrapper, ['-p', project, ...flags, ...variantTasks(prefix, mode, release)]);
     if (release || modes.length > 1) {
       for (const scope of ['compile', 'runtime']) {
         const name = flavor + (release ? 'Release' : 'Developer') + (scope === 'compile' ? 'Compile' : 'Runtime') + 'Classpath';

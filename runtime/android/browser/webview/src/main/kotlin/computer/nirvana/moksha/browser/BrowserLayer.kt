@@ -142,8 +142,13 @@ class BrowserLayer private constructor(
         }
 
         override fun onDescendantInvalidated(child: View, target: View) {
+            // Forwarding every covered WebView frame also updates 'drawn', postponing the
+            // idle draw indefinitely. Loading and uncovering invalidate the root themselves.
+            if (child === active && left && sheet.covers && load?.busy != true) {
+                await()
+                if (!taking) return
+            }
             super.onDescendantInvalidated(child, target)
-            if (child === active && left) await()
         }
 
         override fun onAttachedToWindow() {

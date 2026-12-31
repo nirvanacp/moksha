@@ -12,6 +12,7 @@ android {
 }
 
 dependencies {
+    testImplementation(libs.junit)
     api(project(":runtime-api"))
     implementation(libs.androidx.lifecycle.common)
     implementation(libs.androidx.core)

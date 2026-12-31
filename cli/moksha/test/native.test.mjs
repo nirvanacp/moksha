@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdtemp, readFile, writeFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { createNative, prepareNative } from '../src/applet/native.mjs';
+import { createNative, prepareNative, variantTasks } from '../src/applet/native.mjs';
 
 for (const target of ['kotlin', 'java', 'flutter', 'react-native']) {
   test(target + ' embedded applet binds its assets and rejects mismatched inputs', async t => {
@@ -34,3 +34,19 @@ for (const target of ['kotlin', 'java', 'flutter', 'react-native']) {
     await assert.rejects(prepareNative(dir));
   });
 }
+
+test('only the selected variant asset merge is forced before packaging', () => {
+  for (const [mode, release, variant] of [
+    ['embedded', false, 'StandaloneDeveloper'],
+    ['shared', false, 'LiteDeveloper'],
+    ['embedded', true, 'StandaloneRelease'],
+    ['shared', true, 'LiteRelease'],
+  ]) {
+    for (const prefix of ['', ':app:']) {
+      assert.deepEqual(variantTasks(prefix, mode, release), [
+        prefix + 'merge' + variant + 'Assets', '--rerun',
+        prefix + 'assemble' + variant, prefix + 'lint' + variant,
+      ]);
+    }
+  }
+});

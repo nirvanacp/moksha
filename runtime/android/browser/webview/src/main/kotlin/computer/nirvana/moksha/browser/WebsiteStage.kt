@@ -9,6 +9,7 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
+import android.text.format.Formatter
 import android.view.MotionEvent
 import android.view.View
 import android.view.WindowInsets
@@ -367,17 +368,28 @@ class WebsiteStage(private val activity: Activity, private val controls: Browser
     private fun watchScroll(page: View) {
         val slop = activity.dp(6)
         val assisted = activity.getSystemService(Context.ACCESSIBILITY_SERVICE) as AccessibilityManager
+        fun tuck(hide: Boolean) {
+            chrome.tuck(hide)
+            // Only an outside article can trade its source details for reading space.
+            // Login and account screens always retain their complete return header.
+            val visit = shown ?: return
+            if (visit.link != null && visit.page === page && sheet.compact(hide)) arrange()
+        }
         page.setOnScrollChangeListener { _, _, y, _, before ->
             if (assisted.isTouchExplorationEnabled) return@setOnScrollChangeListener
-            if (y <= 0 || before - y > slop) chrome.tuck(false)
-            else if (y - before > slop) chrome.tuck(true)
+            // At the bottom a taller viewport can reduce scrollY without a reverse gesture.
+            // Restore the source on an actual reverse drag or when the page reaches its top.
+            if (y <= 0) tuck(false)
+            else if (before - y > slop) chrome.tuck(false)
+            else if (y - before > slop) tuck(true)
         }
         var from = 0f
         page.setOnTouchListener { _, event ->
             if (event.actionMasked == MotionEvent.ACTION_DOWN) from = event.y
             else if (event.actionMasked == MotionEvent.ACTION_MOVE && event.pointerCount == 1 &&
                 !assisted.isTouchExplorationEnabled && abs(event.y - from) > slop * 2) {
-                chrome.tuck(event.y < from)
+                if (event.y < from && page.scrollY == 0) chrome.tuck(true)
+                else tuck(event.y < from)
                 from = event.y
             }
             false
@@ -477,8 +489,17 @@ class WebsiteStage(private val activity: Activity, private val controls: Browser
         }
         val visit = shown ?: return false
         if (visit.link == null && layer.closePopup()) return true
-        if (visit.link?.file != null) decline(visit.link) else cover()
+        closePage(visit)
         return true
+    }
+
+    private fun closePage(visit: Visit) {
+        val link = visit.link
+        when {
+            link?.file != null -> decline(link)
+            link?.exitReader() == true -> refresh()
+            else -> cover()
+        }
     }
 
     private fun decline(link: LinkPage) {
@@ -496,8 +517,12 @@ class WebsiteStage(private val activity: Activity, private val controls: Browser
         }))
         // Another page that is opening or has failed has the controls for now.
         if (shown === visit && opening == null && failed == null) {
-            chrome.show(if (visit.link?.file == null) WebsiteChrome.Mode.PAGE else WebsiteChrome.Mode.FILE,
-                name(visit.address), look, actions(visit))
+            val mode = when {
+                visit.link?.file != null -> WebsiteChrome.Mode.FILE
+                (visit.link?.readerSize ?: 0) > 0 -> WebsiteChrome.Mode.READER
+                else -> WebsiteChrome.Mode.PAGE
+            }
+            chrome.show(mode, name(visit.address), look, actions(visit))
             chrome.follow(sheet.position)
         }
     }
@@ -551,7 +576,25 @@ class WebsiteStage(private val activity: Activity, private val controls: Browser
     private fun actions(visit: Visit) = object : WebsiteChrome.Actions {
         override fun close() {
             if (shown === visit && visit.link == null && layer.closePopup()) return
-            if (shown === visit && visit.link?.file != null) decline(visit.link) else if (shown === visit) cover() else if (opening === visit) cancel() else if (failed === visit) dismiss()
+            when (visit) {
+                shown -> closePage(visit)
+                opening -> cancel()
+                failed -> dismiss()
+            }
+        }
+
+        override val canRead get() = shown === visit && visit.link?.canRead == true
+        override val readerSize get() = visit.link?.readerSize ?: 0
+
+        override fun read(size: Int) {
+            val link = visit.link ?: return
+            if (!canRead || fullscreen != null || opening != null || failed != null) return
+            link.read(size, look(visit.style).dark) { success ->
+                if (shown === visit) {
+                    refresh()
+                    if (!success) Toast.makeText(activity, R.string.moksha_no_article, Toast.LENGTH_SHORT).show()
+                }
+            }
         }
 
         override fun reload() {
@@ -579,8 +622,18 @@ class WebsiteStage(private val activity: Activity, private val controls: Browser
             } else page.refreshPage()
         }
 
+        override val fileDescription: String?
+            get() {
+                val offer = visit.link?.file ?: return null
+                val title = offer.pdfName ?: return null
+                val size = if (offer.bytes > 0) Formatter.formatShortFileSize(activity, offer.bytes) else null
+                return listOfNotNull(size, title).joinToString(" · ")
+            }
+
+        override val fileHost get() = visit.link?.file?.let { name(it.url) }
+
         override fun file() {
-            val address = visit.link?.file ?: return
+            val address = visit.link?.file?.url ?: return
             visit.link.file = null
             if (failed === visit) dismiss() else refresh()
             start(Intent(Intent.ACTION_VIEW, Uri.parse(address)).addCategory(Intent.CATEGORY_BROWSABLE))

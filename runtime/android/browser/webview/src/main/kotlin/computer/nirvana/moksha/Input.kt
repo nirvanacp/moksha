@@ -48,7 +48,10 @@ object Input {
     */
     @Throws(Refused::class)
     @JvmStatic
-    fun dispatch(web: View, events: JSONArray) {
+    fun dispatch(web: View, events: JSONArray) = dispatch(web, events) { true }
+
+    /** Losing authorization during delivery stops the rest of the batch. Earlier events may have arrived. */
+    fun dispatch(web: View, events: JSONArray, current: () -> Boolean) {
         val density = web.getResources().getDisplayMetrics().density
         val steps: MutableList<Runnable> = ArrayList<Runnable>()
         var text = 0
@@ -60,18 +63,21 @@ object Input {
                 text += typed.codePointCount(0, typed.length)
             }
             if (text > TEXT_MAX) throw Refused("Trusted input types at most " + TEXT_MAX + " characters")
-            steps.add(step(web, event, density))
+            steps.add(step(web, event, density, current))
         }
-        for (step in steps) step.run()
+        for (step in steps) {
+            check(current()) { "Input expired" }
+            step.run()
+        }
     }
 
     @Throws(Refused::class)
-    private fun step(web: View, event: JSONObject, density: Float): Runnable {
+    private fun step(web: View, event: JSONObject, density: Float, current: () -> Boolean): Runnable {
         val type = event.optString("type")
         when (type) {
             "tap" -> {
                 val at = point(web, event, density)
-                return Runnable { tap(web, at[0], at[1]) }
+                return Runnable { tap(web, at[0], at[1], current) }
             }
 
             "hover" -> {
@@ -82,7 +88,7 @@ object Input {
             "hoverExit" -> return Runnable { hoverExit(web) }
             "key" -> {
                 val keys = key(event.optString("key"), modifiers(event.optJSONArray("modifiers")))
-                return Runnable { keys(web, keys) }
+                return Runnable { keys(web, keys, current) }
             }
 
             "text" -> {
@@ -90,7 +96,7 @@ object Input {
                 if (text.isEmpty()) return Runnable {}
                 val events = KEYS.getEvents(text.toCharArray())
                     ?: throw Refused("This text has characters that cannot be typed as keys")
-                return Runnable { keys(web, events.asList()) }
+                return Runnable { keys(web, events.asList(), current) }
             }
 
             else -> throw Refused("Unknown input event " + type)
@@ -109,9 +115,13 @@ object Input {
         return floatArrayOf(viewX, viewY)
     }
 
-    private fun tap(web: View, x: Float, y: Float) {
+    private fun tap(web: View, x: Float, y: Float, current: () -> Boolean) {
         val now = SystemClock.uptimeMillis()
         touch(web, now, now, MotionEvent.ACTION_DOWN, x, y)
+        if (!current()) {
+            touch(web, now, SystemClock.uptimeMillis(), MotionEvent.ACTION_CANCEL, x, y)
+            error("Tap expired before release")
+        }
         touch(web, now, now + TAP_MS, MotionEvent.ACTION_UP, x, y)
     }
 
@@ -173,8 +183,11 @@ object Input {
         }
     }
 
-    private fun keys(web: View, keys: List<KeyEvent>) {
-        for (key in keys) web.dispatchKeyEvent(key)
+    private fun keys(web: View, keys: List<KeyEvent>, current: () -> Boolean) {
+        for (key in keys) {
+            check(current()) { "Key input expired" }
+            web.dispatchKeyEvent(key)
+        }
     }
 
     /** Down and up for one key by its DOM `key` name, with the modifiers held. */

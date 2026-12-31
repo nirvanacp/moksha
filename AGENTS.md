@@ -16,6 +16,14 @@ Read through **Releases** even if the supplied copy ends early. Read developer p
 
 In a new repository, create the applet at the repository root. If the repository already contains code, ask the developer where to put this applet and wait for their answer before creating it.
 
+### Improving Moksha through an applet
+
+For mixed tasks apply MStack only to applet and servelet work. Use Moksha's contributor instructions for platform changes. The installed SDK describes the current build. An authorized platform improvement can change that behavior or introduce new capabilities.
+
+When the request includes platform work, trace the affected journey across layers. Use [architecture](.agents/skills/moksha-architecture/SKILL.md) to compare a local fix with changes to the SDK, runtime or tooling. Look for repeated applet work the platform could eliminate. Keep website interpretation in the applet. A working workaround alone leaves a requested platform investigation open.
+
+For implementation [build against the changed platform](.agents/references/workspace.md#testing-platform-changes-in-an-applet), verify the user outcome and check MStack impact. For applet-only work explain any platform opportunity without expanding implementation scope.
+
 ### Finding applets
 
 Look under the current Moksha checkout's `applets/<owner>/<repository>/` directory. Run `node tools/workspace.mjs applets` and match `moksha.json` by `appletId`. Verify the Git root and read the owner's instructions and selected MStack kit. For a linked checkout, create the applet's own Git worktree inside that checkout's `applets/<owner>/<repository>/`. Never copy or symlink a working tree. If the ID is missing, report it and check the intended checkout. Do not silently use the main checkout. Check applet-local servelets and `applets/servelets/` separately.
@@ -120,13 +128,13 @@ Start computer backends only on request. Never interrupt or reconfigure shared b
 
 ### The physical phone
 
-Use a physical device only on explicit request in the current task. If no emulator works, report the blocker. Never fall back to a phone.
+Use a physical phone only when the developer explicitly requests it. Never fall back to a phone when an emulator fails.
 
-Before the first install or upgrade, use the question tool to name the phone, Dev application ID, intended build and reason. Offer a choice between this operation alone and approval for the rest of this task. Explain that task approval covers the requested operation and later in-place Dev upgrades and reinstalls that preserve data and sessions. Honor explicit approval already given for that scope. Repeated one-time approvals never imply ongoing consent.
+Before the first install or upgrade, use the question tool to name the phone, Dev application ID, intended build and reason. Offer approval for this thread, this operation only, or no install. Thread approval covers the requested operation and later in-place Dev upgrades and reinstalls on the same phone and package that preserve data and sessions. Honor existing explicit approval within its stated limits.
 
-Before each update, verify the device serial, application ID and signing certificate against the approved target and installed app. Check for a downgrade or risk to data or sessions. Report each installed build. A new commit alone needs no new question under task approval. Keep that approval through context compaction while its scope remains clear. It ends on revocation or task completion.
+Keep the answer across messages, tasks, rebuilds and compaction in this thread. Do not prompt again on a routine update or after a refusal. If the user chose this operation only, ask before the next install. Never extend narrower permission. Stop on revocation. If the developer later requests updates again, ask once for the new scope. Never transfer approval to another thread.
 
-Stop and ask separately for a new device, package, fresh install, signer change, downgrade, removal or risk of data or session loss. If you cannot verify the scope, stop and clarify. Follow the data protections above. Task approval never covers production.
+Before each update verify the serial, application ID, signer and version against the approved target and installed app. Report each installed build. Ask separately for a different device or package, another fresh install, a signer change, downgrade, removal or any risk to data or sessions. Stop if the scope is uncertain. Thread approval never covers production.
 
 ## Version control
 

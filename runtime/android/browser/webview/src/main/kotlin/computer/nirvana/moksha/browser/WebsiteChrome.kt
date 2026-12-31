@@ -19,8 +19,13 @@ import android.widget.TextView
 /** The controls that float over a website: close, where it is, what to do with it, and reload. */
 @SuppressLint("ViewConstructor")
 internal class WebsiteChrome(context: Context) : FrameLayout(context) {
-    enum class Mode { HIDDEN, OPENING, FAILED, FILE, PAGE }
+    enum class Mode { HIDDEN, OPENING, FAILED, FILE, PAGE, READER }
     interface Actions {
+        val canRead: Boolean
+        val readerSize: Int
+        val fileDescription: String?
+        val fileHost: String?
+        fun read(size: Int)
         fun close()
         fun reload()
         fun share()
@@ -60,6 +65,9 @@ internal class WebsiteChrome(context: Context) : FrameLayout(context) {
     private val place = TextView(context)
     private val more = Round(context)
     private val reload = Round(context)
+    private val smaller = sizeButton(R.string.moksha_smaller, "A−", -2)
+    private val larger = sizeButton(R.string.moksha_larger, "A+", 2)
+    private val pageVisible get() = mode == Mode.PAGE || mode == Mode.READER
     private var menu: PopupWindow? = null
     private var look = Look(0xffffffff.toInt(), null)
     private var actions: Actions? = null
@@ -94,6 +102,8 @@ internal class WebsiteChrome(context: Context) : FrameLayout(context) {
         pill.addView(more, LinearLayout.LayoutParams(size, size))
         row.addView(pill, LinearLayout.LayoutParams(0, size, 1f).apply { marginStart = gap; marginEnd = gap })
         row.addView(reload, LinearLayout.LayoutParams(size, size))
+        row.addView(smaller, LinearLayout.LayoutParams(size, size))
+        row.addView(larger, LinearLayout.LayoutParams(size, size).apply { marginStart = gap / 2 })
         row.visibility = GONE
         addView(row, LayoutParams(-1, size, Gravity.BOTTOM))
 
@@ -112,8 +122,18 @@ internal class WebsiteChrome(context: Context) : FrameLayout(context) {
         }
     }
 
+    private fun sizeButton(label: Int, symbol: String, step: Int) = Button(context).apply {
+        text = symbol
+        contentDescription = context.getString(label)
+        textSize = if (step < 0) 14f else 18f
+        stateListAnimator = null
+        setPadding(0, 0, 0, 0)
+        setOnClickListener { actions?.let { it.read(it.readerSize + step) } }
+    }
+
     fun show(next: Mode, host: String, style: Look, target: Actions?) {
         val before = mode
+        if (before != next) menu?.dismiss()
         mode = next
         look = style
         actions = target
@@ -126,6 +146,15 @@ internal class WebsiteChrome(context: Context) : FrameLayout(context) {
         val radius = size / 2f
         for (view in listOf(close, pill, reload))
             view.background = LayerDrawable(arrayOf(look.surface(context, radius), look.ripple(radius)))
+        for (button in listOf(smaller, larger)) {
+            button.visibility = if (next == Mode.READER) VISIBLE else GONE
+            if (next != Mode.READER) continue
+            button.background = LayerDrawable(arrayOf(look.surface(context, radius), look.ripple(radius)))
+            button.setTextColor(look.ink)
+            val current = target?.readerSize ?: 0
+            button.isEnabled = if (button === smaller) current > 16 else current < 30
+            button.alpha = if (button.isEnabled) 1f else 0.45f
+        }
         more.background = look.ripple(radius)
         val icon = context.dp(22)
         close.glyph = Glyph(Glyph.Shape.CLOSE, icon, look.ink)
@@ -133,18 +162,24 @@ internal class WebsiteChrome(context: Context) : FrameLayout(context) {
         reload.setText(if (next == Mode.FILE) R.string.moksha_download else R.string.moksha_reload)
         more.glyph = Glyph(Glyph.Shape.MORE, icon, look.ink)
         place.setTextColor(look.ink)
-        place.ellipsize = if (next == Mode.PAGE) TextUtils.TruncateAt.START else TextUtils.TruncateAt.END
+        place.ellipsize = if (pageVisible) TextUtils.TruncateAt.START else TextUtils.TruncateAt.END
         val text = when (next) {
             Mode.OPENING -> context.getString(R.string.moksha_opening, host)
             Mode.FAILED -> context.getString(R.string.moksha_failed, host)
-            Mode.FILE -> context.getString(R.string.moksha_file)
+            Mode.FILE -> target?.fileDescription?.let { context.getString(R.string.moksha_pdf, it) }
+                ?: context.getString(R.string.moksha_file)
             else -> host
         }
         if (place.text.toString() != text) place.text = text
-        if (next == Mode.PAGE) close.setText(R.string.moksha_cover) else close.setText(android.R.string.cancel)
+        close.setText(when (next) {
+            Mode.PAGE -> R.string.moksha_cover
+            Mode.READER -> R.string.moksha_original
+            else -> android.R.string.cancel
+        })
         more.visibility = if (next == Mode.OPENING) GONE else VISIBLE
-        reload.visibility = if (next == Mode.OPENING) GONE else VISIBLE
+        reload.visibility = if (next == Mode.OPENING || next == Mode.READER) GONE else VISIBLE
         (pill.layoutParams as LinearLayout.LayoutParams).marginEnd = if (next == Mode.OPENING) 0 else gap
+        if (before == next && away) return
         row.visibility = VISIBLE
         if (before == Mode.HIDDEN && next != Mode.PAGE) {
             row.alpha = 0f
@@ -160,13 +195,13 @@ internal class WebsiteChrome(context: Context) : FrameLayout(context) {
 
     /** The sheet passes under the controls, so they arrive with its last part. */
     fun follow(position: Float) {
-        if (mode != Mode.PAGE || away) return
+        if (!pageVisible || away) return
         row.alpha = ((position - 0.6f) / 0.4f).coerceIn(0f, 1f)
     }
 
     /** Give the page its full height while the person reads on. */
     fun tuck(hide: Boolean) {
-        if (mode != Mode.PAGE || away == hide) return
+        if (!pageVisible || away == hide) return
         away = hide
         row.animate().translationY(if (hide) context.dp(28f) else 0f).alpha(if (hide) 0f else 1f)
             .setDuration(200).setInterpolator(settle)
@@ -249,6 +284,20 @@ internal class WebsiteChrome(context: Context) : FrameLayout(context) {
             view.background = look.ripple(0f)
             view.setOnClickListener { popup.dismiss(); chosen() }
             list.addView(view, LinearLayout.LayoutParams(-1, -2))
+        }
+        if (mode == Mode.PAGE && actions?.canRead == true) {
+            item(R.string.moksha_reader, Glyph.Shape.READER) { actions?.read(20) }
+        } else if (mode == Mode.READER) {
+            item(R.string.moksha_original, Glyph.Shape.BROWSER) { actions?.close() }
+        } else if (mode == Mode.FILE) {
+            val detail = TextView(context)
+            detail.text = listOfNotNull(actions?.fileHost, actions?.fileDescription).joinToString("\n")
+            detail.setTextColor(look.ink)
+            detail.textSize = 14f
+            detail.maxLines = 4
+            detail.ellipsize = TextUtils.TruncateAt.END
+            detail.setPaddingRelative(context.dp(18), gap, context.dp(18), gap)
+            list.addView(detail, LinearLayout.LayoutParams(-1, -2))
         }
         item(R.string.moksha_share, Glyph.Shape.SHARE) { actions?.share() }
         item(R.string.moksha_browser, Glyph.Shape.BROWSER) { actions?.browser() }
