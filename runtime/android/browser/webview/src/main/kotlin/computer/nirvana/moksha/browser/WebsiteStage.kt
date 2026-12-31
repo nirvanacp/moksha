@@ -57,6 +57,7 @@ class WebsiteStage(private val activity: Activity, private val controls: Browser
         val load: PageLoad? get() = link?.load ?: popup?.load ?: layer.load
         /** Which of the applet's requests this visit is for. */
         var turn = 0L
+        var layout: VisitLayout? = null
         val address: String get() = link?.location ?: page?.address.orEmpty()
         /** The caller no longer wants the page. One that is already in front stays there. */
         fun abandon(caller: Caller) {
@@ -334,6 +335,7 @@ class WebsiteStage(private val activity: Activity, private val controls: Browser
                 settleBack()
             }
             shown = visit
+            visit.layout = VisitLayout.forPage(page)
             if (visit.link != null) {
                 visit.link.frame.bringToFront()
                 sheet.bringToFront()
@@ -450,6 +452,8 @@ class WebsiteStage(private val activity: Activity, private val controls: Browser
     private fun settleBack() {
         val visit = leaving ?: return
         leaving = null
+        if (visit.link == null && layer.available) visit.layout?.restore(layer.surface)
+        visit.layout = null
         if (visit.link != null) visit.link.close() else {
             if (layer.available) {
                 layer.surface.setOnTouchListener(null)
@@ -581,6 +585,15 @@ class WebsiteStage(private val activity: Activity, private val controls: Browser
                 opening -> cancel()
                 failed -> dismiss()
             }
+        }
+
+        override val desktop get() = visit.layout?.takeIf {
+            shown === visit && it.page === visit.page && visit.address.startsWith("https://")
+        }?.desktop
+
+        override fun switchLayout() {
+            if (desktop == null || fullscreen != null || opening != null) return
+            visit.layout?.switch()
         }
 
         override val canRead get() = shown === visit && visit.link?.canRead == true

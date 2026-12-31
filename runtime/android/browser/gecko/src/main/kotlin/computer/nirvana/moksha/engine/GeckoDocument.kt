@@ -56,6 +56,12 @@ internal class GeckoDocument(
             "percent" -> return percent
             "navigate" -> navigate(value as String)
             "refresh" -> if (!closed && ready) tab.reload()
+            "canSwitchLayout" -> return true
+            "desktop" -> if (!closed && ready) {
+                val wide = value == true
+                tab.settings.userAgentMode = if (wide) GeckoSessionSettings.USER_AGENT_MODE_DESKTOP else GeckoSessionSettings.USER_AGENT_MODE_MOBILE
+                tab.settings.viewportMode = if (wide) GeckoSessionSettings.VIEWPORT_MODE_DESKTOP else GeckoSessionSettings.VIEWPORT_MODE_MOBILE
+            }
             "active" -> active(value as Boolean)
             "revealed" -> revealed(value as Boolean)
             "painted" -> (value as Runnable).let { if (painted) it.run() else waiting = it }

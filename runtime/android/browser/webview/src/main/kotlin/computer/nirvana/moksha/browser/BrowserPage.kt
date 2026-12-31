@@ -9,6 +9,8 @@ interface BrowserPage {
     val percent: Int
     fun navigate(url: String)
     fun refreshPage()
+    val supportsLayoutSwitch: Boolean get() = false
+    fun desktop(enabled: Boolean) {}
     fun active(started: Boolean)
     fun revealed(shown: Boolean)
     fun painted(done: () -> Unit)

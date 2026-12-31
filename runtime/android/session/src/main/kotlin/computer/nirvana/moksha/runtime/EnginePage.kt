@@ -41,7 +41,7 @@ internal class EnginePage(
     init {
         // Recorded first, because a page that fails to open may still have stored something.
         used(context).edit().putBoolean(profile, true).apply()
-        val code = (desktop?.let { DesktopSite.viewport(it.widthCssPx) + "\n;\n" } ?: "") + bridge.isolated(agent)
+        val code = (desktop?.let { computer.nirvana.moksha.browser.PageLayout.viewport(it.widthCssPx) + "\n;\n" } ?: "") + bridge.isolated(agent)
         val page = MokshaEngine.page(context, profile, origin, code, desktop != null, BiFunction(::heard))
         opened = page != null
         view = page ?: View(context)
@@ -76,6 +76,11 @@ internal class EnginePage(
     override val percent get() = call("percent") as Int? ?: 0
     override fun navigate(url: String) { call("navigate", url) }
     override fun refreshPage() { call("refresh") }
+    // Older installed engine providers have no layout command.
+    override val supportsLayoutSwitch by lazy {
+        desktop == null && runCatching { call("canSwitchLayout") == true }.getOrDefault(false)
+    }
+    override fun desktop(enabled: Boolean) { call("desktop", enabled) }
     override fun active(started: Boolean) { call("active", started) }
     override fun revealed(shown: Boolean) { call("revealed", shown) }
     override fun painted(done: () -> Unit) { call("painted", Runnable(done)) }
