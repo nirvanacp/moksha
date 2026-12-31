@@ -70,4 +70,39 @@ class LatestReadTest {
         job.cancelAndJoin()
         assertTrue(job.isCancelled)
     }
+
+    @Test fun cleanupLongerThanQuietPeriodLeavesNoSecondDelay() = runBlocking<Unit> {
+        val started = CompletableDeferred<Unit>()
+        val cleaning = CompletableDeferred<Unit>()
+        val release = CompletableDeferred<Unit>()
+        val latest = CompletableDeferred<Unit>()
+        val job = launch {
+            flow {
+                emit("first")
+                started.await()
+                emit("second")
+            }.reconcileLatest(200, { true }, { query, _ ->
+                if (query == "first") {
+                    try { started.complete(Unit); awaitCancellation() }
+                    finally {
+                        withContext(NonCancellable) {
+                            cleaning.complete(Unit)
+                            release.await()
+                        }
+                    }
+                }
+                latest.complete(Unit)
+            }, { _, failure -> throw failure }, { _, _ -> })
+        }
+        withTimeout(5_000) {
+            cleaning.await()
+            delay(220)
+            release.complete(Unit)
+            // Drain the runnable continuations on this single event loop.
+            // A second 200 ms timer would still be pending.
+            repeat(10) { yield() }
+            assertTrue(latest.isCompleted)
+            job.join()
+        }
+    }
 }

@@ -134,4 +134,43 @@ class OrderedPagesTest {
         assertEquals(emptyList<Int>(), pool.read(emptySequence<Int>(), { true }) { it })
         assertNull(pool.read<Int, Int>(sequenceOf(1, 2), { true }) { null })
     }
+
+    @Test fun losingProofWhileAWatchFailsDropsOnlyTheStaleError() = runBlocking<Unit> {
+        val pool = OrderedPages(2)
+        for (count in 1..2) {
+            var current = true
+            val pages = pool.read<Int, Int>((1..count).asSequence(), { current }) {
+                current = false
+                error("The old document closed")
+            }
+            assertNull(pages)
+        }
+        val error = runCatching {
+            pool.read<Int, Int>(sequenceOf(1), { true }) { error("Current error") }
+        }.exceptionOrNull()
+        assertEquals("Current error", error?.message)
+    }
+
+    @Test fun stalledPrefixBoundsSpeculationAndLeavesAPermitForAnInteractiveList() = runBlocking<Unit> {
+        val pool = OrderedPages(2)
+        val release = CompletableDeferred<Unit>()
+        val full = CompletableDeferred<Unit>()
+        val began = mutableListOf<Int>()
+        val history = async {
+            pool.read((1..100).asSequence(), { true }) {
+                began.add(it)
+                if (it == 1) release.await()
+                if (it == 4) full.complete(Unit)
+                it
+            }
+        }
+        withTimeout(5_000) {
+            full.await()
+            val foreground = pool.read(sequenceOf(200), { true }) { it }
+            assertEquals(listOf(200), foreground)
+            assertEquals(listOf(1, 2, 3, 4), began)
+            release.complete(Unit)
+            assertEquals((1..100).toList(), history.await())
+        }
+    }
 }

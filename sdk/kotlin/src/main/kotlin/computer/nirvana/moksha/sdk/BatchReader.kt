@@ -11,6 +11,8 @@ import org.json.JSONObject
 /**
  * Read complete, immutable pages named by a single feed revision. Share a reader
  * across lists in one context. The caller owns proof and revision invalidation.
+ * Cancel the collecting job on proof or revision loss. The current predicate
+ * guards dispatch and publication, but cannot wake a blocked browser call.
  * Decode must be pure. Apply site-specific merges only after the whole read succeeds.
  */
 class BatchReader(private val session: Session, private val parallelism: Int,
