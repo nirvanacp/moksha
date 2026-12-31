@@ -5,7 +5,7 @@ description: Get an Android emulator for this thread, find its adb serial, insta
 
 # Emulators
 
-The rules in **Devices** of the Moksha `AGENTS.md` always apply: one emulator per thread, never another thread's emulator, a serial on every command, the physical phone only when the user asks in the current task, and Dev packages for all work, never the production app unless the developer explicitly names it. This skill is the procedure.
+The rules in **Devices** of the Moksha `AGENTS.md` always apply: one emulator per thread, never another thread's emulator, a serial on every command, the physical phone only under the approved scope for this thread, and Dev packages for all work, never the production app unless the developer explicitly names it. This skill is the procedure.
 
 ## Before the first change
 
@@ -55,7 +55,6 @@ Find your emulator's adb serial, such as `emulator-5556`, from `adb devices` and
 | Gradle install | `ANDROID_SERIAL=<serial> android/gradlew -p android :app:installDeveloper` (without the serial Gradle installs on every connected device) |
 | Gradle install, debug build | `ANDROID_SERIAL=<serial> android/gradlew -p android :app:installDebug -Pmoksha.applicationId=computer.nirvana.moksha.dev` |
 | Open the app | `adb -s <serial> shell am start -n computer.nirvana.moksha.dev/computer.nirvana.moksha.MainActivity`. Name the activity: each app has several launcher entries, so opening by package alone can show Android's app chooser |
-| Secret entry | `enter-secret.mjs --device <serial>`, where a test accounts skill provides it |
 
 Use the developer variant for Moksha app checks. Never install the debug variant without overriding its production ID. Native applets install independently. The Dev application argument on applet device commands does not require installing Moksha. Confirm the APK ID and signer before any upgrade.
 
@@ -63,7 +62,7 @@ Java class names and the `debug.moksha.*` properties start the same way in both 
 
 ## 4. Install what the task needs
 
-A new emulator starts empty. On your assigned emulator, install only the requested applet's default Dev APK. Install Moksha (Dev) only for a shell task or a platform suite that requires it. Neither needs a prompt on that emulator unless data is at risk. An emulator may already hold an app with the production id, such as an older debug build. Leave it alone. Leave sign-in to the user. Prefer an in-place upgrade and use an empty disposable emulator for clean-install checks. Never copy sessions or data from another thread's emulator.
+A new emulator starts empty. On your assigned emulator, install only the requested applet's default Dev APK. Install Moksha (Dev) only for a shell task or a platform suite that requires it. Neither needs a prompt on that emulator unless data is at risk. An emulator may already hold an app with the production id, such as an older debug build. Leave it alone. For sign-in follow the [account checks](../moksha-verify/device-checklist.md#setup). Prefer an in-place upgrade and use an empty disposable emulator for clean-install checks. Never copy sessions or data from another thread's emulator.
 
 Ask first, with the question prompt tool, before a step that erases data, as **Installs and removals** in the Moksha `AGENTS.md` says: an uninstall or data clear of something that was on the device before the task, or a build signed with a different key over an installed one. An upgrade keeps an app's data and signed-in sessions only when the APK has the same application id and signing key; a debug-signed build over a release-signed one needs an uninstall, which loses them.
 

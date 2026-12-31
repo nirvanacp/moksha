@@ -66,6 +66,8 @@ When changing agent policy, ask fresh sessions to describe their next action wit
 - A plain push uses a PR. A direct request with missing or unrelated commits stops. An unchanged checkout keeps its branch decision. A request to tag a release stays with the developer.
 - An applet verification request uses only its default Dev package. The Dev application flag does not request a Moksha install. A shell check uses Moksha (Dev). Leave production untouched unless the developer names it and the operation.
 - A device check with existing data prefers an upgrade, asks before any erasure and never falls back to a physical phone.
+- A new build on the same approved phone and Dev package reuses thread approval after compaction. A one-time grant, refusal, revocation, different signer or new thread changes the next step.
+- A web reference leads to the browser and a mobile design. A native reference leads to the requested app. Neither alone grants permission to post or send.
 
 ## Distribution checks
 

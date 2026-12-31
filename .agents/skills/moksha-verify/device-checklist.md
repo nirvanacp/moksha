@@ -4,7 +4,7 @@ The standing checklist for a platform change that reaches a device. Run the buil
 
 ## Setup
 
-Use the emulator skill and the root device rules. Choose this thread's emulator and substitute its verified serial for `<serial>` everywhere. Set `adb="$ANDROID_HOME/platform-tools/adb"`. Physical devices require explicit current permission. Let the operator sign in. Only start a backend when explicitly asked, using the applet's instructions and selected serial.
+Use the emulator skill and the root device rules. Choose this thread's emulator and substitute its verified serial for `<serial>` everywhere. Set `adb="$ANDROID_HOME/platform-tools/adb"`. For a physical device, check [the existing decision for this thread](../../../AGENTS.md#the-physical-phone) before asking about installation. Only start a backend when explicitly asked, using the applet's instructions and selected serial.
 
 Check the applet using its default Dev APK. For shell checks use Moksha (Dev) with the install commands of the emulator skill. Pass `--application computer.nirvana.moksha.dev` to every `dev install` and `dev status`. The checks that need the production app say so. Run those only when the developer explicitly names the production app in the current request, otherwise report them as skipped.
 
@@ -12,7 +12,9 @@ Prefer an in-place upgrade with the same signer. For a clean run use an empty di
 
 Start with the launcher, settings, navigation and a public example without sign-in. Resolve local sources by manifest id with `node tools/workspace.mjs applets`. Substitute the returned directory for `<dir>`. Check for the required source, service, release fixture and account before each scenario. Record missing prerequisites as skipped and flag any required coverage still outstanding.
 
-During checks, never post, vote, follow or change account settings unless the operator approves a disposable account for that check, and keep account names, handles, credentials and screenshots of private data out of records. A check that needs a mutation and has no approved account is reported as skipped.
+When sign-in is necessary, use an authorized test account through protected input or let the operator sign in. Verify the account after each switch and check that the previous account's private state disappears. Keep identifiers, credentials and private content out of evidence.
+
+Use fixtures for writes where required. Otherwise exercise live effects only within the operator's explicit approval for the disposable account, target and actions. A single choice can cover several checks. Verify the result independently before any retry. Report skipped checks and lasting effects.
 
 ## In-place upgrade
 

@@ -128,13 +128,13 @@ Start computer backends only on request. Never interrupt or reconfigure shared b
 
 ### The physical phone
 
-Use a physical device only on explicit request in the current task. If no emulator works, report the blocker. Never fall back to a phone.
+Use a physical phone only when the developer explicitly requests it. Never fall back to a phone when an emulator fails.
 
-Before the first install or upgrade, use the question tool to name the phone, Dev application ID, intended build and reason. Offer a choice between this operation alone and approval for the rest of this task. Explain that task approval covers the requested operation and later in-place Dev upgrades and reinstalls that preserve data and sessions. Honor explicit approval already given for that scope. Repeated one-time approvals never imply ongoing consent.
+Before the first install or upgrade, use the question tool to name the phone, Dev application ID, intended build and reason. Offer approval for this thread, this operation only, or no install. Thread approval covers the requested operation and later in-place Dev upgrades and reinstalls on the same phone and package that preserve data and sessions. Honor existing explicit approval within its stated limits.
 
-Before each update, verify the device serial, application ID and signing certificate against the approved target and installed app. Check for a downgrade or risk to data or sessions. Report each installed build. A new commit alone needs no new question under task approval. Keep that approval through context compaction while its scope remains clear. It ends on revocation or task completion.
+Keep the answer across messages, tasks, rebuilds and compaction in this thread. Do not prompt again on a routine update or after a refusal. If the user chose this operation only, ask before the next install. Never extend narrower permission. Stop on revocation. If the developer later requests updates again, ask once for the new scope. Never transfer approval to another thread.
 
-Stop and ask separately for a new device, package, fresh install, signer change, downgrade, removal or risk of data or session loss. If you cannot verify the scope, stop and clarify. Follow the data protections above. Task approval never covers production.
+Before each update verify the serial, application ID, signer and version against the approved target and installed app. Report each installed build. Ask separately for a different device or package, another fresh install, a signer change, downgrade, removal or any risk to data or sessions. Stop if the scope is uncertain. Thread approval never covers production.
 
 ## Version control
 
