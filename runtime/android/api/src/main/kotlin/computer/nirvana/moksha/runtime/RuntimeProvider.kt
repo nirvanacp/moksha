@@ -111,6 +111,11 @@ data class DesktopPage @JvmOverloads constructor(val widthCssPx: Int = 1280) {
 /** The applet's surface slides away from a page and back over it. */
 enum class Placement { COVERING, LEAVING, AWAY, RETURNING }
 
+/** Optional capability. Older providers must never fall back to an interactive mount. */
+interface PreviewWindow {
+    fun mountPreview(context: String, host: FrameLayout, failure: (String) -> Unit)
+}
+
 /** Activity-local operations. Closing the transport retires this window and its file grants. */
 interface RuntimeWindow {
     val transport: Transport

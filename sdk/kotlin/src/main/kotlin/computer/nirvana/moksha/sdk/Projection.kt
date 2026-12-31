@@ -36,13 +36,13 @@ suspend fun <T : Any> Flow<PageDemand<T>>.bindPages(
  * published result. Use one window per query and discard it when its owner changes.
  */
 class RowWindow<T : Any> private constructor(
-    private val index: Map<String, Pair<String, T>>,
+    private val index: Map<String, Pair<String, T?>>,
     val rows: List<T>
 ) {
     constructor() : this(emptyMap(), emptyList())
 
     fun reconcile(items: List<Item<String>>, decode: (Item<String>) -> T?): RowWindow<T> {
-        val next = LinkedHashMap<String, Pair<String, T>>(items.size)
+        val next = LinkedHashMap<String, Pair<String, T?>>(items.size)
         var unchanged = index.size == items.size
         val order = index.keys.iterator()
         for (item in items) {
@@ -51,11 +51,11 @@ class RowWindow<T : Any> private constructor(
             if (previous != null && previous.first == item.value) next[item.id] = previous
             else {
                 unchanged = false
-                val value = decode(item) ?: continue
+                val value = decode(item)
                 next[item.id] = item.value to value
             }
         }
-        return if (unchanged) this else RowWindow(next, next.values.map { it.second })
+        return if (unchanged) this else RowWindow(next, next.values.mapNotNull { it.second })
     }
 }
 

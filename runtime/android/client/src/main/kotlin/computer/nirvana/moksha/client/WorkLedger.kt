@@ -12,7 +12,9 @@ class WorkLedger {
     val size get() = entries.size
     val oldest get() = entries.values.minOfOrNull { it.since }
     operator fun contains(id: String) = id in entries
-    fun retire() { paused = true; epoch++ }
+    /** Invalidate prior admissions without reopening a concurrent account switch. */
+    fun invalidate() { epoch++ }
+    fun retire() { paused = true; invalidate() }
     fun resume() { paused = false }
     fun admission(): (() -> Boolean) {
         val stamp = epoch

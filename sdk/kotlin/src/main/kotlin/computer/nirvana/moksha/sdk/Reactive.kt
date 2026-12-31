@@ -8,12 +8,16 @@ import java.util.concurrent.atomic.AtomicLong
 /**
  * Keep at most one running and one pending read. Input never joins a cancelled
  * browser call. A newer request replaces the pending value even during cleanup.
+ * Include changing eligibility in the input flow. A false wanted() discards work,
+ * it cannot restart a request by itself. A failed read reports only to its current
+ * request. Parent cancellation is always propagated.
  * Use only for disposable reads. Keep writes in the session receipt journal.
  */
 suspend fun <Q, R> Flow<Q>.reconcileLatest(
     quietMs: Long,
     wanted: (Q) -> Boolean,
     read: suspend (Q, current: () -> Boolean) -> R,
+    failed: (Q, Exception) -> Unit,
     publish: (Q, R) -> Unit
 ) = coroutineScope {
     require(quietMs >= 0)
@@ -33,7 +37,15 @@ suspend fun <Q, R> Flow<Q>.reconcileLatest(
             active = launch {
                 delay(quietMs)
                 if (!current()) return@launch
-                val result = read(query, ::current)
+                val result = try {
+                    read(query, ::current)
+                } catch (cancel: CancellationException) {
+                    throw cancel
+                } catch (failure: Exception) {
+                    ensureActive()
+                    if (current()) failed(query, failure)
+                    return@launch
+                }
                 ensureActive()
                 if (current()) publish(query, result)
             }
@@ -62,6 +74,13 @@ class EntityTable<K : Any, V : Any>(private val merge: (V?, V) -> V) {
     }
     fun <T> observe(id: K, select: (V?) -> T): Flow<T> =
         records.getOrPut(id) { MutableStateFlow(null) }.map(select).distinctUntilChanged()
+
+    /** Drop unreferenced data without disconnecting collectors still watching a row. */
+    fun retain(ids: Set<K>) {
+        records.entries.removeAll { (id, cell) ->
+            id !in ids && cell.subscriptionCount.value == 0
+        }
+    }
 
     fun clear() {
         records.values.forEach { it.value = null }

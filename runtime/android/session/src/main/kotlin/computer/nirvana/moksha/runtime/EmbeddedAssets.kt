@@ -121,7 +121,16 @@ class EmbeddedAssets private constructor(
 
     fun mount(window: EmbeddedRuntime.Window, context: String, container: FrameLayout,
               foreground: View, background: Int, options: SiteOptions,
-              failure: (String) -> Unit): EmbeddedSite {
+              failure: (String) -> Unit): EmbeddedSite =
+        attach(window, context, container, foreground, background, options, false, failure)
+
+    fun mountPreview(window: EmbeddedRuntime.Window, context: String, host: FrameLayout,
+                     failure: (String) -> Unit): EmbeddedSite =
+        attach(window, context, host, View(host.context), android.graphics.Color.BLACK, SiteOptions(), true, failure)
+
+    private fun attach(window: EmbeddedRuntime.Window, context: String, container: FrameLayout,
+                       foreground: View, background: Int, options: SiteOptions, preview: Boolean,
+                       failure: (String) -> Unit): EmbeddedSite {
         check(window.configuration == configuration)
         val contexts = manifest.getJSONArray("contexts")
         val entry = (0 until contexts.length()).map(contexts::getJSONObject).single { it.getString("id") == context }
@@ -144,6 +153,7 @@ class EmbeddedAssets private constructor(
                 .filterValues { it.getString("context") == context }
         }
         val commands = specs("commands")
+        if (preview) require(entry.optBoolean("lazy") && commands.isEmpty())
         val privateFeed = specs("feeds").values.firstOrNull { it.optString("cache") == "private" }
         val reader = (commands.values.firstOrNull() ?: privateFeed)?.getString("accountReader")
         val site = EmbeddedSite(window, context, url)
@@ -155,11 +165,15 @@ class EmbeddedAssets private constructor(
             window.online(context)
             val target = Uri.parse(url)
             if (target.scheme != "https" || target.encodedAuthority != uri.encodedAuthority)
-                window.show(context, null) {}
+                if (preview) failure("unavailable") else window.show(context, null) {}
         }
         val navigation = object : WebViewClient() {
             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean =
-                request.url.scheme != "https" || request.url.userInfo != null
+                if (preview && request.isForMainFrame && (request.url.scheme != "https" ||
+                    request.url.encodedAuthority != uri.encodedAuthority)) {
+                    failure("unavailable")
+                    true
+                } else request.url.scheme != "https" || request.url.userInfo != null
 
             override fun onPageStarted(view: WebView, url: String, favicon: android.graphics.Bitmap?) {
                 changed(url)
@@ -242,7 +256,7 @@ class EmbeddedAssets private constructor(
             site.port = null
             site.silence()
         }, onLost = { failure("contextReplaced") }, recoveryUrl = url, navigation = navigation,
-            links = if (window.engine.supportsOutsideLinks) links(profile) else null, popups = { page ->
+            links = if (!preview && window.engine.supportsOutsideLinks) links(profile) else null, popups = { page ->
                 WebViewCompat.setProfile(page, profile)
                 harden(page)
                 options.desktop?.let { DesktopSite.apply(page, it, null) }

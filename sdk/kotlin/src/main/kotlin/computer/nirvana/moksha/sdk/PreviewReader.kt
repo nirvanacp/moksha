@@ -1,7 +1,5 @@
 package computer.nirvana.moksha.sdk
 
-import android.graphics.Color
-import android.view.View
 import android.widget.FrameLayout
 import computer.nirvana.moksha.client.ClientFailure
 import computer.nirvana.moksha.contracts.Bounds
@@ -13,7 +11,7 @@ import org.json.JSONObject
 /**
  * A spare, read-only lazy context. Its manifest URL must be safe to visit without input.
  * Give it a dedicated empty container behind the foreground. One instance per context.
- * Call on Main. An unavailable slot is a cache miss, never work to queue.
+ * Call on Main and cancel the read as soon as eligibility changes. An unavailable slot is a cache miss, never work to queue.
  */
 class PreviewReader(
     private val session: Session,
@@ -22,6 +20,7 @@ class PreviewReader(
 ) {
     enum class Stage { MOUNTED, VERIFIED, NAVIGATED, OBSERVING, RECEIVED, RELEASED }
 
+    private class PageLost : CancellationException()
     private var busy = false
     private var mounted = false
 
@@ -39,13 +38,21 @@ class PreviewReader(
         if (busy || session.closed || owner.isBlank() || !current()) return@withContext null
         busy = true
         val context = query.context
-        var failed = false
-        fun wanted() = !failed && !session.closed && current()
+        fun wanted() = !session.closed && current()
         try {
             withTimeoutOrNull(timeoutMs) {
                 if (mounted) return@withTimeoutOrNull null
-                session.mount(context, host, View(host.context), Color.BLACK) { failed = true }
+                // The provider rolls back a partial mount. Only retire a mount we own.
+                val attempt = coroutineContext.job
+                try {
+                    session.mountPreview(context, host) { attempt.cancel(PageLost()) }
+                } catch (cancel: CancellationException) {
+                    throw cancel
+                } catch (_: RuntimeException) {
+                    return@withTimeoutOrNull null
+                }
                 mounted = true
+                ensureActive()
                 stage(Stage.MOUNTED)
                 var wait = 100L
                 while (wanted() && !session.verifyAccount(context)) {
@@ -72,6 +79,9 @@ class PreviewReader(
                     else answer.items
                 }
             }
+        } catch (_: PageLost) {
+            currentCoroutineContext().ensureActive()
+            null
         } catch (_: ClientFailure) {
             null
         } finally {
@@ -83,7 +93,9 @@ class PreviewReader(
                             host.removeAllViews()
                             stage(Stage.RELEASED)
                         }
-                    } catch (_: ClientFailure) {
+                    } catch (cancel: CancellationException) {
+                        throw cancel
+                    } catch (_: RuntimeException) {
                         // Keep the slot reserved until retirement succeeds or the session ends.
                     }
                 }
