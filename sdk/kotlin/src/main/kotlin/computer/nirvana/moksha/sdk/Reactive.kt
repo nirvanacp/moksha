@@ -4,6 +4,18 @@ import kotlinx.coroutines.*
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.*
 import java.util.concurrent.atomic.AtomicLong
+import kotlin.time.TimeMark
+import kotlin.time.TimeSource
+
+/** Quiet time starts at input, including any time the previous read spends cleaning up. */
+internal class PendingRead<Q>(
+    val stamp: Long,
+    val query: Q,
+    private val entered: TimeMark = TimeSource.Monotonic.markNow()
+) {
+    fun remaining(quietMs: Long): Long =
+        (quietMs - entered.elapsedNow().inWholeMilliseconds).coerceAtLeast(0L)
+}
 
 /**
  * Keep at most one running and one pending read. Input never joins a cancelled
@@ -21,21 +33,23 @@ suspend fun <Q, R> Flow<Q>.reconcileLatest(
     publish: (Q, R) -> Unit
 ) = coroutineScope {
     require(quietMs >= 0)
-    val changes = Channel<Pair<Long, Q>>(Channel.CONFLATED)
+    val changes = Channel<PendingRead<Q>>(Channel.CONFLATED)
     val revision = AtomicLong()
     val producer = launch {
         try {
-            collect { query -> changes.send(revision.incrementAndGet() to query) }
+            collect { query -> changes.send(PendingRead(revision.incrementAndGet(), query)) }
         } finally { changes.close() }
     }
     try {
         var active: Job? = null
-        for ((stamp, query) in changes) {
+        for (pending in changes) {
             active?.cancelAndJoin()
-            fun current() = revision.get() == stamp && wanted(query)
+            val query = pending.query
+            fun current() = revision.get() == pending.stamp && wanted(query)
             if (!current()) continue
             active = launch {
-                delay(quietMs)
+                delay(pending.remaining(quietMs))
+                ensureActive()
                 if (!current()) return@launch
                 val result = try {
                     read(query, ::current)
