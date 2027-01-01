@@ -74,6 +74,8 @@ export function generateReference(root) {
     ];
     if (java) {
       declarations.values.push(...pick(file, /^(?:data class (?:Item|TypedValue).*|class Rows<T>[^]*?\)\s*$)/gm));
+      declarations.LatestRead = pick(file.replace(/Session\.kt$/, 'LatestRead.kt'),
+        /^(?:class LatestRead<T> : Closeable|    (?:override )?fun (?:submit|withdraw|close)\([^]*?\)(?= \{))/gm);
     } else {
       declarations.values.push(...pick(file, /^(?:data class Item.*|sealed interface (?:FeedState|ActionState)[^]*?^})/gm));
       // Keep the installed kit searchable without including implementation bodies.
