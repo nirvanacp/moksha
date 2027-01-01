@@ -71,7 +71,7 @@ jobs:
           export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH"
           export ANDROID_SERIAL=emulator-5554
           sdkmanager "platforms;android-37.0" "platforms;android-37.2" "build-tools;36.0.0" "ndk;28.2.13676358" "emulator" "system-images;android-37.0;google_apis_playstore;x86_64"
-          android/gradlew -p android lint :app:assembleDeveloper
+          android/gradlew -p android :sdk-kotlin:testDebugUnitTest lint :app:assembleDeveloper
           android/gradlew -p android :app:assembleRelease :app:bundleRelease
           apk=apps/moksha/build/outputs/apk/developer/app-developer.apk
           test "$(apkanalyzer manifest application-id "$apk")" = computer.nirvana.moksha.dev

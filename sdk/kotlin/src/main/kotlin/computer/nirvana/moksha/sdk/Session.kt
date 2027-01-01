@@ -138,6 +138,9 @@ class Session private constructor(private val client: NativeSession, val failure
                       error: (String) -> Unit): Unit = withContext(Dispatchers.Main.immediate) {
         client.mount(context, container, foreground, color, options, error)
     }
+    internal fun mountPreview(context: String, host: FrameLayout, failure: (String) -> Unit) =
+        client.mountPreview(context, host, failure)
+
     /** Requests local browser audio muting or restoration. False means unconfirmed. */
     suspend fun setAudioMuted(context: String, muted: Boolean): Boolean = client.setAudioMuted(context, muted).awaitResult()
 

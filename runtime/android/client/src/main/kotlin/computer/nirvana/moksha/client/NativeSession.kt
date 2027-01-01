@@ -186,6 +186,13 @@ class NativeSession private constructor(
         window.mount(context, container, foreground, color, options) { if (!closed) error(it) }
     }
 
+    fun mountPreview(context: String, host: FrameLayout, failure: (String) -> Unit) {
+        check(Looper.myLooper() == main.looper)
+        if (closed) throw ClientFailure(FailureCode.contextReplaced)
+        val provider = window as? PreviewWindow ?: throw ClientFailure(FailureCode.incompatible)
+        provider.mountPreview(context, host) { if (!closed) failure(it) }
+    }
+
     /** Retires a lazy context's page. False while it is in front or an action runs in it. */
     fun unmount(context: String): CompletableFuture<Boolean> = onWindow { it.complete(window.unmount(context)) }
 

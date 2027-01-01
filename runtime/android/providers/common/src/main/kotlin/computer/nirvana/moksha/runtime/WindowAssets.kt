@@ -23,7 +23,7 @@ internal abstract class WindowAssets(protected val assets: EmbeddedAssets) : App
 
 }
 
-internal class Attached(private val assets: EmbeddedAssets, private val window: EmbeddedRuntime.Window) : RuntimeWindow {
+internal class Attached(private val assets: EmbeddedAssets, private val window: EmbeddedRuntime.Window) : RuntimeWindow, PreviewWindow {
     override val transport = EmbeddedTransport(window)
     override val files get() = window.files
     override val closed get() = window.closed
@@ -39,6 +39,15 @@ internal class Attached(private val assets: EmbeddedAssets, private val window: 
     override fun mount(context: String, container: FrameLayout, foreground: View, color: Int, options: SiteOptions,
                        error: (String) -> Unit) {
         assets.mount(window, context, container, foreground, color, options, error).start()
+    }
+    override fun mountPreview(context: String, host: FrameLayout, failure: (String) -> Unit) {
+        val site = assets.mountPreview(window, context, host, failure)
+        try {
+            site.start()
+        } catch (error: Throwable) {
+            window.unmount(context)
+            throw error
+        }
     }
     override fun setAudioMuted(context: String, muted: Boolean) = window.setAudioMuted(context, muted)
     override fun place(context: String, place: PagePlace) = window.place(context, place)

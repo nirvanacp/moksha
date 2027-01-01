@@ -14,4 +14,5 @@ android {
 dependencies {
     api(project(":client"))
     api(libs.coroutines.android)
+    testImplementation(libs.junit)
 }
