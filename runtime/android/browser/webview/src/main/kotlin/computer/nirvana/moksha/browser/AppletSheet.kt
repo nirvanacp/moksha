@@ -18,6 +18,7 @@ import android.view.View
 import android.view.ViewConfiguration
 import android.view.ViewOutlineProvider
 import android.view.ViewTreeObserver
+import android.view.accessibility.AccessibilityManager
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
@@ -51,7 +52,8 @@ internal class AppletSheet(context: Context, private val foreground: View, @Colo
     private val row = LinearLayout(context)
     private var panel: SourcePanel? = null
     private var shortPanel = false
-    private var initialDepth = 0
+    private var summaryDepth = 0
+    private val accessibility = context.getSystemService(Context.ACCESSIBILITY_SERVICE) as AccessibilityManager
     // Empty space in the applet controls must not close the page or touch the screen behind them.
     private val content = FrameLayout(context).apply {
         isClickable = true
@@ -83,7 +85,8 @@ internal class AppletSheet(context: Context, private val foreground: View, @Colo
     /** A discussion can grow over the page without laying the whole article out again. */
     val pageBottom: Int get() {
         val reserve = if (panel == null) peek
-            else minOf(peek, inset + (initialDepth.takeIf { it > 0 } ?: (measuredHeight / 3)))
+            else minOf(peek, inset + (summaryDepth.takeIf { it > 0 } ?: (measuredHeight / 3)))
+        if (panel != null && accessibility.isTouchExplorationEnabled) return reserve
         return (reserve - corner.toInt()).coerceAtLeast(0)
     }
     /** Nothing of what is behind the sheet can be seen. */
@@ -204,7 +207,7 @@ internal class AppletSheet(context: Context, private val foreground: View, @Colo
         content.removeAllViews()
         panel = next?.takeIf { it.view.parent == null && !it.view.isAttachedToWindow }
         shortPanel = false
-        initialDepth = 0
+        summaryDepth = 0
         val view = panel?.view
         handle.layoutParams = (handle.layoutParams as LinearLayout.LayoutParams).apply {
             topMargin = context.dp(if (view == null) 8 else 14)
@@ -258,9 +261,9 @@ internal class AppletSheet(context: Context, private val foreground: View, @Colo
             else MeasureSpec.makeMeasureSpec(maximum, MeasureSpec.AT_MOST)
         header.measure(MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY), bound)
         peek = header.measuredHeight
-        // After a resize, wait for the full summary instead of reserving the compact row forever.
-        if (panel != null && !shortPanel && initialDepth == 0 && room > 0 && content.measuredHeight > 0) {
-            initialDepth = minOf(peek - inset, room / 3)
+        // A late title or action can wrap after attachment. Only an open overlay may cover the page.
+        if (panel?.isExpanded?.invoke() == false && content.measuredHeight > 0) {
+            summaryDepth = (peek - inset).coerceAtLeast(0)
         }
     }
 
@@ -294,11 +297,12 @@ internal class AppletSheet(context: Context, private val foreground: View, @Colo
 
     override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
         val before = peek
-        if (changed && panel != null) initialDepth = 0
+        val reserved = summaryDepth
+        if (changed && panel != null) summaryDepth = 0
         measurePeek(right - left)
         super.onLayout(changed, left, top, right, bottom)
         if (position > 0f) place(position)
-        if (panel != null && (changed || before != peek)) resized?.invoke()
+        if (panel != null && (changed || before != peek || reserved != summaryDepth)) resized?.invoke()
     }
 
     /** The host decided where the sheet goes, so a finger still on it has no more say. */

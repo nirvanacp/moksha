@@ -22,10 +22,12 @@ internal class WebsiteChrome(context: Context) : FrameLayout(context) {
     enum class Mode { HIDDEN, OPENING, FAILED, FILE, PAGE, READER }
     interface Actions {
         val canRead: Boolean
+        val enteredReader: Boolean
         val readerSize: Int
         val fileDescription: String?
         val fileHost: String?
         fun read(size: Int)
+        fun original()
         fun close()
         fun reload()
         val desktop: Boolean?
@@ -176,7 +178,7 @@ internal class WebsiteChrome(context: Context) : FrameLayout(context) {
         if (place.text.toString() != text) place.text = text
         close.setText(when (next) {
             Mode.PAGE -> R.string.moksha_cover
-            Mode.READER -> R.string.moksha_original
+            Mode.READER -> if (target?.enteredReader == true) R.string.moksha_cover else R.string.moksha_original
             else -> android.R.string.cancel
         })
         more.visibility = if (next == Mode.OPENING) GONE else VISIBLE
@@ -296,7 +298,7 @@ internal class WebsiteChrome(context: Context) : FrameLayout(context) {
         if (mode == Mode.PAGE && actions?.canRead == true) {
             item(R.string.moksha_reader, Glyph.Shape.READER) { actions?.read(20) }
         } else if (mode == Mode.READER) {
-            item(R.string.moksha_original, Glyph.Shape.BROWSER) { actions?.close() }
+            item(R.string.moksha_original, Glyph.Shape.BROWSER) { actions?.original() }
         } else if (mode == Mode.FILE) {
             val detail = TextView(context)
             detail.text = listOfNotNull(actions?.fileHost, actions?.fileDescription).joinToString("\n")

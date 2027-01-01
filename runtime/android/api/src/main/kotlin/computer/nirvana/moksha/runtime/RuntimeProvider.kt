@@ -115,6 +115,8 @@ interface LinkPanel {
 
 /** A panel with more content above its summary. Keep an accessible control in the view too. */
 interface ExpandableLinkPanel : LinkPanel {
+    /** True while a discussion or menu overlays the article. Called during layout on the main thread. */
+    fun isExpanded(): Boolean
     /** Open the discussion on an upward handle drag. Do nothing if it is already open. */
     fun expand()
 }

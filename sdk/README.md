@@ -93,13 +93,13 @@ Supply a new unattached Android view for each call. Start subscriptions when it 
 
 The runtime calls the panel on the main thread. Shrink the row on `compact(true)` and restore it on `compact(false)`. A grip tap restores controls. A downward drag calls `back()`, then compacts the row if the panel had nothing to close. Return true only when the panel handled Back. For example, collapse a discussion on the first press and let the next press close the page.
 
-Implement `ExpandableLinkPanel` to open a discussion with an upward grip drag. The runtime restores the summary first. Make `expand()` harmless when the discussion is already open. Include an accessible way to open it without dragging.
+Implement `ExpandableLinkPanel` to open a discussion with an upward grip drag. The runtime restores the summary first. Make `expand()` harmless when the discussion is already open. Include an accessible way to open it without dragging. Return true from `isExpanded()` while a discussion or menu overlays the page. Read that flag without doing work or changing state during layout. The browser reserves space for the latest summary height, even when a title wraps after attachment. Opening the overlay keeps the article in place.
 
 Pass a useful `WebsiteSheet` as well. Providers without panels use that header. A failed visit can retry with the header alone. Opening a page never confirms an action. Check the original account and item before changing them. For a text editor, return to the applet first. The keyboard hides the panel.
 
 If the reader prefers plain text, call `session.openLink(context, url, sheet, panel, 20)`. The last argument requests Reader view at 16 to 30 pixels. Pass a null panel to keep the standard header. Zero or any value outside that range opens the regular page. The browser tries once after the first page paints. If the provider lacks Reader view, the article is unsuitable or extraction takes too long, it shows the regular page. A true result confirms that the visit opened. It does not say which layout loaded.
 
-After closing any expanded panel, system Back returns to the applet if the link opened in Reader view. Use "Show original page" to switch to the publisher's layout. If the person entered Reader view from the page menu, Back restores that page first.
+If the link opened in Reader view, the close button returns to the applet. System Back does the same after closing any expanded panel. Use "Show original page" in Page options to switch to the publisher's layout. If the person entered Reader view from the menu, Back and the close button restore that page first.
 
 ### Load a keyed feed
 

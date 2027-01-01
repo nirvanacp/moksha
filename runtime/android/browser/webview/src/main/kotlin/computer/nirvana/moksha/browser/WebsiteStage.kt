@@ -33,6 +33,7 @@ class SourcePanel(
     val compact: (Boolean) -> Unit,
     val back: () -> Boolean,
     val expand: (() -> Unit)? = null,
+    val isExpanded: () -> Boolean = { false },
 )
 
 /**
@@ -398,10 +399,11 @@ class WebsiteStage(private val activity: Activity, private val controls: Browser
             // The layout's own page would keep the sheet away and take the touches meant for this one.
             layer.place(InPlace.NO, autoplay)
             sheet.visibility = View.VISIBLE
+            // Measuring a previously compact header can park the applet and clear its focus.
+            if (visit.link == null) layer.focus(true) else layer.leaveApplet()
             sheet.describe(visit.style.title, visit.style.detail, look)
             sheet.source(visit.panel)
-            if (visit.link == null) layer.focus(true) else {
-                layer.leaveApplet()
+            if (visit.link != null) {
                 page.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_AUTO
                 page.isFocusable = true
                 page.isFocusableInTouchMode = true
@@ -492,12 +494,13 @@ class WebsiteStage(private val activity: Activity, private val controls: Browser
             keyboard.hideSoftInputFromWindow(it.windowToken, 0)
         }
         settleBack()
+        // A change to the keyboard inset parks the sheet. Finish it before restoring input focus.
+        sheet.tucked = false
         release(visit)
         done?.let(returning::add)
         chrome.progress(null)
         chrome.show(WebsiteChrome.Mode.HIDDEN, "", look(visit.style), null)
         controls.lift(false)
-        sheet.tucked = false
         host.engaged(false)
         if (animate) sheet.move(false) { if (leaving === visit) settleBack() }
         else {
@@ -552,7 +555,7 @@ class WebsiteStage(private val activity: Activity, private val controls: Browser
         val visit = shown ?: return false
         if (visit.link == null && layer.closePopup()) return true
         if (visit.link != null && visit.link.file == null && sheet.back()) return true
-        if (visit.enteredReader && visit.link?.file == null) cover() else closePage(visit)
+        closePage(visit)
         return true
     }
 
@@ -560,6 +563,7 @@ class WebsiteStage(private val activity: Activity, private val controls: Browser
         val link = visit.link
         when {
             link?.file != null -> decline(link)
+            visit.enteredReader -> cover()
             link?.exitReader() == true -> refresh()
             else -> cover()
         }
@@ -638,6 +642,12 @@ class WebsiteStage(private val activity: Activity, private val controls: Browser
     }
 
     private fun actions(visit: Visit) = object : WebsiteChrome.Actions {
+        override val enteredReader get() = visit.enteredReader
+
+        override fun original() {
+            if (shown === visit && visit.link?.exitReader() == true) refresh()
+        }
+
         override fun close() {
             if (shown === visit && visit.link == null && layer.closePopup()) return
             when (visit) {
