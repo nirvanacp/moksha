@@ -204,6 +204,10 @@ class Session private constructor(private val client: NativeSession, val failure
     suspend fun openLink(context: String, url: String, sheet: WebsiteSheet?, panel: LinkPanel): Boolean =
         client.openLink(context, url, sheet, panel).awaitResult()
 
+    /** Try Reader view first at 16 to 30 pixels. Other values keep the ordinary page. */
+    suspend fun openLink(context: String, url: String, sheet: WebsiteSheet?, panel: LinkPanel?, readerSize: Int): Boolean =
+        client.openLink(context, url, sheet, panel, readerSize).awaitResult()
+
     suspend fun <T> get(collection: String, key: String, decoder: Decoder<T>): Document<T>? =
         client.get(collection, key, decoder).awaitResult()
     suspend fun <T> put(collection: String, key: String, value: T, expected: String?, codec: Codec<T>): String =

@@ -131,7 +131,7 @@ interface PreviewWindow {
 
 /** Optional. A provider without custom controls can still present the ordinary return header. */
 interface LinkPanelWindow {
-    fun openLink(context: String, url: String, sheet: WebsiteSheet?, panel: LinkPanel,
+    fun openLink(context: String, url: String, sheet: WebsiteSheet?, panel: LinkPanel?, readerSize: Int,
                  wanted: () -> Boolean, done: (Boolean) -> Unit): () -> Unit
 }
 

@@ -539,11 +539,11 @@ class EmbeddedRuntime @JvmOverloads constructor(
             return checkNotNull(layers[context]).stage.link(url, style(sheet), wanted, done)
         }
 
-        fun openLink(context: String, url: String, sheet: WebsiteSheet?, panel: LinkPanel,
+        fun openLink(context: String, url: String, sheet: WebsiteSheet?, panel: LinkPanel?, readerSize: Int,
                      wanted: () -> Boolean, done: (Boolean) -> Unit): () -> Unit {
             check(Looper.myLooper() == Looper.getMainLooper())
-            val source = SourcePanel(panel.view, panel::compact, panel::back)
-            return checkNotNull(layers[context]).stage.link(url, style(sheet), source, wanted, done)
+            val source = panel?.let { SourcePanel(it.view, it::compact, it::back) }
+            return checkNotNull(layers[context]).stage.link(url, style(sheet), source, readerSize, wanted, done)
         }
 
         /** Keep the foreground usable. The host supplies a fresh read, never a replay of a pending write. */

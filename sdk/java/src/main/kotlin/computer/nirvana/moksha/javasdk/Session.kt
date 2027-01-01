@@ -120,6 +120,10 @@ class Session private constructor(private val client: NativeSession, private val
     /** Keep source controls beside an outside page. Older providers show [sheet] alone. */
     fun openLink(context: String, url: String, sheet: WebsiteSheet?, panel: LinkPanel): CompletableFuture<Boolean> =
         client.openLink(context, url, sheet, panel)
+
+    /** Try Reader view first at 16 to 30 pixels. Other values keep the ordinary page. */
+    fun openLink(context: String, url: String, sheet: WebsiteSheet?, panel: LinkPanel?, readerSize: Int): CompletableFuture<Boolean> =
+        client.openLink(context, url, sheet, panel, readerSize)
     fun navigate(destination: Destination, mode: Mode): CompletableFuture<Destination> = client.navigate(destination, mode)
     fun diagnostic(category: String, elapsedMs: Int): CompletableFuture<Void> = client.diagnostic(category, elapsedMs).thenAccept {}
     fun back(): CompletableFuture<Boolean> = client.back()

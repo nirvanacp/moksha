@@ -93,6 +93,8 @@ Supply a new unattached Android view for each call. Use wrap-content height and 
 
 Pass a useful `WebsiteSheet` as well. Providers without panels use that header. A failed visit can retry with the header alone. Opening a page never confirms an action. Check the original account and item before changing them. For a text editor, return to the applet first. The keyboard hides the panel.
 
+If the reader prefers plain text, call `session.openLink(context, url, sheet, panel, 20)`. The last argument requests Reader view at 16 to 30 pixels. Pass a null panel to keep the standard header. Zero or any value outside that range opens the regular page. The browser tries once after the first page paints. If the provider lacks Reader view, the article is unsuitable or extraction takes too long, it shows the regular page. A true result confirms that the visit opened. It does not say which layout loaded.
+
 ### Load a keyed feed
 
 Declare `feed({ keyed: true, load })`. Pass a nonempty string in the query's `feedKey` argument. Omit it for an unkeyed feed. The first active watch for a key starts `load(key, signal, feed)`. Other watches for that key share the load. Validate the key, pass the signal to `fetch` and use the supplied handle to publish rows or set a value.

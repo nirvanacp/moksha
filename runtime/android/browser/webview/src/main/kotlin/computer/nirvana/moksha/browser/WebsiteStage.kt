@@ -52,6 +52,7 @@ class WebsiteStage(private val activity: Activity, private val controls: Browser
     private class Caller(val wanted: () -> Boolean, val done: (Boolean) -> Unit)
 
     private inner class Visit(val link: LinkPage?, var style: SheetStyle, var panel: SourcePanel? = null) {
+        var initialReaderSize = 0
         val waiting = mutableListOf<Caller>()
         val wanted get() = waiting.any { it.wanted() }
         /** A window the site opened stands in for it until that closes. */
@@ -173,9 +174,10 @@ class WebsiteStage(private val activity: Activity, private val controls: Browser
 
     /** Answers false for anything but a web address. The result gives up on a page that is still opening. */
     fun link(url: String, style: SheetStyle, wanted: () -> Boolean = { true }, done: (Boolean) -> Unit): () -> Unit =
-        link(url, style, null, wanted, done)
+        link(url, style, null, 0, wanted, done)
 
-    fun link(url: String, style: SheetStyle, panel: SourcePanel?, wanted: () -> Boolean, done: (Boolean) -> Unit): () -> Unit {
+    fun link(url: String, style: SheetStyle, panel: SourcePanel?, readerSize: Int,
+             wanted: () -> Boolean, done: (Boolean) -> Unit): () -> Unit {
         check(!closed)
         val address = LinkPage.address(url)
         if (address == null || profile == null) {
@@ -196,6 +198,7 @@ class WebsiteStage(private val activity: Activity, private val controls: Browser
         // Behind everything, so an earlier page keeps its place until the sheet has covered it.
         layer.root.addView(page.frame, 0, FrameLayout.LayoutParams(-1, -1))
         val visit = Visit(page, style, panel)
+        visit.initialReaderSize = readerSize
         val caller = Caller(wanted, done)
         visit.waiting.add(caller)
         page.start()
@@ -275,8 +278,29 @@ class WebsiteStage(private val activity: Activity, private val controls: Browser
                 outcome != PageLoad.Outcome.SHOWN || visit.page == null -> fail(visit)
                 // The applet is still on its way back. Let it arrive, then look at the page again.
                 leaving != null -> returning.add { if (opening === visit) follow(visit, load) }
+                visit.link != null && visit.initialReaderSize in 16..30 && visit.link.canRead ->
+                    tryReader(visit, visit.link, load)
                 else -> present(visit)
             }
+        }
+    }
+
+    /** Try once, before the opening animation. A slow or unsuitable page still opens normally. */
+    private fun tryReader(visit: Visit, link: LinkPage, load: PageLoad) {
+        val size = visit.initialReaderSize
+        visit.initialReaderSize = 0
+        // A redirect can invalidate the script without returning a result. Recheck the load
+        // and caller on either path, just as after any other wait before presentation.
+        val timeout = Runnable {
+            if (opening === visit) {
+                link.exitReader()
+                follow(visit, load)
+            }
+        }
+        controls.postDelayed(timeout, 450)
+        link.read(size, look(visit.style).dark) {
+            controls.removeCallbacks(timeout)
+            if (opening === visit) follow(visit, load)
         }
     }
 
@@ -362,7 +386,8 @@ class WebsiteStage(private val activity: Activity, private val controls: Browser
                 page.requestFocus()
             }
         }
-        chrome.show(WebsiteChrome.Mode.PAGE, name(visit.address), look, actions(visit))
+        val mode = if ((visit.link?.readerSize ?: 0) > 0) WebsiteChrome.Mode.READER else WebsiteChrome.Mode.PAGE
+        chrome.show(mode, name(visit.address), look, actions(visit))
         chrome.follow(sheet.position)
         arrange()
         watchScroll(page)
