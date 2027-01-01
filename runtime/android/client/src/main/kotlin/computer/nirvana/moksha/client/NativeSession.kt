@@ -248,6 +248,16 @@ class NativeSession private constructor(
     @JvmOverloads fun openLink(context: String, url: String, sheet: WebsiteSheet? = null): CompletableFuture<Boolean> =
         onSurface { window.openLink(context, url, sheet, { !it.isDone }, it::complete) }
 
+    fun openLink(context: String, url: String, sheet: WebsiteSheet?, panel: LinkPanel): CompletableFuture<Boolean> =
+        openLink(context, url, sheet, panel, 0)
+
+    fun openLink(context: String, url: String, sheet: WebsiteSheet?, panel: LinkPanel?, readerSize: Int): CompletableFuture<Boolean> =
+        onSurface { result ->
+            val host = window as? LinkPanelWindow
+            if (host == null) window.openLink(context, url, sheet, { !result.isDone }, result::complete)
+            else host.openLink(context, url, sheet, panel, readerSize, { !result.isDone }, result::complete)
+        }
+
     /** A cancelled request must not move the site or bring a page to the front later. */
     private fun onSurface(start: (CompletableFuture<Boolean>) -> (() -> Unit)?): CompletableFuture<Boolean> {
         val result = CompletableFuture<Boolean>()

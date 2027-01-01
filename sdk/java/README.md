@@ -6,6 +6,27 @@ Use `thenAcceptAsync` or `whenCompleteAsync` with `activity::runOnUiThread` to u
 
 A feed delivers the latest complete visible window to its executor. Intermediate windows can be replaced while the executor is busy. Close the subscription when the screen stops consuming it. Close the session on disposal. Cancelling a pending open or observation releases any late resource. Cancelling a future stops waiting. It cannot undo a dispatched website action, local service or committed write.
 
+## Replace obsolete reads
+
+Keep one `LatestRead<T>` per independent stream of disposable reads. Call its methods on the main thread. For example, a tab switch can replace a queued destination before the browser starts it.
+
+```java
+private final LatestRead<Boolean> pages = new LatestRead<>();
+
+void openTab(String path, long visit) {
+    pages.submit(0, () -> current(visit),
+        () -> session.loadPath("main", path),
+        (accepted, error) -> {
+            if (error != null || !Boolean.TRUE.equals(accepted)) offerRetry(visit);
+            else verifyDestinationAndAccount(path, visit);
+        });
+}
+```
+
+Give each visit a new identity, even when returning to the same path. Include the current screen and account in the eligibility check. Supply the original future so cancellation reaches the client. Both the start and completion run on later main-loop turns. A positive delay in milliseconds waits for a pause in input. The helper drops obsolete errors as well as results. A load can already have reached the browser, so verify the resulting page before showing data.
+
+Call `pages.withdraw()` on Back or a local transition that needs no read. It remains reusable. Call `pages.close()` on disposal and create a new reader for a new owner. Keep actions and any read with a lasting side effect out of this helper.
+
 A missing document is `Optional.empty()`. Pass a null expected revision only for creation. To update, supply the last revision you read. On a conflict, reload and reconcile before submitting another update. Inspect the `ClientFailure` cause for the code, recovery and any current revision.
 
 ## Command receipts

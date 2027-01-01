@@ -33,7 +33,7 @@ enum class InPlace { NO, PICTURE, TOUCH }
 class BrowserLayer private constructor(
     activity: Activity,
     private val lifecycle: Lifecycle,
-    private val foreground: View,
+    foreground: View,
     @ColorInt background: Int,
     private val configure: (WebView) -> Unit,
     private val navigation: WebViewClient?,
@@ -580,6 +580,7 @@ class BrowserLayer private constructor(
     }
 
     internal fun returnToApplet() {
+        sheet.revealApplet()
         if (lastFocus?.takeIf { it.isShown }?.requestFocus() != true) sheet.requestFocus()
         lastFocus = null
     }
@@ -620,8 +621,7 @@ class BrowserLayer private constructor(
             active?.let { detach(it, lost = false) }
         } finally {
             (root.parent as? ViewGroup)?.removeView(root)
-            sheet.reset()
-            sheet.removeView(foreground)
+            sheet.unmount()
             root.removeAllViews()
         }
     }

@@ -14,6 +14,7 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.WindowInsets
 import android.view.accessibility.AccessibilityManager
+import android.webkit.WebView
 import android.widget.FrameLayout
 import android.widget.Toast
 import androidx.annotation.ColorInt
@@ -25,6 +26,15 @@ import kotlin.math.abs
  */
 data class SheetStyle(val title: String = "", val detail: String = "", @ColorInt val color: Int? = null,
                       @ColorInt val accent: Int? = null, val until: String = "")
+
+/** A single visit's source controls. Nothing from the web page is passed to them. */
+class SourcePanel(
+    val view: View,
+    val compact: (Boolean) -> Unit,
+    val back: () -> Boolean,
+    val expand: (() -> Unit)? = null,
+    val isExpanded: () -> Boolean = { false },
+)
 
 /**
  * Puts one page in front of the applet: the site this window drives, or a link in a browser of its
@@ -48,7 +58,9 @@ class WebsiteStage(private val activity: Activity, private val controls: Browser
     /** Someone who asked for a page. [wanted] turns false as soon as they cancel, on any thread. */
     private class Caller(val wanted: () -> Boolean, val done: (Boolean) -> Unit)
 
-    private inner class Visit(val link: LinkPage?, var style: SheetStyle) {
+    private inner class Visit(val link: LinkPage?, var style: SheetStyle, var panel: SourcePanel? = null) {
+        var initialReaderSize = 0
+        var enteredReader = false
         val waiting = mutableListOf<Caller>()
         val wanted get() = waiting.any { it.wanted() }
         /** A window the site opened stands in for it until that closes. */
@@ -64,6 +76,7 @@ class WebsiteStage(private val activity: Activity, private val controls: Browser
             if (waiting.remove(caller) && waiting.isEmpty() && opening === this) cancel()
         }
         fun finish(shown: Boolean) {
+            panel = null
             val current = waiting.toList()
             waiting.clear()
             current.forEach { it.done(shown) }
@@ -98,6 +111,8 @@ class WebsiteStage(private val activity: Activity, private val controls: Browser
             report()
         }
         sheet.returned = { cover() }
+        sheet.showControls = { chrome.tuck(false) }
+        sheet.resized = { arrange() }
         layer.loading = {
             // Retry would bring up whatever the applet has asked for since.
             if (failed?.let { it.link == null && it.turn != layer.load?.turn } == true) dismiss()
@@ -167,7 +182,11 @@ class WebsiteStage(private val activity: Activity, private val controls: Browser
     }
 
     /** Answers false for anything but a web address. The result gives up on a page that is still opening. */
-    fun link(url: String, style: SheetStyle, wanted: () -> Boolean = { true }, done: (Boolean) -> Unit): () -> Unit {
+    fun link(url: String, style: SheetStyle, wanted: () -> Boolean = { true }, done: (Boolean) -> Unit): () -> Unit =
+        link(url, style, null, 0, wanted, done)
+
+    fun link(url: String, style: SheetStyle, panel: SourcePanel?, readerSize: Int,
+             wanted: () -> Boolean, done: (Boolean) -> Unit): () -> Unit {
         check(!closed)
         val address = LinkPage.address(url)
         if (address == null || profile == null) {
@@ -187,7 +206,8 @@ class WebsiteStage(private val activity: Activity, private val controls: Browser
         hide(page.view)
         // Behind everything, so an earlier page keeps its place until the sheet has covered it.
         layer.root.addView(page.frame, 0, FrameLayout.LayoutParams(-1, -1))
-        val visit = Visit(page, style)
+        val visit = Visit(page, style, panel)
+        visit.initialReaderSize = readerSize
         val caller = Caller(wanted, done)
         visit.waiting.add(caller)
         page.start()
@@ -267,8 +287,43 @@ class WebsiteStage(private val activity: Activity, private val controls: Browser
                 outcome != PageLoad.Outcome.SHOWN || visit.page == null -> fail(visit)
                 // The applet is still on its way back. Let it arrive, then look at the page again.
                 leaving != null -> returning.add { if (opening === visit) follow(visit, load) }
+                visit.link != null && visit.initialReaderSize in 16..30 && visit.link.canRead ->
+                    tryReader(visit, visit.link, load)
                 else -> present(visit)
             }
+        }
+    }
+
+    /** Try once, before the opening animation. A slow or unsuitable page still opens normally. */
+    private fun tryReader(visit: Visit, link: LinkPage, load: PageLoad) {
+        val size = visit.initialReaderSize
+        visit.initialReaderSize = 0
+        // A redirect can invalidate the script without returning a result. Recheck the load
+        // and caller on either path, just as after any other wait before presentation.
+        var pending = true
+        fun finish(painted: Boolean) {
+            if (!pending || opening !== visit) return
+            pending = false
+            visit.enteredReader = painted && link.readerSize > 0
+            if (!painted) link.exitReader()
+            follow(visit, load)
+        }
+        val timeout = Runnable { finish(false) }
+        controls.postDelayed(timeout, 450)
+        link.read(size, look(visit.style).dark) { success ->
+            if (!pending || opening !== visit) return@read
+            if (!success || !visit.wanted) {
+                controls.removeCallbacks(timeout)
+                finish(false)
+                return@read
+            }
+            // Script completion precedes the frame containing the article. Keep the same deadline.
+            link.view.postVisualStateCallback(visit.turn, object : WebView.VisualStateCallback() {
+                override fun onComplete(requestId: Long) {
+                    controls.removeCallbacks(timeout)
+                    finish(true)
+                }
+            })
         }
     }
 
@@ -344,16 +399,19 @@ class WebsiteStage(private val activity: Activity, private val controls: Browser
             // The layout's own page would keep the sheet away and take the touches meant for this one.
             layer.place(InPlace.NO, autoplay)
             sheet.visibility = View.VISIBLE
+            // Measuring a previously compact header can park the applet and clear its focus.
+            if (visit.link == null) layer.focus(true) else layer.leaveApplet()
             sheet.describe(visit.style.title, visit.style.detail, look)
-            if (visit.link == null) layer.focus(true) else {
-                layer.leaveApplet()
+            sheet.source(visit.panel)
+            if (visit.link != null) {
                 page.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_AUTO
                 page.isFocusable = true
                 page.isFocusableInTouchMode = true
                 page.requestFocus()
             }
         }
-        chrome.show(WebsiteChrome.Mode.PAGE, name(visit.address), look, actions(visit))
+        val mode = if ((visit.link?.readerSize ?: 0) > 0) WebsiteChrome.Mode.READER else WebsiteChrome.Mode.PAGE
+        chrome.show(mode, name(visit.address), look, actions(visit))
         chrome.follow(sheet.position)
         arrange()
         watchScroll(page)
@@ -390,7 +448,8 @@ class WebsiteStage(private val activity: Activity, private val controls: Browser
             if (event.actionMasked == MotionEvent.ACTION_DOWN) from = event.y
             else if (event.actionMasked == MotionEvent.ACTION_MOVE && event.pointerCount == 1 &&
                 !assisted.isTouchExplorationEnabled && abs(event.y - from) > slop * 2) {
-                if (event.y < from && page.scrollY == 0) chrome.tuck(true)
+                // Reader scrolls its own dialog while the underlying page stays at zero.
+                if (event.y < from && page.scrollY == 0 && (shown?.link?.readerSize ?: 0) == 0) chrome.tuck(true)
                 else tuck(event.y < from)
                 from = event.y
             }
@@ -435,12 +494,13 @@ class WebsiteStage(private val activity: Activity, private val controls: Browser
             keyboard.hideSoftInputFromWindow(it.windowToken, 0)
         }
         settleBack()
+        // A change to the keyboard inset parks the sheet. Finish it before restoring input focus.
+        sheet.tucked = false
         release(visit)
         done?.let(returning::add)
         chrome.progress(null)
         chrome.show(WebsiteChrome.Mode.HIDDEN, "", look(visit.style), null)
         controls.lift(false)
-        sheet.tucked = false
         host.engaged(false)
         if (animate) sheet.move(false) { if (leaving === visit) settleBack() }
         else {
@@ -452,6 +512,7 @@ class WebsiteStage(private val activity: Activity, private val controls: Browser
     private fun settleBack() {
         val visit = leaving ?: return
         leaving = null
+        sheet.source(null)
         if (visit.link == null && layer.available) visit.layout?.restore(layer.surface)
         visit.layout = null
         if (visit.link != null) visit.link.close() else {
@@ -493,6 +554,7 @@ class WebsiteStage(private val activity: Activity, private val controls: Browser
         }
         val visit = shown ?: return false
         if (visit.link == null && layer.closePopup()) return true
+        if (visit.link != null && visit.link.file == null && sheet.back()) return true
         closePage(visit)
         return true
     }
@@ -501,6 +563,7 @@ class WebsiteStage(private val activity: Activity, private val controls: Browser
         val link = visit.link
         when {
             link?.file != null -> decline(link)
+            visit.enteredReader -> cover()
             link?.exitReader() == true -> refresh()
             else -> cover()
         }
@@ -521,6 +584,7 @@ class WebsiteStage(private val activity: Activity, private val controls: Browser
         }))
         // Another page that is opening or has failed has the controls for now.
         if (shown === visit && opening == null && failed == null) {
+            if (visit.link?.readerSize == 0) visit.enteredReader = false
             val mode = when {
                 visit.link?.file != null -> WebsiteChrome.Mode.FILE
                 (visit.link?.readerSize ?: 0) > 0 -> WebsiteChrome.Mode.READER
@@ -560,13 +624,14 @@ class WebsiteStage(private val activity: Activity, private val controls: Browser
             typing = keyboard > bar + activity.dp(80)
         }
         val navigation = (bar - below).coerceAtLeast(0)
-        sheet.inset(navigation)
+        sheet.inset(navigation, top + chrome.requiredHeight)
         val visit = shown
         if (visit != null) {
             sheet.tucked = typing
             chrome.visibility = if (typing || fullscreen != null) View.INVISIBLE else View.VISIBLE
             visit.page?.let {
-                place(it, top, if (typing) (keyboard - below).coerceAtLeast(navigation) else sheet.peek - sheet.overlap)
+                val pageTop = if (chrome.visibility == View.VISIBLE) top + chrome.toolbarHeight else top
+                place(it, pageTop, if (typing) (keyboard - below).coerceAtLeast(navigation) else sheet.pageBottom)
             }
             chrome.edges(top, sheet.peek)
         } else {
@@ -578,6 +643,13 @@ class WebsiteStage(private val activity: Activity, private val controls: Browser
     }
 
     private fun actions(visit: Visit) = object : WebsiteChrome.Actions {
+        override val hasPanel get() = shown === visit && sheet.hasPanel
+        override val enteredReader get() = visit.enteredReader
+
+        override fun original() {
+            if (shown === visit && visit.link?.exitReader() == true) refresh()
+        }
+
         override fun close() {
             if (shown === visit && visit.link == null && layer.closePopup()) return
             when (visit) {
@@ -682,6 +754,8 @@ class WebsiteStage(private val activity: Activity, private val controls: Browser
         closed = true
         sheet.moved = null
         sheet.returned = null
+        sheet.showControls = null
+        sheet.resized = null
         layer.loading = null
         layer.lost = null
         layer.popped = null

@@ -85,6 +85,24 @@ Use `showWebsite` for a visible site interaction and `openLink` for a separate b
 
 If the account reader finds a different owner in the same document, `verifyAccount` returns false and Moksha reloads the page to clear the previous owner's data. Verify again after the new document loads. Proving the same owner again keeps the page's rows.
 
+### Keep source controls beside an outside link
+
+Kotlin and Java applets can call `session.openLink(context, url, sheet, panel)` with a `computer.nirvana.moksha.runtime.LinkPanel`. For example, let a reader save the original story or expand its discussion while reading a publisher's page. The panel belongs to the applet. The outside page has no access to it.
+
+Supply a new unattached Android view for each call. Start subscriptions when it attaches and release them on detach. A cancelled or failed visit might never attach the view. Use wrap-content height and make long lists scrollable. The runtime adds a grip and navigation inset. It reserves room for page controls and limits the panel to four fifths of the window.
+
+The runtime calls the panel on the main thread. Shrink the row on `compact(true)` and restore it on `compact(false)`. A grip tap restores controls. A downward drag calls `back()`, then compacts the row if the panel had nothing to close. Return true only when the panel handled Back. For example, collapse a discussion on the first press and let the next press close the page.
+
+With a panel attached, the browser puts its controls above the article. A plain `LinkPanel` resizes the page whenever its measured height changes. Use `ExpandableLinkPanel` for a discussion or menu that should open over the article without moving it.
+
+An upward grip drag restores the summary and calls `expand()`. Make repeated calls harmless. Include an accessible way to open the discussion without dragging. Return true from `isExpanded()` while a discussion or menu overlays the page. Read that flag without doing work or changing state during layout. The browser reserves space for the latest summary height, even when a title wraps after attachment.
+
+Pass a useful `WebsiteSheet` as well. Providers without panels use that header. A failed visit can retry with the header alone. Opening a page never confirms an action. Check the original account and item before changing them. For a text editor, return to the applet first. The keyboard hides the panel.
+
+If the reader prefers plain text, call `session.openLink(context, url, sheet, panel, 20)`. The last argument requests Reader view at 16 to 30 pixels. Pass a null panel to keep the standard header. Zero or any value outside that range opens the regular page. The browser tries once after the first page paints. If the provider lacks Reader view, the article is unsuitable or extraction takes too long, it shows the regular page. A true result confirms that the visit opened. It does not say which layout loaded.
+
+If the link opened in Reader view, the close button returns to the applet. System Back does the same after closing any expanded panel. Use "Show original page" in Page options to switch to the publisher's layout. If the person entered Reader view from the menu, Back and the close button restore that page first.
+
 ### Load a keyed feed
 
 Declare `feed({ keyed: true, load })`. Pass a nonempty string in the query's `feedKey` argument. Omit it for an unkeyed feed. The first active watch for a key starts `load(key, signal, feed)`. Other watches for that key share the load. Validate the key, pass the signal to `fetch` and use the supplied handle to publish rows or set a value.

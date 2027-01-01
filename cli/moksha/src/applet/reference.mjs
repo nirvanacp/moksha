@@ -65,7 +65,7 @@ export function generateReference(root) {
     const client = 'runtime/android/client/src/main/kotlin/computer/nirvana/moksha/client/NativeSession.kt';
     declarations.SessionSignal = pick(client, /^sealed interface SessionSignal[^]*?^}/gm);
     declarations.values = pick(client, /^(?:data class (?:Document|Destination)|enum class Mode|fun interface Decoder|interface Codec).*$/gm);
-    declarations.values.push(...pick('runtime/android/api/src/main/kotlin/computer/nirvana/moksha/runtime/RuntimeProvider.kt', /^(?:data class (?:WebsiteSheet|SiteOptions)[^]*?^\)|enum class PagePlace[^]*?^}|data class DesktopPage.*(?= \{$))/gm));
+    declarations.values.push(...pick('runtime/android/api/src/main/kotlin/computer/nirvana/moksha/runtime/RuntimeProvider.kt', /^(?:data class (?:WebsiteSheet|SiteOptions)[^]*?^\)|enum class PagePlace[^]*?^}|interface (?:LinkPanel|ExpandableLinkPanel : LinkPanel) \{[^]*?^}|data class DesktopPage.*(?= \{$))/gm));
     declarations.values.push(...pick('runtime/android/api/src/main/kotlin/computer/nirvana/moksha/runtime/RuntimeTypes.kt',
       /^data class (?:FileGrant\(.*\)$|Submission\([^]*?^\))/gm));
     const motion = 'runtime/android/client/src/main/kotlin/computer/nirvana/moksha/client/Pages.kt';
@@ -74,6 +74,8 @@ export function generateReference(root) {
     ];
     if (java) {
       declarations.values.push(...pick(file, /^(?:data class (?:Item|TypedValue).*|class Rows<T>[^]*?\)\s*$)/gm));
+      declarations.LatestRead = pick(file.replace(/Session\.kt$/, 'LatestRead.kt'),
+        /^(?:class LatestRead<T> : Closeable|    (?:override )?fun (?:submit|withdraw|close)\([^]*?\)(?= \{))/gm);
     } else {
       declarations.values.push(...pick(file, /^(?:data class Item.*|sealed interface (?:FeedState|ActionState)[^]*?^})/gm));
       // Keep the installed kit searchable without including implementation bodies.
