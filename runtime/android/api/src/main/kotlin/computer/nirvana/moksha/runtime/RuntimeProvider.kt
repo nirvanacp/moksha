@@ -113,6 +113,12 @@ interface LinkPanel {
     fun back(): Boolean
 }
 
+/** A panel with more content above its summary. Keep an accessible control in the view too. */
+interface ExpandableLinkPanel : LinkPanel {
+    /** Open the discussion on an upward handle drag. Do nothing if it is already open. */
+    fun expand()
+}
+
 /**
  * Lays a website out as a desktop browser would, for what a site offers only there. The page is fitted
  * to the screen and can be zoomed. Its website sees the installed engine as a desktop browser.

@@ -33,6 +33,7 @@ internal class AppletSheet(context: Context, private val foreground: View, @Colo
     FrameLayout(context) {
     /** The person dragged or tapped the header. The host decides what covering means. */
     var returned: (() -> Unit)? = null
+    var showControls: (() -> Unit)? = null
     var moved: (() -> Unit)? = null
     var resized: (() -> Unit)? = null
 
@@ -67,6 +68,7 @@ internal class AppletSheet(context: Context, private val foreground: View, @Colo
     }
     private var animator: ValueAnimator? = null
     private var inset = 0
+    private var clearance = 0
     /** The keyboard needs the room more than the header does. */
     var tucked = false
         set(value) {
@@ -79,8 +81,11 @@ internal class AppletSheet(context: Context, private val foreground: View, @Colo
     var peek = 0
         private set
     /** A discussion can grow over the page without laying the whole article out again. */
-    val pageBottom get() = if (panel == null) peek - corner.toInt()
-        else minOf(peek - inset, initialDepth).coerceAtLeast(0) + inset
+    val pageBottom: Int get() {
+        val reserve = if (panel == null) peek
+            else minOf(peek, inset + (initialDepth.takeIf { it > 0 } ?: (measuredHeight / 3)))
+        return (reserve - corner.toInt()).coerceAtLeast(0)
+    }
     /** Nothing of what is behind the sheet can be seen. */
     val covers get() = visibility == View.VISIBLE && position == 0f && !open
     private val travel get() = (height - peek).coerceAtLeast(0)
@@ -195,11 +200,16 @@ internal class AppletSheet(context: Context, private val foreground: View, @Colo
     /** Never take a view away from its owner. A stale or reused view leaves the ordinary row. */
     fun source(next: SourcePanel?) {
         if (next == null && panel == null) return
+        grabbed = null
         content.removeAllViews()
         panel = next?.takeIf { it.view.parent == null && !it.view.isAttachedToWindow }
         shortPanel = false
         initialDepth = 0
         val view = panel?.view
+        handle.layoutParams = (handle.layoutParams as LinearLayout.LayoutParams).apply {
+            topMargin = context.dp(if (view == null) 8 else 14)
+            bottomMargin = context.dp(if (view == null) 0 else 14)
+        }
         if (view != null) content.addView(view, FrameLayout.LayoutParams(-1, -2))
         content.visibility = if (view == null) GONE else VISIBLE
         row.visibility = if (view == null) VISIBLE else GONE
@@ -243,20 +253,24 @@ internal class AppletSheet(context: Context, private val foreground: View, @Colo
     private fun measurePeek(width: Int) {
         if (width <= 0) return
         val room = measuredHeight
+        val maximum = minOf(room * 4 / 5, (room - clearance).coerceAtLeast(0))
         val bound = if (panel == null) MeasureSpec.UNSPECIFIED
-            else MeasureSpec.makeMeasureSpec(room * 4 / 5, MeasureSpec.AT_MOST)
+            else MeasureSpec.makeMeasureSpec(maximum, MeasureSpec.AT_MOST)
         header.measure(MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY), bound)
         peek = header.measuredHeight
-        if (panel != null && initialDepth == 0 && room > 0 && content.measuredHeight > 0) {
+        // After a resize, wait for the full summary instead of reserving the compact row forever.
+        if (panel != null && !shortPanel && initialDepth == 0 && room > 0 && content.measuredHeight > 0) {
             initialDepth = minOf(peek - inset, room / 3)
         }
     }
 
-    fun inset(bottom: Int) {
-        if (inset == bottom) return
+    fun inset(bottom: Int, above: Int) {
+        if (inset == bottom && clearance == above) return
+        clearance = above
         inset = bottom
         header.setPadding(0, 0, 0, bottom)
         measurePeek(width)
+        if (panel != null) requestLayout()
         if (position > 0f) place(position)
     }
 
@@ -289,6 +303,7 @@ internal class AppletSheet(context: Context, private val foreground: View, @Colo
 
     /** The host decided where the sheet goes, so a finger still on it has no more say. */
     private fun release() {
+        grabbed = null
         speed?.recycle()
         speed = null
         dragging = false
@@ -351,6 +366,8 @@ internal class AppletSheet(context: Context, private val foreground: View, @Colo
     }
 
     private val slop = ViewConfiguration.get(context).scaledTouchSlop
+    private var grabbed: SourcePanel? = null
+    private var gripX = 0f
     private var dragging = false
     private var pressed = false
     private var from = 0f
@@ -366,11 +383,12 @@ internal class AppletSheet(context: Context, private val foreground: View, @Colo
 
     override fun onTouchEvent(event: MotionEvent): Boolean {
         if (!open && position == 0f && !pressed) return super.onTouchEvent(event)
+        panel?.let { return grip(event, it) }
         // The view follows the finger, so measure against the window.
         val y = event.rawY
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
-                if (!open || (panel != null && (position < 1f || event.y >= content.bottom))) return true
+                if (!open) return true
                 pressed = true
                 from = y
                 speed = VelocityTracker.obtain()
@@ -409,9 +427,40 @@ internal class AppletSheet(context: Context, private val foreground: View, @Colo
         return true
     }
 
+    /** An imprecise tap near a source action must never dismiss the article. */
+    private fun grip(event: MotionEvent, source: SourcePanel): Boolean {
+        if (!open || tucked || position != 1f || event.pointerCount != 1) {
+            grabbed = null
+            return true
+        }
+        when (event.actionMasked) {
+            MotionEvent.ACTION_DOWN -> {
+                grabbed = source.takeIf { event.y >= 0 && event.y < content.top }
+                gripX = event.rawX
+                from = event.rawY
+            }
+            MotionEvent.ACTION_CANCEL -> grabbed = null
+            MotionEvent.ACTION_UP -> if (grabbed === source) {
+                grabbed = null
+                val dy = event.rawY - from
+                val dx = abs(event.rawX - gripX)
+                if (dx > slop && dx > abs(dy)) return true
+                val threshold = maxOf(slop, context.dp(24))
+                showControls?.invoke()
+                if (dy >= threshold) {
+                    if (!back()) compact(true)
+                } else {
+                    compact(false)
+                    if (dy <= -threshold && panel === source) source.expand?.invoke()
+                }
+            }
+        }
+        return true
+    }
+
     override fun performClick(): Boolean {
         super.performClick()
-        if (open) returned?.invoke()
+        if (open && panel == null) returned?.invoke()
         return true
     }
 }

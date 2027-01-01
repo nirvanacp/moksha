@@ -14,6 +14,7 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.WindowInsets
 import android.view.accessibility.AccessibilityManager
+import android.webkit.WebView
 import android.widget.FrameLayout
 import android.widget.Toast
 import androidx.annotation.ColorInt
@@ -27,7 +28,12 @@ data class SheetStyle(val title: String = "", val detail: String = "", @ColorInt
                       @ColorInt val accent: Int? = null, val until: String = "")
 
 /** A single visit's source controls. Nothing from the web page is passed to them. */
-class SourcePanel(val view: View, val compact: (Boolean) -> Unit, val back: () -> Boolean)
+class SourcePanel(
+    val view: View,
+    val compact: (Boolean) -> Unit,
+    val back: () -> Boolean,
+    val expand: (() -> Unit)? = null,
+)
 
 /**
  * Puts one page in front of the applet: the site this window drives, or a link in a browser of its
@@ -53,6 +59,7 @@ class WebsiteStage(private val activity: Activity, private val controls: Browser
 
     private inner class Visit(val link: LinkPage?, var style: SheetStyle, var panel: SourcePanel? = null) {
         var initialReaderSize = 0
+        var enteredReader = false
         val waiting = mutableListOf<Caller>()
         val wanted get() = waiting.any { it.wanted() }
         /** A window the site opened stands in for it until that closes. */
@@ -103,6 +110,7 @@ class WebsiteStage(private val activity: Activity, private val controls: Browser
             report()
         }
         sheet.returned = { cover() }
+        sheet.showControls = { chrome.tuck(false) }
         sheet.resized = { arrange() }
         layer.loading = {
             // Retry would bring up whatever the applet has asked for since.
@@ -291,16 +299,30 @@ class WebsiteStage(private val activity: Activity, private val controls: Browser
         visit.initialReaderSize = 0
         // A redirect can invalidate the script without returning a result. Recheck the load
         // and caller on either path, just as after any other wait before presentation.
-        val timeout = Runnable {
-            if (opening === visit) {
-                link.exitReader()
-                follow(visit, load)
-            }
+        var pending = true
+        fun finish(painted: Boolean) {
+            if (!pending || opening !== visit) return
+            pending = false
+            visit.enteredReader = painted && link.readerSize > 0
+            if (!painted) link.exitReader()
+            follow(visit, load)
         }
+        val timeout = Runnable { finish(false) }
         controls.postDelayed(timeout, 450)
-        link.read(size, look(visit.style).dark) {
-            controls.removeCallbacks(timeout)
-            if (opening === visit) follow(visit, load)
+        link.read(size, look(visit.style).dark) { success ->
+            if (!pending || opening !== visit) return@read
+            if (!success || !visit.wanted) {
+                controls.removeCallbacks(timeout)
+                finish(false)
+                return@read
+            }
+            // Script completion precedes the frame containing the article. Keep the same deadline.
+            link.view.postVisualStateCallback(visit.turn, object : WebView.VisualStateCallback() {
+                override fun onComplete(requestId: Long) {
+                    controls.removeCallbacks(timeout)
+                    finish(true)
+                }
+            })
         }
     }
 
@@ -424,7 +446,8 @@ class WebsiteStage(private val activity: Activity, private val controls: Browser
             if (event.actionMasked == MotionEvent.ACTION_DOWN) from = event.y
             else if (event.actionMasked == MotionEvent.ACTION_MOVE && event.pointerCount == 1 &&
                 !assisted.isTouchExplorationEnabled && abs(event.y - from) > slop * 2) {
-                if (event.y < from && page.scrollY == 0) chrome.tuck(true)
+                // Reader scrolls its own dialog while the underlying page stays at zero.
+                if (event.y < from && page.scrollY == 0 && (shown?.link?.readerSize ?: 0) == 0) chrome.tuck(true)
                 else tuck(event.y < from)
                 from = event.y
             }
@@ -529,7 +552,7 @@ class WebsiteStage(private val activity: Activity, private val controls: Browser
         val visit = shown ?: return false
         if (visit.link == null && layer.closePopup()) return true
         if (visit.link != null && visit.link.file == null && sheet.back()) return true
-        closePage(visit)
+        if (visit.enteredReader && visit.link?.file == null) cover() else closePage(visit)
         return true
     }
 
@@ -557,6 +580,7 @@ class WebsiteStage(private val activity: Activity, private val controls: Browser
         }))
         // Another page that is opening or has failed has the controls for now.
         if (shown === visit && opening == null && failed == null) {
+            if (visit.link?.readerSize == 0) visit.enteredReader = false
             val mode = when {
                 visit.link?.file != null -> WebsiteChrome.Mode.FILE
                 (visit.link?.readerSize ?: 0) > 0 -> WebsiteChrome.Mode.READER
@@ -596,7 +620,7 @@ class WebsiteStage(private val activity: Activity, private val controls: Browser
             typing = keyboard > bar + activity.dp(80)
         }
         val navigation = (bar - below).coerceAtLeast(0)
-        sheet.inset(navigation)
+        sheet.inset(navigation, top + chrome.requiredHeight)
         val visit = shown
         if (visit != null) {
             sheet.tucked = typing
@@ -718,6 +742,7 @@ class WebsiteStage(private val activity: Activity, private val controls: Browser
         closed = true
         sheet.moved = null
         sheet.returned = null
+        sheet.showControls = null
         sheet.resized = null
         layer.loading = null
         layer.lost = null

@@ -60,6 +60,7 @@ internal class WebsiteChrome(context: Context) : FrameLayout(context) {
 
     private val size = context.dp(48)
     private val gap = context.dp(12)
+    val requiredHeight get() = size + gap
     private val line = View(context)
     private val row = LinearLayout(context)
     private val close = Round(context)
@@ -130,7 +131,7 @@ internal class WebsiteChrome(context: Context) : FrameLayout(context) {
         textSize = if (step < 0) 14f else 18f
         stateListAnimator = null
         setPadding(0, 0, 0, 0)
-        setOnClickListener { actions?.let { it.read(it.readerSize + step) } }
+        setOnClickListener { actions?.let { it.read((it.readerSize + step).coerceIn(16, 30)) } }
     }
 
     fun show(next: Mode, host: String, style: Look, target: Actions?) {
@@ -183,7 +184,7 @@ internal class WebsiteChrome(context: Context) : FrameLayout(context) {
         (pill.layoutParams as LinearLayout.LayoutParams).marginEnd = if (next == Mode.OPENING) 0 else gap
         if (before == next && away) return
         row.visibility = VISIBLE
-        if (before == Mode.HIDDEN && next != Mode.PAGE) {
+        if (before == Mode.HIDDEN && !pageVisible) {
             row.alpha = 0f
             row.translationY = context.dp(16f)
             row.animate().alpha(1f).translationY(0f).setDuration(220).setInterpolator(settle).start()

@@ -542,7 +542,9 @@ class EmbeddedRuntime @JvmOverloads constructor(
         fun openLink(context: String, url: String, sheet: WebsiteSheet?, panel: LinkPanel?, readerSize: Int,
                      wanted: () -> Boolean, done: (Boolean) -> Unit): () -> Unit {
             check(Looper.myLooper() == Looper.getMainLooper())
-            val source = panel?.let { SourcePanel(it.view, it::compact, it::back) }
+            val source = panel?.let {
+                SourcePanel(it.view, it::compact, it::back, if (it is ExpandableLinkPanel) it::expand else null)
+            }
             return checkNotNull(layers[context]).stage.link(url, style(sheet), source, readerSize, wanted, done)
         }
 
