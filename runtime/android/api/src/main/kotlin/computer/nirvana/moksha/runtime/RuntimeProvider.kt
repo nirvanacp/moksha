@@ -103,6 +103,8 @@ data class WebsiteSheet @JvmOverloads constructor(
 /**
  * Applet controls for one outside link. Supply a fresh, unattached, wrap-content view.
  * The runtime adds the handle and navigation inset. All calls run on the main thread.
+ * A plain panel resizes the page whenever its height changes. Use [ExpandableLinkPanel]
+ * for a discussion or menu that should overlay the page without moving the article.
  * Bind the controls to the source item, never to the outside page or its current address.
  */
 interface LinkPanel {

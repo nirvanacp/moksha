@@ -5,6 +5,7 @@ import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Outline
 import android.graphics.Typeface
+import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.LayerDrawable
 import android.text.TextUtils
 import android.view.Gravity
@@ -16,11 +17,12 @@ import android.widget.LinearLayout
 import android.widget.PopupWindow
 import android.widget.TextView
 
-/** The controls that float over a website: close, where it is, what to do with it, and reload. */
+/** Outside links with a source panel put the controls above the article. Other visits float them. */
 @SuppressLint("ViewConstructor")
 internal class WebsiteChrome(context: Context) : FrameLayout(context) {
     enum class Mode { HIDDEN, OPENING, FAILED, FILE, PAGE, READER }
     interface Actions {
+        val hasPanel: Boolean
         val canRead: Boolean
         val enteredReader: Boolean
         val readerSize: Int
@@ -77,12 +79,15 @@ internal class WebsiteChrome(context: Context) : FrameLayout(context) {
     private var look = Look(0xffffffff.toInt(), null)
     private var actions: Actions? = null
     private var away = false
+    private var pinned = false
+    val toolbarHeight get() = if (pinned) size else 0
 
     var mode = Mode.HIDDEN
         private set
 
-    /** The nearest edge of the controls, for anything else that floats in this window. */
-    val clearance get() = (row.layoutParams as LayoutParams).bottomMargin + size + gap
+    /** Space above the bottom sheet for any other buttons that float in this window. */
+    var clearance = 0
+        private set
 
     init {
         line.pivotX = 0f
@@ -136,12 +141,32 @@ internal class WebsiteChrome(context: Context) : FrameLayout(context) {
         setOnClickListener { actions?.let { it.read((it.readerSize + step).coerceIn(16, 30)) } }
     }
 
+    /** Move the same accessible menu button to the end of the toolbar, outside the address. */
+    private fun pin(value: Boolean) {
+        if (value == pinned) return
+        menu?.dismiss()
+        pinned = value
+        away = false
+        row.animate().cancel()
+        row.translationY = 0f
+        row.alpha = 1f
+        val inset = if (pinned) context.dp(4) else gap
+        row.setPaddingRelative(inset, 0, inset, 0)
+        (more.parent as LinearLayout).removeView(more)
+        (if (pinned) row else pill).addView(more, LinearLayout.LayoutParams(size, size))
+        (pill.layoutParams as LinearLayout.LayoutParams).marginStart = if (pinned) 0 else gap
+        (larger.layoutParams as LinearLayout.LayoutParams).marginStart = if (pinned) 0 else gap / 2
+        place.setPaddingRelative(if (pinned) context.dp(4) else context.dp(16), 0, context.dp(4), 0)
+        for (view in listOf(close, pill, reload)) view.elevation = if (pinned) 0f else context.dp(4f)
+    }
+
     fun show(next: Mode, host: String, style: Look, target: Actions?) {
         val before = mode
         if (before != next) menu?.dismiss()
         mode = next
         look = style
         actions = target
+        pin(target?.hasPanel == true && (pageVisible || next == Mode.FILE))
         if (next == Mode.HIDDEN) {
             menu?.dismiss()
             row.animate().cancel()
@@ -149,12 +174,17 @@ internal class WebsiteChrome(context: Context) : FrameLayout(context) {
             return
         }
         val radius = size / 2f
-        for (view in listOf(close, pill, reload))
-            view.background = LayerDrawable(arrayOf(look.surface(context, radius), look.ripple(radius)))
+        row.background = if (pinned) LayerDrawable(arrayOf(ColorDrawable(look.line), ColorDrawable(look.paper)))
+            .apply { setLayerInset(1, 0, 0, 0, context.dp(1)) } else null
+        fun buttonFace() = if (pinned) look.ripple(radius)
+            else LayerDrawable(arrayOf(look.surface(context, radius), look.ripple(radius)))
+        close.background = buttonFace()
+        reload.background = buttonFace()
+        pill.background = if (pinned) null else buttonFace()
         for (button in listOf(smaller, larger)) {
             button.visibility = if (next == Mode.READER) VISIBLE else GONE
             if (next != Mode.READER) continue
-            button.background = LayerDrawable(arrayOf(look.surface(context, radius), look.ripple(radius)))
+            button.background = buttonFace()
             button.setTextColor(look.ink)
             val current = target?.readerSize ?: 0
             button.isEnabled = if (button === smaller) current > 16 else current < 30
@@ -183,7 +213,7 @@ internal class WebsiteChrome(context: Context) : FrameLayout(context) {
         })
         more.visibility = if (next == Mode.OPENING) GONE else VISIBLE
         reload.visibility = if (next == Mode.OPENING || next == Mode.READER) GONE else VISIBLE
-        (pill.layoutParams as LinearLayout.LayoutParams).marginEnd = if (next == Mode.OPENING) 0 else gap
+        (pill.layoutParams as LinearLayout.LayoutParams).marginEnd = if (pinned || next == Mode.OPENING) 0 else gap
         if (before == next && away) return
         row.visibility = VISIBLE
         if (before == Mode.HIDDEN && !pageVisible) {
@@ -201,12 +231,17 @@ internal class WebsiteChrome(context: Context) : FrameLayout(context) {
     /** The sheet passes under the controls, so they arrive with its last part. */
     fun follow(position: Float) {
         if (!pageVisible || away) return
+        if (pinned) {
+            // During the slide, a tap here belongs to the applet that still covers the page.
+            row.visibility = if (position == 1f) VISIBLE else INVISIBLE
+            return
+        }
         row.alpha = ((position - 0.6f) / 0.4f).coerceIn(0f, 1f)
     }
 
     /** Give the page its full height while the person reads on. */
     fun tuck(hide: Boolean) {
-        if (!pageVisible || away == hide) return
+        if (pinned || !pageVisible || away == hide) return
         away = hide
         row.animate().translationY(if (hide) context.dp(28f) else 0f).alpha(if (hide) 0f else 1f)
             .setDuration(200).setInterpolator(settle)
@@ -215,15 +250,21 @@ internal class WebsiteChrome(context: Context) : FrameLayout(context) {
     }
 
     fun edges(top: Int, bottom: Int) {
+        clearance = bottom + gap + if (pinned) 0 else size + gap
         val upper = line.layoutParams as LayoutParams
-        if (upper.topMargin != top) {
-            upper.topMargin = top
+        if (upper.topMargin != top + toolbarHeight) {
+            upper.topMargin = top + toolbarHeight
             line.layoutParams = upper
         }
-        val lower = row.layoutParams as LayoutParams
-        if (lower.bottomMargin != bottom + gap) {
-            lower.bottomMargin = bottom + gap
-            row.layoutParams = lower
+        val layout = row.layoutParams as LayoutParams
+        val gravity = if (pinned) Gravity.TOP else Gravity.BOTTOM
+        val above = if (pinned) top else 0
+        val below = if (pinned) 0 else bottom + gap
+        if (layout.gravity != gravity || layout.topMargin != above || layout.bottomMargin != below) {
+            layout.gravity = gravity
+            layout.topMargin = above
+            layout.bottomMargin = below
+            row.layoutParams = layout
         }
     }
 
@@ -315,7 +356,8 @@ internal class WebsiteChrome(context: Context) : FrameLayout(context) {
         list.measure(MeasureSpec.makeMeasureSpec(context.dp(224), MeasureSpec.EXACTLY), MeasureSpec.UNSPECIFIED)
         popup.setOnDismissListener { if (menu === popup) menu = null }
         menu = popup
-        popup.showAsDropDown(pill, pill.width - context.dp(224), -(size + list.measuredHeight + context.dp(8)))
+        if (pinned) popup.showAsDropDown(more, 0, context.dp(4), Gravity.END)
+        else popup.showAsDropDown(pill, pill.width - context.dp(224), -(size + list.measuredHeight + context.dp(8)))
     }
 
     override fun onDetachedFromWindow() {

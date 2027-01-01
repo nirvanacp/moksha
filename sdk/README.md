@@ -93,7 +93,9 @@ Supply a new unattached Android view for each call. Start subscriptions when it 
 
 The runtime calls the panel on the main thread. Shrink the row on `compact(true)` and restore it on `compact(false)`. A grip tap restores controls. A downward drag calls `back()`, then compacts the row if the panel had nothing to close. Return true only when the panel handled Back. For example, collapse a discussion on the first press and let the next press close the page.
 
-Implement `ExpandableLinkPanel` to open a discussion with an upward grip drag. The runtime restores the summary first. Make `expand()` harmless when the discussion is already open. Include an accessible way to open it without dragging. Return true from `isExpanded()` while a discussion or menu overlays the page. Read that flag without doing work or changing state during layout. The browser reserves space for the latest summary height, even when a title wraps after attachment. Opening the overlay keeps the article in place.
+With a panel attached, the browser puts its controls above the article. A plain `LinkPanel` resizes the page whenever its measured height changes. Use `ExpandableLinkPanel` for a discussion or menu that should open over the article without moving it.
+
+An upward grip drag restores the summary and calls `expand()`. Make repeated calls harmless. Include an accessible way to open the discussion without dragging. Return true from `isExpanded()` while a discussion or menu overlays the page. Read that flag without doing work or changing state during layout. The browser reserves space for the latest summary height, even when a title wraps after attachment.
 
 Pass a useful `WebsiteSheet` as well. Providers without panels use that header. A failed visit can retry with the header alone. Opening a page never confirms an action. Check the original account and item before changing them. For a text editor, return to the applet first. The keyboard hides the panel.
 

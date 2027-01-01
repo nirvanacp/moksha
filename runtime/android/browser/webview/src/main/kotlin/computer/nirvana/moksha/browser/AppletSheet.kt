@@ -51,6 +51,7 @@ internal class AppletSheet(context: Context, private val foreground: View, @Colo
     private val handle = View(context)
     private val row = LinearLayout(context)
     private var panel: SourcePanel? = null
+    val hasPanel get() = panel != null
     private var shortPanel = false
     private var summaryDepth = 0
     private val accessibility = context.getSystemService(Context.ACCESSIBILITY_SERVICE) as AccessibilityManager

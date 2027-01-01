@@ -630,7 +630,8 @@ class WebsiteStage(private val activity: Activity, private val controls: Browser
             sheet.tucked = typing
             chrome.visibility = if (typing || fullscreen != null) View.INVISIBLE else View.VISIBLE
             visit.page?.let {
-                place(it, top, if (typing) (keyboard - below).coerceAtLeast(navigation) else sheet.pageBottom)
+                val pageTop = if (chrome.visibility == View.VISIBLE) top + chrome.toolbarHeight else top
+                place(it, pageTop, if (typing) (keyboard - below).coerceAtLeast(navigation) else sheet.pageBottom)
             }
             chrome.edges(top, sheet.peek)
         } else {
@@ -642,6 +643,7 @@ class WebsiteStage(private val activity: Activity, private val controls: Browser
     }
 
     private fun actions(visit: Visit) = object : WebsiteChrome.Actions {
+        override val hasPanel get() = shown === visit && sheet.hasPanel
         override val enteredReader get() = visit.enteredReader
 
         override fun original() {
