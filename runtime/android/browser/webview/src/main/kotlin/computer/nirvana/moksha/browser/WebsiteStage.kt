@@ -500,8 +500,6 @@ class WebsiteStage(private val activity: Activity, private val controls: Browser
         done?.let(returning::add)
         chrome.progress(null)
         chrome.show(WebsiteChrome.Mode.HIDDEN, "", look(visit.style), null)
-        // The next load can start before its opening notice has laid out the controls.
-        arrange()
         controls.lift(false)
         host.engaged(false)
         if (animate) sheet.move(false) { if (leaving === visit) settleBack() }

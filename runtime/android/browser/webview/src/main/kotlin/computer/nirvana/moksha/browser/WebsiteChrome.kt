@@ -92,7 +92,6 @@ internal class WebsiteChrome(context: Context) : FrameLayout(context) {
     init {
         line.pivotX = 0f
         line.visibility = GONE
-        addView(line, LayoutParams(-1, context.dp(3), Gravity.TOP))
 
         row.gravity = Gravity.CENTER_VERTICAL
         row.clipChildren = false
@@ -116,6 +115,8 @@ internal class WebsiteChrome(context: Context) : FrameLayout(context) {
         row.addView(larger, LinearLayout.LayoutParams(size, size).apply { marginStart = gap / 2 })
         row.visibility = GONE
         addView(row, LayoutParams(-1, size, Gravity.BOTTOM))
+        // Keep progress at the same edge through loading, presentation and the closing fade.
+        addView(line, LayoutParams(-1, context.dp(3), Gravity.TOP))
 
         close.setOnClickListener { actions?.close() }
         reload.setText(R.string.moksha_reload)
@@ -252,8 +253,8 @@ internal class WebsiteChrome(context: Context) : FrameLayout(context) {
     fun edges(top: Int, bottom: Int) {
         clearance = bottom + gap + if (pinned) 0 else size + gap
         val upper = line.layoutParams as LayoutParams
-        if (upper.topMargin != top + toolbarHeight) {
-            upper.topMargin = top + toolbarHeight
+        if (upper.topMargin != top) {
+            upper.topMargin = top
             line.layoutParams = upper
         }
         val layout = row.layoutParams as LayoutParams
