@@ -12,6 +12,7 @@ import computer.nirvana.moksha.runtime.LocalService
 import computer.nirvana.moksha.runtime.Submission
 import computer.nirvana.moksha.runtime.FileGrant
 import computer.nirvana.moksha.runtime.WebsiteSheet
+import computer.nirvana.moksha.runtime.LinkPanel
 import computer.nirvana.moksha.runtime.PagePlace
 import computer.nirvana.moksha.runtime.SiteOptions
 import kotlinx.coroutines.*
@@ -198,6 +199,10 @@ class Session private constructor(private val client: NativeSession, val failure
     /** Opens any web address over the applet, in a browser that shares no session with its site. */
     suspend fun openLink(context: String, url: String, sheet: WebsiteSheet? = null): Boolean =
         client.openLink(context, url, sheet).awaitResult()
+
+    /** Keep source controls beside an outside page. Older providers show [sheet] alone. */
+    suspend fun openLink(context: String, url: String, sheet: WebsiteSheet?, panel: LinkPanel): Boolean =
+        client.openLink(context, url, sheet, panel).awaitResult()
 
     suspend fun <T> get(collection: String, key: String, decoder: Decoder<T>): Document<T>? =
         client.get(collection, key, decoder).awaitResult()

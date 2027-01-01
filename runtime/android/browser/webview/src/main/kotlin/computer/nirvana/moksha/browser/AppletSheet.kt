@@ -34,6 +34,7 @@ internal class AppletSheet(context: Context, private val foreground: View, @Colo
     /** The person dragged or tapped the header. The host decides what covering means. */
     var returned: (() -> Unit)? = null
     var moved: (() -> Unit)? = null
+    var resized: (() -> Unit)? = null
 
     /** Slid away behind its header, or on the way there. */
     var open = false
@@ -43,6 +44,15 @@ internal class AppletSheet(context: Context, private val foreground: View, @Colo
         private set
     private val header = LinearLayout(context)
     private val handle = View(context)
+    private val row = LinearLayout(context)
+    private var panel: SourcePanel? = null
+    private var shortPanel = false
+    private var initialDepth = 0
+    // Empty space in the applet controls must not close the page or touch the screen behind them.
+    private val content = FrameLayout(context).apply {
+        isClickable = true
+        importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
+    }
     private val icon = ImageView(context)
     private val title = TextView(context)
     private val detail = TextView(context)
@@ -65,7 +75,9 @@ internal class AppletSheet(context: Context, private val foreground: View, @Colo
     /** How much of the window the parked sheet keeps, including the navigation bar. */
     var peek = 0
         private set
-    val overlap get() = corner.toInt()
+    /** A discussion can grow over the page without laying the whole article out again. */
+    val pageBottom get() = if (panel == null) peek - corner.toInt()
+        else minOf(peek - inset, initialDepth).coerceAtLeast(0) + inset
     /** Nothing of what is behind the sheet can be seen. */
     val covers get() = visibility == View.VISIBLE && position == 0f && !open
     private val travel get() = (height - peek).coerceAtLeast(0)
@@ -136,7 +148,6 @@ internal class AppletSheet(context: Context, private val foreground: View, @Colo
             gravity = Gravity.CENTER_HORIZONTAL
             topMargin = context.dp(8)
         })
-        val row = LinearLayout(context)
         row.gravity = Gravity.CENTER_VERTICAL
         row.minimumHeight = context.dp(36)
         val edge = context.dp(16)
@@ -158,12 +169,38 @@ internal class AppletSheet(context: Context, private val foreground: View, @Colo
         words.addView(detail, LinearLayout.LayoutParams(-1, -2).apply { topMargin = context.dp(4) })
         row.addView(words, LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = context.dp(12) })
         header.addView(row, LinearLayout.LayoutParams(-1, -2))
+        content.visibility = GONE
+        header.addView(content, LinearLayout.LayoutParams(-1, -2))
         addView(header, LayoutParams(-1, -2, Gravity.TOP))
         describe("", "", Look(background, null))
     }
 
+    /** Never take a view away from its owner. A stale or reused view leaves the ordinary row. */
+    fun source(next: SourcePanel?) {
+        if (next == null && panel == null) return
+        content.removeAllViews()
+        panel = next?.takeIf { it.view.parent == null && !it.view.isAttachedToWindow }
+        shortPanel = false
+        initialDepth = 0
+        val view = panel?.view
+        if (view != null) content.addView(view, FrameLayout.LayoutParams(-1, -2))
+        content.visibility = if (view == null) GONE else VISIBLE
+        row.visibility = if (view == null) VISIBLE else GONE
+        measurePeek(width)
+    }
+
+    fun back(): Boolean = open && !tucked && position == 1f && panel?.back?.invoke() == true
+
     /** Keep the source title and a full touch target when the reader scrolls past the byline. */
     fun compact(short: Boolean): Boolean {
+        panel?.let {
+            if (shortPanel != short) {
+                shortPanel = short
+                it.compact(short)
+            }
+            // Its layout callback tells the browser when the new size is actually available.
+            return false
+        }
         if (short == (detail.visibility == View.GONE)) return false
         detail.visibility = if (short) View.GONE else View.VISIBLE
         icon.visibility = detail.visibility
@@ -188,8 +225,14 @@ internal class AppletSheet(context: Context, private val foreground: View, @Colo
     /** Known before the next layout, so that the page and the sheet agree on the first frame. */
     private fun measurePeek(width: Int) {
         if (width <= 0) return
-        header.measure(MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY), MeasureSpec.UNSPECIFIED)
+        val room = measuredHeight
+        val bound = if (panel == null) MeasureSpec.UNSPECIFIED
+            else MeasureSpec.makeMeasureSpec(room * 4 / 5, MeasureSpec.AT_MOST)
+        header.measure(MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY), bound)
         peek = header.measuredHeight
+        if (panel != null && initialDepth == 0 && room > 0 && content.measuredHeight > 0) {
+            initialDepth = minOf(peek - inset, room / 3)
+        }
     }
 
     fun inset(bottom: Int) {
@@ -204,6 +247,8 @@ internal class AppletSheet(context: Context, private val foreground: View, @Colo
         val covered = covers
         position = value
         translationY = if (tucked && open) height.toFloat() else travel * value
+        header.importantForAccessibility = if (panel != null && open && !tucked && value == 1f)
+            IMPORTANT_FOR_ACCESSIBILITY_AUTO else IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
         header.alpha = (value * 2.5f).coerceAtMost(1f)
         header.visibility = if (value > 0f) View.VISIBLE else View.INVISIBLE
         clipToOutline = value > 0f
@@ -216,9 +261,12 @@ internal class AppletSheet(context: Context, private val foreground: View, @Colo
     }
 
     override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
+        val before = peek
+        if (changed && panel != null) initialDepth = 0
         measurePeek(right - left)
         super.onLayout(changed, left, top, right, bottom)
         if (position > 0f) place(position)
+        if (panel != null && (changed || before != peek)) resized?.invoke()
     }
 
     /** The host decided where the sheet goes, so a finger still on it has no more say. */
@@ -231,11 +279,15 @@ internal class AppletSheet(context: Context, private val foreground: View, @Colo
 
     fun move(show: Boolean, done: () -> Unit = {}) {
         release()
+        if (!show && panel != null) {
+            header.importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
+            content.cancelPendingInputEvents()
+        }
         open = show
         (parent as? View)?.invalidate()
         foreground.importantForAccessibility = if (show) IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
             else IMPORTANT_FOR_ACCESSIBILITY_AUTO
-        // The close control above the page is the one way back that assistive technology needs.
+        // While parked, only the visible source controls can be reached inside the sheet.
         importantForAccessibility = if (show) IMPORTANT_FOR_ACCESSIBILITY_NO else IMPORTANT_FOR_ACCESSIBILITY_AUTO
         animator?.cancel()
         animator = null
@@ -285,7 +337,12 @@ internal class AppletSheet(context: Context, private val foreground: View, @Colo
     private var start = 0f
     private var speed: VelocityTracker? = null
 
-    override fun onInterceptTouchEvent(event: MotionEvent) = open || position > 0f
+    override fun onInterceptTouchEvent(event: MotionEvent): Boolean {
+        if (!open && position == 0f) return false
+        if (panel == null || !open || position < 1f || tucked || pressed) return true
+        // The handle owns a gesture that begins above the controls, even if it crosses them.
+        return event.actionMasked == MotionEvent.ACTION_DOWN && (event.y < content.top || event.y >= content.bottom)
+    }
 
     override fun onTouchEvent(event: MotionEvent): Boolean {
         if (!open && position == 0f && !pressed) return super.onTouchEvent(event)
@@ -293,7 +350,7 @@ internal class AppletSheet(context: Context, private val foreground: View, @Colo
         val y = event.rawY
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
-                if (!open) return true
+                if (!open || (panel != null && (position < 1f || event.y >= content.bottom))) return true
                 pressed = true
                 from = y
                 speed = VelocityTracker.obtain()

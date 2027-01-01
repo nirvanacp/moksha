@@ -15,6 +15,7 @@ import computer.nirvana.moksha.runtime.SiteOptions
 import computer.nirvana.moksha.runtime.PagePlace
 import computer.nirvana.moksha.runtime.FileGrant
 import computer.nirvana.moksha.runtime.WebsiteSheet
+import computer.nirvana.moksha.runtime.LinkPanel
 import java.io.Closeable
 import java.util.Collections
 import java.util.Optional
@@ -115,6 +116,10 @@ class Session private constructor(private val client: NativeSession, private val
     /** Opens any web address over the applet, in a browser that shares no session with its site. */
     @JvmOverloads fun openLink(context: String, url: String, sheet: WebsiteSheet? = null): CompletableFuture<Boolean> =
         client.openLink(context, url, sheet)
+
+    /** Keep source controls beside an outside page. Older providers show [sheet] alone. */
+    fun openLink(context: String, url: String, sheet: WebsiteSheet?, panel: LinkPanel): CompletableFuture<Boolean> =
+        client.openLink(context, url, sheet, panel)
     fun navigate(destination: Destination, mode: Mode): CompletableFuture<Destination> = client.navigate(destination, mode)
     fun diagnostic(category: String, elapsedMs: Int): CompletableFuture<Void> = client.diagnostic(category, elapsedMs).thenAccept {}
     fun back(): CompletableFuture<Boolean> = client.back()

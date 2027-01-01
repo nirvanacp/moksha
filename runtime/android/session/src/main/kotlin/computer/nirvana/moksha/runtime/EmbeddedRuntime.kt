@@ -9,6 +9,7 @@ import computer.nirvana.moksha.browser.BrowserControls
 import computer.nirvana.moksha.browser.InPlace
 import computer.nirvana.moksha.browser.R
 import computer.nirvana.moksha.browser.SheetStyle
+import computer.nirvana.moksha.browser.SourcePanel
 import computer.nirvana.moksha.browser.WebsiteStage
 import computer.nirvana.moksha.browser.BrowserPage
 import computer.nirvana.moksha.browser.navigate
@@ -536,6 +537,13 @@ class EmbeddedRuntime @JvmOverloads constructor(
                      done: (Boolean) -> Unit): () -> Unit {
             check(Looper.myLooper() == Looper.getMainLooper())
             return checkNotNull(layers[context]).stage.link(url, style(sheet), wanted, done)
+        }
+
+        fun openLink(context: String, url: String, sheet: WebsiteSheet?, panel: LinkPanel,
+                     wanted: () -> Boolean, done: (Boolean) -> Unit): () -> Unit {
+            check(Looper.myLooper() == Looper.getMainLooper())
+            val source = SourcePanel(panel.view, panel::compact, panel::back)
+            return checkNotNull(layers[context]).stage.link(url, style(sheet), source, wanted, done)
         }
 
         /** Keep the foreground usable. The host supplies a fresh read, never a replay of a pending write. */

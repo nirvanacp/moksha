@@ -23,7 +23,8 @@ internal abstract class WindowAssets(protected val assets: EmbeddedAssets) : App
 
 }
 
-internal class Attached(private val assets: EmbeddedAssets, private val window: EmbeddedRuntime.Window) : RuntimeWindow, PreviewWindow {
+internal class Attached(private val assets: EmbeddedAssets, private val window: EmbeddedRuntime.Window) :
+    RuntimeWindow, PreviewWindow, LinkPanelWindow {
     override val transport = EmbeddedTransport(window)
     override val files get() = window.files
     override val closed get() = window.closed
@@ -66,6 +67,9 @@ internal class Attached(private val assets: EmbeddedAssets, private val window: 
         window.show(context, sheet, wanted, done)
     override fun openLink(context: String, url: String, sheet: WebsiteSheet?, wanted: () -> Boolean,
                           done: (Boolean) -> Unit) = window.openLink(context, url, sheet, wanted, done)
+    override fun openLink(context: String, url: String, sheet: WebsiteSheet?, panel: LinkPanel,
+                          wanted: () -> Boolean, done: (Boolean) -> Unit) =
+        window.openLink(context, url, sheet, panel, wanted, done)
     override fun asked(context: String) = window.asked(context)
     override fun cover(context: String, done: () -> Unit) = window.cover(context, done)
     override fun controls(context: String) = window.controls(context)

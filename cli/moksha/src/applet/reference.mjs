@@ -65,7 +65,7 @@ export function generateReference(root) {
     const client = 'runtime/android/client/src/main/kotlin/computer/nirvana/moksha/client/NativeSession.kt';
     declarations.SessionSignal = pick(client, /^sealed interface SessionSignal[^]*?^}/gm);
     declarations.values = pick(client, /^(?:data class (?:Document|Destination)|enum class Mode|fun interface Decoder|interface Codec).*$/gm);
-    declarations.values.push(...pick('runtime/android/api/src/main/kotlin/computer/nirvana/moksha/runtime/RuntimeProvider.kt', /^(?:data class (?:WebsiteSheet|SiteOptions)[^]*?^\)|enum class PagePlace[^]*?^}|data class DesktopPage.*(?= \{$))/gm));
+    declarations.values.push(...pick('runtime/android/api/src/main/kotlin/computer/nirvana/moksha/runtime/RuntimeProvider.kt', /^(?:data class (?:WebsiteSheet|SiteOptions)[^]*?^\)|enum class PagePlace[^]*?^}|interface LinkPanel \{[^]*?^}|data class DesktopPage.*(?= \{$))/gm));
     declarations.values.push(...pick('runtime/android/api/src/main/kotlin/computer/nirvana/moksha/runtime/RuntimeTypes.kt',
       /^data class (?:FileGrant\(.*\)$|Submission\([^]*?^\))/gm));
     const motion = 'runtime/android/client/src/main/kotlin/computer/nirvana/moksha/client/Pages.kt';

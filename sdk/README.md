@@ -85,6 +85,14 @@ Use `showWebsite` for a visible site interaction and `openLink` for a separate b
 
 If the account reader finds a different owner in the same document, `verifyAccount` returns false and Moksha reloads the page to clear the previous owner's data. Verify again after the new document loads. Proving the same owner again keeps the page's rows.
 
+### Keep source controls beside an outside link
+
+Kotlin and Java applets can call `session.openLink(context, url, sheet, panel)` with a `computer.nirvana.moksha.runtime.LinkPanel`. For example, let a reader save the original story or expand its discussion while reading a publisher's page. The panel belongs to the applet. The outside page has no access to it.
+
+Supply a new unattached Android view for each call. Use wrap-content height and bound long lists. The runtime adds a handle and navigation inset and limits the panel to four fifths of the window. `compact(true)` asks for a smaller row while reading. Restore it on `compact(false)`. Return true from `back()` only if the panel handled Back. For example, collapse an expanded discussion on the first press and let the next press close the page. The runtime calls these methods on the main thread. Release subscriptions when the view detaches.
+
+Pass a useful `WebsiteSheet` as well. Providers without panels use that header. A failed visit can retry with the header alone. Opening a page never confirms an action. Check the original account and item before changing them. For a text editor, return to the applet first. The keyboard hides the panel.
+
 ### Load a keyed feed
 
 Declare `feed({ keyed: true, load })`. Pass a nonempty string in the query's `feedKey` argument. Omit it for an unkeyed feed. The first active watch for a key starts `load(key, signal, feed)`. Other watches for that key share the load. Validate the key, pass the signal to `fetch` and use the supplied handle to publish rows or set a value.

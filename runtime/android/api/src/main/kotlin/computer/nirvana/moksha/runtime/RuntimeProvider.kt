@@ -101,6 +101,19 @@ data class WebsiteSheet @JvmOverloads constructor(
 )
 
 /**
+ * Applet controls for one outside link. Supply a fresh, unattached, wrap-content view.
+ * The runtime adds the handle and navigation inset. All calls run on the main thread.
+ * Bind the controls to the source item, never to the outside page or its current address.
+ */
+interface LinkPanel {
+    val view: View
+    /** Make more room for reading on downward scroll. Restore the controls on reverse scroll. */
+    fun compact(short: Boolean)
+    /** Return true only when Back closed something inside the panel, such as a discussion. */
+    fun back(): Boolean
+}
+
+/**
  * Lays a website out as a desktop browser would, for what a site offers only there. The page is fitted
  * to the screen and can be zoomed. Its website sees the installed engine as a desktop browser.
  */
@@ -114,6 +127,12 @@ enum class Placement { COVERING, LEAVING, AWAY, RETURNING }
 /** Optional capability. Older providers must never fall back to an interactive mount. */
 interface PreviewWindow {
     fun mountPreview(context: String, host: FrameLayout, failure: (String) -> Unit)
+}
+
+/** Optional. A provider without custom controls can still present the ordinary return header. */
+interface LinkPanelWindow {
+    fun openLink(context: String, url: String, sheet: WebsiteSheet?, panel: LinkPanel,
+                 wanted: () -> Boolean, done: (Boolean) -> Unit): () -> Unit
 }
 
 /** Activity-local operations. Closing the transport retires this window and its file grants. */

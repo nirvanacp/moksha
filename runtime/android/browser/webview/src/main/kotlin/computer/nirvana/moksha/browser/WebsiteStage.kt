@@ -26,6 +26,9 @@ import kotlin.math.abs
 data class SheetStyle(val title: String = "", val detail: String = "", @ColorInt val color: Int? = null,
                       @ColorInt val accent: Int? = null, val until: String = "")
 
+/** A single visit's source controls. Nothing from the web page is passed to them. */
+class SourcePanel(val view: View, val compact: (Boolean) -> Unit, val back: () -> Boolean)
+
 /**
  * Puts one page in front of the applet: the site this window drives, or a link in a browser of its
  * own. A page arrives only once it has painted. The applet slides down and stays one tap away.
@@ -48,7 +51,7 @@ class WebsiteStage(private val activity: Activity, private val controls: Browser
     /** Someone who asked for a page. [wanted] turns false as soon as they cancel, on any thread. */
     private class Caller(val wanted: () -> Boolean, val done: (Boolean) -> Unit)
 
-    private inner class Visit(val link: LinkPage?, var style: SheetStyle) {
+    private inner class Visit(val link: LinkPage?, var style: SheetStyle, var panel: SourcePanel? = null) {
         val waiting = mutableListOf<Caller>()
         val wanted get() = waiting.any { it.wanted() }
         /** A window the site opened stands in for it until that closes. */
@@ -64,6 +67,7 @@ class WebsiteStage(private val activity: Activity, private val controls: Browser
             if (waiting.remove(caller) && waiting.isEmpty() && opening === this) cancel()
         }
         fun finish(shown: Boolean) {
+            panel = null
             val current = waiting.toList()
             waiting.clear()
             current.forEach { it.done(shown) }
@@ -98,6 +102,7 @@ class WebsiteStage(private val activity: Activity, private val controls: Browser
             report()
         }
         sheet.returned = { cover() }
+        sheet.resized = { arrange() }
         layer.loading = {
             // Retry would bring up whatever the applet has asked for since.
             if (failed?.let { it.link == null && it.turn != layer.load?.turn } == true) dismiss()
@@ -167,7 +172,10 @@ class WebsiteStage(private val activity: Activity, private val controls: Browser
     }
 
     /** Answers false for anything but a web address. The result gives up on a page that is still opening. */
-    fun link(url: String, style: SheetStyle, wanted: () -> Boolean = { true }, done: (Boolean) -> Unit): () -> Unit {
+    fun link(url: String, style: SheetStyle, wanted: () -> Boolean = { true }, done: (Boolean) -> Unit): () -> Unit =
+        link(url, style, null, wanted, done)
+
+    fun link(url: String, style: SheetStyle, panel: SourcePanel?, wanted: () -> Boolean, done: (Boolean) -> Unit): () -> Unit {
         check(!closed)
         val address = LinkPage.address(url)
         if (address == null || profile == null) {
@@ -187,7 +195,7 @@ class WebsiteStage(private val activity: Activity, private val controls: Browser
         hide(page.view)
         // Behind everything, so an earlier page keeps its place until the sheet has covered it.
         layer.root.addView(page.frame, 0, FrameLayout.LayoutParams(-1, -1))
-        val visit = Visit(page, style)
+        val visit = Visit(page, style, panel)
         val caller = Caller(wanted, done)
         visit.waiting.add(caller)
         page.start()
@@ -345,6 +353,7 @@ class WebsiteStage(private val activity: Activity, private val controls: Browser
             layer.place(InPlace.NO, autoplay)
             sheet.visibility = View.VISIBLE
             sheet.describe(visit.style.title, visit.style.detail, look)
+            sheet.source(visit.panel)
             if (visit.link == null) layer.focus(true) else {
                 layer.leaveApplet()
                 page.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_AUTO
@@ -452,6 +461,7 @@ class WebsiteStage(private val activity: Activity, private val controls: Browser
     private fun settleBack() {
         val visit = leaving ?: return
         leaving = null
+        sheet.source(null)
         if (visit.link == null && layer.available) visit.layout?.restore(layer.surface)
         visit.layout = null
         if (visit.link != null) visit.link.close() else {
@@ -493,6 +503,7 @@ class WebsiteStage(private val activity: Activity, private val controls: Browser
         }
         val visit = shown ?: return false
         if (visit.link == null && layer.closePopup()) return true
+        if (visit.link != null && visit.link.file == null && sheet.back()) return true
         closePage(visit)
         return true
     }
@@ -566,7 +577,7 @@ class WebsiteStage(private val activity: Activity, private val controls: Browser
             sheet.tucked = typing
             chrome.visibility = if (typing || fullscreen != null) View.INVISIBLE else View.VISIBLE
             visit.page?.let {
-                place(it, top, if (typing) (keyboard - below).coerceAtLeast(navigation) else sheet.peek - sheet.overlap)
+                place(it, top, if (typing) (keyboard - below).coerceAtLeast(navigation) else sheet.pageBottom)
             }
             chrome.edges(top, sheet.peek)
         } else {
@@ -682,6 +693,7 @@ class WebsiteStage(private val activity: Activity, private val controls: Browser
         closed = true
         sheet.moved = null
         sheet.returned = null
+        sheet.resized = null
         layer.loading = null
         layer.lost = null
         layer.popped = null
