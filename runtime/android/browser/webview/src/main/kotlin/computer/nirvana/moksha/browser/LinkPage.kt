@@ -51,7 +51,13 @@ internal class LinkPage(private val activity: Activity, profile: String, private
 
     val view = WebView(activity)
     /** Covers the applet's own site, including the edges the page leaves free. */
-    val frame = FrameLayout(activity).apply { addView(view, FrameLayout.LayoutParams(-1, -1)) }
+    @SuppressLint("ClickableViewAccessibility")
+    val frame = FrameLayout(activity).apply {
+        addView(view, FrameLayout.LayoutParams(-1, -1))
+        // Children get first refusal. A tap in a margin or under the moving toolbar must stop here,
+        // without exposing an extra button or reaching the signed-in site below the link.
+        setOnTouchListener { _, _ -> true }
+    }
     val load = PageLoad(view) { owner.loading(this) }
     /** A download on offer. It leaves this window only when the person asks for it. */
     data class FileOffer(val url: String, val pdfName: String?, val bytes: Long)

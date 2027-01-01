@@ -230,9 +230,9 @@ internal class WebsiteChrome(context: Context) : FrameLayout(context) {
 
     /** The sheet passes under the controls, so they arrive with its last part. */
     fun follow(position: Float) {
-        if (!pageVisible || away) return
+        if ((!pageVisible && !pinned) || away) return
         if (pinned) {
-            // During the slide, a tap here belongs to the applet that still covers the page.
+            // The link frame absorbs touches in the exposed strip until the slide finishes.
             row.visibility = if (position == 1f) VISIBLE else INVISIBLE
             return
         }
