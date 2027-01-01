@@ -42,6 +42,9 @@ internal class AppletSheet(context: Context, private val foreground: View, @Colo
     /** 0 covers the browser and 1 leaves only the header. */
     var position = 0f
         private set
+    // A covered Compose hierarchy can still expose virtual editors to accessibility services.
+    // Hide the host when parked. Keep the applet's own flags, layout and attachment intact.
+    private val applet = FrameLayout(context)
     private val header = LinearLayout(context)
     private val handle = View(context)
     private val row = LinearLayout(context)
@@ -87,7 +90,8 @@ internal class AppletSheet(context: Context, private val foreground: View, @Colo
         isFocusableInTouchMode = true
         // The sheet only parks focus. The default highlight would tint the whole applet grey.
         defaultFocusHighlightEnabled = false
-        addView(foreground, -1, -1)
+        applet.addView(foreground, -1, -1)
+        addView(applet, -1, -1)
         outlineProvider = object : ViewOutlineProvider() {
             override fun getOutline(view: View, outline: Outline) {
                 val radius = radius()
@@ -96,6 +100,19 @@ internal class AppletSheet(context: Context, private val foreground: View, @Colo
             }
         }
         build()
+    }
+
+    fun unmount() {
+        reset()
+        source(null)
+        applet.removeView(foreground)
+    }
+
+    /** Restore before the previous keyboard focus is requested, including with reduced motion. */
+    fun revealApplet() {
+        applet.visibility = VISIBLE
+        applet.importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_AUTO
+        applet.descendantFocusability = FOCUS_BEFORE_DESCENDANTS
     }
 
     /**
@@ -246,6 +263,7 @@ internal class AppletSheet(context: Context, private val foreground: View, @Colo
     private fun place(value: Float) {
         val covered = covers
         position = value
+        applet.visibility = if (open && value == 1f) INVISIBLE else VISIBLE
         translationY = if (tucked && open) height.toFloat() else travel * value
         header.importantForAccessibility = if (panel != null && open && !tucked && value == 1f)
             IMPORTANT_FOR_ACCESSIBILITY_AUTO else IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
@@ -285,8 +303,10 @@ internal class AppletSheet(context: Context, private val foreground: View, @Colo
         }
         open = show
         (parent as? View)?.invalidate()
-        foreground.importantForAccessibility = if (show) IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
-            else IMPORTANT_FOR_ACCESSIBILITY_AUTO
+        if (show) {
+            applet.importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
+            applet.descendantFocusability = FOCUS_BLOCK_DESCENDANTS
+        } else revealApplet()
         // While parked, only the visible source controls can be reached inside the sheet.
         importantForAccessibility = if (show) IMPORTANT_FOR_ACCESSIBILITY_NO else IMPORTANT_FOR_ACCESSIBILITY_AUTO
         animator?.cancel()
@@ -324,7 +344,7 @@ internal class AppletSheet(context: Context, private val foreground: View, @Colo
         release()
         open = false
         visibility = View.VISIBLE
-        foreground.importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_AUTO
+        revealApplet()
         importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_AUTO
         (parent as? View)?.invalidate()
         place(0f)
